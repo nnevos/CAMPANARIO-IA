@@ -74,6 +74,31 @@ def numbers(text: str) -> set[float]:
     return out
 
 
+def _rows(text: str) -> list[list[str]]:
+    """Linhas de tabela Markdown (como as tabelas sao registradas no ledger) -> celulas normalizadas."""
+    out = []
+    for line in (text or "").splitlines():
+        line = line.strip()
+        if line.startswith("|") and not set(line) <= set("|-: "):
+            out.append([_norm(c) for c in line.strip("|").split("|")])
+    return out
+
+
+def _cells_match(quote: str, text: str) -> bool:
+    """Evidencia tabular: a quote e o conteudo de celulas de UMA mesma linha ("a | b | c" ou "a b c").
+    Cada parte precisa coincidir com uma celula (ou palavra de celula) dessa linha. Nao exige frase literal,
+    mas exige que os valores estejam juntos na mesma linha da tabela lida."""
+    parts = [_norm(p) for p in quote.split("|")] if "|" in quote else _norm(quote).split(" ")
+    parts = [p for p in parts if p]
+    if len(parts) < 2:
+        return False
+    for row in _rows(text):
+        words = {w for c in row for w in c.split(" ")}
+        if all(p in row or p in words or any(p == c or (len(p) > 3 and p in c) for c in row) for p in parts):
+            return True
+    return False
+
+
 def _seen_number(n: float, pool: set[float]) -> bool:
     return any(abs(n - p) <= max(1e-6, abs(p) * 0.005) for p in pool)   # tolera arredondamento de 0,5%
 
@@ -106,9 +131,14 @@ def assess(raw: Any, ledger: EvidenceLedger, observations: list[str]) -> tuple[A
             if not c.sources or not c.quote:
                 blocks.append(f"{tag}: fato documentado exige sources e quote literal; se for conclusao sua, use "
                               "'inferred'")
-            elif not any(_norm(c.quote) in _norm(ledger.texts.get(s, "")) for s in c.sources):
-                blocks.append(f"{tag}: a quote '{c.quote[:80]}' nao aparece nas fontes citadas; copie o texto exato "
-                              "ou reclassifique como 'inferred'")
+            elif not any(_norm(c.quote) in _norm(ledger.texts.get(s, "")) or
+                         (ledger.meta.get(s, {}).get("kind") == "table" and _cells_match(c.quote, ledger.texts[s]))
+                         for s in c.sources if s in ledger.texts):
+                is_table = any(ledger.meta.get(s, {}).get("kind") == "table" for s in c.sources)
+                blocks.append(f"{tag}: a quote '{c.quote[:80]}' nao aparece nas fontes citadas; " + (
+                    "para tabela, cite celulas de UMA linha no formato 'celula | celula' exatamente como estao "
+                    "na tabela, ou reclassifique como 'inferred'" if is_table else
+                    "copie o texto exato ou reclassifique como 'inferred'"))
             else:
                 missing = [n for n in numbers(c.text) if not _seen_number(n, numbers(src_text))]
                 if missing:
@@ -148,7 +178,14 @@ def gate(raw: Any, ledger: EvidenceLedger, observations: list[str]) -> None:
 
 def render(ans: Answer, ledger: EvidenceLedger, warns: list[str] | None = None,
            blocks: list[str] | None = None, critic: list[dict] | None = None) -> str:
-    out = [ans.answer.strip(), ""]
+    """Texto completo (resposta + detalhes): registro, relatorios e avaliacao."""
+    return ans.answer.strip() + "\n\n" + render_details(ans, ledger, warns, blocks, critic)
+
+
+def render_details(ans: Answer, ledger: EvidenceLedger, warns: list[str] | None = None,
+                   blocks: list[str] | None = None, critic: list[dict] | None = None) -> str:
+    """Afirmacoes tipadas, fontes e alertas: mostrados separadamente da resposta natural."""
+    out: list[str] = []
     crit = {c["index"]: c for c in (critic or [])}
     for i, c in enumerate(ans.claims):
         refs = []
@@ -160,8 +197,10 @@ def render(ans: Answer, ledger: EvidenceLedger, warns: list[str] | None = None,
         line = f"{i}. [{LABEL.get(c.kind, c.kind)}] {c.text}" + (f"  ← {'; '.join(refs)}" if refs else "")
         if c.reasoning:
             line += f"\n   raciocínio: {c.reasoning}"
-        if i in crit and crit[i].get("verdict") != "supported":
-            line += f"\n   ⚠ crítico: {crit[i].get('verdict')} — {crit[i].get('why', '')}"
+        verdict = crit.get(i, {}).get("verdict")
+        if verdict in ("partial", "unsupported"):
+            label = {"partial": "sustentação parcial", "unsupported": "não sustentada pelas evidências"}[verdict]
+            line += f"\n   ⚠ crítico: {label} — {crit[i].get('why', '')}"
         out.append(line)
     if ans.method:
         out += ["", f"Método: {ans.method}"]
@@ -170,5 +209,5 @@ def render(ans: Answer, ledger: EvidenceLedger, warns: list[str] | None = None,
     if warns:
         out += ["", "Alertas da verificação: " + " | ".join(warns)]
     if blocks:
-        out += ["", "⚠ NÃO VERIFICADO (limite de passos atingido com pendências): " + " | ".join(blocks)]
-    return "\n".join(out)
+        out += ["", "⚠ NÃO VERIFICADO (pendências da verificação): " + " | ".join(blocks)]
+    return "\n".join(out).strip()

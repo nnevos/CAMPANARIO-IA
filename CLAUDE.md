@@ -26,6 +26,8 @@ Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa) e, conforme o trabalho
 - Diferencie sempre: teste **determinístico**, **simulado** (`ScriptedModel`) e **com modelo real** (Ollama).
 - Nunca apresente teste simulado como prova de inteligência nem invente resultados.
 - Registre o que foi executado, o que foi só lido (código) e o que foi só pesquisado (documentação).
+- Benchmark: nunca altere gabaritos para favorecer o modelo; casos com texto de preenchimento não rodam; sem
+  gabarito, use `exploratory` (não pontuado). Não atribua etapa de falha sem evidência (`indeterminada`).
 
 ## Forma de trabalho
 Etapas pequenas e verificáveis: analisar → reutilizar open source maduro quando existir → implementar → executar

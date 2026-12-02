@@ -2,22 +2,30 @@
 
 Etapas, na ordem do pipeline:
   modelo        - o modelo nao respondeu, ou respondeu fora do formato (codigo nao parseavel)
+  contexto      - a janela de contexto encheu: geracao cortada (resposta/codigo truncado)
   ferramentas   - nao usou ferramentas de investigacao (respondeu "de cabeca")
+  planejamento  - a investigacao estagnou ou repetiu acoes (mesmas buscas/leituras) sem evidencia nova
   execucao      - o codigo/ferramentas falharam e o agente nao se recuperou (sandbox, excecoes, timeout)
   extracao      - a informacao esperada nao existe na base indexada (PDF/tabela mal extraidos ou ausentes)
   recuperacao   - a informacao existe na base, mas o agente nunca a leu
   compreensao   - o agente leu a informacao, mas a resposta nao a usa corretamente
   verificacao   - o conteudo esta certo, mas a verificacao reprovou/marcou a resposta
+  finalizacao   - o modelo nao concluiu sozinho: o motor sintetizou ao fim do orcamento, ou a sintese nao veio
+                  no formato verificavel
+Quando os sinais nao bastam para apontar uma etapa, a etapa principal e "indeterminada" (nunca um palpite).
 Sem gabarito (`expected`), so os sinais de modelo/ferramentas/execucao/verificacao podem ser avaliados;
 extracao/recuperacao/compreensao exigem saber o que a resposta deveria conter (benchmark ou casos reais).
 E uma ferramenta de diagnostico sobre o registro (heuristica declarada), nao parte da inteligencia.
 """
 from __future__ import annotations
 
+import json
 import unicodedata
 from typing import Any
 
-STAGES = ("modelo", "ferramentas", "execucao", "extracao", "recuperacao", "compreensao", "verificacao")
+STAGES = ("modelo", "contexto", "ferramentas", "planejamento", "execucao", "extracao", "recuperacao", "compreensao",
+          "verificacao", "finalizacao")
+UNDETERMINED = "indeterminada"
 INVESTIGATION_TOOLS = {"search_documents", "read_context", "read_page", "list_tables", "load_table", "list_documents"}
 MODEL_ERRORS = ("error in generating model output", "connection", "timed out", "readtimeout", "httpstatuserror")
 FORMAT_ERRORS = ("error in code parsing", "regex pattern", "code snippet is invalid", "invalid syntax",
@@ -63,8 +71,36 @@ def diagnose(run: dict[str, Any], expected: list[list[str]] | None = None, store
         add("execucao", f"{len(exec_err)} erro(s) de codigo/ferramenta"
             + ("; o ultimo passo terminou em erro" if last_failed else "; o agente se recuperou"),
             "falha" if last_failed else "alerta")
-    if any("max steps" in e or "maximo de passos" in e for e in errors + [top_error]):
-        add("execucao", "limite de passos atingido")
+    ctx = run.get("context") or {}
+    signals.update(finalization=run.get("finalization"), peak_prompt_tokens=ctx.get("peak_prompt_tokens"),
+                   context_window=ctx.get("window"), truncated_calls=ctx.get("truncated_calls", 0),
+                   compactions=ctx.get("compactions", 0))
+    if ctx.get("truncated_calls"):
+        add("contexto", f"{ctx['truncated_calls']} chamada(s) do modelo atingiram o limite da janela "
+            f"({ctx.get('window')} tokens): a geracao foi cortada")
+    calls = run.get("tool_calls", [])
+    keys = [(c.get("tool"), json.dumps(c.get("args") or {}, sort_keys=True, ensure_ascii=False)) for c in calls]
+    repeated = len(keys) - len(set(keys))
+    signals["repeated_tool_calls"] = repeated
+    fin = run.get("finalization")
+    if fin == "stagnation":
+        tail = run.get("steps", [])[-3:]
+        by_errors = sum(1 for st in tail if st.get("error")) >= 2   # estagnou porque o codigo falhava
+        add("planejamento", "a investigacao ficou varios passos sem evidencia nem resultado novo"
+            + (f" ({repeated} chamada(s) de ferramenta repetida(s))" if repeated else "")
+            + ("; os ultimos passos terminaram em erro (causa provavel: execucao)" if by_errors else ""),
+            "alerta" if by_errors else "falha")
+        if by_errors and not any(f["stage"] == "execucao" and f["severity"] == "falha" for f in findings):
+            add("execucao", "erros de codigo nos ultimos passos impediram o progresso")
+    elif repeated >= 2:
+        add("planejamento", f"{repeated} chamada(s) de ferramenta repetida(s) com os mesmos argumentos", "alerta")
+    if any("max steps" in e or "maximo de passos" in e for e in errors + [top_error]) or fin == "max_steps":
+        add("planejamento", "orcamento de passos esgotado antes de o modelo concluir", "alerta")
+    if fin:
+        unverifiable = status == "unverified" and "formato" in fold(run.get("text") or "")[:120]
+        add("finalizacao", f"o modelo nao concluiu sozinho; o motor sintetizou a resposta (motivo: {fin})"
+            + ("; a sintese nao veio no formato verificavel" if unverifiable else ""),
+            "falha" if unverifiable else "alerta")
     if status == "unverified" or rejections:
         add("verificacao", f"{len(rejections)} rejeicao(oes) da verificacao; status final {status}",
             "falha" if status == "unverified" else "alerta")
@@ -87,11 +123,13 @@ def diagnose(run: dict[str, Any], expected: list[list[str]] | None = None, store
             if in_evidence:
                 add("compreensao", f"'{group[0]}' foi lido pelo agente, mas nao aparece na resposta")
             elif in_base is False:
-                add("extracao", f"'{group[0]}' nao existe na base indexada (extracao incompleta ou documento ausente)")
+                add("extracao", f"'{group[0]}' nao existe na base indexada (extracao incompleta, documento ausente "
+                    "ou gabarito escrito de outra forma)")
             elif in_base:
                 add("recuperacao", f"'{group[0]}' existe na base, mas o agente nunca leu o trecho/tabela que o contem")
-            else:
-                add("recuperacao", f"'{group[0]}' nao foi lido (sem acesso a base para distinguir de extracao)")
+            else:   # sem a base nao ha como separar extracao de recuperacao: nao atribuir
+                add(UNDETERMINED, f"'{group[0]}' nao foi lido; sem acesso a base para distinguir extracao de "
+                    "recuperacao", "alerta")
         signals["expected"] = per_group
         content_ok = all(p["in_answer"] for p in per_group)
         signals["content_ok"] = content_ok
@@ -103,6 +141,6 @@ def diagnose(run: dict[str, Any], expected: list[list[str]] | None = None, store
     failures = [f for f in findings if f["severity"] == "falha"]
     primary = min(failures, key=lambda f: STAGES.index(f["stage"]))["stage"] if failures else None
     if primary is None and expected and not signals.get("content_ok", True):
-        primary = "compreensao"
+        primary = UNDETERMINED      # resposta errada sem sinal suficiente: nao atribuir causa
     return {"primary_stage": primary, "findings": findings, "signals": signals,
             "has_ground_truth": bool(expected)}

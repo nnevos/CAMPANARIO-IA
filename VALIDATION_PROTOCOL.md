@@ -8,8 +8,10 @@
 | **Simulado** (modelo roteirizado `ScriptedModel`) | mecânica do laço: ferramentas reais chamadas, rejeição e correção, eventos | que um modelo real tomaria essas decisões | `test_cognition.py::test_laco...`, `test_web.py` |
 | **Modelo real** (Ollama) | competência cognitiva | — | `brainlab/evals/run_eval.py`, botão "Rodar avaliação" na interface |
 
-Estado em 02/12/2026 (sessão 4): determinístico + simulado = **52/52 aprovados**. Modelo real = **nunca executado
-por mim** (o usuário já iniciou o laboratório no Windows; aguardando os resultados exportados).
+Estado em 02/12/2026 (sessão 5): determinístico + simulado = **73/73 aprovados**. Modelo real: 1ª rodada feita pelo
+usuário (qwen3.5:9b, sessão 4 → análise na sessão 5); as mudanças da sessão 5 **ainda não foram medidas** com
+modelo real. Os testes automáticos fixam `BRAINLAB_PDF_ENGINE=pdfplumber` e `BRAINLAB_EMBED_MODEL=off`
+(`tests/conftest.py`): o resultado não depende do Docling nem do Ollama instalados.
 
 ## 2. Suíte controlada (documentos inéditos gerados, com resultados conhecidos)
 
@@ -33,13 +35,33 @@ por mim** (o usuário já iniciou o laboratório no Windows; aguardando os resul
 Correção de erros e seleção autônoma de ferramentas são medidas em **todos** os casos pelo registro (passos com
 erro seguidos de correção; ferramentas escolhidas).
 
+### Suíte geral (sessão 5, domínios variados — nada de jogo)
+
+`make_fixtures.main_geral` + `evals/cases_geral.json` (11 casos; 2 exploratórios). Os gabaritos são conferidos por
+cálculo independente em `tests/test_session5_bench.py` (não por leitura humana do caso).
+
+| Caso | Competência |
+|---|---|
+| sigla_definida | sigla definida no documento (não expandir por conta própria) |
+| calculo_tabela_criterio | cálculo sobre tabela com critério definido no texto |
+| regra_dependente_de_calculo | regra de outra página aplicada ao resultado calculado |
+| investigacao_entre_documentos | incidente → local → sensor → medição → regra |
+| planejamento_restricoes | dependências entre tarefas (caminho crítico = 18; a soma ingênua dá 26) |
+| otimizacao_orcamento | orçamento: ótimo único 17 pontos; a escolha gulosa dá 14 |
+| premissa_matematica | média ponderada (a média simples erra) |
+| recuperacao_dados_sujos | "1.234,50", "n/d": converter, tratar erro e excluir faltantes |
+| ausencia_geral | não inventar |
+| explicacao_conceito, riscos_cronograma | exploratórios (sem gabarito, não pontuados) |
+
 **Antiajuste ao benchmark:** os documentos são fictícios e o sistema não tem nenhuma regra ligada a eles. Antes de
 declarar uma melhoria, troque nomes e valores das fixtures (ou crie casos novos) e confirme que o ganho se mantém.
 
 ## 3. Suíte real
 
 1. Copie `brainlab/evals/real_cases.template.json` para `real_cases.json` e preencha `must_include` com o que a
-   resposta correta deve conter (segundo você, conhecedor do livro).
+   resposta correta deve conter (segundo você, conhecedor do livro). **Enquanto houver "PREENCHA" o caso não roda**
+   (CLI, API e interface recusam). Pergunta sem gabarito: `"exploratory": true` — roda e registra tudo, mas não é
+   pontuada quanto à correção factual (aparece como "—").
 2. Rode:
 
 ```bash
@@ -56,6 +78,13 @@ Antes, confira com `brainlab docs` se as tabelas do livro foram extraídas (Docl
 - **Autonomia**: passos, chamadas de ferramenta e correções após erro (no registro JSON).
 - **Custo**: segundos, tokens de entrada e saída, VRAM e RAM de pico (`/api/ps`).
 - **Abstenção**: `ausencia_real` deve terminar em `unknown`; os casos com resposta não podem terminar em `unknown`.
+- **Contexto e finalização** (sessão 5): pico de tokens por chamada × janela, tokens acumulados, compactações,
+  chamadas truncadas, e se a resposta foi sintetizada pelo motor (`finalization`).
+- **Consistência** (`--repeat N`): por modelo e caso, concordância de acerto, concordância de verificação e
+  similaridade textual média entre as respostas (difflib — estabilidade, não equivalência semântica).
+- **Configuração** (`status.json` → `config`): suíte, modelos (tamanho/quantização), crítico, repetições, num_ctx,
+  temperatura, passos + extras, motor de PDF, modelo de embedding, versões (Python, pacotes, Ollama), commit.
+- **Respostas completas** no `report.md` e no `report.json`, com erro, diagnóstico, ferramentas e fontes citadas.
 
 ## 5. Procedimento padrão (Windows)
 
@@ -73,7 +102,13 @@ Antes, confira com `brainlab docs` se as tabelas do livro foram extraídas (Docl
 Pela linha de comando (alternativa):
 
 ```bash
-.venv\Scripts\python.exe evals\run_eval.py --models MODELO_A,MODELO_B
+.venv\Scripts\python.exe evals\run_eval.py --models MODELO_A,MODELO_B --suite geral --repeat 2
+```
+
+Comparação de modelos já instalados (nenhum é baixado; ausentes são pulados), suítes controlada e geral:
+
+```bash
+COMPARAR_MODELOS.bat qwen3.5:9b,qwen3:14b,qwen2.5-coder:14b 2
 ```
 
 Os resultados ficam em `lab_data\evals\<data>\` (`report.md`, `report.json`, `status.json`, `runs\*.json`) e são
@@ -84,9 +119,13 @@ os documentos disponíveis; toda operação longa tem botão **cancelar**.
 
 ### Classificação de falhas (diagnóstico)
 Cada execução recebe a **etapa provável da falha**, em ordem: `modelo` (indisponível ou fora do formato) →
-`ferramentas` (não investigou) → `execucao` (erros de código/sandbox sem recuperação, limite de passos) →
+`contexto` (janela cheia, geração cortada) → `ferramentas` (não investigou) → `planejamento` (estagnou ou repetiu
+ações sem evidência nova; se a estagnação veio de erros de código, vira alerta e a causa é `execucao`) →
+`execucao` (erros de código/sandbox sem recuperação) →
 `extracao` (o esperado não existe na base) → `recuperacao` (existe, mas não foi lido) → `compreensao` (foi lido,
-mas não foi usado) → `verificacao` (conteúdo certo, resposta reprovada). Extração, recuperação e compreensão só são
+mas não foi usado) → `verificacao` (conteúdo certo, resposta reprovada) → `finalizacao` (o modelo não concluiu
+sozinho; a síntese do motor não veio verificável). Sem sinal suficiente, a etapa é **`indeterminada`** — nunca um
+palpite (ex.: sem acesso à base não se separa extração de recuperação). Extração, recuperação e compreensão só são
 distinguíveis quando há gabarito (`must_include`), ou seja, no benchmark. Em conversas livres aparecem apenas os
 sinais (modelo, ferramentas, execução, verificação). É uma heurística sobre o registro: confirme abrindo os passos.
 

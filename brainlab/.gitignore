@@ -4,3 +4,4 @@ evals/fixtures/
 __pycache__/
 *.pyc
 .pytest_cache/
+brainlab.env

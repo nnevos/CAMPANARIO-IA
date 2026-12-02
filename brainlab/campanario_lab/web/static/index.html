@@ -38,7 +38,7 @@
   .card { border:1px solid var(--line); border-radius:6px; padding:6px 8px; margin:6px 0; font-size:12.5px; background:#fbfcfd; }
   .card .row { display:flex; gap:6px; align-items:center; } .card .row b { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .tl { font-size:12.5px; margin:6px 0 0; padding-left:0; list-style:none; max-height:280px; overflow:auto; }
-  .tl li { padding:2px 0; border-bottom:1px dotted var(--line); } .tl li.run { color:var(--accent); }
+  .tl .it { padding:2px 0; border-bottom:1px dotted var(--line); } .tl .it.run { color:var(--accent); }
   .tl .t { color:var(--muted); font-variant-numeric:tabular-nums; margin-right:6px; }
   button.small { padding:2px 8px; font-size:12px; } button.danger { border-color:var(--bad); background:#fff; color:var(--bad); }
   .dl a { margin-right:8px; } .cell { text-align:center; } .banner { background:#fff4e5; border:1px solid #f0c47a; padding:6px 8px; border-radius:6px; margin:6px 0; }
@@ -64,12 +64,16 @@
   <div id="docs"></div>
   <p><input type="file" id="file" multiple accept=".pdf,.docx,.xlsx,.xlsm,.csv,.md,.txt"></p>
   <div id="imports"></div>
+  <div id="emb" class="muted"></div>
   <div id="upmsg" class="muted"></div>
   <h2>Benchmark comparativo</h2>
   <select id="suite"><option value="controlada">Controlada (documentos de teste gerados)</option>
+    <option value="geral">Geral (domínios variados: calibração, cronograma, compras)</option>
     <option value="base">Real (documentos importados + seus casos)</option></select>
+  <label class="muted">Repetições por caso <input id="evalRepeat" type="number" min="1" max="20" value="1" style="width:4em"></label>
   <div id="realBox" style="display:none">
-    <div class="muted">Casos em JSON: question + must_include (o que a resposta correta deve conter).</div>
+    <div class="muted">Casos em JSON: question + must_include (o que a resposta correta deve conter). Casos com
+      "PREENCHA" não rodam; sem gabarito, use "exploratory": true (roda e registra, mas não é pontuado).</div>
     <textarea id="realCases" rows="8" style="font-family:monospace;font-size:12px"></textarea>
   </div>
   <div class="muted">Modelos (Ctrl+clique para vários):</div>
@@ -97,6 +101,7 @@
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const okSym = ok => ok == null ? "—" : ok ? "✅" : "❌";   // — = exploratório (não pontuado)
 const fmtS = s => s < 60 ? `${Math.floor(s)}s` : `${Math.floor(s/60)}min ${String(Math.floor(s%60)).padStart(2,"0")}s`;
 async function api(u, o) {
   let r;
@@ -185,6 +190,24 @@ function importCard(i) {
     <div class="muted">${esc(i.stage || "")}${frac != null && active ? ` · ${frac}%` : ""}${i.detail ? " · " + esc(i.detail) : ""} · ${fmtS(i.elapsed)}</div>
     ${i.error ? `<div class="err">${esc(i.error)}</div>` : ""}</div>`;
 }
+async function loadEmb() {
+  try {
+    const e = await api("/api/embeddings");
+    if (!e.enabled) { $("#emb").innerHTML = "Busca semântica: desligada (nenhum modelo de embedding instalado no Ollama)."; return; }
+    const missing = e.chunks - e.embedded;
+    $("#emb").innerHTML = `Busca semântica (${esc(e.model)}): ${e.embedded}/${e.chunks} trechos` +
+      (missing > 0 ? ` <button class="small ghost" id="embBtn">gerar para ${missing} trechos</button>` : " ✔");
+    const b = document.querySelector("#embBtn");
+    if (b) b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const {job} = await api("/api/embeddings", {method:"POST"});
+        await poll(job, ev => { if (ev.kind === "import") $("#emb").textContent = `Busca semântica: ${ev.detail} (${ev.fraction != null ? Math.round(ev.fraction*100) : "…"}%)`; });
+      } catch (err) { alert(err.message); }
+      loadEmb();
+    };
+  } catch (err) { $("#emb").textContent = ""; }
+}
 async function cancelJob(id, btn) {
   if (btn) { btn.disabled = true; btn.textContent = "cancelando…"; }
   try { await api(`/api/jobs/${id}/cancel`, {method:"POST"}); } catch (e) { alert(e.message); }
@@ -255,9 +278,9 @@ function describe(ev) {
     case "waiting": return [`Aguardando: ${ev.msg}`, true];
     case "info": return [ev.msg, false];
     case "model":
-      if (ev.phase === "start") return [`Modelo pensando (chamada ${ev.call})…`, true];
+      if (ev.phase === "start") return [`Modelo pensando (chamada ${ev.call}${ev.window ? `, ~${ev.estimated_tokens}/${ev.window} tokens` : ""}${ev.compacted ? `, ${ev.compacted} observações compactadas` : ""})…`, true];
       if (ev.phase === "tokens") return [`Modelo gerando… ${ev.tokens} tokens`, true, "tokens"];
-      if (ev.phase === "end") return [ev.error ? `Modelo falhou: ${ev.error}` : `Modelo respondeu em ${ev.seconds}s (${ev.tokens_in} tokens lidos, ${ev.tokens_out} gerados)`, false, "model"];
+      if (ev.phase === "end") return [ev.error ? `Modelo falhou: ${ev.error}` : `Modelo respondeu em ${ev.seconds}s (${ev.tokens_in} tokens lidos, ${ev.tokens_out} gerados)${ev.truncated ? " ⚠ janela de contexto cheia: resposta pode ter sido cortada" : ""}`, false, "model"];
       break;
     case "exec":
       if (ev.phase === "start") return [`Executando código (${ev.lines} linhas)…`, true];
@@ -265,7 +288,10 @@ function describe(ev) {
     case "tool": return [`Ferramenta ${ev.tool}(${a}) → ${ev.error ? "erro: " + ev.error : (ev.results ?? "ok") + " resultado(s)"}`, false];
     case "step": return [`Passo ${ev.step} concluído${ev.error ? " com erro: " + String(ev.error).slice(0, 200) : ""}`, false];
     case "check": return [ev.ok ? "Verificação aprovou a resposta" : `Verificação rejeitou: ${ev.error}`, false];
+    case "import": return [`${ev.stage}${ev.fraction != null ? " " + Math.round(ev.fraction*100) + "%" : ""} ${ev.detail || ""}`, true];
     case "final": return [`Concluído: ${ev.status}`, false];
+    case "monitor": return [ev.finalize ? `Monitor: encerrar investigação e sintetizar (${ev.reason})` : String(ev.note || "").replace("[monitor] ", "Monitor: "), false];
+    case "finalize": return [ev.error ? `Síntese final falhou: ${ev.error}` : `Sintetizando a resposta com o que foi obtido (${ev.reason})…`, true];
     case "cancel_requested": return ["Cancelamento solicitado…", true];
     case "cancelled": return ["Cancelado", false];
     case "error": return [`Erro: ${ev.error}`, false];
@@ -273,13 +299,13 @@ function describe(ev) {
   return [null];
 }
 function timeline(box, startedAt) {
-  const ul = document.createElement("ul"); ul.className = "tl"; box.append(ul);
+  const ul = document.createElement("div"); ul.className = "tl"; box.append(ul);
   let lastRun = null;
   return ev => {
     const [txt, running, merge] = describe(ev); if (!txt) return;
     if (lastRun && (merge === "tokens" || merge === "model" || merge === "exec")) { lastRun.remove(); }
     if (lastRun && !running) lastRun.classList.remove("run");
-    const li = document.createElement("li"); if (running) li.className = "run";
+    const li = document.createElement("div"); li.className = "it" + (running ? " run" : "");
     li.innerHTML = `<span class="t">${fmtS(ev.t ?? (Date.now()/1000 - startedAt))}</span>${esc(txt)}`;
     ul.append(li); ul.scrollTop = ul.scrollHeight;
     lastRun = running ? li : null;
@@ -311,7 +337,15 @@ async function send() {
     if (j.error && !j.result) { done.innerHTML = `<span class="err">${esc(j.error)}</span>`; }
     else {
       const run = {...j.result, events: live};
-      done.innerHTML = esc(run.text) + `<div class="status"><span class="pill ${run.status}">${run.status}</span> ${run.steps} passos · ${run.seconds.toFixed(1)}s · ${run.tool_calls.length} chamadas · clique para inspecionar</div>`;
+      const cx = run.context || {};
+      const fin = {max_steps:"orçamento de passos esgotado", stagnation:"investigação sem progresso", context:"janela de contexto cheia", monitor:"monitor"}[run.finalization];
+      const body = run.answer_text || run.text;
+      done.innerHTML = esc(body) +
+        (run.details ? `<details class="det"><summary class="muted">fontes, tipos de afirmação e verificação</summary><div style="white-space:pre-wrap">${esc(run.details)}</div></details>` : "") +
+        `<div class="status"><span class="pill ${run.status}">${run.status}</span> ${run.steps} passos · ${run.seconds.toFixed(1)}s · ${run.tool_calls.length} chamadas` +
+        (cx.window ? ` · pico ${cx.peak_prompt_tokens}/${cx.window} tokens` : "") + (cx.compactions ? ` · ${cx.compactions} compactações` : "") +
+        (cx.truncated_calls ? ` · <span class="err">${cx.truncated_calls} chamada(s) no limite da janela</span>` : "") +
+        (fin ? ` · <span class="muted">síntese final: ${fin}</span>` : "") + ` · clique para inspecionar</div>`;
       done.onclick = () => { current = run; render(); };
       current = run; if (run.status !== "ok") tab = "diagnóstico";
     }
@@ -358,7 +392,8 @@ async function followEval(job, t0) {
       if (ev.phase === "start") { Object.assign(v, {id: ev.id, models: ev.models, cases: ev.cases, total: ev.total}); loadEvalHist(); }
       else if (ev.phase === "prepare") v.activity = ev.msg;
       else if (ev.phase === "case") {
-        v.cells[ev.model + "|" + ev.case] = ev;
+        const key = ev.model + "|" + ev.case, prev = v.cells[key];
+        v.cells[key] = {...ev, results: [...(prev?.results || []), ...(ev.status === "done" ? [ev.ok] : [])]};
         if (ev.status === "running") { v.current = `${ev.model} · ${ev.case} (${ev.index}/${ev.total})`; v.activity = "modelo pensando…"; }
         else { v.finished = ev.index; loadEvalHist(); }
       } else if (ev.phase === "activity") {
@@ -380,7 +415,8 @@ $("#evalBtn").onclick = async () => {
   const suite = $("#suite").value; let custom_cases = null;
   if (suite === "base") { try { custom_cases = JSON.parse($("#realCases").value); } catch (e) { return alert("JSON dos casos inválido: " + e.message); } }
   try {
-    const {job} = await post("/api/eval", {models, suite, custom_cases, critic: $("#critic").value || null});
+    const repeat = Math.max(1, Math.min(20, parseInt($("#evalRepeat").value || "1", 10)));
+    const {job} = await post("/api/eval", {models, suite, custom_cases, repeat, critic: $("#critic").value || null});
     followEval(job);
   } catch (e) { $("#evalProg").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 };
@@ -403,11 +439,12 @@ async function openEval(id) {
     current = {eval: true, saved: d, id}; tab = "avaliação"; render();
   } catch (e) { alert(e.message); }
 }
-function evalTable(rows, summary, id, status) {
-  return (summary.length ? `<table><tr><th>modelo</th><th>aprov.</th><th>verif.</th><th>s médio</th><th>passos</th><th>VRAM</th></tr>${summary.map(x => `<tr><td>${esc(x.model)}</td><td>${x.passed}/${x.total}</td><td>${Math.round(x.verified_rate*100)}%</td><td>${x.mean_seconds}</td><td>${x.mean_steps}</td><td>${x.peak_vram_gb} GB</td></tr>`).join("")}</table>` : "") +
+function evalTable(rows, summary, id, status, cons) {
+  return (summary.length ? `<table><tr><th>modelo</th><th>aprov.</th><th>verif.</th><th>s médio</th><th>passos</th><th>VRAM</th></tr>${summary.map(x => `<tr><td>${esc(x.model)}</td><td>${x.passed}/${x.total}${x.exploratory ? ` <small class="muted">+${x.exploratory} expl.</small>` : ""}</td><td>${Math.round(x.verified_rate*100)}%</td><td>${x.mean_seconds}</td><td>${x.mean_steps}</td><td>${x.peak_vram_gb} GB</td></tr>`).join("")}</table>` : "") +
     (id ? `<p>Baixar${status && status !== "completed" ? " (parcial)" : ""}: ${dl(id)}</p>` : "") +
-    (rows.length ? `<table><tr><th>modelo</th><th>caso</th><th>ok</th><th>etapa da falha</th><th>s</th></tr>${rows.map(r => `<tr><td>${esc(r.model)}</td><td><a href="#" onclick="openRun('${esc(String(r.run_file).split(/[\\/]/).pop())}');return false" title="${esc(r.question)}">${esc(r.id)}</a></td><td>${r.ok?"✅":"❌"}</td><td>${esc(r.failure_stage || "-")}</td><td>${r.seconds}</td></tr>`).join("")}</table>
-    <p class="muted">Clique no caso para abrir o registro completo.</p>` : "");
+    (rows.length ? `<table><tr><th>modelo</th><th>caso</th><th>ok</th><th>etapa da falha</th><th>s</th></tr>${rows.map(r => `<tr><td>${esc(r.model)}</td><td><a href="#" onclick="openRun('${esc(String(r.run_file).split(/[\\/]/).pop())}');return false" title="${esc(r.question)}">${esc(r.id)}</a></td><td>${okSym(r.ok)}${r.rep > 1 ? ` <small class="muted">#${r.rep}</small>` : ""}</td><td>${esc(r.failure_stage || "-")}${r.finalization ? ` <small class="muted">(síntese: ${esc(r.finalization)})</small>` : ""}</td><td>${r.seconds}</td></tr>`).join("")}</table>
+    <p class="muted">Clique no caso para abrir o registro completo. — = exploratório (sem gabarito, não pontuado).</p>` : "") +
+    (cons && cons.length ? `<h3>Consistência entre repetições</h3><table><tr><th>modelo</th><th>caso</th><th>execuções</th><th>concordância</th><th>similaridade</th></tr>${cons.map(c => `<tr><td>${esc(c.model)}</td><td>${esc(c.id)}</td><td>${c.runs}</td><td>${c.ok_agreement ?? "-"}</td><td>${c.answer_similarity}</td></tr>`).join("")}</table>` : "");
 }
 async function resumeJobs() {   // reabre o acompanhamento de um benchmark após recarregar a página
   try {
@@ -427,16 +464,16 @@ function render() {
     if (c.saved) {
       const st = c.saved.status || {};
       el.innerHTML = `<p>Avaliação ${esc(c.id)} · <span class="pill ${st.status}">${esc(st.status || "-")}</span> ${st.error ? `<span class="err">${esc(st.error)}</span>` : ""}</p>` +
-        evalTable(c.saved.rows || [], c.saved.summary || [], c.id, st.status);
+        evalTable(c.saved.rows || [], c.saved.summary || [], c.id, st.status, c.saved.consistency);
       return;
     }
     const v = c;
     const matrix = v.models.length ? `<table><tr><th>caso</th>${v.models.map(m => `<th>${esc(m)}</th>`).join("")}</tr>${v.cases.map(cs => `<tr><td>${esc(cs)}</td>${v.models.map(m => {
-        const x = v.cells[m + "|" + cs]; const sym = !x ? "·" : x.status === "running" ? "⏳" : x.ok ? "✅" : "❌";
+        const x = v.cells[m + "|" + cs]; const sym = !x ? "·" : (x.results || []).map(okSym).join("") + (x.status === "running" ? "⏳" : "");
         return `<td class="cell" title="${x && x.seconds != null ? x.seconds + "s" : ""}${x && x.failure_stage ? " · " + esc(x.failure_stage) : ""}">${sym}${x && x.seconds != null ? ` <small class="muted">${x.seconds}s</small>` : ""}</td>`; }).join("")}</tr>`).join("")}</table>` : "<p>Preparando…</p>";
     el.innerHTML = `<p><b>${v.done ? "Resultado" : "Progresso"}</b> · ${v.finished}/${v.total || "?"} execuções</p>${matrix}` +
       (v.error ? `<p class="err">${esc(v.error)}</p>` : "") +
-      (v.result ? evalTable(v.result.rows, v.result.summary, v.id, v.status) : (v.id ? `<p>Relatório parcial: ${dl(v.id)}</p>` : ""));
+      (v.result ? evalTable(v.result.rows, v.result.summary, v.id, v.status, v.result.consistency) : (v.id ? `<p>Relatório parcial: ${dl(v.id)}</p>` : ""));
     return;
   }
   if (tab === "diagnóstico") {
@@ -480,7 +517,7 @@ function render() {
     el.innerHTML = `<pre>${esc(JSON.stringify(c, null, 2))}</pre>`;
   }
 }
-loadHealth(); loadModels(); loadDocs(); loadRuns(); loadEvalHist(); resumeJobs();
+loadHealth(); loadModels(); loadDocs(); loadRuns(); loadEvalHist(); resumeJobs(); loadEmb();
 </script>
 </body>
 </html>

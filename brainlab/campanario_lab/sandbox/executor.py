@@ -5,6 +5,7 @@ o filho so as chama por RPC. Assim o codigo gerado nunca toca a base nem o siste
 """
 from __future__ import annotations
 
+import ast
 import json
 import multiprocessing as mp
 import pickle
@@ -22,7 +23,7 @@ class SandboxError(Exception):
 
 class SubprocessExecutor(PythonExecutor):
     def __init__(self, authorized_imports: list[str], timeout_seconds: float = 30.0,
-                 memory_mb: int = 2048, cpu_seconds: int = 120):
+                 memory_mb: int = 2048, cpu_seconds: int = 120, max_output_chars: int = 4000):
         self.authorized_imports = authorized_imports
         self.timeout = timeout_seconds
         self.memory_mb, self.cpu_seconds = memory_mb, cpu_seconds
@@ -35,6 +36,10 @@ class SubprocessExecutor(PythonExecutor):
         self.history: list[str] = []   # saidas de execucoes bem-sucedidas (base para verificar calculos)
         self.cancel = None             # objeto com is_set(): cancelamento pedido pelo usuario
         self.on_event = None           # callback(kind, data): progresso da execucao
+        self.names: list[str] = []     # variaveis existentes no processo-filho (ultima execucao)
+        # O modelo ve no maximo max_output_chars da saida de cada execucao (protege a janela de contexto);
+        # a verificacao de calculos usa a saida COMPLETA (history).
+        self.max_output_chars = max_output_chars
 
     # ---------------------------------------------------------------- ciclo de vida do filho
     def _start(self) -> None:
@@ -112,9 +117,25 @@ class SubprocessExecutor(PythonExecutor):
             self.on_event("exec", {"phase": "end", "seconds": round(time.monotonic() - t0, 2)})
         return out
 
+    def _shown(self, logs: str) -> str:
+        if len(logs) <= self.max_output_chars:
+            return logs
+        head = logs[: int(self.max_output_chars * 0.75)]
+        tail = logs[-int(self.max_output_chars * 0.2):]
+        return (f"{head}\n[... saida truncada: {len(logs) - len(head) - len(tail)} caracteres omitidos para preservar a "
+                f"janela de contexto. Imprima so o necessario: colunas especificas, df.head(), filtros, contagens ...]\n"
+                f"{tail}")
+
     def _run(self, code_action: str) -> CodeOutput:
         if self.cancel is not None and self.cancel.is_set():
             raise SandboxError("Execucao cancelada pelo usuario.")
+        try:  # validacao antes de executar: erro de sintaxe explicado sem gastar o processo-filho
+            ast.parse(code_action)
+        except SyntaxError as exc:
+            hint = (" O codigo parece cortado no meio (resposta interrompida): escreva um bloco menor e completo."
+                    if exc.lineno and exc.lineno >= code_action.count("\n") and "never closed" in str(exc.msg)
+                    or "EOF" in str(exc.msg) else "")
+            raise SandboxError(f"Erro de sintaxe na linha {exc.lineno}: {exc.msg}.{hint}") from None
         self._ensure()
         self._send({"type": "code", "code": code_action})
         while True:
@@ -139,9 +160,16 @@ class SubprocessExecutor(PythonExecutor):
                     reply = {"error": f"{type(exc).__name__}: {exc}"}
                 self.conn.send_bytes(pickle.dumps(reply))
             elif msg["type"] == "result":
+                self.names = msg.get("names", self.names)
                 self.state["_print_outputs"] = msg["logs"]
                 self.history.append(msg["logs"] + ("" if msg["is_final_answer"] else "\n" + str(msg["output"])))
-                return CodeOutput(output=msg["output"], logs=msg["logs"], is_final_answer=msg["is_final_answer"])
+                shown_out = msg["output"]
+                if not msg["is_final_answer"] and isinstance(shown_out, str):
+                    shown_out = self._shown(shown_out)
+                return CodeOutput(output=shown_out, logs=self._shown(msg["logs"]),
+                                  is_final_answer=msg["is_final_answer"])
             else:
+                self.names = msg.get("names", self.names)
                 self.state["_print_outputs"] = msg.get("logs", "")
-                raise SandboxError(f"{msg['message']}\nSaida impressa antes do erro:\n{msg.get('logs', '')}")
+                raise SandboxError(f"{msg['message']}\nSaida impressa antes do erro:\n{self._shown(msg.get('logs', ''))}"
+                                   f"\nVariaveis existentes agora: {', '.join(self.names) or '(nenhuma)'}")

@@ -22,10 +22,20 @@ class LabConfig:
     # Ollama trunca SILENCIOSAMENTE o prompt no num_ctx padrao. O prompt do agente + evidencias
     # precisa de bem mais que o padrao; por isso o valor e sempre enviado explicitamente.
     num_ctx: int = field(default_factory=lambda: int(_env("BRAINLAB_NUM_CTX", "16384")))
-    # Embeddings opcionais (busca hibrida). Vazio = so lexical (BM25).
-    embed_model: str = field(default_factory=lambda: os.environ.get("BRAINLAB_EMBED_MODEL", "").strip())
+    # Embeddings (busca hibrida lexical + semantica). "auto" = usa um modelo de embedding ja instalado no Ollama
+    # (nome contendo "embed"), se houver; "off" = so lexical (BM25); ou o nome exato do modelo.
+    embed_model: str = field(default_factory=lambda: os.environ.get("BRAINLAB_EMBED_MODEL", "auto").strip())
     max_steps: int = field(default_factory=lambda: int(_env("BRAINLAB_MAX_STEPS", "12")))
+    # Extensao do orcamento: usada so enquanto cada passo extra traz informacao nova (cognition/monitor.py).
+    extra_steps: int = field(default_factory=lambda: int(_env("BRAINLAB_EXTRA_STEPS", "4")))
     temperature: float = field(default_factory=lambda: float(_env("BRAINLAB_TEMPERATURE", "0.2")))
+    # Leitura de PDF: auto (Docling se instalado, senao pdfplumber) | docling | pdfplumber.
+    # Os testes automaticos fixam "pdfplumber" para nao depender de modelos externos (tests/conftest.py).
+    pdf_engine: str = field(default_factory=lambda: _env("BRAINLAB_PDF_ENGINE", "auto").lower())
+
+    @property
+    def prefer_docling(self) -> bool:
+        return self.pdf_engine != "pdfplumber"
 
     @property
     def db_path(self) -> Path:

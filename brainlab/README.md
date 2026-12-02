@@ -10,6 +10,15 @@ Decisões, auditoria e progresso: [`../DEVELOPMENT_PROGRESS.md`](../DEVELOPMENT_
 1. **`SETUP.bat`** (duplo clique): instala tudo o que é necessário. Docling, Ollama e modelos são opcionais e
    perguntados durante a instalação. Pode ser repetido sem problemas.
 2. **`START.bat`** (duplo clique): inicia o Ollama, se necessário, e abre o laboratório em http://127.0.0.1:8765.
+   Se o laboratório já estiver aberto, só abre o navegador; se a porta estiver ocupada por outro programa, usa a
+   próxima livre (nada é encerrado).
+3. **`UPDATE.bat`** (atualizar sem reinstalar): com git, faz `git pull`; sem git, arraste o ZIP novo sobre o
+   `UPDATE.bat` (ou informe o caminho). Preserva `.venv`, `lab_data` (documentos, registros, avaliações) e
+   `brainlab.env`; reinstala dependências e roda os testes.
+4. **`COMPARAR_MODELOS.bat [modelos] [repetições]`**: benchmark das suítes controlada e geral com os modelos já
+   instalados.
+
+Configurações locais: copie `brainlab.env.example` para `brainlab.env` (linhas `NOME=valor`), lido pelo START.
 
 Nenhum modelo específico é obrigatório: a interface lista os modelos instalados no Ollama e permite instalar
 outros. Verificação do ambiente a qualquer momento: `.venv\Scripts\python.exe -m campanario_lab.cli doctor`.
@@ -24,13 +33,15 @@ O Docling baixa seus modelos de layout na primeira execução e depois funciona 
 .venv\Scripts\python.exe -m campanario_lab.cli docs
 .venv\Scripts\python.exe -m campanario_lab.cli ask "Qual a arma mais forte?" -v --model qwen3:14b --docs 1,2
 .venv\Scripts\python.exe -m campanario_lab.cli web  # laboratório em http://127.0.0.1:8765
-.venv\Scripts\python.exe evals\run_eval.py --models qwen3:14b,qwen2.5-coder:14b,qwen3:8b
+.venv\Scripts\python.exe evals\run_eval.py --models qwen3.5:9b,qwen3:14b --suite geral --repeat 2
 .venv\Scripts\python.exe -m pytest -q                 # testes de mecânica (sem LLM)
 ```
 
 Variáveis: `BRAINLAB_MODEL` (padrão `qwen3:14b`), `BRAINLAB_NUM_CTX` (16384), `BRAINLAB_EMBED_MODEL`
-(vazio = só BM25; ex. `nomic-embed-text`), `BRAINLAB_DATA_DIR` (`./lab_data`), `BRAINLAB_MAX_STEPS` (12),
-`BRAINLAB_OLLAMA_URL`.
+(`auto` = usa um modelo de embedding instalado, ex. embeddinggemma; `off` = só BM25; ou o nome),
+`BRAINLAB_DATA_DIR` (`./lab_data`), `BRAINLAB_MAX_STEPS` (12), `BRAINLAB_EXTRA_STEPS` (4, usados só enquanto há
+progresso), `BRAINLAB_PDF_ENGINE` (`auto` | `pdfplumber`), `BRAINLAB_OLLAMA_URL`.
+Documentos importados antes de haver modelo de embedding: painel "Busca semântica" → "gerar para N trechos".
 
 Na interface: a importação roda em segundo plano com etapas, progresso, tempo e botão cancelar (o OCR do Docling
 só é usado nas páginas sem camada de texto); o envio de perguntas fica bloqueado até o documento estar disponível;

@@ -21,8 +21,12 @@ if errorlevel 1 (
   )
 )
 
+rem Configuracoes locais opcionais (preservadas pelo UPDATE.bat): linhas NOME=valor em brainlab.env
+if exist "brainlab.env" for /f "usebackq eol=# tokens=1,* delims==" %%A in ("brainlab.env") do set "%%A=%%B"
+
 .venv\Scripts\python.exe -m campanario_lab.cli doctor
 echo.
-echo Abrindo http://127.0.0.1:8765 ... (feche esta janela para encerrar)
+echo Iniciando o laboratorio (se ja estiver aberto, apenas abre o navegador)...
+echo Feche esta janela para encerrar.
 .venv\Scripts\python.exe -m campanario_lab.cli web --open
 pause

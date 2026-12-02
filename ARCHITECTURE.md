@@ -73,7 +73,9 @@ o mesmo pipeline de áudio em tempo real).
 |---|---|---|
 | `ToolSpec` (nome, descrição, parâmetros, saída, `fn`, `risk`, `capability`) | `core/contracts.py` | Toda capacidade de qualquer família é publicada assim. Não depende da biblioteca de agentes |
 | `Risk` = READ / COMPUTE / WRITE / EXTERNAL | `core/contracts.py` | Base das permissões. WRITE e EXTERNAL vão exigir aprovação (⏳ fila de aprovação) |
-| `ReasoningEngine.run(task, instructions, tools, check, on_event, max_steps, cancel=None)` | `core/contracts.py` | O laço. Implementação atual: `engines/smolagents_engine.py`. Trocável. `cancel` (sessão 4): pedido cooperativo de interrupção (qualquer objeto com `is_set()`) |
+| `ReasoningEngine.run(task, instructions, tools, check, on_event, max_steps, cancel=None, monitor=None)` | `core/contracts.py` | O laço. Implementação atual: `engines/smolagents_engine.py`. Trocável. `cancel` (sessão 4): pedido cooperativo de interrupção (qualquer objeto com `is_set()`). `monitor` (sessão 5): `RunMonitor` |
+| `RunMonitor.after_step(info) -> Advice(note, finalize, reason)` e `working_memory()` | `core/contracts.py`, `cognition/monitor.py` | Acompanha o PROCESSO (evidência nova, saída nova, erros, repetição, orçamento, contexto). A nota entra na observação do próximo passo; `finalize` pede ao motor uma síntese estruturada. Não decide conteúdo |
+| `EngineOutput(raw, steps, observations, reached_limit, token_usage, finalization, context)` | `core/contracts.py` | `finalization`: None (o modelo concluiu) ou `max_steps`/`stagnation`/`context`; `context`: janela, pico de prompt, chamadas, compactações, truncamentos |
 | `RunEvent` (step/tool/check/error/final) | `core/contracts.py` | Alimenta a interface, o diagnóstico, as avaliações e (no futuro) o Auto Forge |
 | `EvidenceLedger` | `core/evidence.py` | Registra o que foi lido ou executado de fato. A verificação só aceita o que está aqui |
 | `Answer` / `Claim` (tipos epistêmicos) | `cognition/answer.py` | Contrato de saída: documented, computed, inferred, estimate, hypothesis, unknown |
@@ -135,19 +137,36 @@ um fato documentado ausente do trecho citado.
 
 A verificação mecânica **não** decide se a conclusão segue das evidências. Para isso existe o **crítico semântico**
 (`cognition/critic.py`), um modelo revisor opcional e possivelmente diferente do principal: ele anota "supported /
-partial / unsupported" e não apaga nada. Se o limite de passos acabar com pendências, a resposta é entregue marcada
-como NÃO VERIFICADA, nunca descartada.
+partial / unsupported" e não apaga nada; desde a sessão 5 recebe também o **código executado**, para conferir
+fórmulas e premissas de afirmações `computed`.
 
-## 6. Gerenciamento de contexto (⏳ — risco principal para modelos locais)
+**Dados tabulares (sessão 5):** uma afirmação `documented` sobre tabela pode citar células de UMA linha
+(`"Bazuca III | 10d8 | x2"`): é aceita se todas as células estão na mesma linha da tabela lida; células de linhas
+diferentes continuam rejeitadas.
+
+**Finalização (sessão 5):** quando o orçamento acaba, a investigação estagna ou o contexto enche, o motor não aceita
+mais texto livre: monta a memória de trabalho (ids lidos com início do texto, buscas, últimas saídas), pede um
+`final_answer` estruturado, executa no sandbox e verifica (1 nova tentativa com o erro). Resposta parcial é
+permitida (lacunas, `unknown`); se ainda assim não vier verificável, é entregue marcada como NÃO VERIFICADA, nunca
+descartada nem inventada.
+
+## 6. Gerenciamento de contexto (◐ — risco principal para modelos locais)
 
 Medido: o prompt do agente começa com cerca de 3,2 mil tokens e cresce de 300 a 500 tokens por passo, mais as
-observações. Estratégias, em ordem de adoção:
-1. ✅ Ferramentas retornam resultados compactos (top-k, prévia de tabelas, tabelas completas só como DataFrame).
+observações. No registro real da sessão 5 (livro de 330 páginas) chegou a **16.296 de 16.384** tokens no passo 11 e
+a geração foi cortada. Estratégias, em ordem de adoção:
+1. ✅ Ferramentas retornam resultados compactos (top-k, prévia de tabelas, tabelas completas só como DataFrame);
+   desde a sessão 5: trechos já vistos abreviados, tabelas resumidas, `outline()`, saída do executor limitada.
 2. ✅ `num_ctx` sempre explícito (o Ollama trunca sem avisar).
+2b. ✅ (sessão 5) **Ajuste por chamada**: antes de cada chamada o motor estima os tokens (calibrado pelo
+   `prompt_eval_count` real) e compacta observações antigas → recentes → pensamentos antigos até caber em
+   `(janela − reserva de saída) × 0,92`, preservando ids citáveis. Cada chamada registra tokens de entrada/saída e
+   `truncated` (entrada + saída ≥ janela). Tokens **acumulados** (soma de todas as chamadas, custo) e **pico por
+   chamada** (o que precisa caber na janela) são registrados separadamente.
 3. ⏳ **Subtarefas com contexto próprio**: o núcleo chama o mesmo `ReasoningEngine` com um conjunto menor de
    ferramentas ("investigue a tabela X e devolva os números") e recebe só o resumo. É o mesmo motor, sem
    inteligência paralela.
-4. ⏳ Resumo de passos antigos quando passar de cerca de 70% da janela.
+4. ◐ Resumo de passos antigos: implementado como compactação mecânica (sessão 5); resumo semântico ainda ⏳.
 5. ⏳ Memória como ferramenta (`recall`), em vez de ser anexada ao prompt.
 
 ## 7. Memória e aprendizado contínuo (⏳ desenho)

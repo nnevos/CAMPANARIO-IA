@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 import re
 import sqlite3
 import threading
@@ -160,7 +159,11 @@ class KnowledgeStore:
         if self.embedder and new_chunks:
             if progress:
                 progress("embeddings", None, f"{result['chunks']} trechos")
-            self._embed(new_chunks, progress, cancel)
+            try:
+                self._embed(new_chunks, progress, cancel)
+            except Exception as exc:  # o documento ja esta disponivel pela busca lexical
+                result["warnings"] = list(result.get("warnings") or []) + [
+                    f"embeddings nao gerados ({type(exc).__name__}: {exc}); busca so lexical para este documento"]
         return result
 
     def _insert(self, parsed: ParsedDocument, sha: str, pages, written: list[Path]) -> tuple[dict, list]:
@@ -211,7 +214,9 @@ class KnowledgeStore:
             vecs = self.embedder([t for _, t in batch])
             self.db.executemany("INSERT OR REPLACE INTO embeddings VALUES(?,?,?)",
                                 [(cid, self.embed_model, json.dumps(v)) for (cid, _), v in zip(batch, vecs)])
-        self.db.commit()
+            self.db.commit()     # por lote: interrupcao preserva o que ja foi calculado
+        if progress and chunks:
+            progress("embeddings", 1.0, f"{len(chunks)} trechos")
 
     def delete_document(self, doc_id: int) -> bool:
         ids = [r[0] for r in self.db.execute("SELECT id FROM chunks WHERE doc_id=?", (doc_id,))]
@@ -313,21 +318,75 @@ class KnowledgeStore:
         args = (match, doc_id, k) if doc_id else (match, k)
         return [_hit(r, round(-r["s"], 4)) for r in self.db.execute(sql, args).fetchall()]
 
+    def _matrix(self):
+        """Matriz de embeddings normalizada em memoria (recarregada quando a quantidade muda)."""
+        import numpy as np
+
+        n = self.db.execute("SELECT COUNT(*) FROM embeddings WHERE model=?", (self.embed_model,)).fetchone()[0]
+        cache = getattr(self, "_emb_cache", None)
+        if cache is None or cache[0] != n:
+            rows = self.db.execute("SELECT e.chunk_id, c.doc_id, e.vec FROM embeddings e JOIN chunks c "
+                                   "ON c.id=e.chunk_id WHERE e.model=?", (self.embed_model,)).fetchall()
+            if not rows:
+                return None
+            m = np.array([json.loads(r["vec"]) for r in rows], dtype="float32")
+            m /= np.linalg.norm(m, axis=1, keepdims=True) + 1e-9
+            cache = (n, [r["chunk_id"] for r in rows], np.array([r["doc_id"] for r in rows]), m)
+            self._emb_cache = cache
+        return cache
+
     def _semantic(self, query: str, k: int, doc_id: int | None) -> list[Hit]:
-        rows = self.db.execute("""SELECT c.*, d.name doc, e.vec FROM embeddings e JOIN chunks c ON c.id=e.chunk_id
-            JOIN documents d ON d.id=c.doc_id""" + (" WHERE c.doc_id=?" if doc_id else ""),
-                               ((doc_id,) if doc_id else ())).fetchall()
-        if not rows:
+        import numpy as np
+
+        cache = self._matrix()
+        if cache is None:
             return []
-        qv = self.embedder([query])[0]
-        qn = math.sqrt(sum(x * x for x in qv)) or 1.0
-        scored = []
-        for r in rows:
-            v = json.loads(r["vec"])
-            vn = math.sqrt(sum(x * x for x in v)) or 1.0
-            scored.append((sum(a * b for a, b in zip(qv, v)) / (qn * vn), r))
-        scored.sort(key=lambda x: -x[0])
-        return [_hit(r, round(s, 4)) for s, r in scored[:k]]
+        _, ids, docs, m = cache
+        try:
+            qv = np.array(self.embedder([query])[0], dtype="float32")
+        except Exception:  # modelo de embedding indisponivel: segue so com BM25
+            return []
+        sims = m @ (qv / (np.linalg.norm(qv) + 1e-9))
+        if doc_id:
+            sims = np.where(docs == doc_id, sims, -2.0)
+        out = []
+        for i in np.argsort(-sims)[:k]:
+            if sims[i] <= -1.5:
+                break
+            h = self.chunk(ids[i])
+            if h:
+                h.score = round(float(sims[i]), 4)
+                out.append(h)
+        return out
+
+    def embedding_coverage(self) -> dict:
+        total = self.db.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]
+        done = self.db.execute("SELECT COUNT(*) FROM embeddings WHERE model=?", (self.embed_model,)).fetchone()[0] \
+            if self.embed_model else 0
+        return {"model": self.embed_model or None, "chunks": total, "embedded": done,
+                "enabled": bool(self.embedder)}
+
+    def embed_missing(self, progress=None, cancel=None) -> int:
+        """Gera embeddings para trechos que ainda nao tem (ex.: documentos importados antes de ativar)."""
+        if not self.embedder:
+            raise RuntimeError("nenhum modelo de embedding configurado")
+        rows = self.db.execute("SELECT id, text FROM chunks WHERE id NOT IN (SELECT chunk_id FROM embeddings "
+                               "WHERE model=?)", (self.embed_model,)).fetchall()
+        self._embed([(r["id"], r["text"]) for r in rows], progress, cancel)
+        return len(rows)
+
+    def outline(self, doc_id: int | None = None, query: str | None = None, limit: int = 80) -> list[dict]:
+        """Secoes/titulos na ordem do documento, com pagina inicial: navegacao por capitulos."""
+        rows = self.db.execute("SELECT doc_id, section, MIN(page) page, MIN(seq) seq, COUNT(*) n FROM chunks "
+                               "WHERE section IS NOT NULL AND section != ''" + (" AND doc_id=?" if doc_id else "")
+                               + " GROUP BY doc_id, section ORDER BY doc_id, seq",
+                               ((doc_id,) if doc_id else ())).fetchall()
+        out = [{"doc_id": r["doc_id"], "section": r["section"], "page": r["page"], "chunks": r["n"],
+                "first_chunk": f"d{r['doc_id']}:c{r['seq']}"} for r in rows]
+        if query:
+            terms = _terms(query)
+            out = [o for o in out if any(t in fold(o["section"]) for t in terms)]
+        return out[:limit]
 
 
 def _hit(r: sqlite3.Row, score: float) -> Hit:

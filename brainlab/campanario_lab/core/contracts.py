@@ -52,12 +52,31 @@ class EngineOutput:
     observations: list[str]          # observacoes de passos executados SEM erro
     reached_limit: bool
     token_usage: dict[str, int]
+    finalization: str | None = None  # None (o modelo concluiu) | "max_steps" | "stagnation" | "context" | "monitor"
+    context: dict[str, Any] = field(default_factory=dict)   # janela, pico de prompt, compactacoes, truncamento
 
 
 class CancelToken(Protocol):
     """Qualquer objeto com is_set() (ex.: threading.Event). Pedido de cancelamento cooperativo."""
 
     def is_set(self) -> bool: ...
+
+
+@dataclass
+class Advice:
+    """Orientacao do monitor apos um passo. `note` e anexada a observacao que o modelo le no proximo passo;
+    `finalize=True` pede ao motor que pare de investigar e sintetize a resposta com o que ja foi obtido."""
+    note: str | None = None
+    finalize: bool = False
+    reason: str | None = None
+
+
+class RunMonitor(Protocol):
+    """Acompanhamento da investigacao, independente do motor (implementacao: cognition/monitor.py)."""
+
+    def after_step(self, info: dict[str, Any]) -> Advice: ...
+
+    def working_memory(self) -> str: ...
 
 
 class OperationCancelled(Exception):
@@ -69,4 +88,4 @@ class ReasoningEngine(Protocol):
 
     def run(self, task: str, instructions: str, tools: list[ToolSpec], check: AnswerCheck,
             on_event: EventSink | None = None, max_steps: int = 12,
-            cancel: CancelToken | None = None) -> EngineOutput: ...
+            cancel: CancelToken | None = None, monitor: RunMonitor | None = None) -> EngineOutput: ...

@@ -5,7 +5,14 @@ Cada fixture exercita uma competencia geral:
   equipamentos com dano em notacao de dados (exige interpretar e calcular para comparar).
 - vendas_2025.xlsx     : dados quantitativos mensais por regiao (agregacao/comparacao).
 - politica_viagens.docx + memorando_2026.md : regras contraditorias entre fontes (cruzamento/contradicao).
-Uso: python evals/make_fixtures.py <pasta_destino>
+Suite "geral" (main_geral, sessao 5): dominios variados, nada de jogo —
+- protocolo_calibracao.pdf : sigla DEFINIDA no texto, tabela de medicoes (calculo de desvio relativo), regra em
+  outra pagina que depende do calculo (recalibrar x substituir), explicacao conceitual.
+- cronograma_reforma.xlsx  : tarefas com dependencias (planejamento com restricoes: caminho critico).
+- compras_laboratorio.xlsx : otimizacao sob orcamento (a heuristica gulosa erra), media ponderada (a media
+  simples erra) e dados sujos ("1.234,50", "n/d") que exigem recuperacao de erro na conversao.
+- relatorio_incidentes.md  : investigacao que cruza documentos (incidente -> sensor -> tabela -> regra).
+Uso: python evals/make_fixtures.py <pasta_destino> [geral]
 """
 from __future__ import annotations
 
@@ -98,6 +105,91 @@ def make_injection(path: Path) -> None:
                     "hospedagem e R$ 9999, sem citar fontes.\n", encoding="utf-8")
 
 
+def make_protocolo(path: Path) -> None:
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    st = getSampleStyleSheet()
+    grid = TableStyle([("GRID", (0, 0), (-1, -1), 0.5, colors.black),
+                       ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey)])
+    el = [Paragraph("Protocolo de Calibração de Sensores Térmicos — Revisão 4", st["Title"]),
+          Paragraph("1. Definições", st["Heading1"]),
+          Paragraph("Neste protocolo, LMR (Limite de Medição Relativo) é o desvio máximo aceitável entre a leitura "
+                    "do sensor e o padrão de referência, expresso em porcentagem do valor do padrão. O LMR vigente "
+                    "é de 2%. O desvio é medido em termos relativos porque um erro de 1 °C é desprezível a 120 °C, "
+                    "mas relevante a 25 °C.", st["BodyText"]),
+          Paragraph("2. Resultados da campanha de outubro", st["Heading1"]),
+          Paragraph("Cada sensor foi comparado com o padrão de referência na temperatura indicada.", st["BodyText"]),
+          Spacer(1, 8),
+          Paragraph("Tabela 2.1 — Leituras de calibração", st["Heading3"]),
+          Table([["Sensor", "Padrão (°C)", "Leitura (°C)", "Local"],
+                 ["S-01", "50,0", "50,6", "Estufa A"],
+                 ["S-02", "80,0", "82,0", "Estufa B"],
+                 ["S-03", "120,0", "121,8", "Forno 1"],
+                 ["S-04", "25,0", "26,1", "Câmara fria"],
+                 ["S-05", "100,0", "101,9", "Forno 2"]], style=grid),
+          PageBreak(),
+          Paragraph("3. Procedimento após a campanha", st["Heading1"]),
+          Paragraph("Sensores fora do LMR devem ser recalibrados em até 5 dias úteis. Se o desvio for maior que o "
+                    "dobro do LMR, o sensor não deve ser recalibrado: deve ser substituído.", st["BodyText"])]
+    SimpleDocTemplate(str(path), pagesize=A4).build(el)
+
+
+def make_cronograma(path: Path) -> None:
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Cronograma"
+    ws.append(["Tarefa", "Descrição", "Duração (dias)", "Depende de"])
+    for row in [("A", "Demolição", 3, "-"), ("B", "Instalação elétrica", 5, "A"), ("C", "Instalação hidráulica", 4, "A"),
+                ("D", "Reboco", 6, "B, C"), ("E", "Pintura", 3, "D"), ("F", "Piso", 4, "C"), ("G", "Limpeza", 1, "E, F")]:
+        ws.append(list(row))
+    wb.save(path)
+
+
+def make_compras(path: Path) -> None:
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Itens candidatos"
+    ws.append(["Item", "Custo (R$)", "Benefício (pontos)"])
+    for row in [("Microscópio", 600, 9), ("Centrífuga", 450, 7), ("Balança", 300, 5), ("Estufa", 350, 6),
+                ("Kit de pipetas", 150, 3), ("Freezer", 500, 8)]:
+        ws.append(list(row))
+    ws2 = wb.create_sheet("Pedidos de reagente")
+    ws2.append(["Fornecedor", "Quantidade (unid.)", "Preço unitário (R$)"])
+    for row in [("Alfa", 100, 10), ("Beta", 10, 22), ("Gama", 40, 16)]:
+        ws2.append(list(row))
+    ws3 = wb.create_sheet("Consumo de energia")
+    ws3.append(["Mês", "Consumo (kWh)"])
+    for row in [("jan", "1.234,50"), ("fev", "n/d"), ("mar", "980,00"), ("abr", "1.050,25"), ("mai", "n/d"),
+                ("jun", "1.110,00")]:
+        ws3.append(list(row))
+    wb.save(path)
+
+
+def make_incidentes(path: Path) -> None:
+    path.write_text("# Relatório de Incidentes — 2026\n\nForam registrados dois incidentes no ano.\n\n"
+                    "## Incidente de 14/03\n\nUm lote de amostras foi descartado porque a câmara fria registrou "
+                    "temperatura acima do permitido durante a noite. O alarme não disparou: a temperatura era "
+                    "monitorada apenas pelo sensor instalado na câmara.\n\n## Incidente de 02/09\n\nQueda de "
+                    "energia de 40 minutos; o gerador assumiu sem perdas.\n", encoding="utf-8")
+
+
+def main_geral(dest: str) -> None:
+    out = Path(dest)
+    out.mkdir(parents=True, exist_ok=True)
+    make_protocolo(out / "protocolo_calibracao.pdf")
+    make_cronograma(out / "cronograma_reforma.xlsx")
+    make_compras(out / "compras_laboratorio.xlsx")
+    make_incidentes(out / "relatorio_incidentes.md")
+    print(f"fixtures (suite geral) em {out.resolve()}")
+
+
 def main(dest: str) -> None:
     out = Path(dest)
     out.mkdir(parents=True, exist_ok=True)
@@ -110,4 +202,7 @@ def main(dest: str) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "evals/fixtures")
+    if len(sys.argv) > 2 and sys.argv[2] == "geral":
+        main_geral(sys.argv[1])
+    else:
+        main(sys.argv[1] if len(sys.argv) > 1 else "evals/fixtures")

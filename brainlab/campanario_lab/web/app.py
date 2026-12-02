@@ -45,10 +45,11 @@ class AskIn(BaseModel):
 
 class EvalIn(BaseModel):
     models: list[str]
-    suite: str = "controlada"           # controlada (documentos de teste gerados) | base (documentos importados)
-    cases: list[str] | None = None      # ids da suite controlada
+    suite: str = "controlada"           # controlada | geral (documentos de teste gerados) | base (importados)
+    cases: list[str] | None = None      # ids da suite controlada/geral
     custom_cases: list[dict] | None = None   # casos reais (mesmo formato de evals/cases.json)
     critic: str | None = None
+    repeat: int = 1                     # repeticoes de cada caso por modelo (consistencia)
 
 
 class PullIn(BaseModel):
@@ -120,6 +121,11 @@ def create_app(cfg: LabConfig | None = None, brain_factory: Callable[..., Any] |
     factory = brain_factory or (lambda model, critic: make_brain(cfg, store, resolve_model(model), critic))
     app = FastAPI(title="Campanario Brain Lab")
 
+    @app.get("/api/whoami")
+    def whoami():
+        import os
+        return {"app": "campanario-brainlab", "pid": os.getpid(), "data_dir": str(cfg.data_dir.resolve())}
+
     @app.get("/api/health")
     def health():
         from ..shared.health import check
@@ -137,7 +143,7 @@ def create_app(cfg: LabConfig | None = None, brain_factory: Callable[..., Any] |
     def cases():
         from .. import evaluation
         tpl = evaluation.EVALS / "real_cases.template.json"
-        return {"controlled": evaluation.load_cases(),
+        return {"controlled": evaluation.load_cases(), "general": evaluation.load_cases(suite="geral"),
                 "real_template": json.loads(tpl.read_text(encoding="utf-8")) if tpl.exists() else []}
 
     @app.get("/", response_class=HTMLResponse)
@@ -182,7 +188,7 @@ def create_app(cfg: LabConfig | None = None, brain_factory: Callable[..., Any] |
                 raise ImportCancelled()
             store.update_import(import_id, status="processing", stage="iniciando", started=time.time())
             try:
-                res = store.add_file(dest, progress=progress, cancel=cancel)
+                res = store.add_file(dest, prefer_docling=cfg.prefer_docling, progress=progress, cancel=cancel)
             except ImportCancelled:
                 store.update_import(import_id, status="cancelled", stage="cancelada", finished=time.time(),
                                     error="cancelada pelo usuario")
@@ -233,6 +239,24 @@ def create_app(cfg: LabConfig | None = None, brain_factory: Callable[..., Any] |
             return await run_in_threadpool(import_work, import_id, dest, name, None)
         except Exception as exc:
             raise HTTPException(422, f"falha ao processar {name}: {type(exc).__name__}: {exc}") from exc
+
+    @app.get("/api/embeddings")
+    def embeddings():
+        return store.embedding_coverage()
+
+    @app.post("/api/embeddings")
+    def build_embeddings():
+        if not store.embedder:
+            raise HTTPException(400, "nenhum modelo de embedding instalado no Ollama (ex.: ollama pull "
+                                     "embeddinggemma) ou BRAINLAB_EMBED_MODEL=off")
+
+        def work(job: Job):
+            def progress(stage, fraction, detail=""):
+                job.emit("import", {"stage": stage, "fraction": fraction, "detail": detail})
+            with import_lock:
+                n = store.embed_missing(progress=progress, cancel=job.cancel)
+            return {**store.embedding_coverage(), "processed": n}
+        return start("embeddings", work, use_lock=False, title="busca semantica")
 
     @app.delete("/api/docs/{doc_id}")
     def delete(doc_id: int):
@@ -349,15 +373,24 @@ def create_app(cfg: LabConfig | None = None, brain_factory: Callable[..., Any] |
     def run_eval(body: EvalIn):
         from .. import evaluation
 
-        if body.suite not in ("controlada", "base"):
-            raise HTTPException(400, "suite deve ser 'controlada' ou 'base'")
+        if body.suite not in ("controlada", "geral", "base"):
+            raise HTTPException(400, "suite deve ser 'controlada', 'geral' ou 'base'")
+        if not 1 <= body.repeat <= 20:
+            raise HTTPException(400, "repeticoes devem estar entre 1 e 20")
         if body.suite == "base" and not body.custom_cases:
-            raise HTTPException(400, "a suite 'base' exige casos (custom_cases) com o que a resposta deve conter")
+            raise HTTPException(400, "a suite 'base' exige casos (custom_cases): com gabarito (must_include) ou marcados como exploratory")
         if not body.models:
             raise HTTPException(400, "escolha ao menos um modelo")
         for c in body.custom_cases or []:
-            if not c.get("id") or not c.get("question"):
+            if not isinstance(c, dict) or not c.get("id") or not c.get("question"):
                 raise HTTPException(400, "cada caso precisa de 'id' e 'question'")
+        fixed_suite = "geral" if body.suite == "geral" else "controlada"
+        chosen = body.custom_cases or evaluation.load_cases(None, body.cases, suite=fixed_suite)
+        problems = evaluation.validate_cases(chosen)
+        if problems:      # gabarito de modelo nao preenchido etc.: nao roda (nao pontuar contra texto falso)
+            raise HTTPException(400, "casos invalidos: " + "; ".join(problems[:8]))
+        if not chosen:
+            raise HTTPException(400, "nenhum caso selecionado")
         if body.suite == "base" and not store.documents() and not store.active_imports():
             raise HTTPException(400, "a base esta vazia: importe documentos antes de rodar casos reais")
 
@@ -368,7 +401,7 @@ def create_app(cfg: LabConfig | None = None, brain_factory: Callable[..., Any] |
                         return {"status": "cancelled"}
                     job.emit("eval", {"phase": "prepare", "msg": "aguardando importacoes terminarem"})
                     time.sleep(1)
-            cases = body.custom_cases or evaluation.load_cases(None, body.cases)
+            cases = chosen
             factory_ = None
             if eval_brain_factory is not None:     # cerebros injetados (testes) podem nao aceitar cancel
                 def factory_(c_, s_, m_, cr_):
@@ -380,8 +413,9 @@ def create_app(cfg: LabConfig | None = None, brain_factory: Callable[..., Any] |
                     return _Compat()
             return evaluation.run(cfg, body.models, cases, None, body.critic,
                                   on_progress=lambda e: job.emit("eval", e),
-                                  use_current_base=body.suite == "base", brain_factory=factory_, cancel=job.cancel)
-        label = f"benchmark {body.suite}: {', '.join(body.models)}"
+                                  use_current_base=body.suite == "base", brain_factory=factory_, cancel=job.cancel,
+                                  repeat=body.repeat, suite=fixed_suite)
+        label = f"benchmark {body.suite}: {', '.join(body.models)}" + (f" ×{body.repeat}" if body.repeat > 1 else "")
         return start("eval", work, title=label)
 
     def eval_dir(eid: str) -> Path:

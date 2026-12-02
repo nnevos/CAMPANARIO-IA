@@ -63,10 +63,20 @@ echo.
 echo [5/5] Verificando o ambiente...
 .venv\Scripts\python.exe -m campanario_lab.cli doctor
 echo.
-echo Rodando testes automaticos (sem modelo de linguagem)...
+echo Rodando testes de infraestrutura (sem modelo de linguagem; nao medem inteligencia)...
 .venv\Scripts\python.exe -m pytest -q -p no:cacheprovider
+if errorlevel 1 (
+  echo.
+  echo ============================================================
+  echo  ATENCAO: a instalacao terminou, mas HA TESTES REPROVADOS.
+  echo  O laboratorio pode abrir, porem algo nao funciona como esperado.
+  echo  Copie as linhas FAILED acima e envie junto com o diagnostico.
+  echo ============================================================
+  pause
+  exit /b 2
+)
 echo.
-echo Instalacao concluida. Para usar: START.bat
+echo Instalacao concluida e testes de infraestrutura aprovados. Para usar: START.bat
 pause
 exit /b 0
 

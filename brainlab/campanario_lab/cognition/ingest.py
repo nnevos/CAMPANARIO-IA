@@ -12,6 +12,7 @@ Motores (em ordem):
 from __future__ import annotations
 
 import logging
+import warnings
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -154,8 +155,23 @@ def _docling_converter(ocr: bool):
     return _CONVERTERS[ocr]
 
 
+def _table_title(item, conv, last_text: tuple[str, int | None] | None, page, section) -> str | None:
+    """Titulo da tabela com a mesma regra do caminho pdfplumber: legenda do Docling; senao a linha curta
+    imediatamente anterior na mesma pagina; senao a secao. Assim os metadados nao dependem do extrator."""
+    try:
+        cap = (item.caption_text(conv) or "").strip()
+    except Exception:  # API varia entre versoes do docling-core
+        cap = ""
+    if cap:
+        return cap[:200]
+    if last_text and last_text[1] == page and 0 < len(last_text[0]) <= 120:
+        return last_text[0]
+    return section
+
+
 def _docling_blocks(conv, section: str | None) -> tuple[list[Block], str | None]:
     blocks: list[Block] = []
+    last_text: tuple[str, int | None] | None = None
     for item, _level in conv.iterate_items():
         label = str(getattr(item, "label", ""))
         page = item.prov[0].page_no if getattr(item, "prov", None) else None
@@ -166,11 +182,14 @@ def _docling_blocks(conv, section: str | None) -> tuple[list[Block], str | None]
                 df = item.export_to_dataframe()
             if df is not None and not df.empty:
                 df.columns = [str(c) for c in df.columns]
-                blocks.append(Block("table", df_to_markdown(df), page, section, df.astype(str), title=section))
+                title = _table_title(item, conv, last_text, page, section)
+                blocks.append(Block("table", df_to_markdown(df), page, section, df.astype(str), title=title))
+            last_text = None
         elif getattr(item, "text", None):
             if "section_header" in label or "title" in label:
                 section = item.text.strip()
             blocks.append(Block("text", item.text, page, section))
+            last_text = (item.text.strip(), page)
     return blocks, section
 
 
@@ -236,7 +255,10 @@ def _pdf(path: Path, prefer_docling: bool, progress: Progress, cancel) -> Parsed
         if docling_ok:
             try:
                 logging.getLogger("RapidOCR").setLevel(logging.ERROR)  # avisos de "resultado vazio" sao ruido
-                res = _docling_converter(need_ocr).convert(str(path), page_range=(start, end), raises_on_error=False)
+                with warnings.catch_warnings():   # avisos de depreciacao internos do Docling (nao do nosso uso)
+                    warnings.filterwarnings("ignore", category=DeprecationWarning)
+                    res = _docling_converter(need_ocr).convert(str(path), page_range=(start, end),
+                                                               raises_on_error=False)
                 if str(getattr(res, "status", "")).lower().endswith(("success", "partial_success")):
                     blocks, section = _docling_blocks(res.document, section)
                     doc.blocks.extend(blocks)

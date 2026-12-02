@@ -69,6 +69,14 @@ def _jsonable(x):
         return repr(x)[:20000]
 
 
+def _names(ex, tools) -> list[str]:
+    """Variaveis do usuario existentes apos a execucao (para orientar a recuperacao de erros)."""
+    try:
+        return sorted(k for k in getattr(ex, "state", {}) if not k.startswith("_") and k not in tools)[:60]
+    except Exception:  # noqa: BLE001
+        return []
+
+
 def main(conn, authorized_imports: list[str], memory_mb: int, cpu_seconds: int) -> None:
     import pandas  # noqa: F401  (carregado antes do endurecimento para que o patch o alcance)
     harden(memory_mb, cpu_seconds)
@@ -87,6 +95,7 @@ def main(conn, authorized_imports: list[str], memory_mb: int, cpu_seconds: int) 
         proxy.__name__ = name
         return proxy
 
+    tools: dict = {}
     while True:
         msg = json.loads(conn.recv_bytes())
         if msg["type"] == "tools":
@@ -99,10 +108,11 @@ def main(conn, authorized_imports: list[str], memory_mb: int, cpu_seconds: int) 
             try:
                 out = ex(msg["code"])
                 conn.send_bytes(json.dumps({"type": "result", "output": _jsonable(out.output),
-                                            "logs": str(out.logs), "is_final_answer": out.is_final_answer}).encode())
+                                            "logs": str(out.logs), "is_final_answer": out.is_final_answer,
+                                            "names": _names(ex, tools)}).encode())
             except BaseException as exc:  # noqa: BLE001  - inclui erros do interpretador
                 logs = str(ex.state.get("_print_outputs", "")) if hasattr(ex, "state") else ""
                 conn.send_bytes(json.dumps({"type": "error", "message": f"{type(exc).__name__}: {exc}",
-                                            "logs": logs}).encode())
+                                            "logs": logs, "names": _names(ex, tools)}).encode())
         elif msg["type"] == "stop":
             return

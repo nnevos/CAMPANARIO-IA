@@ -16,12 +16,53 @@ from .shared.config import LabConfig
 from .shared.llm import OllamaModel, ollama_available, ollama_embed
 
 
+def resolve_embed_model(cfg: LabConfig) -> str:
+    """'auto' -> primeiro modelo de embedding instalado no Ollama (ou nenhum). 'off'/'' -> nenhum."""
+    name = (cfg.embed_model or "").strip()
+    if name.lower() in ("", "off", "none", "0"):
+        return ""
+    if name.lower() != "auto":
+        return name
+    from .shared import models as mreg
+    names = [m["name"] for m in mreg.installed(cfg) if "embed" in m["name"].lower()]
+    return names[0] if names else ""
+
+
 def open_store(cfg: LabConfig):
     from .cognition.store import KnowledgeStore
 
-    embedder = ((lambda texts: ollama_embed(cfg.ollama_url, cfg.embed_model, texts))
-                if cfg.embed_model else None)
-    return KnowledgeStore(cfg.db_path, embedder=embedder, embed_model=cfg.embed_model)
+    model = resolve_embed_model(cfg)
+    embedder = (lambda texts: ollama_embed(cfg.ollama_url, model, texts)) if model else None
+    return KnowledgeStore(cfg.db_path, embedder=embedder, embed_model=model)
+
+
+def port_state(host: str, port: int) -> str:
+    """'free' | 'brainlab' (uma instancia deste laboratorio responde) | 'other' (outro programa). Nao encerra nada."""
+    import socket
+
+    import httpx
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        try:
+            s.bind((host, port))
+            return "free"
+        except OSError:
+            pass
+    try:
+        r = httpx.get(f"http://{host}:{port}/api/whoami", timeout=2)
+        if r.status_code == 200 and r.json().get("app") == "campanario-brainlab":
+            return "brainlab"
+    except (httpx.HTTPError, ValueError):
+        pass
+    return "other"
+
+
+def choose_port(host: str, port: int, tries: int = 10) -> tuple[int, str]:
+    for p in range(port, port + tries + 1):
+        st = port_state(host, p)
+        if st in ("free", "brainlab"):
+            return p, st
+    return port, "none"
 
 
 def make_model(cfg: LabConfig, name: str | None = None) -> OllamaModel:
@@ -99,7 +140,8 @@ def main(argv: list[str] | None = None) -> int:
                 pct = f" {fraction:.0%}" if fraction is not None else ""
                 print(f"  {f.name}: {stage}{pct} {detail} ({time.time() - t0:.0f}s)", flush=True)
             try:
-                res = store.add_file(f, prefer_docling=not a.no_docling, progress=progress)
+                res = store.add_file(f, prefer_docling=cfg.prefer_docling and not a.no_docling,
+                                     progress=progress)
                 for w in res.get("warnings") or []:
                     print("  AVISO:", w)
                 print(f.name, {k: res.get(k) for k in ("doc_id", "status", "engine", "chunks", "tables")})
@@ -121,12 +163,24 @@ def main(argv: list[str] | None = None) -> int:
 
         from .web.app import create_app
 
+        import webbrowser
+
+        port, state = choose_port(a.host, a.port)
+        if state == "brainlab":
+            print(f"O Brain Lab ja esta aberto em http://{a.host}:{port} (outra janela). Abrindo o navegador...")
+            if a.open:
+                webbrowser.open(f"http://{a.host}:{port}")
+            return 0
+        if state == "none":
+            print(f"ERRO: portas {a.port}-{a.port + 10} ocupadas por outros programas. Use --port.")
+            return 1
+        if port != a.port:
+            print(f"A porta {a.port} esta em uso por outro programa (nao foi encerrado). Usando a porta {port}.")
         if a.open:
             import threading
-            import webbrowser
-            threading.Timer(2.0, lambda: webbrowser.open(f"http://{a.host}:{a.port}")).start()
-        print(f"Brain Lab em http://{a.host}:{a.port}  (Ctrl+C para encerrar)")
-        uvicorn.run(create_app(cfg), host=a.host, port=a.port, log_level="warning")
+            threading.Timer(2.0, lambda: webbrowser.open(f"http://{a.host}:{port}")).start()
+        print(f"Brain Lab em http://{a.host}:{port}  (Ctrl+C para encerrar)")
+        uvicorn.run(create_app(cfg), host=a.host, port=port, log_level="warning")
         return 0
     if a.cmd == "ask":
         if not ollama_available(cfg.ollama_url):

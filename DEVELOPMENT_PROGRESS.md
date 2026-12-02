@@ -4,7 +4,76 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Implementação anterior (R3.23, `src/campanario/`) preservada intacta como referência/legado.
 
-## Estado atual (sessão 8 — 02/12/2026): reavaliação estrutural
+## Estado atual (sessão 8b — 02/12/2026): primeiro piloto real do experimento de viabilidade
+
+**Origem:** pasta `20261202-200943` enviada pelo usuário: gpt-oss:20b, Ollama, num_ctx 32768, 1 repetição, 4 braços,
+Windows 11, código `531fa80eaf`. A pasta `20261202-200644` (qwen3.5:9b) tem só 1 caso: foi interrompida.
+
+**Tipo de evidência:** execução **com modelo real**, uma repetição, pontuação **automática** (presença de termos e valores).
+A avaliação cega (`notas.csv`) ainda não foi preenchida. É um **piloto**, não o E1/E2 completo.
+
+**Repontuado com o kit 8b, sem rerodar e com as mesmas respostas:**
+
+| braço | geral | documentos | total | válidas | tempo médio | falhas de infra |
+|---|---|---|---|---|---|---|
+| bare | 13/14 | 1/14 | 14/28 | 14/28 | 19,1 s | 0 |
+| contexto | — | 13/14 | 13/14 | 13/14 | 7,1 s | 0 |
+| nucleo | 10/14 | 8/14 | 18/28 | **18/21** | 5,0 s | 7 (HTTP 500) |
+| brainlab | 7/14 | 1/14 | 8/28 | 6/12 | 25,1 s | 16 (formato; **braço inválido**) |
+
+**Leitura honesta:**
+- **Sem documentos, o modelo puro é forte** (13/14 no geral, inclusive 1229 primos e juros compostos). Com documentos ele
+  inventa: no `bare` acertou 1 de 14, e esse 1 foi o caso de ausência. Isso confirma C1: o problema era o arcabouço, não o
+  conhecimento do modelo.
+- **`contexto` (documentos inteiros no prompt) acertou 13 de 14 em 7 s.** As fixtures são pequenas e cabem na janela, então
+  esse braço é o teto para elas, não para o livro real (E3).
+- **`nucleo` acertou 18 de 21 execuções válidas.** As 7 falhas de infra são HTTP 500 do Ollama, todas em casos que exigiam
+  cálculo, e houve **zero** chamadas bem-sucedidas à ferramenta `python` no piloto inteiro. A causa provável (não
+  confirmada, porque o corpo do erro não foi gravado) é a colisão do nome `python` com a ferramenta nativa `python` do
+  gpt-oss, que recebe código cru, não JSON.
+- **`brainlab` não mede o gpt-oss:** o CodeAgent escreve `list_documents()` como texto e o renderizador harmony do Ollama
+  tenta interpretá-lo como chamada de ferramenta, o que dá 500. Não comparar.
+- **Erros reais de conteúdo:**
+  - `contradicao_fontes` (contexto e nucleo): deu só 420 e ignorou o conflito com 350;
+  - `nucleo/multiplos_requisitos`: respondeu "não possuo informações" sem consultar os documentos;
+  - `g_plano_estudos`: o plano usa uma tabela com "**1**" em vez de "semana 1", o que é provável falso negativo do
+    pontuador e precisa da nota humana.
+- **Mudaram na repontuação (3):** o modelo escreveu "S‑04" com hífen não separável (U+2011). Isso é falso negativo do
+  pontuador, não do modelo.
+
+**Correções do kit (infraestrutura do experimento, não do Brain Lab):**
+- A ferramenta `python` do núcleo passou a se chamar `executar_python`, para não colidir com a nativa do gpt-oss.
+- Erros HTTP agora guardam a mensagem do servidor.
+- Quando o servidor rejeita o formato da chamada de ferramenta, o núcleo tenta de novo até 2 vezes, com um aviso genérico.
+  Cada rejeição é **contada** (`format_errors`), não escondida.
+- A pontuação normaliza traços Unicode e espaços especiais na resposta. Os gabaritos não mudaram.
+- O relatório separa "total ok" de "válidas ok", conta falhas de infra (formato/outro), marca ⚡ por caso e marca o braço
+  como **incompatível** quando metade ou mais das execuções cai por formato.
+- `--repontuar PASTA` recalcula a pontuação a partir de `runs/*.json` e guarda o original em `report.orig.json`.
+- Testes:
+  - `test_viability.py` ganhou 2 testes de infraestrutura com servidor falso (500 de formato com nova tentativa;
+    traços, classificação e repontuação);
+  - total 129/129.
+- Risco registrado: renomear a ferramenta muda o braço `nucleo` entre o piloto e a próxima rodada. As duas não são
+  diretamente comparáveis no braço `nucleo`.
+
+**Não feito, de propósito:** não mexi no prompt do núcleo por causa de `multiplos_requisitos`. Um caso só é pouca evidência
+e correr atrás dele seria sobreajuste. Fica para a análise do E1/E2 completo.
+
+### Próxima tarefa prioritária (sessão 8b)
+1. Atualizar e rerodar o gpt-oss **sem o braço brainlab**:
+   ```bash
+   VIABILIDADE.bat gpt-oss:20b bare,contexto,nucleo
+   ```
+   Confira no relatório "rejeições de formato" e "erros infra".
+2. Rodar o qwen3.5:9b **completo**, com os 4 braços (o piloto foi interrompido no 1º caso):
+   ```bash
+   VIABILIDADE.bat qwen3.5:9b
+   ```
+3. Preencher `notas.csv` nas duas pastas e enviá-las em ZIP.
+4. Depois disso seguem o E2 com um MoE maior e o E3 com o livro real, como na sessão 8.
+
+## Estado anterior (sessão 8 — 02/12/2026): reavaliação estrutural
 
 **Leia `ARCHITECTURE_REVIEW.md` antes de qualquer trabalho.** O projeto está num **ponto de decisão**. Até o experimento de
 viabilidade rodar com modelos reais, não se acrescentam mecanismos ao Brain Lab.

@@ -15,6 +15,20 @@ from dataclasses import dataclass, field
 import httpx
 
 
+class ServerFormatError(RuntimeError):
+    """O servidor de modelos rejeitou a geracao por formato de chamada de ferramenta invalido."""
+
+
+def _raise_for(r: httpx.Response) -> None:
+    """Como raise_for_status, mas preserva a MENSAGEM do servidor (antes so aparecia 'HTTP 500')."""
+    if r.status_code < 400:
+        return
+    body = (r.text or "")[:600]
+    if "tool call" in body.lower() or "parsing tool" in body.lower():
+        raise ServerFormatError(f"HTTP {r.status_code}: {body}")
+    raise RuntimeError(f"HTTP {r.status_code}: {body}")
+
+
 @dataclass
 class ToolCall:
     id: str
@@ -65,7 +79,7 @@ class OllamaBackend:
             payload["think"] = self.think
         t0 = time.monotonic()
         r = httpx.post(f"{self.url}/api/chat", json=payload, timeout=self.timeout)
-        r.raise_for_status()
+        _raise_for(r)
         d = r.json()
         msg = d.get("message") or {}
         calls = [ToolCall(id=c.get("id") or uuid.uuid4().hex[:8], name=(c.get("function") or {}).get("name", ""),
@@ -104,7 +118,7 @@ class OpenAIBackend:
         t0 = time.monotonic()
         r = httpx.post(f"{self.url}/v1/chat/completions", json=payload, timeout=self.timeout,
                        headers={"Authorization": f"Bearer {self.api_key}"})
-        r.raise_for_status()
+        _raise_for(r)
         d = r.json()
         msg = (d.get("choices") or [{}])[0].get("message") or {}
         calls = [ToolCall(id=c.get("id") or uuid.uuid4().hex[:8], name=(c.get("function") or {}).get("name", ""),

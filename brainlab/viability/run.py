@@ -58,14 +58,26 @@ def load_cases(path: Path = HERE / "cases.json", only: list[str] | None = None) 
     return cases
 
 
+_DASHES = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe63\uff0d"), "-")
+_SPACES = dict.fromkeys(map(ord, "\u00a0\u202f\u2007\u2009\u200a"), " ")
+
+
+def normalize_text(text: str) -> str:
+    """Normalizacao tipografica antes da comparacao: tracos Unicode (U+2011 etc.) viram '-', espacos especiais viram
+    espaco comum. Motivo registrado: no piloto real o modelo escreveu 'S\u201104' e a pontuacao deu falso negativo.
+    Nao altera gabaritos; so iguala grafias equivalentes da RESPOSTA."""
+    return (text or "").translate(_DASHES).translate(_SPACES)
+
+
 def content_score(case: dict, text: str) -> dict:
     """Mesmo criterio de conteudo do benchmark (requisitos, valores com tolerancia, termos proibidos), SEM exigir
     a verificacao interna do Brain Lab: aqui se compara a RESPOSTA entregue, igual para todos os bracos."""
     if is_exploratory(case):
         return {"ok": None, "score": None, "requirements": {}, "wrong": []}
-    t = fold(text or "")
+    text = normalize_text(text)
+    t = fold(text)
     reqs = {r["id"]: any(fold(x) in t for x in r["any"]) for r in case_requirements(case)}
-    nums = _answer_numbers(text or "")
+    nums = _answer_numbers(text)
     for v in case.get("expected_values") or []:
         tol = float(v.get("tol", 0.01))
         reqs[f"valor:{v.get('id')}"] = any(abs(n - float(v["value"])) <= tol + 1e-9 for n in nums)
@@ -185,7 +197,9 @@ def execute(args, cfg: LabConfig, log=print, backend_factory=None) -> Path:
                                  "domain": case.get("domain", ""), "rep": rep, **sc, "status": res.status,
                                  "seconds": round(res.seconds, 1), "calls": res.calls, "tokens_in": res.tokens_in,
                                  "tokens_out": res.tokens_out, "tools": len(res.tool_calls),
-                                 "tool_errors": res.tool_errors, "grounding": res.grounding, "error": res.error,
+                                 "tool_errors": res.tool_errors, "format_errors": res.format_errors,
+                                 "infra": infra_kind(res.status, res.error), "grounding": res.grounding,
+                                 "error": res.error,
                                  "question": case["question"], "answer_text": res.answer_text, "run": name})
                     _write(out, state, rows)
                     log(f"      -> {'OK' if sc['ok'] else ('exploratorio' if sc['ok'] is None else 'falhou')} "
@@ -218,6 +232,15 @@ def _environment(cfg: LabConfig, args) -> dict:
 
 
 # ---------------------------------------------------------------------- relatorios
+def infra_kind(status: str, error: str | None) -> str | None:
+    """Classifica falhas de INFRAESTRUTURA (a execucao nao produziu resposta), separadas de resposta errada.
+    'formato': o servidor rejeitou a chamada de ferramenta do modelo (incompatibilidade modelo+servidor+braco)."""
+    if status != "error":
+        return None
+    e = (error or "").lower()
+    return "formato" if ("tool call" in e or "parsing tool" in e) else "outro"
+
+
 def summarize(rows: list[dict]) -> list[dict]:
     out = []
     keys = sorted({(r["model"], r["arm"]) for r in rows}, key=lambda k: (k[0], ARMS.index(k[1])))
@@ -229,6 +252,14 @@ def summarize(rows: list[dict]) -> list[dict]:
             tag = g or "total"
             line[f"{tag}_ok"] = f"{sum(1 for r in sub if r['ok'])}/{len(sub)}" if sub else "-"
             line[f"{tag}_score"] = round(sum(r["score"] for r in sub) / len(sub), 2) if sub else None
+        valid = [r for r in rs if r["ok"] is not None and r["status"] != "error"]
+        line["validas_ok"] = f"{sum(1 for r in valid if r['ok'])}/{len(valid)}" if valid else "-"
+        kinds = [r.get("infra") or infra_kind(r["status"], r.get("error")) for r in rs]
+        line["infra_formato"] = kinds.count("formato")
+        line["infra_outro"] = kinds.count("outro")
+        line["format_errors"] = sum(r.get("format_errors", 0) for r in rs)
+        # braco invalido para o modelo: metade ou mais das execucoes caiu por formato de tool-call no servidor
+        line["incompativel"] = line["infra_formato"] * 2 >= len(rs)
         line["seconds"] = round(sum(r["seconds"] for r in rs) / len(rs), 1)
         line["calls"] = round(sum(r["calls"] for r in rs) / len(rs), 1)
         line["tokens_in"] = round(sum(r["tokens_in"] for r in rs) / len(rs))
@@ -249,13 +280,22 @@ def to_markdown(state: dict, rows: list[dict]) -> str:
          "", "Pontuação automática = conteúdo da resposta entregue (requisitos, valores, termos proibidos). É "
          "tolerante (presença de termo ≠ resposta correta): a **avaliação cega** decide qualidade. Exploratórios "
          "não entram na pontuação automática.", "",
-         "| modelo | braço | geral ok | geral pont. | docs ok | docs pont. | total ok | tempo médio (s) | chamadas | "
-         "tokens entrada | erros | limite | erros de ferramenta |",
-         "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+         "`total ok` conta execuções que falharam por infraestrutura como erradas; `válidas ok` exclui essas "
+         "execuções (erro do servidor/ambiente, sem resposta). `erros infra` = formato de tool-call rejeitado pelo "
+         "servidor / outros. `rejeições de formato` conta também as que se recuperaram na nova tentativa.", "",
+         "| modelo | braço | geral ok | geral pont. | docs ok | docs pont. | total ok | válidas ok | tempo médio (s) | "
+         "chamadas | tokens entrada | erros infra (formato/outro) | rejeições de formato | limite | "
+         "erros de ferramenta |",
+         "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for x in s:
-        L.append(f"| {x['model']} | {x['arm']} | {x['geral_ok']} | {x['geral_score']} | {x['documentos_ok']} | "
-                 f"{x['documentos_score']} | {x['total_ok']} | {x['seconds']} | {x['calls']} | {x['tokens_in']} | "
-                 f"{x['errors']} | {x['step_limit']} | {x['tool_errors']} |")
+        flag = " ⚠ incompatível" if x["incompativel"] else ""
+        L.append(f"| {x['model']} | {x['arm']}{flag} | {x['geral_ok']} | {x['geral_score']} | {x['documentos_ok']} | "
+                 f"{x['documentos_score']} | {x['total_ok']} | {x['validas_ok']} | {x['seconds']} | {x['calls']} | "
+                 f"{x['tokens_in']} | {x['infra_formato']}/{x['infra_outro']} | {x['format_errors']} | "
+                 f"{x['step_limit']} | {x['tool_errors']} |")
+    if any(x["incompativel"] for x in s):
+        L += ["", "⚠ **incompatível**: metade ou mais das execuções do braço falhou porque o servidor não conseguiu "
+              "interpretar a chamada de ferramenta do modelo. O resultado desse braço não mede o modelo; não compare."]
     if state.get("skipped_models"):
         L += ["", f"Modelos pulados (não instalados): {', '.join(state['skipped_models'])}"]
     if state.get("contexto_truncado"):
@@ -268,9 +308,14 @@ def to_markdown(state: dict, rows: list[dict]) -> str:
         cells = []
         for m, a in cols:
             rs = [r for r in rows if r["id"] == cid and r["model"] == m and r["arm"] == a]
-            cells.append(" ".join("—" if r["ok"] is None else ("✔" if r["ok"] else "✘") for r in rs) or " ")
+            cells.append(" ".join("—" if r["ok"] is None else ("✔" if r["ok"] else ("⚡" if r["status"] == "error"
+                                                                                     else "✘")) for r in rs) or " ")
         grp = next(r["group"] for r in rows if r["id"] == cid)
         L.append(f"| {cid} | {grp} | " + " | ".join(cells) + " |")
+    L += ["", "✔ correto · ✘ resposta errada/incompleta · ⚡ falha de infraestrutura (sem resposta) · — exploratório"]
+    if state.get("rescored"):
+        L += ["", f"Repontuado sem rerodar ({state['rescored']}): {state.get('rescore_changes', 0)} execução(ões) "
+              "mudaram de resultado. As respostas são as originais."]
     return "\n".join(L) + "\n"
 
 
@@ -325,6 +370,26 @@ def consolidate(out: Path) -> str:
     return text
 
 
+def rescore(out: Path) -> str:
+    """Recalcula a pontuacao de um experimento ja rodado a partir das respostas salvas (runs/*.json), com o
+    pontuador atual. Nao chama modelo, nao muda respostas nem gabaritos (o caso salvo em cada run e o usado).
+    Grava report.json/report.md atualizados e guarda o original em report.orig.json na primeira vez."""
+    rep = json.loads((out / "report.json").read_text(encoding="utf-8"))
+    if not (out / "report.orig.json").exists():
+        (out / "report.orig.json").write_text(json.dumps(rep, ensure_ascii=False, indent=2), encoding="utf-8")
+    rows, changes = [], 0
+    for r in rep["rows"]:
+        run = json.loads((out / "runs" / r["run"]).read_text(encoding="utf-8"))
+        sc = content_score(run["case"], run.get("answer_text") or "")
+        changes += sc["ok"] != r.get("ok")
+        r = {**r, **sc, "format_errors": run.get("format_errors", r.get("format_errors", 0)),
+             "infra": infra_kind(r["status"], r.get("error"))}
+        rows.append(r)
+    state = {**rep["state"], "rescored": time.strftime("%Y-%m-%d %H:%M"), "rescore_changes": changes}
+    _write(out, state, rows)
+    return to_markdown(state, rows)
+
+
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Experimento de viabilidade do Campanario (modelos reais)")
     p.add_argument("--models", default="qwen3.5:9b")
@@ -342,6 +407,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--cases", default=None, help="arquivo de casos (formato de viability/cases.json)")
     p.add_argument("--docs-dir", default=None, help="pasta com documentos reais (em vez das fixtures)")
     p.add_argument("--consolidar", default=None, help="pasta de um experimento com notas.csv preenchido")
+    p.add_argument("--repontuar", default=None, help="pasta de um experimento: recalcula a pontuacao sem rerodar")
     return p
 
 
@@ -351,6 +417,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     if args.consolidar:
         print(consolidate(Path(args.consolidar)))
+        return 0
+    if args.repontuar:
+        print(rescore(Path(args.repontuar)))
         return 0
     cfg = LabConfig()
     if args.backend == "ollama" and not args.url:

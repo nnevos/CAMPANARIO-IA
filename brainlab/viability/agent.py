@@ -20,7 +20,7 @@ from pathlib import Path
 
 SYSTEM = """Voce e o Campanario, um assistente de IA local e generalista. Responda no idioma do usuario.
 - Use seu conhecimento e raciocinio normalmente. Responda direto quando souber.
-- Use ferramentas quando elas melhorarem a resposta: `python` para qualquer calculo nao trivial, contagem ou
+- Use ferramentas quando elas melhorarem a resposta: `executar_python` para qualquer calculo nao trivial, contagem ou
   analise de dados (nao faca contas de cabeca); as ferramentas de documentos para perguntas sobre os arquivos do
   usuario (procure antes de dizer que nao ha).
 - Ao usar informacao de um documento, cite o id entre colchetes, ex.: [d1:c4] ou [t2].
@@ -54,6 +54,8 @@ class RunResult:
     tokens_out: int = 0
     tool_calls: list[dict] = field(default_factory=list)
     tool_errors: int = 0
+    format_errors: int = 0                  # geracoes rejeitadas pelo servidor (formato de tool-call)
+    format_error_messages: list[str] = field(default_factory=list)
     transcript: list[dict] = field(default_factory=list)
     grounding: dict = field(default_factory=dict)
     artifacts: list[str] = field(default_factory=list)
@@ -80,7 +82,7 @@ class Toolbox:
         self.executor.cleanup()
 
     def schemas(self) -> list[dict]:
-        tools = [_fn("python", "Executa codigo Python num sandbox (pandas, math, statistics, datetime, re, json, "
+        tools = [_fn("executar_python", "Executa codigo Python num sandbox (pandas, math, statistics, datetime, re, json, "
                      "itertools, collections, fractions, decimal, random). Use print() para ver os resultados. "
                      "Variaveis persistem entre chamadas. Tabelas abertas com open_table ficam disponiveis como "
                      "DataFrame com o nome do id (ex.: t2).",
@@ -97,7 +99,7 @@ class Toolbox:
                     ["chunk_id"]),
                 _fn("list_tables", "Lista as tabelas extraidas dos documentos: id, documento, titulo, colunas.",
                     {"doc_id": {"type": "integer"}}),
-                _fn("open_table", "Mostra uma tabela inteira (markdown) e a carrega no python como DataFrame com o "
+                _fn("open_table", "Mostra uma tabela inteira (markdown) e a carrega no executar_python como DataFrame com o "
                     "nome do id (ex.: t2).", {"table_id": {"type": "string"}}, ["table_id"]),
             ]
         if self.artifacts_dir is not None:
@@ -120,7 +122,7 @@ class Toolbox:
             text = text[:MAX_RESULT_CHARS] + f"\n[... {len(text) - MAX_RESULT_CHARS} caracteres omitidos]"
         return text
 
-    def _t_python(self, code: str) -> str:
+    def _t_executar_python(self, code: str) -> str:
         from campanario_lab.sandbox.executor import SandboxError
         try:
             out = self.executor(code)
@@ -203,7 +205,7 @@ def run_nucleo(backend, question: str, toolbox: Toolbox, max_steps: int = 12, nu
                 messages.append({"role": "user", "content": "Limite de passos atingido. Responda agora com o que "
                                  "ja tem e diga claramente o que ficou faltando."})
             _fit(messages, num_ctx)
-            reply = backend.chat(messages, None if final_turn else schemas)
+            reply = _chat_retrying(backend, messages, None if final_turn else schemas, res)
             res.calls += 1
             res.tokens_in += reply.tokens_in
             res.tokens_out += reply.tokens_out
@@ -231,6 +233,30 @@ def run_nucleo(backend, question: str, toolbox: Toolbox, max_steps: int = 12, nu
     if res.artifacts and res.answer_text:     # entregavel gravado em arquivo conta como parte da entrega
         res.answer_text += "\n\n" + "\n\n".join(Path(p).read_text(encoding="utf-8") for p in res.artifacts)
     return res
+
+
+FORMAT_RETRIES = 2
+
+
+def _chat_retrying(backend, messages: list[dict], tools, res: RunResult):
+    """O servidor pode rejeitar a geracao quando a chamada de ferramenta vem num formato que ele nao interpreta
+    (registro real: gpt-oss + Ollama, HTTP 500 "error parsing tool call"). A tentativa rejeitada nao chega ao
+    modelo; repete-se ate FORMAT_RETRIES vezes com um aviso generico. Cada ocorrencia e CONTADA (format_errors):
+    e um custo real do par modelo+servidor, nao e escondido."""
+    from viability.backends import ServerFormatError
+
+    for attempt in range(FORMAT_RETRIES + 1):
+        try:
+            return backend.chat(messages, tools)
+        except ServerFormatError as exc:
+            res.format_errors += 1
+            res.format_error_messages.append(str(exc)[:300])
+            if attempt == FORMAT_RETRIES:
+                raise
+            messages.append({"role": "user", "content": "(sistema) A ultima chamada de ferramenta veio em formato "
+                             "invalido e foi descartada. Chame a ferramenta de novo com argumentos JSON validos "
+                             "conforme o esquema (ex.: executar_python com {\"code\": \"...\"}) ou responda."})
+    raise RuntimeError("inalcancavel")
 
 
 def _fit(messages: list[dict], num_ctx: int) -> None:

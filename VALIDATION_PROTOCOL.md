@@ -58,29 +58,32 @@ Antes, confira com `brainlab docs` se as tabelas do livro foram extraídas (Docl
 
 ## 5. Procedimento padrão (Windows)
 
-```bash
-cd brainlab
-```
+1. Na pasta `brainlab`, dê dois cliques em **`SETUP.bat`**. Ele instala o uv (que por sua vez instala o Python
+   3.12), as dependências e, opcionalmente, o Docling e o Ollama; mostra os modelos instalados e permite instalar
+   outro (opcional); depois roda `doctor` e os testes.
+2. Dê dois cliques em **`START.bat`**: ele inicia o Ollama se estiver parado e abre http://127.0.0.1:8765.
+3. Na interface:
+   - **Benchmark controlado:** escolha os modelos (Ctrl+clique) e clique em "Rodar benchmark".
+   - **Benchmark real:** importe os documentos, escolha "Real", edite os casos (`question` + `must_include`) e
+     rode.
+   - **Exportar diagnóstico:** gera o ZIP com ambiente, registros completos, relatórios e a etapa provável de
+     cada falha.
+
+Pela linha de comando (alternativa):
 
 ```bash
-powershell -ExecutionPolicy Bypass -File scripts\setup_windows.ps1 -Docling -Model qwen3:14b
+.venv\Scripts\python.exe evals\run_eval.py --models MODELO_A,MODELO_B
 ```
 
-```bash
-ollama pull qwen2.5-coder:14b
-```
+Os resultados ficam em `lab_data\evals\<data>\` (`report.md`, `report.json`, `runs\*.json`).
 
-```bash
-ollama pull qwen3:8b
-```
-
-```bash
-.venv\Scripts\python.exe evals\run_eval.py --models qwen3:14b,qwen2.5-coder:14b,qwen3:8b
-```
-
-Os resultados ficam em `lab_data\evals\<data>\report.md`, `report.json` e `runs\*.json`. Pela interface:
-`.venv\Scripts\python.exe -m campanario_lab.cli web` → http://127.0.0.1:8765 → "Rodar avaliação" →
-"Exportar diagnóstico".
+### Classificação de falhas (diagnóstico)
+Cada execução recebe a **etapa provável da falha**, em ordem: `modelo` (indisponível ou fora do formato) →
+`ferramentas` (não investigou) → `execucao` (erros de código/sandbox sem recuperação, limite de passos) →
+`extracao` (o esperado não existe na base) → `recuperacao` (existe, mas não foi lido) → `compreensao` (foi lido,
+mas não foi usado) → `verificacao` (conteúdo certo, resposta reprovada). Extração, recuperação e compreensão só são
+distinguíveis quando há gabarito (`must_include`), ou seja, no benchmark. Em conversas livres aparecem apenas os
+sinais (modelo, ferramentas, execução, verificação). É uma heurística sobre o registro: confirme abrindo os passos.
 
 ## 6. Critérios de aprovação da fundação cognitiva (fase 1)
 

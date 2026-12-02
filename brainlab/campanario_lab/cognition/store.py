@@ -143,6 +143,18 @@ class KnowledgeStore:
         self.db.commit()
         return n > 0
 
+    def contains(self, term: str) -> list[str]:
+        """Ids de trechos/tabelas cujo texto contem o termo (sem acento/caixa). Uso: diagnostico de extracao."""
+        t = fold(term)
+        hits = [r["id"] for r in self.db.execute("SELECT id, text FROM chunks") if t in fold(r["text"])]
+        for r in self.db.execute("SELECT id, csv_path FROM tables_"):
+            try:
+                if t in fold(Path(r["csv_path"]).read_text(encoding="utf-8")):
+                    hits.append(r["id"])
+            except OSError:
+                pass
+        return hits
+
     # ------------------------------------------------------------------ consulta
     def documents(self) -> list[dict]:
         rows = self.db.execute("""SELECT d.id,d.name,d.engine,d.pages,

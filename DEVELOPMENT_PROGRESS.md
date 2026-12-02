@@ -4,7 +4,38 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Implementação anterior (R3.23, `src/campanario/`) preservada intacta como referência/legado.
 
-## Estado atual (sessão 2 — 02/12/2026)
+## Estado atual (sessão 3 — 02/12/2026)
+
+| Item | Estado |
+|---|---|
+| Instalação e inicialização no Windows: `brainlab/SETUP.bat`, `brainlab/START.bat` | ✅ escritos (CRLF); **não executados num Windows real** |
+| Verificação de ambiente (`cli doctor`, `/api/health`): Python, dependências, Ollama (versão), modelos, GPU (nvidia-smi), pasta de dados | ✅ testado contra Ollama falso |
+| Modelos: usa os instalados (padrão ausente → primeiro instalado); instalação opcional pela interface (`/api/pull`) | ✅ testado contra Ollama falso |
+| Benchmark pela interface: suíte controlada ou **real** (documentos importados + casos JSON editáveis) | ✅ testado com motor roteirizado |
+| Diagnóstico por etapa (`diagnostics.py`): modelo → ferramentas → execução → extração → recuperação → compreensão → verificação | ✅ 9 testes |
+| Exportação de diagnóstico completo (ZIP: ambiente, registros, relatórios, resumo de falhas, aviso de privacidade) | ✅ testado |
+| `CLAUDE.md` com diretrizes permanentes | ✅ |
+| Testes | **38/38** (determinísticos + simulados). Modelo real: **ainda nunca executado** |
+| Arquitetura e competências | inalteradas nesta sessão (por decisão) |
+
+### Próxima tarefa prioritária
+No Windows: `SETUP.bat` → `START.bat` → benchmark controlado com os modelos disponíveis → importar o livro real →
+benchmark real com os 2 casos históricos → **Exportar diagnóstico** e enviar o ZIP. A próxima sessão parte desse ZIP
+para corrigir falhas na etapa indicada (nunca com regras específicas).
+
+### Sessão 3 — alterações
+- Novos: `brainlab/SETUP.bat`, `brainlab/START.bat`, `brainlab/.gitattributes`, `campanario_lab/diagnostics.py`,
+  `campanario_lab/shared/health.py`, `tests/test_session3.py`, `CLAUDE.md`.
+- Alterados: `web/app.py` (health, pull, cases, diagnosis, benchmark real, ZIP completo, busca de registros do
+  benchmark), `web/static/index.html` (painel de ambiente, instalação de modelo, benchmark real, aba Diagnóstico),
+  `evaluation.py` (base atual, diagnóstico e etapa da falha por caso, falhas por etapa no relatório, fábrica
+  injetável), `cognition/store.py` (`contains`), `cli.py` (`doctor`, `web --open`).
+- Limitações: os .bat não foram executados em Windows (não há Windows neste ambiente); o diagnóstico é uma
+  heurística sobre o registro e depende do gabarito para separar extração, recuperação e compreensão; o Docling
+  continua não testado; o processo-filho do sandbox não tem limite de memória no Windows.
+
+## Estado anterior (sessão 2)
+
 
 | Item | Estado |
 |---|---|
@@ -19,7 +50,7 @@
 | Testes | **27/27** (determinísticos + simulados) |
 | Execution/Perception/Communication, memória, personas, Auto Forge | ⏳ só arquitetura (de propósito) |
 
-### Próxima tarefa prioritária
+### Próxima tarefa (sessão 2)
 **Rodar a avaliação com modelos reais no Windows** (VALIDATION_PROTOCOL §5) e enviar `report.md` + diagnóstico ZIP.
 Sem isso, nenhuma afirmação sobre a inteligência do sistema é sustentável.
 

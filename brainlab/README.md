@@ -5,15 +5,16 @@ Primeiro cérebro: **Cognition Brain** (compreensão, investigação, análise e
 
 Decisões, auditoria e progresso: [`../DEVELOPMENT_PROGRESS.md`](../DEVELOPMENT_PROGRESS.md).
 
-## Instalação (Windows)
+## Instalação e uso (Windows)
 
-```powershell
-cd brainlab
-powershell -ExecutionPolicy Bypass -File scripts\setup_windows.ps1 -Docling -Model qwen3:14b
-```
+1. **`SETUP.bat`** (duplo clique): instala tudo o que é necessário. Docling, Ollama e modelos são opcionais e
+   perguntados durante a instalação. Pode ser repetido sem problemas.
+2. **`START.bat`** (duplo clique): inicia o Ollama, se necessário, e abre o laboratório em http://127.0.0.1:8765.
 
-Requisitos: [Ollama](https://ollama.com/download) instalado. O Docling baixa seus modelos de layout na primeira
-execução e depois funciona offline.
+Nenhum modelo específico é obrigatório: a interface lista os modelos instalados no Ollama e permite instalar
+outros. Verificação do ambiente a qualquer momento: `.venv\Scripts\python.exe -m campanario_lab.cli doctor`.
+O Docling baixa seus modelos de layout na primeira execução e depois funciona offline.
+(Alternativa antiga em PowerShell: `scripts\setup_windows.ps1`.)
 
 ## Uso
 

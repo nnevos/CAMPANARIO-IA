@@ -53,12 +53,33 @@ def main(argv: list[str] | None = None) -> int:
     pa.add_argument("--critic", help="modelo revisor opcional")
     pa.add_argument("--docs", help="ids de documentos separados por virgula (fontes)")
     sub.add_parser("check")
+    sub.add_parser("doctor", help="verifica Python, dependencias, Ollama, modelos e GPU")
     pw = sub.add_parser("web")
+    pw.add_argument("--open", action="store_true", help="abre o navegador")
     pw.add_argument("--host", default="127.0.0.1")
     pw.add_argument("--port", type=int, default=8765)
     a = p.parse_args(argv)
     cfg = LabConfig()
 
+    if a.cmd == "doctor":
+        from .shared.health import check
+        h = check(cfg)
+        print(f"Python {h['python']} | {h['os']}")
+        print(f"Pasta de dados: {h['data_dir']} ({'gravavel' if h['data_dir_writable'] else 'SEM PERMISSAO'})")
+        miss = [p for p, v in h["required"].items() if not v]
+        print("Dependencias obrigatorias: " + ("OK" if not miss else "FALTAM " + ", ".join(miss)))
+        for p, o in h["optional"].items():
+            print(f"  opcional {p}: {o['version'] or 'nao instalado'} ({o['purpose']})")
+        o = h["ollama"]
+        print(f"Ollama: {'OK v' + str(o['version']) if o['reachable'] else 'NAO RESPONDE'} em {o['url']}"
+              + ("" if o["installed_cli"] else " | programa ollama nao encontrado no PATH"))
+        names = [m["name"] for m in h["models_installed"]]
+        print("Modelos instalados: " + (", ".join(names) if names else "nenhum"))
+        for g in h["gpus"]:
+            print(f"GPU: {g['name']} {g['vram_total_gb']} GB (driver {g['driver']})")
+        for p in h["problems"]:
+            print("PROBLEMA:", p)
+        return 0 if h["ok"] else 1
     if a.cmd == "check":
         ok = ollama_available(cfg.ollama_url)
         print(f"Ollama em {cfg.ollama_url}: {'OK' if ok else 'INDISPONIVEL'}")
@@ -88,7 +109,12 @@ def main(argv: list[str] | None = None) -> int:
 
         from .web.app import create_app
 
-        uvicorn.run(create_app(cfg), host=a.host, port=a.port)
+        if a.open:
+            import threading
+            import webbrowser
+            threading.Timer(2.0, lambda: webbrowser.open(f"http://{a.host}:{a.port}")).start()
+        print(f"Brain Lab em http://{a.host}:{a.port}  (Ctrl+C para encerrar)")
+        uvicorn.run(create_app(cfg), host=a.host, port=a.port, log_level="warning")
         return 0
     if a.cmd == "ask":
         if not ollama_available(cfg.ollama_url):

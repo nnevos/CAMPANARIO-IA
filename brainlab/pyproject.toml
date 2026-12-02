@@ -1,0 +1,32 @@
+[project]
+name = "campanario-brainlab"
+version = "0.1.0"
+description = "Campanario Brain Lab: cerebros desenvolvidos e validados de forma independente"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+  "smolagents>=1.26,<2",     # Apache-2.0 - laco agente (CodeAgent) e executor Python restrito
+  "httpx>=0.27",
+  "pydantic>=2.9,<3",
+  "pandas>=2.2",
+  "openpyxl>=3.1",           # xlsx
+  "python-docx>=1.1",        # docx
+  "pypdf>=5",                # texto PDF (fallback)
+  "pdfplumber>=0.11",        # MIT - tabelas em PDF (fallback sem Docling)
+]
+
+[project.optional-dependencies]
+docling = ["docling>=2.50"]  # MIT - layout/tabelas/OCR de alta qualidade (baixa modelos na 1a execucao)
+dev = ["pytest>=8", "reportlab>=4"]
+
+[project.scripts]
+brainlab = "campanario_lab.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["campanario_lab"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

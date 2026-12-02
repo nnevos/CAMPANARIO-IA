@@ -1,0 +1,6 @@
+lab_data/
+evals/fixtures/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/

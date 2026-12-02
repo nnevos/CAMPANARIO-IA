@@ -58,7 +58,7 @@ final_answer({
   ],
   "method": "como chegou", "gaps": ["o que falta"]%(coverage)s
 })
-kind: documented (texto: quote literal; tabela: sources ["tN:rK"] = linha K do DataFrame, sem copiar a tabela) |
+kind: documented (texto: quote literal; tabela: sources ["tN:rK"] = indice K do DataFrame (de 0), sem copiar a tabela) |
 computed (valor impresso por codigo) | inferred (sources/basis + reasoning) | estimate | hypothesis | unknown.
 Todo valor do texto de "answer" deve estar nas claims. Cite so ids devolvidos pelas ferramentas. Se a
 verificacao rejeitar, corrija so o apontado e chame de novo.

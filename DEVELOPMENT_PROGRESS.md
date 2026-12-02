@@ -4,7 +4,65 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Implementação anterior (R3.23, `src/campanario/`) preservada intacta como referência/legado.
 
-## Estado atual (sessão 7 — 02/12/2026): estabilização do núcleo
+## Estado atual (sessão 7b — 02/12/2026): primeiro experimento real de fluxo
+
+**Entrada:** terminal de `EXPERIMENTO_FLUXO.bat` com **modelo real** (qwen3.5:9b, Ollama, Windows), 2 repetições,
+sem crítico, código `d400f8b23c` (sessão 7). Só chegou a suíte **controlada**: a suíte geral ainda estava rodando
+quando o terminal foi colado (parou em `[3/56]`). Conversas do chat: ainda não recebidas.
+
+| Variante | Aprovados | Pontuação média | Verificadas | Com plano | Tempo médio |
+|---|---|---|---|---|---|
+| completo (plano, requisitos, seções) | 15/28 | 0,82 | 82% | 4% | 40,3 s |
+| simples (sem acompanhamento) | 14/28 | 0,80 | 89% | 0% | 34,8 s |
+
+Antes (sessão 6, mesmo modelo, gabaritos iguais): 8/28, pontuação 0,74, 32% verificadas, 55,8 s.
+
+**Leitura honesta:**
+- A melhora de 8/28 para cerca de 15/28 veio da correção dos falsos negativos e dos contratos (sessão 7). Não veio de mais
+  inteligência. Com 14 casos × 2 repetições, a diferença de 1 caso entre as variantes **não é significativa**.
+- O modelo planejou em 4% das execuções da variante completa. **O experimento quase não testou o mecanismo de
+  planejamento**: na prática, as duas variantes rodaram quase o mesmo fluxo (a simples tem instruções menores e foi
+  cerca de 14% mais rápida). Não dá para concluir, com estes dados, que o acompanhamento ajuda ou atrapalha. Para tarefas
+  de uma pergunta, a variante simples basta.
+- **Verificada ≠ correta:** houve respostas verificadas e erradas, e respostas certas rejeitadas. Exemplos:
+  - `calculo_filtrado` na repetição 2 com valor errado;
+  - `contradicao` respondida só com 420;
+  - `comparacao_abrangente` só com o vencedor;
+  - `ausencia_real` respondida com uma presunção.
+  Sem crítico, isso passa como "ok" mecânico, e o rótulo de verificação já declara isso.
+
+### Causas confirmadas no terminal (rejeições de conteúdo correto) → corrigidas (determinístico)
+| Rejeição registrada | Causa | Correção (genérica; sem afrouxar a checagem de valores) |
+|---|---|---|
+| "fato documentado exige sources e quote literal" com fonte = tabela | o modelo cita a tabela sem quote nem linha | a linha é **localizada pelo conteúdo**: uma célula de texto única na coluna nomeia o item, todas as células nomeadas apontam para a mesma linha e todo token com dígitos da afirmação está nela. Aceita com alerta. Ambíguo ou valor de outra linha continua bloqueado |
+| "a referencia t2:r5 aponta para linha inexistente"; t2:r3 usado para o índice 2 | contagem de linhas a partir de 1 | a mesma localização corrige a referência ("corrigida para t2:r2"), com alerta. Instruções e descrição de `load_table` dizem "índice a partir de 0" |
+| "a quote 'Arco longo   1d8+2   Longo   1.0   45' nao aparece" | linha copiada do `print(df)`: colunas separadas por espaços, número convertido ("1.0" × "1,0"), índice no início | `_cells_match` separa colunas por 2+ espaços, compara números pelo valor e ignora o índice inicial. "5.5" na linha do Arco continua rejeitado |
+| "fontes ['d1:t2:r3'] nao foram lidas" | id com prefixo do documento | `canon_source` corrige só a forma (`d1:t2` → `t2`, `T2` → `t2`); um id nunca lido continua não lido |
+| "a quote '[tabela t2: ... \| colunas [...]' nao aparece" | o registro guardava o trecho original, mas o modelo **viu** o resumo | o resumo mostrado também fica no registro. Uma quote encontrada literalmente em outra evidência lida é aceita, com a fonte corrigida e um alerta |
+| `final_answer` com repr de dict do Python | contrato | `ast.literal_eval` depois do JSON (só a forma) |
+
+Ainda frequentes e **não** corrigidos por regra (exigem modelo, instruções ou crítico):
+- `final_answer("texto")`;
+- `web_search` inventado (a dica fez o modelo se recuperar);
+- `import numpy`/`sklearn`;
+- desistências ("não há informação");
+- respostas incompletas classificadas como ok sem crítico.
+
+### Por nível de teste
+- **Determinístico:** `tests/test_session7b.py` (7 testes), que reproduzem as rejeições reais acima. Inclui uma
+  tabela de outro domínio (vendas) e salvaguardas para ambiguidade, valor de outra linha e linha inexistente.
+- **Total:** 123/123.
+- **Com modelo real:** apenas a medição acima, **anterior** a estas correções. O efeito delas ainda não foi medido.
+
+### Próxima tarefa prioritária (7b)
+1. Atualizar e rodar de novo `EXPERIMENTO_FLUXO.bat qwen3.5:9b 2`, deixando a suíte **geral** terminar.
+2. Rodar também com crítico: `EXPERIMENTO_FLUXO.bat qwen3.5:9b 1 qwen3.5:9b`. É o que mede "verificada ≠ correta".
+3. Enviar o ZIP da avaliação e o **"Exportar diagnóstico completo"** (conversas do chat).
+4. Decisão de arquitetura só depois da suíte geral. Ela tem tarefas de várias partes, onde o plano pode fazer
+   diferença. Se o plano continuar abaixo de 20% de uso nessas tarefas, a recomendação é tirar o acompanhamento
+   das instruções padrão e deixá-lo como ferramenta opcional.
+
+## Estado anterior (sessão 7 — 02/12/2026): estabilização do núcleo
 
 Entradas: o terminal de `COMPARAR_MODELOS.bat` (qwen3.5:9b, 2 repetições; controlada 8/28, pontuação média 0,74,
 32% verificadas, 75% com plano, 55,8 s), o ZIP `avaliacao_20261202-155253` (14 execuções, 1 repetição; 2/14) e as
@@ -68,7 +126,7 @@ do chat ficam em `lab_data/runs`). O diagnóstico agora inclui até 300 conversa
 | Versão, diagnóstico com `conversas.md`, variantes do benchmark | determinístico + simulado |
 | Inteligência com modelo real | **não executado** |
 
-Testes: **116/116** (Linux, sem Docling, sem Ollama). Três testes antigos tiveram assertivas ajustadas a contratos
+Testes (fim da sessão 7): **116/116** (Linux, sem Docling, sem Ollama). Três testes antigos tiveram assertivas ajustadas a contratos
 alterados de propósito: mensagem da citação tabular, requisitos de 1 caractere ("a", "b" → "parte a") e "correta
 porém incompleta" (agora alerta sem crítico e parcial com o crítico). Nenhum teste foi removido.
 

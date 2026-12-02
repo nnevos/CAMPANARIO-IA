@@ -307,7 +307,7 @@ def test_versao_do_codigo_e_diagnostico_com_conversas(tmp_path, store):
     from campanario_lab.web.app import create_app
 
     v = version_info()
-    assert v["release"] == "sessao-7" and len(code_hash()) == 10
+    assert v["release"].startswith("sessao-7") and len(code_hash()) == 10
     cfg = replace(LabConfig(), data_dir=tmp_path / "lab", ollama_url="http://127.0.0.1:9")
     brain = CognitionBrain(store, SmolagentsEngine(ScriptedModel([PLAN, FINAL_PARTIAL])), cfg, max_steps=6)
     brain.ask("Qual a mais leve, quanto pesa e quanto custa?")

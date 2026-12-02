@@ -18,7 +18,7 @@ import subprocess
 from functools import lru_cache
 from pathlib import Path
 
-RELEASE = "sessao-7"
+RELEASE = "sessao-7b"
 PKG = Path(__file__).resolve().parents[1]
 
 

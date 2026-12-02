@@ -43,6 +43,9 @@ def _see(ledger: EvidenceLedger, h: Hit, seen: _Seen | None = None, docs_many: b
             out["text"] = (f"[tabela {h.table_id}: {table_summary.get('title') or ''} | colunas "
                            f"{table_summary.get('columns')} | {table_summary.get('n_rows')} linhas — use "
                            f"load_table('{h.table_id}')]")
+            # sessao 7b: o resumo e o que o modelo VIU; fica citavel junto com o trecho original (quotes do resumo
+            # eram rejeitadas no experimento real porque o registro so tinha o texto do trecho)
+            ledger.record(h.chunk_id, h.text + "\n" + out["text"], **meta)
             seen.shown.add(h.chunk_id)
             return out
     if h.chunk_id in seen.shown:
@@ -165,8 +168,9 @@ def build_tools(store: KnowledgeStore, ledger: EvidenceLedger,
         ToolSpec("list_tables", "Lista tabelas estruturadas: id, doc, page, title, columns, n_rows.",
                  {"doc_id": {"type": "integer", "description": "filtra por documento (opcional)", **opt}},
                  "array", list_tables),
-        ToolSpec("load_table", "Carrega uma tabela como pandas.DataFrame (celulas como texto, exatamente como no "
-                 "documento). Converta e interprete os valores com codigo antes de comparar ou calcular.",
+        ToolSpec("load_table", "Carrega uma tabela como pandas.DataFrame. Colunas inteiramente numericas ja vem como "
+                 "numero; as demais como texto (use to_number). Para citar uma linha: sources=['tN:rK'], K = indice "
+                 "do DataFrame (comeca em 0).",
                  {"table_id": {"type": "string", "description": "id da tabela, ex. 't3'"}},
                  "object", load_table, Risk.READ),
     ]

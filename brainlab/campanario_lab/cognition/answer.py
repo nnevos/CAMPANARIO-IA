@@ -39,6 +39,7 @@ from typing import Any
 from pydantic import BaseModel, Field, ValidationError
 
 from ..core.evidence import EvidenceLedger
+from ..shared.numbers import MISSING, to_number
 
 KINDS = ("documented", "computed", "inferred", "estimate", "hypothesis", "unknown")
 LABEL = {"documented": "FATO DOCUMENTADO", "computed": "CÁLCULO", "inferred": "INFERÊNCIA",
@@ -105,7 +106,11 @@ def normalize_answer(raw: Any) -> Any:
             try:
                 raw = _json.loads(txt)
             except ValueError:
-                pass
+                try:                                # repr de dict do Python (aspas simples, True/None)
+                    import ast
+                    raw = ast.literal_eval(txt)
+                except (ValueError, SyntaxError, MemoryError, RecursionError):
+                    pass
     if not isinstance(raw, dict):
         return raw
     d = dict(raw)
@@ -178,10 +183,19 @@ def _rows(text: str) -> list[list[str]]:
     return out
 
 
+def _part_ok(p: str, row: list[str], words: set[str]) -> bool:
+    if p in row or p in words or any(p == c or (len(p) > 3 and p in c) for c in row):
+        return True
+    v = to_number(p)                    # sessao 7b: "1.0" (impressao do pandas) == "1,0" (texto do documento)
+    if v is not None:
+        return any((w := to_number(c)) is not None and abs(w - v) <= 1e-9 * max(1.0, abs(v)) for c in row)
+    return p in ("nan", "none", "<na>") and any(c in MISSING for c in row)   # celula vazia impressa pelo pandas
+
+
 def _line_match(parts: list[str], rows: list[list[str]]) -> bool:
     for row in rows:
         words = {w for c in row for w in c.split(" ")}
-        if all(p in row or p in words or any(p == c or (len(p) > 3 and p in c) for c in row) for p in parts):
+        if all(_part_ok(p, row, words) for p in parts):
             return True
     return False
 
@@ -208,24 +222,94 @@ def table_rows(text: str, idx: list[int]) -> list[list[str]] | None:
     return [rows[i] for i in idx]
 
 
+_PANDAS_GAP = re.compile(r"\S\s{2,}\S")
+
+
+def _quote_parts(line: str) -> list[str]:
+    if "|" in line:
+        parts = line.split("|")
+    elif _PANDAS_GAP.search(line):          # linha copiada do print(df): colunas separadas por 2+ espacos
+        parts = re.split(r"\s{2,}", line.strip())
+    else:
+        parts = _norm(line).split(" ")
+    return [q for q in (_norm(x) for x in parts) if q]
+
+
 def _cells_match(quote: str, text: str) -> bool:
     """Evidencia tabular: a quote e o conteudo de celulas de UMA mesma linha ("a | b | c" ou "a b c").
     Cada parte precisa coincidir com uma celula (ou palavra de celula) dessa linha. Nao exige frase literal,
     mas exige que os valores estejam juntos na mesma linha da tabela lida.
     Sessao 7: varias linhas tambem sao aceitas se CADA linha corresponder a uma linha da tabela (o cabecalho conta
-    como linha). Linhas de valores misturados entre linhas diferentes continuam rejeitadas."""
+    como linha). Linhas de valores misturados entre linhas diferentes continuam rejeitadas.
+    Sessao 7b (experimento real): linhas copiadas do print do pandas (colunas separadas por espacos, numero
+    convertido "1.0" em vez de "1,0", indice da linha no inicio) sao comparadas celula a celula."""
     rows = _rows(text)
     lines = [ln for ln in quote.splitlines() if ln.strip().strip("|-: ")]
     if not lines:
         return False
     for ln in lines:
-        parts = [_norm(p) for p in ln.split("|")] if "|" in ln else _norm(ln).split(" ")
-        parts = [p for p in parts if p]
+        parts = _quote_parts(ln)
         if len(parts) < 2 and len(lines) == 1:
             return False
-        if not _line_match(parts, rows):
-            return False
+        if _line_match(parts, rows):
+            continue
+        if len(parts) > 2 and parts[0].isdigit() and _line_match(parts[1:], rows):   # indice do DataFrame
+            continue
+        return False
     return True
+
+
+def _token_in_row(tok: str, row: list[str]) -> bool:
+    v = to_number(tok)
+    if v is not None and any((w := to_number(c)) is not None and abs(w - v) <= 1e-9 * max(1.0, abs(v)) for c in row):
+        return True
+    return any(tok in c.split(" ") or (len(tok) > 3 and tok in c) for c in row)
+
+
+def locate_rows(claim: str, text: str) -> list[int]:
+    """Indice (do DataFrame) da linha da tabela que sustenta a afirmacao, ou [] se nao houver uma so.
+    Criterio generico (nada de dominio): (1) a afirmacao nomeia o item por uma celula de texto que e UNICA na sua
+    coluna (ex.: o nome do item; valores repetidos como 'Longo' nao identificam linha); (2) todas as celulas que
+    identificam linhas apontam para a MESMA linha; (3) todo token com digitos da afirmacao ('45', '1,0', '1d8+2')
+    esta nessa linha; sem numeros, exige mais uma celula da linha citada."""
+    rows = _rows(text)[1:]
+    if not rows:
+        return []
+    ct = " " + " ".join(t.strip(".,;:!?()[]{}\"'") for t in _norm(claim).split()) + " "
+    width = max(len(r) for r in rows)
+    named = set()
+    for j in range(width):
+        col = [r[j] if j < len(r) else "" for r in rows]
+        for i, c in enumerate(col):
+            if len(c) >= 3 and to_number(c) is None and c not in MISSING and col.count(c) == 1 and f" {c} " in ct:
+                named.add(i)
+    if len(named) != 1:
+        return []
+    i = named.pop()
+    row = rows[i]
+    toks = [t for t in ct.split() if any(ch.isdigit() for ch in t)]
+    if not all(_token_in_row(t, row) for t in toks):
+        return []
+    if not toks and sum(1 for c in row if len(c) >= 3 and f" {c} " in ct) < 2:
+        return []
+    return [i]
+
+
+_DOC_PREFIX = re.compile(r"^\s*d\d+\s*[:#/]\s*(t\d+.*)$", re.I)
+
+
+def canon_source(ref: str, ledger: EvidenceLedger) -> str:
+    """Corrige so a FORMA do id: 'd1:t2:r3' -> 't2:r3', 'd1:t2' -> 't2', 'T2' -> 't2' (erros reais do experimento
+    da sessao 7). Ids de trecho validos ('d1:c12') ficam intactos; um id nunca lido continua nao lido."""
+    r = str(ref).strip()
+    if r in ledger.texts:
+        return r
+    m = _DOC_PREFIX.match(r)
+    if m:
+        r = m.group(1)
+    if r.lower() in ledger.texts or (split_row_ref(r) and split_row_ref(r)[0] in ledger.texts):
+        return r.lower()
+    return r
 
 
 def _seen_number(n: float, pool: set[float]) -> bool:
@@ -237,6 +321,21 @@ def context_numbers(ledger: EvidenceLedger, question: str = "") -> set[float]:
     fontes (ex.: o ano em "vendas_2025.xlsx"). Corrige o bloqueio real em que "2025" impedia a resposta certa."""
     meta = " ".join(f"{m.get('doc') or ''} {m.get('section') or ''}" for m in ledger.meta.values())
     return numbers(question) | numbers(meta)
+
+
+def _quote_in(quote: str, sources: list[str], ledger: EvidenceLedger) -> bool:
+    return any(_norm(quote) in _norm(ledger.texts.get(s, "")) or
+               (ledger.meta.get(s, {}).get("kind") == "table" and _cells_match(quote, ledger.texts[s]))
+               for s in sources)
+
+
+def _relocate(claim: str, tables: list[str], ledger: EvidenceLedger) -> str:
+    """Primeira linha das tabelas citadas que sustenta a afirmacao (ex.: 't2:r2'), ou ''."""
+    for t in tables:
+        idx = locate_rows(claim, ledger.texts.get(t, ""))
+        if idx:
+            return f"{t}:r{idx[0]}"
+    return ""
 
 
 def assess(raw: Any, ledger: EvidenceLedger, observations: list[str], question: str = "",
@@ -260,15 +359,16 @@ def assess(raw: Any, ledger: EvidenceLedger, observations: list[str], question: 
     for i, c in enumerate(ans.claims):
         tag = f"afirmacao {i} ({c.kind})"
         c.kind = str(c.kind or "").strip().lower()
-        row_text, plain, row_bad = [], [], False
-        for s_ in c.sources:                        # referencias estruturadas a linhas de tabela (t2:r3)
+        row_text, plain, bad_refs = [], [], []
+        for s0 in c.sources:                        # referencias estruturadas a linhas de tabela (t2:r3)
+            s_ = canon_source(s0, ledger)
+            if s_ != s0:
+                warns.append(f"{tag}: fonte '{s0}' lida como '{s_}'")
             ref = split_row_ref(s_)
             if ref and ref[0] in ledger.texts:
                 rows = table_rows(ledger.texts[ref[0]], ref[1])
                 if rows is None:
-                    blocks.append(f"{tag}: a referencia {s_} aponta para linha inexistente da tabela {ref[0]} "
-                                  "(use o indice do DataFrame devolvido por load_table)")
-                    row_bad = True
+                    bad_refs.append(s_)
                 else:
                     row_text += [" | ".join(r) for r in rows]
                 plain.append(ref[0])
@@ -292,27 +392,50 @@ def assess(raw: Any, ledger: EvidenceLedger, observations: list[str], question: 
         elif bad_basis:
             blocks.append(f"{tag}: basis {bad_basis} nao corresponde a outras afirmacoes da lista")
         src_text = " ".join(ledger.texts.get(s, "") for s in c.sources)
-        if c.kind == "documented" and row_text and not c.quote:
+        tables = [s for s in c.sources if ledger.meta.get(s, {}).get("kind") == "table" and s in ledger.texts]
+        if bad_refs and not (c.kind == "documented" and not c.quote):
+            blocks.append(f"{tag}: a referencia {', '.join(bad_refs)} aponta para linha inexistente (use o indice "
+                          "do DataFrame devolvido por load_table, contado a partir de 0)")
+        if c.kind == "documented" and (row_text or bad_refs) and not c.quote:
             # linha referenciada substitui a quote: os numeros afirmados precisam estar nessas linhas
             missing = [n for n in numbers(c.text) if not _seen_number(n, numbers(" ".join(row_text)))]
-            if missing:
-                blocks.append(f"{tag}: os valores {sorted(missing)} nao estao nas linhas referenciadas "
-                              f"({'; '.join(row_text)[:160]})")
-        elif c.kind == "documented" and row_bad and not c.quote:
-            pass                                       # referencia invalida ja apontada acima
+            if missing or bad_refs:
+                found = _relocate(c.text, tables, ledger)
+                if found:      # sessao 7b: referencia deslocada (contagem a partir de 1) -> corrigida e avisada
+                    warns.append(f"{tag}: referencia {', '.join(bad_refs) or 'de linha'} corrigida para {found}")
+                elif bad_refs:
+                    blocks.append(f"{tag}: a referencia {', '.join(bad_refs)} aponta para linha inexistente e "
+                                  "nenhuma linha das tabelas citadas contem os valores afirmados (indice do "
+                                  "DataFrame de load_table, a partir de 0)")
+                else:
+                    blocks.append(f"{tag}: os valores {sorted(missing)} nao estao nas linhas referenciadas "
+                                  f"({'; '.join(row_text)[:160]})")
+        elif c.kind == "documented" and not c.quote and tables:
+            found = _relocate(c.text, tables, ledger)
+            if found:          # sessao 7b: tabela citada sem quote nem linha -> linha localizada pelo conteudo
+                warns.append(f"{tag}: sem quote; valores localizados em {found}")
+            else:
+                blocks.append(f"{tag}: fato de tabela sem quote nem linha: use sources=['tN:rK'] (K = indice da "
+                              "linha no DataFrame de load_table) ou cite as celulas da linha")
         elif c.kind == "documented":
             if not c.sources or not c.quote:
                 blocks.append(f"{tag}: fato documentado exige sources e quote literal; se for conclusao sua, use "
                               "'inferred'")
-            elif not any(_norm(c.quote) in _norm(ledger.texts.get(s, "")) or
-                         (ledger.meta.get(s, {}).get("kind") == "table" and _cells_match(c.quote, ledger.texts[s]))
-                         for s in c.sources if s in ledger.texts):
-                is_table = any(ledger.meta.get(s, {}).get("kind") == "table" for s in c.sources)
-                blocks.append(f"{tag}: a quote '{c.quote[:80]}' nao aparece nas fontes citadas; " + (
-                    "para tabela, nao copie a tabela: use sources=['tN:rK'] (K = indice da linha no DataFrame de "
-                    "load_table) sem quote, ou cite celulas de linhas da tabela no formato 'celula | celula'"
-                    if is_table else
-                    "copie o texto exato ou reclassifique como 'inferred'"))
+            elif not _quote_in(c.quote, [s for s in c.sources if s in ledger.texts], ledger):
+                other = [s for s in ledger.texts if s not in c.sources and _quote_in(c.quote, [s], ledger)]
+                found = _relocate(c.text, tables, ledger) if tables else ""
+                if other:      # a quote existe, mas em outra evidencia lida: fonte corrigida e avisada
+                    warns.append(f"{tag}: a quote esta em {other[0]}, nao em {c.sources}; fonte corrigida")
+                    c.sources = [other[0]] + c.sources
+                elif found:
+                    warns.append(f"{tag}: quote nao confere literalmente, mas os valores estao em {found}")
+                else:
+                    blocks.append(f"{tag}: a quote '{c.quote[:80]}' nao aparece nas fontes citadas; " + (
+                        "para tabela, nao copie a tabela: use sources=['tN:rK'] (K = indice da linha no DataFrame "
+                        "de load_table, a partir de 0) sem quote, ou cite celulas de linhas da tabela no formato "
+                        "'celula | celula'" if tables or any(ledger.meta.get(s, {}).get("kind") == "table"
+                                                             for s in c.sources) else
+                        "copie o texto exato ou reclassifique como 'inferred'"))
             else:
                 missing = [n for n in numbers(c.text) if not _seen_number(n, numbers(src_text))]
                 if missing:

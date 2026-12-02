@@ -84,6 +84,19 @@ passos e tempo **entre as variantes da mesma rodada**, nunca com sessões anteri
 fundamentar, e restrições não marcadas deixaram de reprovar. Os gabaritos dos casos não mudaram. As taxas da sessão 6
 estavam deprimidas por falsos negativos e por um bug de contrato (restrições lidas letra por letra): não compare.
 
+**Sessão 7b:** a verificação de evidência tabular passou a aceitar formas que antes eram rejeitadas:
+- linha localizada pelo conteúdo;
+- referência contada a partir de 1;
+- linha copiada do `print(df)`;
+- id com prefixo do documento;
+- resumo de tabela visto pelo modelo.
+
+O critério de valor continua o mesmo: todo valor afirmado precisa estar na mesma linha que nomeia o item. As taxas
+de "verificadas" posteriores ao código `sessao-7b` **não são comparáveis** às da medição real da sessão 7.
+
+Em todo experimento, registre também **quantas execuções usaram o plano**. Se a variante completa quase não
+planejou, o experimento não testou o mecanismo de acompanhamento e não sustenta a decisão de mantê-lo ou removê-lo.
+
 ## 4. Métricas registradas por caso e por modelo
 
 - **Acerto por requisito (sessão 6)**: a pontuação usa **a resposta entregue** (texto natural + seções), não as

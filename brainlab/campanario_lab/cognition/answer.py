@@ -24,8 +24,8 @@ Sessao 6 — verificacao da ENTREGA, nao so das afirmacoes (review_delivery). Di
                    saidas executadas? (antes so as afirmacoes eram conferidas; o texto podia dizer outra coisa)
   matematica     - afirmacoes computed com valores realmente impressos (bloqueante, acima) + parecer do critico
   completude     - cada requisito do plano do proprio agente foi entregue, ou declarado como lacuna?
-                   valores das afirmacoes que sustentam um requisito aparecem no texto entregue?
-  restricoes     - requisitos do tipo restricao (C1..) atendidos
+                   (sessao 7: numeros usados so para fundamentar NAO precisam aparecer na resposta)
+  restricoes     - restricoes (C1..) declaradas como nao atendidas reprovam; nao marcadas = nao confirmadas
   incerteza      - quantas afirmacoes sao estimativa/hipotese/desconhecido (informativo)
 Resultado: "ok" (tudo atendido), "partial" (entrega util, mas incompleta ou com valor sem sustentacao: o que falta
 e listado) ou "unverified" (bloqueio objetivo). Parcial NAO e recusa: a resposta e entregue com as pendencias.
@@ -73,6 +73,82 @@ class AnswerCheckError(ValueError):
     pass
 
 
+EXAMPLE = ('final_answer({"answer": "texto para o usuario", "claims": [{"text": "...", "kind": "documented", '
+           '"sources": ["d1:c4"], "quote": "trecho exato"}, {"text": "media = 52.5", "kind": "computed", '
+           '"sources": ["t2"]}], "gaps": [], "coverage": [{"requirement": "R1", "status": "done", "claims": [0]}]})')
+
+
+def _list(v) -> list:
+    if v is None or v == "":
+        return []
+    return list(v) if isinstance(v, (list, tuple)) else [v]
+
+
+def _ints(v) -> list[int]:
+    out = []
+    for x in _list(v):
+        try:
+            out.append(int(str(x).strip().lstrip("#")))
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def normalize_answer(raw: Any) -> Any:
+    """Normaliza o contrato do final_answer antes da validacao (sessao 7). Erros reais: final_answer("Besta pesada")
+    (string), sources como string, basis como "0", gaps como texto, coverage como {"R1": "done"}. A normalizacao so
+    corrige a FORMA; o conteudo continua sujeito a todas as verificacoes."""
+    import json as _json
+    if isinstance(raw, str):
+        txt = raw.strip()
+        if txt.startswith("{"):
+            try:
+                raw = _json.loads(txt)
+            except ValueError:
+                pass
+    if not isinstance(raw, dict):
+        return raw
+    d = dict(raw)
+    claims = d.get("claims")
+    if isinstance(claims, dict):
+        claims = [claims]
+    norm_claims = []
+    for c in _list(claims):
+        if isinstance(c, str):
+            c = {"text": c, "kind": ""}             # tipo vazio -> bloqueio explicito "tipo invalido"
+        if not isinstance(c, dict):
+            continue
+        c = dict(c)
+        c["kind"] = str(c.get("kind") or "").strip().lower()
+        c["sources"] = [str(x).strip() for x in _list(c.get("sources")) if str(x).strip()]
+        c["basis"] = _ints(c.get("basis"))
+        for k in ("quote", "reasoning"):
+            if c.get(k) is not None and not isinstance(c.get(k), str):
+                c[k] = str(c[k])
+        norm_claims.append(c)
+    if claims is not None:
+        d["claims"] = norm_claims
+    d["gaps"] = [str(g) for g in _list(d.get("gaps")) if str(g).strip()]
+    cov = d.get("coverage")
+    if isinstance(cov, dict):
+        cov = [{"requirement": k, **(v if isinstance(v, dict) else {"status": v})} for k, v in cov.items()]
+    norm_cov = []
+    for cv in _list(cov):
+        if isinstance(cv, dict) and cv.get("requirement") is not None:
+            st = str(cv.get("status") or "done").strip().lower()
+            try:
+                from .task import normalize_status
+                st = normalize_status(st)
+            except ValueError:
+                st = "partial"
+            norm_cov.append({"requirement": str(cv["requirement"]).strip().upper(), "status": st,
+                             "claims": _ints(cv.get("claims"))})
+    d["coverage"] = norm_cov
+    if d.get("method") is not None and not isinstance(d["method"], str):
+        d["method"] = str(d["method"])
+    return d
+
+
 def _norm(s: str) -> str:
     s = "".join(c for c in unicodedata.normalize("NFKD", s.lower()) if not unicodedata.combining(c))
     return re.sub(r"[\s|*_`]+", " ", s).strip()
@@ -102,19 +178,54 @@ def _rows(text: str) -> list[list[str]]:
     return out
 
 
-def _cells_match(quote: str, text: str) -> bool:
-    """Evidencia tabular: a quote e o conteudo de celulas de UMA mesma linha ("a | b | c" ou "a b c").
-    Cada parte precisa coincidir com uma celula (ou palavra de celula) dessa linha. Nao exige frase literal,
-    mas exige que os valores estejam juntos na mesma linha da tabela lida."""
-    parts = [_norm(p) for p in quote.split("|")] if "|" in quote else _norm(quote).split(" ")
-    parts = [p for p in parts if p]
-    if len(parts) < 2:
-        return False
-    for row in _rows(text):
+def _line_match(parts: list[str], rows: list[list[str]]) -> bool:
+    for row in rows:
         words = {w for c in row for w in c.split(" ")}
         if all(p in row or p in words or any(p == c or (len(p) > 3 and p in c) for c in row) for p in parts):
             return True
     return False
+
+
+ROW_REF = re.compile(r"^\s*(t\d+)\s*[:#]\s*(?:r|row|linha)?\s*(\d+)(?:\s*-\s*(\d+))?\s*$", re.I)
+
+
+def split_row_ref(ref: str) -> tuple[str, list[int]] | None:
+    """'t2:r3' / 't2#3' / 't2:r1-3' -> ('t2', [3]) — referencia estruturada a linhas (indice do DataFrame de
+    load_table). Sessao 7: o modelo copiava tabelas inteiras como quote (varias linhas) e era rejeitado; a
+    referencia a linha preserva a rastreabilidade sem exigir copia literal."""
+    m = ROW_REF.match(ref or "")
+    if not m:
+        return None
+    a = int(m.group(2))
+    b = int(m.group(3)) if m.group(3) else a
+    return m.group(1).lower(), list(range(min(a, b), min(max(a, b), min(a, b) + 50) + 1))
+
+
+def table_rows(text: str, idx: list[int]) -> list[list[str]] | None:
+    rows = _rows(text)[1:]                      # [0] = cabecalho
+    if not idx or any(i < 0 or i >= len(rows) for i in idx):
+        return None
+    return [rows[i] for i in idx]
+
+
+def _cells_match(quote: str, text: str) -> bool:
+    """Evidencia tabular: a quote e o conteudo de celulas de UMA mesma linha ("a | b | c" ou "a b c").
+    Cada parte precisa coincidir com uma celula (ou palavra de celula) dessa linha. Nao exige frase literal,
+    mas exige que os valores estejam juntos na mesma linha da tabela lida.
+    Sessao 7: varias linhas tambem sao aceitas se CADA linha corresponder a uma linha da tabela (o cabecalho conta
+    como linha). Linhas de valores misturados entre linhas diferentes continuam rejeitadas."""
+    rows = _rows(text)
+    lines = [ln for ln in quote.splitlines() if ln.strip().strip("|-: ")]
+    if not lines:
+        return False
+    for ln in lines:
+        parts = [_norm(p) for p in ln.split("|")] if "|" in ln else _norm(ln).split(" ")
+        parts = [p for p in parts if p]
+        if len(parts) < 2 and len(lines) == 1:
+            return False
+        if not _line_match(parts, rows):
+            return False
+    return True
 
 
 def _seen_number(n: float, pool: set[float]) -> bool:
@@ -133,18 +244,37 @@ def assess(raw: Any, ledger: EvidenceLedger, observations: list[str], question: 
     """Retorna (resposta, bloqueios, alertas). Levanta AnswerCheckError so se o formato for invalido.
     tracker (TaskTracker, opcional): requisitos sem status nem cobertura bloqueiam ate serem entregues OU
     declarados (pending/partial/not_found) — declarar e barato, entao isso nao vira recusa."""
+    raw = normalize_answer(raw)
+    if not isinstance(raw, dict):
+        raise AnswerCheckError("final_answer recebeu " + type(raw).__name__ + " em vez de um dict. Formato minimo: "
+                               + EXAMPLE)
     try:
         ans = Answer.model_validate(raw)
     except ValidationError as exc:
-        raise AnswerCheckError(
-            "final_answer deve receber um dict {answer, claims:[{text, kind, sources, quote, basis, reasoning}], "
-            f"method, gaps}}. Erro de formato: {exc.errors()[:3]}") from exc
+        where = "; ".join(f"{'.'.join(str(x) for x in e.get('loc', ()))}: {e.get('msg')}" for e in exc.errors()[:3])
+        raise AnswerCheckError(f"final_answer com formato invalido ({where}). Formato minimo: {EXAMPLE}") from exc
     blocks: list[str] = []
     warns: list[str] = []
     obs_numbers = set().union(*(numbers(o) for o in observations)) if observations else set()
     ctx_numbers = context_numbers(ledger, question)
     for i, c in enumerate(ans.claims):
         tag = f"afirmacao {i} ({c.kind})"
+        c.kind = str(c.kind or "").strip().lower()
+        row_text, plain, row_bad = [], [], False
+        for s_ in c.sources:                        # referencias estruturadas a linhas de tabela (t2:r3)
+            ref = split_row_ref(s_)
+            if ref and ref[0] in ledger.texts:
+                rows = table_rows(ledger.texts[ref[0]], ref[1])
+                if rows is None:
+                    blocks.append(f"{tag}: a referencia {s_} aponta para linha inexistente da tabela {ref[0]} "
+                                  "(use o indice do DataFrame devolvido por load_table)")
+                    row_bad = True
+                else:
+                    row_text += [" | ".join(r) for r in rows]
+                plain.append(ref[0])
+            else:
+                plain.append(s_)
+        c.sources = list(dict.fromkeys(plain))
         if c.kind not in KINDS:
             blocks.append(f"{tag}: tipo invalido; use um de {KINDS}")
             continue
@@ -162,7 +292,15 @@ def assess(raw: Any, ledger: EvidenceLedger, observations: list[str], question: 
         elif bad_basis:
             blocks.append(f"{tag}: basis {bad_basis} nao corresponde a outras afirmacoes da lista")
         src_text = " ".join(ledger.texts.get(s, "") for s in c.sources)
-        if c.kind == "documented":
+        if c.kind == "documented" and row_text and not c.quote:
+            # linha referenciada substitui a quote: os numeros afirmados precisam estar nessas linhas
+            missing = [n for n in numbers(c.text) if not _seen_number(n, numbers(" ".join(row_text)))]
+            if missing:
+                blocks.append(f"{tag}: os valores {sorted(missing)} nao estao nas linhas referenciadas "
+                              f"({'; '.join(row_text)[:160]})")
+        elif c.kind == "documented" and row_bad and not c.quote:
+            pass                                       # referencia invalida ja apontada acima
+        elif c.kind == "documented":
             if not c.sources or not c.quote:
                 blocks.append(f"{tag}: fato documentado exige sources e quote literal; se for conclusao sua, use "
                               "'inferred'")
@@ -171,8 +309,9 @@ def assess(raw: Any, ledger: EvidenceLedger, observations: list[str], question: 
                          for s in c.sources if s in ledger.texts):
                 is_table = any(ledger.meta.get(s, {}).get("kind") == "table" for s in c.sources)
                 blocks.append(f"{tag}: a quote '{c.quote[:80]}' nao aparece nas fontes citadas; " + (
-                    "para tabela, cite celulas de UMA linha no formato 'celula | celula' exatamente como estao "
-                    "na tabela, ou reclassifique como 'inferred'" if is_table else
+                    "para tabela, nao copie a tabela: use sources=['tN:rK'] (K = indice da linha no DataFrame de "
+                    "load_table) sem quote, ou cite celulas de linhas da tabela no formato 'celula | celula'"
+                    if is_table else
                     "copie o texto exato ou reclassifique como 'inferred'"))
             else:
                 missing = [n for n in numbers(c.text) if not _seen_number(n, numbers(src_text))]
@@ -207,8 +346,12 @@ def assess(raw: Any, ledger: EvidenceLedger, observations: list[str], question: 
         warns.append(f"cobertura de {bad_cov} aponta para afirmacoes inexistentes")
     if tracker is not None and getattr(tracker, "planned", False):
         covered = {cv.requirement.strip().upper() for cv in ans.coverage}
-        silent = [r for r in tracker.requirements if r.status == "pending" and r.id not in covered]
-        if silent:
+        silent = [r for r in tracker.requirements if r.kind == "requirement" and r.status == "pending"
+                  and r.id not in covered]
+        if silent and getattr(tracker, "silence_warned", 0) >= 1:
+            warns.append("requisitos sem declaracao na resposta: " + ", ".join(r.id for r in silent))
+        elif silent:
+            tracker.silence_warned = getattr(tracker, "silence_warned", 0) + 1
             blocks.append("requisitos do seu plano sem entrega nem declaracao: "
                           + ", ".join(f"{r.id} ({r.text[:60]})" for r in silent)
                           + ". Entregue-os, ou informe em 'coverage' [{requirement, status: partial|not_found|"
@@ -261,18 +404,21 @@ def review_delivery(ans: Answer, ledger: EvidenceLedger, observations: list[str]
     if open_reqs:
         issues.append("partes pedidas nao entregues por completo: "
                       + ", ".join(f"{r.id} ({r.text[:60]}: {status.get(r.id)})" for r in open_reqs))
-    omitted = []
+    # Sessao 7: NAO se exige que os numeros usados para fundamentar (evidencias, premissas, calculos internos)
+    # aparecam na resposta. Falso negativo real: "Arco longo, 1,0 kg" reprovado porque o peso da Besta (usado na
+    # comparacao) nao estava no texto. A resposta precisa cumprir os REQUISITOS pedidos; se o usuario pede a
+    # comparacao completa ou o calculo, isso e um requisito explicito do plano (ou do gabarito).
+    omitted: list[str] = []
+    alerts: list[str] = []
     for cv in ans.coverage:
-        if status.get(cv.requirement.strip().upper()) != "done":
+        if status.get(cv.requirement) != "done":
             continue
-        for b in cv.claims:
-            if 0 <= b < len(ans.claims) and ans.claims[b].kind in ("documented", "computed", "estimate"):
-                miss = [n for n in numbers(ans.claims[b].text) - numbers(question)
-                        if not _seen_number(n, numbers(text))]
-                if miss:
-                    omitted.append(f"{cv.requirement}: {sorted(miss)[:4]} (afirmacao #{b})")
-    if omitted:
-        issues.append("a resposta omite valores que sustentam requisitos dados como entregues: " + "; ".join(omitted))
+        nums = set().union(*(numbers(ans.claims[b].text) for b in cv.claims if 0 <= b < len(ans.claims)
+                             and ans.claims[b].kind in ("documented", "computed", "estimate"))) if cv.claims else set()
+        nums -= numbers(question)
+        if nums and not any(_seen_number(n, numbers(text)) for n in nums):
+            alerts.append(f"{cv.requirement} foi dado como entregue, mas nenhum valor das afirmacoes ligadas a ele "
+                          "aparece na resposta: confira se a parte pedida foi de fato entregue")
     delivery = next((c for c in crit if c.get("index") == "delivery"), None)
     if delivery and delivery.get("verdict") in ("partial", "off_target"):
         what = "; ".join(delivery.get("missing") or []) or delivery.get("why", "")
@@ -288,10 +434,13 @@ def review_delivery(ans: Answer, ledger: EvidenceLedger, observations: list[str]
 
     # restricoes
     cons = [r for r in reqs if r.kind == "constraint"]
-    open_cons = [r for r in cons if status.get(r.id) not in ("done",)]
-    if open_cons:
-        issues.append("restricoes nao confirmadas: " + ", ".join(f"{r.id} ({r.text[:60]})" for r in open_cons))
-    dims["restricoes"] = ("parcial" if open_cons else "ok") if cons else "n/a"
+    # restricao so reprova quando declarada como NAO atendida (partial/not_found); nao marcada = nao avaliada
+    broken = [r for r in cons if status.get(r.id) in ("partial", "not_found")]
+    if broken:
+        issues.append("restricoes declaradas como nao atendidas: "
+                      + ", ".join(f"{r.id} ({r.text[:60]})" for r in broken))
+    unmarked = [r for r in cons if status.get(r.id) == "pending"]
+    dims["restricoes"] = ("parcial" if broken else "nao_confirmadas" if unmarked else "ok") if cons else "n/a"
 
     # afirmacoes sem sustentacao segundo o critico (fatos relevantes)
     unsup = [c for c in crit if isinstance(c.get("index"), int) and 0 <= c["index"] < len(ans.claims)
@@ -304,7 +453,7 @@ def review_delivery(ans: Answer, ledger: EvidenceLedger, observations: list[str]
     # incerteza (informativo)
     unc = [c.kind for c in ans.claims if c.kind in ("estimate", "hypothesis", "unknown")]
     dims["incerteza"] = f"{len(unc)} de {len(ans.claims)} afirmacoes" if unc else "nenhuma"
-    return {"dimensions": dims, "issues": issues, "requirements": status,
+    return {"dimensions": dims, "issues": issues, "alerts": alerts, "requirements": status,
             "complete": not issues}
 
 
@@ -346,6 +495,10 @@ def render_details(ans: Answer, ledger: EvidenceLedger, warns: list[str] | None 
             out.append("Avaliação da entrega: " + " · ".join(f"{k}: {v}" for k, v in dims.items()))
         if delivery.get("issues"):
             out += ["Pendências da entrega: " + " | ".join(delivery["issues"])]
+        if delivery.get("alerts"):
+            out += ["Alertas da entrega: " + " | ".join(delivery["alerts"])]
+        if delivery.get("level"):
+            out.append("Nível de verificação: " + delivery["level"])
         out.append("")
     crit = {c["index"]: c for c in (critic or [])}
     for i, c in enumerate(ans.claims):

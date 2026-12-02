@@ -95,7 +95,7 @@ def test_aviso_de_requisito_parado_e_lote_de_chamadas():
     led, t = EvidenceLedger(), TaskTracker()
     m = InvestigationMonitor(led, soft_steps=20, hard_steps=24, tracker=t, extra_steps=4, req_stall_limit=3)
     a = m.after_step({"step": 1, "observations": "x"})
-    t.plan("g", "d", ["a", "b"])
+    t.plan("g", "d", ["parte a", "parte b"])   # sessao 7: itens de 1 caractere sao descartados (bug real)
     notes = []
     for step in range(2, 7):
         led.record(f"d1:c{step}", "t")
@@ -142,11 +142,16 @@ def test_correta_porem_incompleta_vira_parcial(store):
                      {"requirement": "R2", "status": "done", "claims": [0]}]}
     ans, blocks, _ = assess(raw, led, ["x"], "qual a mais leve e quanto pesa?", t)
     assert not blocks
+    # sessao 7: valores de fundamentacao nao sao exigidos no texto (falso negativo real). Um requisito dado como
+    # entregue sem NENHUM valor das suas afirmacoes no texto vira ALERTA; o parcial vem do critico de entrega.
     d = review_delivery(ans, led, ["x"], "qual a mais leve e quanto pesa?", t, ans.answer)
+    assert any("R2" in a for a in d["alerts"])
+    crit = [{"index": "delivery", "verdict": "partial", "missing": ["peso"], "why": "falta o peso"}]
+    d = review_delivery(ans, led, ["x"], "qual a mais leve e quanto pesa?", t, ans.answer, crit)
     assert not d["complete"] and d["dimensions"]["completude"] == "parcial"
-    assert any("omite valores" in i for i in d["issues"])
     ans.answer = "O Arco longo, com 1,0 kg."
-    assert review_delivery(ans, led, ["x"], "q", t, ans.answer)["complete"]
+    d = review_delivery(ans, led, ["x"], "q", t, ans.answer)
+    assert d["complete"] and not d["alerts"]
 
 
 def test_afirmacao_adicional_sem_sustentacao_vira_parcial(store):

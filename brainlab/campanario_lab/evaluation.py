@@ -156,12 +156,9 @@ def environment(cfg: LabConfig, models: list[str], critic: str | None, repeat: i
     except Exception:  # noqa: BLE001
         pass
     inst = {m["name"]: m for m in mreg.installed(cfg)}
-    commit = None
-    try:
-        commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=EVALS.parent, capture_output=True,
-                                text=True, timeout=5).stdout.strip() or None
-    except Exception:  # noqa: BLE001
-        pass
+    from .shared.version import version_info
+    ver = version_info()
+    commit = ver["git_commit"]
     try:
         from .cli import resolve_embed_model
         embed = resolve_embed_model(cfg) or "off"
@@ -172,6 +169,7 @@ def environment(cfg: LabConfig, models: list[str], critic: str | None, repeat: i
             "max_steps": cfg.max_steps, "extra_steps": cfg.extra_steps, "pdf_engine": cfg.pdf_engine,
             "embed_model": embed, "ollama_url": cfg.ollama_url, "ollama_version": ollama,
             "python": platform.python_version(), "platform": platform.platform(), "git_commit": commit,
+            "version": ver,
             "packages": {p: _version(p) for p in ("smolagents", "docling", "docling-core", "pdfplumber", "pandas",
                                                    "httpx", "fastapi")}}
 
@@ -218,11 +216,14 @@ def _write_report(out: Path, state: dict, rows: list[dict], models: list[str], e
 def run(cfg: LabConfig, models: list[str], cases: list[dict], docs_dir: Path | None = None,
         critic: str | None = None, on_progress: Callable[[dict], None] | None = None,
         use_current_base: bool = False, brain_factory: Callable | None = None, cancel=None,
-        repeat: int = 1, suite: str = "controlada") -> dict:
+        repeat: int = 1, suite: str = "controlada", variants: list[str] | None = None) -> dict:
     """use_current_base=True: casos reais contra os documentos ja importados (base principal, so leitura).
     brain_factory(cfg, store, model, critic): injecao para testes deterministicos.
     cancel: objeto com is_set(); interrompe a pergunta em andamento e preserva os resultados ja obtidos.
     repeat: quantas vezes cada caso roda por modelo (mede consistencia). suite: 'controlada' | 'geral' (fixtures).
+    variants (sessao 7): 'completo' (plano, requisitos, secoes) e/ou 'simples' (mesmo motor, ferramentas e
+    verificacao, SEM os mecanismos de acompanhamento). Experimento controlado: mesma suite, mesmo modelo; as linhas
+    da variante simples aparecem como "<modelo> [simples]".
     Casos com gabarito invalido (texto de preenchimento, grupos vazios) impedem a execucao (ValueError)."""
     from .cli import make_brain, open_store
     from .diagnostics import diagnose
@@ -247,14 +248,17 @@ def run(cfg: LabConfig, models: list[str], cases: list[dict], docs_dir: Path | N
     ecfg = replace(cfg, data_dir=out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "cases_used.json").write_text(json.dumps(cases, ensure_ascii=False, indent=2), encoding="utf-8")
-    total = len(models) * len(cases) * repeat
+    variants = [v for v in (variants or ["completo"]) if v in ("completo", "simples")] or ["completo"]
+    total = len(models) * len(cases) * repeat * len(variants)
+    labels = [m if v == "completo" else f"{m} [simples]" for m in models for v in variants]
     suite_name = "base" if use_current_base else ("pasta" if docs_dir else suite)
     state = {"id": out.name, "status": "running", "models": models, "total": total, "repeat": repeat,
              "suite": suite_name, "started": time.time(), "finished": None, "error": None, "pid": os.getpid(),
              "exploratory_cases": [c["id"] for c in cases if is_exploratory(c)],
-             "config": environment(cfg, models, critic, repeat, suite_name)}
+             "variants": variants, "config": {**environment(cfg, models, critic, repeat, suite_name),
+                                              "variants": variants, "auto_continue": cfg.auto_continue}}
     rows: list[dict] = []
-    _write_report(out, state, rows, models, ecfg)
+    _write_report(out, state, rows, labels, ecfg)
     emit({"phase": "start", "id": out.name, "dir": str(out), "total": total, "models": models,
           "cases": [c["id"] for c in cases]})
     try:
@@ -275,16 +279,18 @@ def run(cfg: LabConfig, models: list[str], cases: list[dict], docs_dir: Path | N
                 emit({"phase": "prepare", "msg": f"importando {f.name} ({i + 1}/{len(files)})"})
                 store.add_file(f, prefer_docling=cfg.prefer_docling, cancel=cancel)
         index = 0
-        for model in models:
+        for model, variant in [(m, v) for m in models for v in variants]:
             if cancel is not None and cancel.is_set():
                 break
             brain = (brain_factory or make_brain)(ecfg, store, model, critic)
+            brain.task_tools = variant == "completo"
+            label = model if variant == "completo" else f"{model} [simples]"
             plan = [(c, rep) for c in cases for rep in range(1, repeat + 1)]
             for c, rep in plan:
                 if cancel is not None and cancel.is_set():
                     break
                 index += 1
-                emit({"phase": "case", "model": model, "case": c["id"], "status": "running", "index": index,
+                emit({"phase": "case", "model": label, "case": c["id"], "status": "running", "index": index,
                       "total": total, "question": c["question"], "rep": rep})
                 kw = {"cancel": cancel} if cancel is not None else {}
                 res = brain.ask(c["question"], on_event=lambda ev, m=model, cid=c["id"]: emit(
@@ -307,7 +313,7 @@ def run(cfg: LabConfig, models: list[str], cases: list[dict], docs_dir: Path | N
                 mine = [m for m in mem if m["name"].startswith(model.split(":")[0])]
                 ctx = res.context or {}
                 cited = sorted({src for cl in (res.answer.claims if res.answer else []) for src in cl.sources})
-                row = {"model": model, "id": c["id"], "rep": rep, "competencia": c.get("competencia", ""), **s,
+                row = {"model": label, "variant": variant, "id": c["id"], "rep": rep, "competencia": c.get("competencia", ""), **s,
                        "status": res.status, "seconds": round(res.seconds, 1), "steps": res.steps,
                        "tool_calls": len(res.tool_calls), "tools": [t.get("tool") for t in res.tool_calls],
                        "tokens_in": res.token_usage.get("input", 0),
@@ -323,8 +329,8 @@ def run(cfg: LabConfig, models: list[str], cases: list[dict], docs_dir: Path | N
                        "sources_cited": cited, "question": c["question"], "run_file": res.run_file,
                        "answer_text": res.answer_text, "text": res.text, "error": res.error}
                 rows.append(row)
-                _write_report(out, state, rows, models, ecfg)
-                emit({"phase": "case", "model": model, "case": c["id"], "status": "done", "ok": s["ok"],
+                _write_report(out, state, rows, labels, ecfg)
+                emit({"phase": "case", "model": label, "case": c["id"], "status": "done", "ok": s["ok"],
                       "index": index, "total": total, "seconds": row["seconds"], "rep": rep,
                       "failure_stage": row["failure_stage"]})
         state["status"] = "cancelled" if (cancel is not None and cancel.is_set()) else "completed"
@@ -333,8 +339,8 @@ def run(cfg: LabConfig, models: list[str], cases: list[dict], docs_dir: Path | N
         raise
     finally:
         state["finished"] = time.time()
-        _write_report(out, state, rows, models, ecfg)
-    summary = summarize(rows, models)
+        _write_report(out, state, rows, labels, ecfg)
+    summary = summarize(rows, labels)
     emit({"phase": "end", "status": state["status"], "id": out.name})
     return {"id": out.name, "dir": str(out), "status": state["status"], "summary": summary,
             "consistency": consistency(rows), "rows": rows}
@@ -415,7 +421,9 @@ def to_markdown(summary: list[dict], rows: list[dict], cfg: LabConfig, state: di
          f"temperatura {conf.get('temperature', cfg.temperature)} · passos {conf.get('max_steps', cfg.max_steps)}"
          f"+{conf.get('extra_steps', cfg.extra_steps)} · PDF {conf.get('pdf_engine', cfg.pdf_engine)} · "
          f"embeddings {conf.get('embed_model', '-')} · Ollama {conf.get('ollama_version') or '-'} · "
-         f"commit {conf.get('git_commit') or '-'} · {time.ctime()}", "",
+         f"versao {(conf.get('version') or {}).get('release', '-')} · codigo {(conf.get('version') or {}).get('code_hash', '-')} "
+         f"· git {conf.get('git_commit') or '-'}{' (alterado localmente)' if (conf.get('version') or {}).get('git_dirty') else ''} "
+         f"· {time.ctime()}", "",
          "Casos exploratórios (sem gabarito) são executados e registrados, mas não pontuados (—).", "",
          "Pontuação = fração de requisitos independentes atendidos NA RESPOSTA ENTREGUE (não no detalhamento).", "",
          "| modelo | aprovados | pontuação média | exploratórios | verificadas | parciais | com plano | s médio | passos | tokens entrada (média) | pico prompt | truncadas | sintetizadas | VRAM pico | RAM pico |",

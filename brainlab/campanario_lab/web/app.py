@@ -534,8 +534,10 @@ def create_app(cfg: LabConfig | None = None, brain_factory: Callable[..., Any] |
         summary = []
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr("ambiente.json", json.dumps(env_snapshot(), ensure_ascii=False, indent=2, default=str))
+            convs = []
             if cfg.runs_dir.exists():
-                for f in sorted(cfg.runs_dir.glob("*.json"))[-100:]:
+                # sessao 7: TODAS as conversas livres recentes (antes: 100), com registro completo e um indice legivel
+                for f in sorted(cfg.runs_dir.glob("*.json"))[-300:]:
                     z.write(f, f"runs/{f.name}")
                     try:
                         run = json.loads(f.read_text(encoding="utf-8"))
@@ -543,8 +545,10 @@ def create_app(cfg: LabConfig | None = None, brain_factory: Callable[..., Any] |
                         summary.append({"run": f.name, "question": run.get("question"), "model": run.get("model"),
                                         "status": run.get("status"), "primary_stage": d["primary_stage"],
                                         "findings": d["findings"]})
+                        convs.append(_conversation_md(f.name, run, d))
                     except (OSError, json.JSONDecodeError, KeyError):
                         continue
+            z.writestr("conversas.md", "# Conversas livres (registro completo em runs/)\n\n" + "\n\n".join(convs))
             ev = cfg.data_dir / "evals"
             if ev.exists():
                 for f in ev.rglob("*"):
@@ -552,7 +556,8 @@ def create_app(cfg: LabConfig | None = None, brain_factory: Callable[..., Any] |
                         z.write(f, f"evals/{f.relative_to(ev)}")
             z.writestr("diagnostico_resumo.json", json.dumps(summary, ensure_ascii=False, indent=2))
             z.writestr("LEIA.txt", "Diagnostico do Campanario Brain Lab.\nambiente.json: maquina, dependencias, Ollama, "
-                       "modelos, GPU, documentos.\nruns/: registro completo de cada pergunta (passos, codigo, "
+                       "modelos, GPU, documentos, versao do codigo.\nconversas.md: cada conversa livre com pergunta, resposta, plano, "
+                       "avaliacao da entrega e verificacao.\nruns/: registro completo de cada pergunta (passos, codigo, "
                        "observacoes, ferramentas, evidencias, verificacao).\ndiagnostico_resumo.json: etapa provavel "
                        "de falha por execucao.\nevals/: relatorios de benchmark e registros.\nATENCAO: contem trechos "
                        "dos seus documentos; revise antes de compartilhar.\n")
@@ -560,3 +565,31 @@ def create_app(cfg: LabConfig | None = None, brain_factory: Callable[..., Any] |
                         headers={"Content-Disposition": "attachment; filename=brainlab_diagnostico.zip"})
 
     return app
+
+
+def _conversation_md(name: str, run: dict, diag: dict) -> str:
+    """Resumo legivel de uma conversa livre para o ZIP de diagnostico (o JSON completo vai junto em runs/)."""
+    plan = run.get("plan") or {}
+    dl = run.get("delivery") or {}
+    v = run.get("version") or {}
+    lines = [f"## {run.get('question')}", f"`{name}` · status **{run.get('status')}** · modelo {run.get('model')} · "
+             f"{len(run.get('steps') or [])} passos · {round(run.get('seconds') or 0, 1)} s · "
+             f"variante {run.get('variant', '-')} · codigo {v.get('code_hash', '-')}"
+             + (f" · continuacao de {Path(run['resumed_from']).name}" if run.get("resumed_from") else ""), "",
+             "**Resposta entregue:**", "", str(run.get("answer_text") or run.get("text") or "")[:4000], ""]
+    if plan.get("requirements"):
+        lines += ["**Plano:** " + str(plan.get("deliverable") or "")] + [
+            f"- {r['id']} [{(dl.get('requirements') or {}).get(r['id'], r.get('status'))}] {r['text']}"
+            for r in plan["requirements"]]
+    if dl.get("dimensions"):
+        lines.append("**Entrega:** " + " · ".join(f"{k}: {x}" for k, x in dl["dimensions"].items()))
+    for k in ("issues", "alerts"):
+        if dl.get(k):
+            lines.append(f"**{k}:** " + " | ".join(dl[k]))
+    if run.get("blocks"):
+        lines.append("**Bloqueios da verificacao:** " + " | ".join(run["blocks"]))
+    tools = [c.get("tool") or c.get("name") for c in run.get("tool_calls") or [] if isinstance(c, dict)]
+    lines.append(f"**Ferramentas ({len(tools)}):** " + ", ".join(t for t in tools[:40] if t))
+    lines.append(f"**Etapa provavel:** {diag.get('primary_stage')} · " + "; ".join(
+        f"{f['stage']} ({f['severity']}): {f.get('why', '')[:200]}" for f in diag.get("findings") or [])[:1500])
+    return "\n".join(lines)

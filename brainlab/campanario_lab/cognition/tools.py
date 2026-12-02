@@ -6,6 +6,7 @@ obedece-las, e nenhuma ferramenta aqui tem efeito externo, o que limita o dano d
 """
 from __future__ import annotations
 
+from ..shared.numbers import numeric_columns
 from ..core.contracts import Risk, ToolSpec
 from ..core.evidence import EvidenceLedger
 from .ingest import df_to_markdown
@@ -127,7 +128,9 @@ def build_tools(store: KnowledgeStore, ledger: EvidenceLedger,
         ledger.record(table_id, df_to_markdown(df, max_rows=10_000) + "\n" + df.to_csv(index=False),
                       doc=info["doc"], page=info["page"], section=info["section"], kind="table", table_id=table_id)
         ledger.log("load_table", {"table_id": table_id}, len(df))
-        return df
+        # sessao 7: colunas inteiramente numericas ja chegam como numero ("1,0" -> 1.0); o texto original fica no
+        # registro de evidencias (citacoes e referencias tN:rK usam o original). Colunas mistas ficam como texto.
+        return numeric_columns(df)
 
     opt = {"nullable": True}
     return [

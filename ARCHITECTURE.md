@@ -177,11 +177,32 @@ aprovação, princípio 6/7), ativada só por pedido explícito ou autorização
 nunca instrução. O plano da tarefa é o ponto natural para o modelo declarar "falta informação que não está nas
 fontes locais".
 
+
+**Revisão da sessão 7 (estabilização, sem competência nova):**
+- *Plano proporcional*: pergunta de um fato vai direto; pedido com várias partes registra `plan_task` no primeiro
+  bloco de código, junto da primeira ferramenta (sem chamada extra ao modelo). O lembrete do monitor só vem no passo 4.
+- *Contratos tolerantes na forma e rígidos no conteúdo*: `as_text_list`, `normalize_status` e `normalize_answer`
+  aceitam string, lista, JSON em texto e dict, e nunca criam requisitos artificiais. As verificações de conteúdo
+  não mudaram.
+- *Fundamentação ≠ entrega*: números usados para fundamentar não precisam aparecer na resposta. Restrição só reprova
+  quando declarada como não atendida. Requisito sem declaração é cobrado uma vez e depois vira alerta.
+- *Evidência tabular estruturada*: `sources: ["tN:rK"]` (linha K do DataFrame de `load_table`) substitui a cópia de
+  tabelas; os números da afirmação são conferidos na linha. Citação de várias linhas é aceita se cada linha existe.
+- *Operações determinísticas no lugar do modelo*: colunas numéricas convertidas em `load_table` (o original é o que
+  se cita), `to_number`/`numeric_columns` no sandbox, mensagens de recuperação acionáveis.
+- *Nível de verificação explícito*: "mecânica" (sem crítico: a conclusão não foi avaliada) ou "mecânica + crítico".
+  O crítico avalia conclusões comparativas: critério, cobertura das candidatas, dados comparáveis, decorrência.
+- *Continuação*: pendências reais + afirmações já verificadas. A continuação autônoma é limitada (`auto_continue`)
+  e só aceita a rodada que melhora a entrega.
+- *Experimento controlado*: variante `simples` (sem plano, requisitos e seções), com o mesmo motor e a mesma
+  verificação, para decidir com dados se o acompanhamento ajuda ou sobrecarrega modelos de 9B.
+- *Versão em execução*: `code_hash` do pacote em cada registro (independente do git).
+
 ## 5. Factualidade sem limitação cognitiva (✅ revisado na sessão 2)
 
 | Tipo | Exigência mecânica (bloqueante) | Não exige |
 |---|---|---|
-| documented | fonte lida + citação literal presente na fonte | — |
+| documented | fonte lida + citação literal presente na fonte (tabela: células de linhas da tabela, ou referência `tN:rK` com os números conferidos na linha) | — |
 | computed | fonte dos dados + **os números afirmados apareceram nas saídas reais do código** | citação literal |
 | inferred | base: fontes lidas e/ou `basis` (outras afirmações) | citação literal |
 | estimate | `reasoning` com premissas e método | fonte literal |

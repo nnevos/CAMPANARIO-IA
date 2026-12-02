@@ -95,9 +95,13 @@ class InvestigationMonitor:
             req_progress = bool(sig) and sig != self._req_sig
             self._req_sig = sig
             self._req_stale = 0 if req_progress else self._req_stale + 1
-            if not self.tracker.planned and step == 2:
-                notes.append("Registre sua compreensao da tarefa com plan_task(goal, deliverable, requirements, "
-                             "constraints, assumptions, scale) antes de continuar.")
+            # sessao 7: o lembrete fixo no passo 2 obrigava plano ate em pergunta de um fato (burocracia) e o
+            # modelo planejava tarde (passo 3-6). Agora o plano e proporcional (instrucoes) e o lembrete so vem
+            # quando a investigacao ja passou do porte de uma pergunta simples sem concluir.
+            if not self.tracker.planned and step == 4:
+                notes.append("A investigacao ja passou de 3 passos. Se o pedido tem varias partes, registre-as com "
+                             "plan_task(goal, deliverable, requirements=[...]) para acompanhar o que falta; se e um "
+                             "fato so, conclua com o que ja tem.")
             elif self.tracker.planned and self._req_stale == self.req_stall_limit:
                 pend = ", ".join(f"{r.id} ({r.text[:40]})" for r in self.tracker.pending()[:6]) or "nenhum"
                 notes.append(f"Nenhum requisito avancou nos ultimos {self._req_stale} passos (pendentes: {pend}). "

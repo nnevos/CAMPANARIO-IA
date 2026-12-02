@@ -17,6 +17,11 @@ Decisões, auditoria e progresso: [`../DEVELOPMENT_PROGRESS.md`](../DEVELOPMENT_
    `brainlab.env`; reinstala dependências e roda os testes.
 4. **`COMPARAR_MODELOS.bat [modelos] [repetições]`**: benchmark das suítes controlada e geral com os modelos já
    instalados.
+5. **`EXPERIMENTO_FLUXO.bat [modelo] [repetições] [crítico]`**: experimento controlado, fluxo completo × simples.
+
+A versão em execução aparece no painel (código `xxxxxxxxxx`). Ela identifica os arquivos carregados mesmo quando a
+atualização foi feita por ZIP sobre um clone git: nesse caso o commit do git aparece como "alterado".
+Para enviar conversas do chat, use **Exportar diagnóstico completo** (o ZIP da avaliação não tem as conversas).
 
 Configurações locais: copie `brainlab.env.example` para `brainlab.env` (linhas `NOME=valor`), lido pelo START.
 
@@ -40,7 +45,7 @@ O Docling baixa seus modelos de layout na primeira execução e depois funciona 
 Variáveis: `BRAINLAB_MODEL` (padrão `qwen3:14b`), `BRAINLAB_NUM_CTX` (16384), `BRAINLAB_EMBED_MODEL`
 (`auto` = usa um modelo de embedding instalado, ex. embeddinggemma; `off` = só BM25; ou o nome),
 `BRAINLAB_DATA_DIR` (`./lab_data`), `BRAINLAB_MAX_STEPS` (12), `BRAINLAB_EXTRA_STEPS` (4, usados só enquanto há
-progresso), `BRAINLAB_PDF_ENGINE` (`auto` | `pdfplumber`), `BRAINLAB_OLLAMA_URL`.
+progresso), `BRAINLAB_PDF_ENGINE` (`auto` | `pdfplumber`), `BRAINLAB_AUTO_CONTINUE` (1: uma continuação automática quando a resposta fica parcial com progresso; 0 desliga), `BRAINLAB_OLLAMA_URL`.
 Documentos importados antes de haver modelo de embedding: painel "Busca semântica" → "gerar para N trechos".
 
 Na interface: a importação roda em segundo plano com etapas, progresso, tempo e botão cancelar (o OCR do Docling

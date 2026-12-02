@@ -75,6 +75,15 @@ python evals\run_eval.py --cases evals\real_cases.json --docs C:\caminho\pasta_d
 
 Antes, confira com `brainlab docs` se as tabelas do livro foram extraídas (Docling recomendado).
 
+### Experimento de fluxo (sessão 7)
+`run_eval.py --variants completo,simples` (ou `EXPERIMENTO_FLUXO.bat`): cada caso roda nas duas variantes com o mesmo
+modelo; as linhas da variante simples aparecem como `<modelo> [simples]`. Compare aprovados, pontuação, verificadas,
+passos e tempo **entre as variantes da mesma rodada**, nunca com sessões anteriores.
+
+**Mudança de critério (sessão 7):** a avaliação da entrega deixou de exigir no texto os números usados só para
+fundamentar, e restrições não marcadas deixaram de reprovar. Os gabaritos dos casos não mudaram. As taxas da sessão 6
+estavam deprimidas por falsos negativos e por um bug de contrato (restrições lidas letra por letra): não compare.
+
 ## 4. Métricas registradas por caso e por modelo
 
 - **Acerto por requisito (sessão 6)**: a pontuação usa **a resposta entregue** (texto natural + seções), não as
@@ -96,7 +105,7 @@ Antes, confira com `brainlab docs` se as tabelas do livro foram extraídas (Docl
   chamadas truncadas, e se a resposta foi sintetizada pelo motor (`finalization`).
 - **Consistência** (`--repeat N`): por modelo e caso, concordância de acerto, concordância de verificação e
   similaridade textual média entre as respostas (difflib — estabilidade, não equivalência semântica).
-- **Configuração** (`status.json` → `config`): suíte, modelos (tamanho/quantização), crítico, repetições, num_ctx,
+- **Configuração** (`status.json` → `config`): versão do código (`release`, `code_hash`, git e alterações locais), variantes, continuação autônoma, suíte, modelos (tamanho/quantização), crítico, repetições, num_ctx,
   temperatura, passos + extras, motor de PDF, modelo de embedding, versões (Python, pacotes, Ollama), commit.
 - **Respostas completas** no `report.md` e no `report.json`, com erro, diagnóstico, ferramentas e fontes citadas.
 

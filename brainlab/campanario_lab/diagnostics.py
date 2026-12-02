@@ -111,7 +111,9 @@ def diagnose(run: dict[str, Any], expected: list[list[str]] | None = None, store
     if status == "partial" or delivery.get("issues"):
         add("completude", "entrega incompleta: " + " | ".join(delivery.get("issues") or ["status parcial"])[:400],
             "falha" if status == "partial" else "alerta")
-    if status not in ("error", "cancelled") and not plan.get("requirements") and len(run.get("steps", [])) > 2:
+    # sessao 7: plano e proporcional (pergunta de um fato dispensa); so e sinal quando a resposta nao ficou ok
+    if (status not in ("error", "cancelled", "ok") and not plan.get("requirements")
+            and run.get("variant", "completo") == "completo" and len(run.get("steps", [])) > 4):
         add("planejamento", "o agente nao registrou o plano da tarefa (requisitos), entao a completude nao pode "
             "ser acompanhada", "alerta")
     if status == "unverified" or rejections:

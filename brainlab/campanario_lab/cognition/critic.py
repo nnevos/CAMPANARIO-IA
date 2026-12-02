@@ -22,9 +22,14 @@ criterio e discutivel) ou "unsupported" (nao decorre das evidencias). Hipoteses 
 suporte: responda "supported" se estiverem honestamente rotuladas.
 Para afirmacoes "computed": confira no CODIGO se o metodo/formula calcula de fato a grandeza afirmada (premissas,
 unidades, formula matematica, filtros). Formula errada ou premissa nao declarada = "unsupported", explicando o erro.
+CONCLUSOES COMPARATIVAS (melhor, maior, mais forte, mais poderoso...): fundamentar cada candidata NAO fundamenta
+a conclusao. Ela so e "supported" se: o criterio esta explicito; o conjunto de candidatas foi identificado e
+coberto (ou as exclusoes foram justificadas); os dados comparados sao comparaveis (mesma grandeza/fonte); e a
+escolha decorre desses dados pelo criterio. Avaliacao subjetiva apresentada como fato = "partial".
 Depois avalie a RESPOSTA ENTREGUE em relacao ao PEDIDO (sessao 6: responder nao e cumprir a tarefa):
 - "complete": entrega o que foi pedido (todas as partes);
-- "partial": falta alguma parte pedida, ou a resposta afirma algo relevante que nao esta nas afirmacoes/evidencias;
+- "partial": falta alguma parte pedida (inclusive o calculo ou a comparacao, quando pedidos), ou a resposta afirma
+  algo relevante que nao esta nas afirmacoes/evidencias; numeros usados so para fundamentar nao precisam aparecer;
 - "off_target": responde outra coisa, ou entrega recomendacao generica no lugar do entregavel pedido.
 Liste em "missing" as partes pedidas que faltam e em "unsupported_in_answer" o que a resposta afirma sem suporte.
 Uma lacuna declarada honestamente (nao encontrado nas fontes) nao conta como falta.

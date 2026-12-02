@@ -28,6 +28,9 @@ class LabConfig:
     max_steps: int = field(default_factory=lambda: int(_env("BRAINLAB_MAX_STEPS", "12")))
     # Extensao do orcamento: usada so enquanto cada passo extra traz informacao nova (cognition/monitor.py).
     extra_steps: int = field(default_factory=lambda: int(_env("BRAINLAB_EXTRA_STEPS", "4")))
+    # Continuacao autonoma (sessao 7): rodadas extras quando a resposta ficou parcial COM avanco real de requisitos.
+    # 0 desliga. Nunca e um ciclo: cada rodada e limitada pelo orcamento normal e so continua se avancar.
+    auto_continue: int = field(default_factory=lambda: int(_env("BRAINLAB_AUTO_CONTINUE", "1")))
     temperature: float = field(default_factory=lambda: float(_env("BRAINLAB_TEMPERATURE", "0.2")))
     # Leitura de PDF: auto (Docling se instalado, senao pdfplumber) | docling | pdfplumber.
     # Os testes automaticos fixam "pdfplumber" para nao depender de modelos externos (tests/conftest.py).

@@ -4,7 +4,91 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Implementação anterior (R3.23, `src/campanario/`) preservada intacta como referência/legado.
 
-## Estado atual (sessão 6 — 02/12/2026)
+## Estado atual (sessão 7 — 02/12/2026): estabilização do núcleo
+
+Entradas: o terminal de `COMPARAR_MODELOS.bat` (qwen3.5:9b, 2 repetições; controlada 8/28, pontuação média 0,74,
+32% verificadas, 75% com plano, 55,8 s), o ZIP `avaliacao_20261202-155253` (14 execuções, 1 repetição; 2/14) e as
+transcrições coladas do chat. **Os números da sessão 6 não são comparáveis com os anteriores** (gabaritos mais
+exigentes) nem com os próximos (correção dos falsos negativos abaixo).
+
+**Versão:** o commit `c0fcdf5` continuou aparecendo porque a pasta é um clone git e a atualização foi feita pelo ZIP
+(o `UPDATE.bat` copia os arquivos, mas o HEAD continua no commit antigo). As execuções usaram o código da sessão 6:
+os registros têm `plan`, `delivery` e status `partial`, que só existem a partir de `eb351d9`. Correção:
+`shared/version.py` grava em cada registro, relatório e diagnóstico (e mostra na interface) o rótulo da entrega e
+uma **impressão digital do código carregado** (`code_hash`, sha1 dos .py/.html/.json, igual em CRLF e LF), além
+do commit git e se há alterações locais.
+
+**O ZIP enviado é o da avaliação, não o "Exportar diagnóstico":** as conversas livres não estavam nele (os registros
+do chat ficam em `lab_data/runs`). O diagnóstico agora inclui até 300 conversas e um `conversas.md` legível.
+
+### Causas confirmadas (registros e terminal da sessão 6)
+| Falha | Evidência | Causa | Correção |
+|---|---|---|---|
+| "C1 u; C2 s; C3 a..." | `plan_task(..., constraints="usar apenas informacoes do documento...")` no código do modelo | `TaskTracker.plan` iterava a **string** caractere a caractere (o mesmo com `assumptions`) | `as_text_list`: string → 1 item por linha; lista aninhada, dict e JSON em texto normalizados; prefixo "R1:" removido; itens de 1 caractere e duplicatas descartados; status com sinônimos. Planos corrompidos antigos são limpos ao continuar |
+| Bloqueio por restrições "sem declaração" em cerca de 12 das 28 execuções | mensagens "requisitos do seu plano sem entrega: C1 (U), C2 (s)..." | o item acima + restrições tratadas como entregáveis | restrição não é entregável: só reprova quando declarada como **não atendida**; sem marcação = "não confirmada" (informativo) |
+| "Arco longo, 1,0 kg" e "52.5 moedas" reprovados como parciais | "a resposta omite valores...: R2: [5.5]" (peso da Besta, usado só na comparação) | a completude exigia no texto **todo número das afirmações** ligadas ao requisito | checagem removida. Fundamentação ≠ entrega. Ficou só um **alerta** quando um requisito dado como entregue não tem nenhum dos seus valores no texto. Pedido de comparação completa ou de cálculo é requisito explícito |
+| Citações de tabela rejeitadas (cerca de 8 execuções) | quote = várias linhas da tabela, ou o cabeçalho, ou o resumo "[tabela t1 \| colunas [...]]" | aceitava-se só UMA linha | várias linhas aceitas se cada linha corresponde a uma linha da tabela (o cabeçalho conta); **referência estruturada** `sources: ["t2:r3"]` (linha do DataFrame), sem quote, com os números da afirmação conferidos nessa linha; linhas misturadas continuam rejeitadas |
+| `'140' - '130'`, `sum(['45'])`, "1,0" | erros TypeError no terminal | células como texto | `load_table` devolve colunas inteiramente numéricas já como número (o texto original continua no registro e é o que se cita); `to_number()` e `numeric_columns()` no sandbox; colunas mistas e ambíguas ("1.234") não são adivinhadas |
+| `exp = ...` → "would erase the existing tool" | terminal | o interpretador reserva atalhos matemáticos (exp, log, sqrt...) | os atalhos foram retirados (continuam em `import math`); dica "renomeie" para os builtins |
+| `import numpy`, `visit_webpage(...)`, `resultado.get` em lista | terminal | ergonomia | mensagens de recuperação acionáveis (imports permitidos e alternativas, ferramentas existentes, "a ferramenta devolveu LISTA"). **numpy não foi liberado**: tem leitura e escrita de arquivo próprias, fora do bloqueio do sandbox |
+| `final_answer("Besta pesada")`, sources em string, coverage como dict | terminal | contrato rígido | `normalize_answer` corrige só a **forma** (JSON em texto, listas, ints, status); o conteúdo passa por todas as verificações; erro com exemplo mínimo |
+| Plano no passo 3 a 6 ("Especialista NEX 50%" planejou no passo 6) | linha do tempo colada | lembrete fixo no passo 2 obrigava plano até em pergunta de um fato | plano **proporcional**: um fato vai direto; várias partes → `plan_task` no PRIMEIRO bloco, junto da primeira ferramenta; lembrete só no passo 4. Requisito silencioso é cobrado **uma vez** e depois vira alerta |
+| Continuação repetiu a resposta (Bazuca, 106,5 s) | "Pendente: C1 U; C2 s; ..." | as únicas "pendências" eram as restrições corrompidas | a continuação lista **pendências reais** (requisitos abertos, restrições não atendidas, problemas da entrega), as afirmações já verificadas para reaproveitar e pede a resposta completa |
+
+### Hipóteses (não confirmadas; exigem modelo real)
+- A ficha de Ocultista genérica (176,7 s) e o cálculo da Bazuca não apresentado: sem o registro completo, a causa
+  provável é o mesmo plano corrompido (o requisito real ficou escondido entre as restrições). Pode também ser
+  limite do modelo para entregáveis longos. Os registros do chat são necessários (agora vêm no diagnóstico).
+- Criatura diferente em cada sessão: a conclusão comparativa recebia status "ok" com verificação apenas mecânica
+  (cada característica citada estava correta, mas ninguém avaliava a comparação). Agora o nível de verificação
+  aparece na resposta ("mecânica, sem crítico: a conclusão não foi avaliada"), as instruções exigem critério,
+  candidatas e exclusões, e o crítico avalia conclusões comparativas explicitamente. A estabilidade não foi medida.
+
+### Avaliação da arquitetura (análise, sem experimento real ainda)
+- Prompt do primeiro passo: cerca de 5.000 tokens (medido: 5.017 no caso do Especialista). As instruções do
+  Campanário eram cerca de 1.750 tokens e agora são cerca de 1.000 (‑42%), sem remover regras de verificação.
+- Nos registros da sessão 6, a maior parte das reprovações veio de **defeitos do nosso contrato** (restrições
+  corrompidas, completude por números, citação de tabela, tipos), não de raciocínio errado do modelo: em vários
+  casos o conteúdo estava certo e foi reprovado. Isso ainda não prova que o 9B dá conta de todos os mecanismos.
+- Mecanismos tornados determinísticos ou mais simples: conversão numérica, normalização de contratos, pendências da
+  continuação, referência de linha de tabela, plano opcional para pergunta simples.
+- **Experimento controlado preparado** (não executado): `EXPERIMENTO_FLUXO.bat` /
+  `run_eval.py --variants completo,simples`. Mesmo modelo, mesmas ferramentas e verificação; a variante simples não
+  tem plano, requisitos nem seções. É o que vai dizer, com dados, se os mecanismos de acompanhamento ajudam ou
+  sobrecarregam o 9B. Nenhuma arquitetura nova foi adotada.
+- Continuação autônoma: `BRAINLAB_AUTO_CONTINUE=1` (padrão). Uma rodada extra só quando a resposta ficou parcial,
+  com requisito aberto e ao menos um entregue; só é aceita se melhorar. Não há ciclo.
+
+### O que foi feito, por nível de teste
+| Item | Nível |
+|---|---|
+| Normalização de planos, listas, status, final_answer; completude; restrições; evidência tabular | determinístico |
+| Executor: `exp`, auxiliares numéricos, dicas (numpy, ferramenta inexistente, lista, texto) | determinístico (processo-filho real) |
+| Continuação autônoma (melhora aceita; sem melhora mantém a anterior, uma tentativa só) | **simulado** |
+| Versão, diagnóstico com `conversas.md`, variantes do benchmark | determinístico + simulado |
+| Inteligência com modelo real | **não executado** |
+
+Testes: **116/116** (Linux, sem Docling, sem Ollama). Três testes antigos tiveram assertivas ajustadas a contratos
+alterados de propósito: mensagem da citação tabular, requisitos de 1 caractere ("a", "b" → "parte a") e "correta
+porém incompleta" (agora alerta sem crítico e parcial com o crítico). Nenhum teste foi removido.
+
+### Próxima tarefa prioritária
+No Windows: atualizar (pull no GitHub Desktop **ou** ZIP; a interface mostra a versão e o código). Depois:
+1. `EXPERIMENTO_FLUXO.bat qwen3.5:9b 2` (completo × simples, suítes controlada e geral); se possível, uma rodada
+   com crítico (`EXPERIMENTO_FLUXO.bat qwen3.5:9b 1 qwen3.5:9b`).
+2. Refazer no chat: ficha de Ocultista, arma de maior dano médio com cálculo, criatura mais poderosa, Especialista
+   NEX 50%.
+3. Enviar **"Exportar diagnóstico completo"** (tem as conversas) e os ZIPs das avaliações.
+A próxima sessão decide, pelos números do experimento, se simplifica o fluxo (menos mecanismos para o modelo) ou
+mantém o acompanhamento.
+
+### Limitações (sessão 7)
+- Sem crítico, conclusões comparativas e subjetivas são verificadas só mecanicamente (agora declarado na resposta).
+- A conversão automática não trata colunas com moeda, unidade ou ausentes; isso fica com `to_number`, de propósito.
+- Subtarefas com contexto próprio continuam ⏳: os registros não mostraram janela cheia (pico de 13,3k de 16k, sem
+  truncamento), então não há evidência de que sejam necessárias agora.
+
+## Estado anterior (sessão 6 — 02/12/2026)
 
 Entrada: `avaliacao_20261202-143447.zip`, com benchmark controlado real (12 casos, 6/12, 67% verificadas, 47,9 s,
 8,8 passos, pico de 11.610 tokens, nenhum truncamento, 6 respostas sintetizadas pelo motor), e as transcrições de

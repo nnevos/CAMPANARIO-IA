@@ -77,8 +77,40 @@ def _names(ex, tools) -> list[str]:
         return []
 
 
+# atalhos matematicos do interpretador do smolagents que nao sao builtins: atribuir `exp = ...` falhava com
+# "would erase the existing tool" (erro real). Continuam disponiveis via `import math`.
+MATH_SHORTCUTS = ("acos", "asin", "atan", "atan2", "ceil", "cos", "degrees", "exp", "floor", "log", "radians", "sin",
+                  "sqrt", "tan")
+HELPERS = ("to_number", "numeric_columns")
+
+
+def hint(message: str, tools, authorized_imports) -> str:
+    """Mensagem de recuperacao acionavel para erros recorrentes do codigo gerado (generico, sem dominio)."""
+    tips = []
+    if "is not among the explicitly allowed tools" in message or "Forbidden function evaluation" in message:
+        names = sorted(n for n in tools if n not in HELPERS)
+        tips.append(f"Essa funcao nao existe aqui. Ferramentas disponiveis: {', '.join(names)}; auxiliares: "
+                    f"{', '.join(HELPERS)}. Nao ha acesso a internet.")
+    if "Import of" in message and "is not allowed" in message:
+        tips.append(f"Imports permitidos: {', '.join(sorted(authorized_imports))}.")
+        if "numpy" in message:
+            tips.append("Sem numpy (le e grava arquivos fora do controle do sandbox): use pandas (df.mean(), "
+                        "serie.diff()), statistics.mean / statistics.linear_regression(x, y) ou math.")
+    if "would erase the existing tool" in message:
+        tips.append("Esse nome e reservado: renomeie a variavel (ex.: valor_x).")
+    if "is not defined" in message and "np" in message:
+        tips.append("numpy nao esta disponivel: use pandas, statistics (linear_regression) ou math.")
+    if "has no attribute" in message and ("Object [" in message or "'list' object" in message):
+        tips.append("A ferramenta devolveu uma LISTA: percorra com for item in resultado e use item['campo'].")
+    if "unsupported operand type" in message and "str" in message:
+        tips.append("Ha numeros guardados como texto: use to_number(x) (aceita '1,0', '1.234,50', 'R$ 350') ou "
+                    "numeric_columns(df); valores ausentes viram None.")
+    return message + ("\nDica: " + " ".join(tips) if tips else "")
+
+
 def main(conn, authorized_imports: list[str], memory_mb: int, cpu_seconds: int) -> None:
     import pandas  # noqa: F401  (carregado antes do endurecimento para que o patch o alcance)
+    from campanario_lab.shared.numbers import numeric_columns, to_number
     harden(memory_mb, cpu_seconds)
     from smolagents.local_python_executor import LocalPythonExecutor
 
@@ -101,7 +133,10 @@ def main(conn, authorized_imports: list[str], memory_mb: int, cpu_seconds: int) 
         if msg["type"] == "tools":
             tools = {n: make_proxy(n) for n in msg["names"] if n != "final_answer"}
             tools["final_answer"] = lambda *a, **k: (a[0] if a else (k.get("answer", k)))
+            tools["to_number"], tools["numeric_columns"] = to_number, numeric_columns   # codigo nosso, local
             ex.send_tools(tools)
+            for n in MATH_SHORTCUTS:
+                ex.static_tools.pop(n, None)
         elif msg["type"] == "variables":
             ex.send_variables(pickle.loads(bytes.fromhex(msg["pickle"])))
         elif msg["type"] == "code":
@@ -112,7 +147,8 @@ def main(conn, authorized_imports: list[str], memory_mb: int, cpu_seconds: int) 
                                             "names": _names(ex, tools)}).encode())
             except BaseException as exc:  # noqa: BLE001  - inclui erros do interpretador
                 logs = str(ex.state.get("_print_outputs", "")) if hasattr(ex, "state") else ""
-                conn.send_bytes(json.dumps({"type": "error", "message": f"{type(exc).__name__}: {exc}",
+                conn.send_bytes(json.dumps({"type": "error",
+                                            "message": hint(f"{type(exc).__name__}: {exc}", tools, authorized_imports),
                                             "logs": logs, "names": _names(ex, tools)}).encode())
         elif msg["type"] == "stop":
             return

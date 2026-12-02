@@ -18,6 +18,8 @@ final (texto natural + secoes, com detalhes separados).
 from __future__ import annotations
 
 import hashlib
+import json
+import re
 from dataclasses import dataclass, field
 
 from ..core.contracts import Risk, ToolSpec
@@ -26,6 +28,55 @@ STATUSES = ("pending", "done", "partial", "not_found")
 SCALES = ("short", "medium", "long")
 MAX_REQUIREMENTS = 16
 MAX_SECTION_CHARS = 12_000
+STATUS_ALIASES = {"complete": "done", "completed": "done", "ok": "done", "found": "done", "delivered": "done",
+                  "not found": "not_found", "notfound": "not_found", "missing": "not_found", "absent": "not_found",
+                  "partially": "partial", "in_progress": "partial", "todo": "pending", "open": "pending"}
+_ID_PREFIX = re.compile(r"^\s*(?:[RC]\d+|\d+)\s*[:.)\-–]\s+", re.I)
+
+
+def as_text_list(value, limit: int = MAX_REQUIREMENTS) -> list[str]:
+    """Normaliza o contrato de listas textuais (requisitos, restricoes, premissas).
+
+    Bug real da sessao 6: o modelo passou constraints="usar apenas o documento" (string) e o codigo iterou a
+    string caractere a caractere, criando C1 'u', C2 's', ... que bloquearam respostas corretas. Regras:
+    None/"" -> []; string -> um item por linha nao vazia; lista/tupla -> itens (dicts viram o campo de texto,
+    listas aninhadas sao achatadas); prefixos de id que o modelo repete ("R1: ...") sao removidos; itens com
+    menos de 2 caracteres uteis e duplicatas sao descartados. Nunca produz itens de um caractere.
+    """
+    if value is None:
+        return []
+    if isinstance(value, str):
+        txt = value.strip()
+        if txt.startswith("[") and txt.endswith("]"):          # lista serializada como texto
+            try:
+                return as_text_list(json.loads(txt), limit)
+            except (ValueError, TypeError):
+                pass
+        items = [ln for ln in re.split(r"[\r\n]+", txt)]
+    elif isinstance(value, dict):
+        items = [value.get("text") or value.get("description") or value.get("requirement")
+                 or json.dumps(value, ensure_ascii=False)]
+    elif isinstance(value, (list, tuple, set)):
+        items = []
+        for v in value:
+            items.extend(as_text_list(v, limit) if isinstance(v, (list, tuple, set, dict)) else [v])
+    else:
+        items = [value]
+    out: list[str] = []
+    for it in items:
+        t = _ID_PREFIX.sub("", str(it if it is not None else "")).strip(" \t-•*;")
+        if len(re.sub(r"\W", "", t)) < 2 or t.lower() in (o.lower() for o in out):
+            continue
+        out.append(t)
+    return out[:limit]
+
+
+def normalize_status(status) -> str:
+    s = str(status or "").strip().lower().replace("-", "_")
+    s = STATUS_ALIASES.get(s, STATUS_ALIASES.get(s.replace("_", " "), s))
+    if s not in STATUSES:
+        raise ValueError(f"status invalido: {status!r}; use um de {STATUSES}")
+    return s
 
 
 @dataclass
@@ -55,6 +106,7 @@ class TaskTracker:
     requirements: list[Requirement] = field(default_factory=list)
     sections: dict[str, str] = field(default_factory=dict)     # titulo -> texto (ordem de criacao)
     revisions: int = 0
+    silence_warned: int = 0             # quantas vezes a verificacao ja cobrou requisitos sem declaracao
     _changes: int = 0                   # contador de mudancas de estado (progresso por requisito)
 
     # ------------------------------------------------------------------ estado
@@ -66,8 +118,11 @@ class TaskTracker:
         rid = (rid or "").strip().upper()
         return next((r for r in self.requirements if r.id == rid), None)
 
-    def pending(self) -> list[Requirement]:
-        return [r for r in self.requirements if r.status in ("pending", "partial")]
+    def pending(self, include_constraints: bool = False) -> list[Requirement]:
+        """Partes pedidas ainda abertas. Restricoes nao sao entregaveis: so entram se pedido (ou se declaradas
+        como nao atendidas)."""
+        return [r for r in self.requirements if r.status in ("pending", "partial")
+                and (r.kind == "requirement" or include_constraints)]
 
     @property
     def changes(self) -> int:
@@ -81,8 +136,8 @@ class TaskTracker:
     # ------------------------------------------------------------------ operacoes (expostas como ferramentas)
     def plan(self, goal: str, deliverable: str, requirements: list[str], constraints: list[str] | None = None,
              assumptions: list[str] | None = None, scale: str | None = None) -> dict:
-        reqs = [str(r).strip() for r in (requirements or []) if str(r).strip()][:MAX_REQUIREMENTS]
-        cons = [str(c).strip() for c in (constraints or []) if str(c).strip()][:MAX_REQUIREMENTS]
+        reqs = as_text_list(requirements)
+        cons = [c for c in as_text_list(constraints) if c.lower() not in {r.lower() for r in reqs}]
         if not reqs:
             raise ValueError("informe ao menos um requisito: as partes que a resposta precisa conter")
         old = {(r.kind, r.text.lower()): r for r in self.requirements}
@@ -98,9 +153,10 @@ class TaskTracker:
         if self.requirements:
             self.revisions += 1
         self.goal, self.deliverable = str(goal or "").strip(), str(deliverable or "").strip()
+        scale = str(scale or "").strip().lower()
         self.scale = scale if scale in SCALES else ("long" if len(reqs) >= 6 else "medium" if len(reqs) >= 3
                                                     else "short")
-        self.assumptions = [str(a).strip() for a in (assumptions or []) if str(a).strip()][:8]
+        self.assumptions = as_text_list(assumptions, 8)
         self.requirements = new
         self._changes += 1
         return self.view()
@@ -110,8 +166,8 @@ class TaskTracker:
         if r is None:
             raise KeyError(f"requisito inexistente: {rid}; ids validos: {[x.id for x in self.requirements]} "
                            "(chame plan_task antes)")
-        if status not in STATUSES:
-            raise ValueError(f"status invalido: {status}; use um de {STATUSES}")
+        status = normalize_status(status)
+        evidence = [str(e) for e in as_text_list(evidence, 12)] if evidence is not None else None
         changed = r.status != status or (evidence and set(evidence) - set(r.evidence))
         r.status = status
         if evidence:
@@ -163,10 +219,13 @@ class TaskTracker:
         if not d:
             return t
         t.goal, t.deliverable, t.scale = d.get("goal", ""), d.get("deliverable", ""), d.get("scale", "")
-        t.assumptions = list(d.get("assumptions") or [])
-        t.requirements = [Requirement(r["id"], r["text"], r.get("kind", "requirement"), r.get("status", "pending"),
+        t.assumptions = as_text_list(d.get("assumptions"), 8)
+        # registros antigos podem conter o plano corrompido da sessao 6 (restricoes de 1 caractere): descartados
+        t.requirements = [Requirement(r["id"], r["text"], r.get("kind", "requirement"),
+                                      r.get("status") if r.get("status") in STATUSES else "pending",
                                       list(r.get("evidence") or []), r.get("note", ""))
-                          for r in d.get("requirements") or []]
+                          for r in d.get("requirements") or []
+                          if isinstance(r, dict) and r.get("id") and len(re.sub(r"\W", "", str(r.get("text", "")))) >= 2]
         t.sections = dict(d.get("sections_text") or {})
         t.revisions = int(d.get("revisions") or 0)
         return t
@@ -208,9 +267,9 @@ def build_task_tools(tracker: TaskTracker) -> list[ToolSpec]:
                  "a interpretacao. Devolve os requisitos com ids (R1.., C1..).",
                  {"goal": {"type": "string", "description": "objetivo do usuario"},
                   "deliverable": {"type": "string", "description": "o que deve ser entregue"},
-                  "requirements": {"type": "array", "description": "partes obrigatorias da resposta"},
-                  "constraints": {"type": "array", "description": "restricoes (opcional)", **opt},
-                  "assumptions": {"type": "array", "description": "premissas/interpretacao (opcional)", **opt},
+                  "requirements": {"type": "array", "description": "lista de strings: partes obrigatorias da resposta"},
+                  "constraints": {"type": "array", "description": "lista de strings: restricoes (opcional)", **opt},
+                  "assumptions": {"type": "array", "description": "lista de strings: premissas (opcional)", **opt},
                   "scale": {"type": "string", "description": "short | medium | long", **opt}},
                  "object", plan_task, Risk.COMPUTE, "task"),
         ToolSpec("mark_requirement",

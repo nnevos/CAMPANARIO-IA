@@ -126,6 +126,7 @@ async function loadHealth() {
     $("#health").innerHTML = `<div>${h.ok ? '<span class="pill ok">pronto</span>' : '<span class="pill unverified">atenção</span>'}</div>
       <div>Ollama: ${o.reachable ? "v" + esc(o.version) + " ✔" : '<span class="err">não responde</span>'}</div>
       <div>Modelos: ${h.models_installed.length}</div>
+      <div class="muted" title="impressão digital do código carregado (não depende do git)">Versão: ${esc(h.version?.release || "?")} · código ${esc(h.version?.code_hash || "?")}${h.version?.git_dirty ? " · git " + esc(h.version.git_commit) + " (alterado)" : ""}</div>
       <div>Docling: ${h.optional.docling.version ? "✔ " + esc(h.optional.docling.version) : "não instalado (usa pdfplumber)"}</div>
       ${g ? `<div>GPU: ${esc(g.name)} (${g.vram_used_gb}/${g.vram_total_gb} GB)</div>` : ""}
       ${missing.length ? `<div class="err">Faltam: ${esc(missing.join(", "))}</div>` : ""}
@@ -315,7 +316,10 @@ function timeline(box, startedAt) {
 const STATUS_PT = {ok: "verificada", partial: "parcial", unverified: "não verificada", error: "erro", cancelled: "cancelada"};
 function pendingReqs(run) {   // requisitos do plano ainda pendentes/parciais (continuação controlada)
   const st = run.delivery?.requirements || {};
-  return (run.plan?.requirements || []).filter(r => ["pending", "partial"].includes(st[r.id] || r.status));
+  // restrições só contam quando declaradas como não atendidas; textos de 1 caractere (plano corrompido da sessão 6) são ignorados
+  return (run.plan?.requirements || []).filter(r => (r.text || "").replace(/\W/g, "").length >= 2 && (
+    (r.kind !== "constraint" && ["pending", "partial"].includes(st[r.id] || r.status)) ||
+    (r.kind === "constraint" && ["partial", "not_found"].includes(st[r.id] || r.status))));
 }
 async function send(resume) {
   const question = resume ? "" : $("#q").value.trim();

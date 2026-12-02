@@ -117,7 +117,7 @@ def test_quote_tabular_por_celulas_da_mesma_linha(store):
     gate(ok, led, [])
     bad = {"answer": "x", "claims": [{"text": "Besta pesada causa 1d4", "kind": "documented",
                                       "sources": [tid], "quote": "Besta pesada | 1d4"}]}   # valor de outra linha
-    with pytest.raises(AnswerCheckError, match="UMA linha"):
+    with pytest.raises(AnswerCheckError, match="linhas da tabela"):
         gate(bad, led, [])
 
 

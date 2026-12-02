@@ -23,8 +23,18 @@ def open_store(cfg: LabConfig):
     return KnowledgeStore(cfg.db_path, embedder=embedder, embed_model=cfg.embed_model)
 
 
-def make_model(cfg: LabConfig) -> OllamaModel:
-    return OllamaModel(cfg.model, cfg.ollama_url, num_ctx=cfg.num_ctx, temperature=cfg.temperature)
+def make_model(cfg: LabConfig, name: str | None = None) -> OllamaModel:
+    from .shared import models
+
+    return models.make(cfg, name)
+
+
+def make_brain(cfg: LabConfig, store, model_name: str | None = None, critic: str | None = None, verbosity: int = 0):
+    from .cognition.brain import CognitionBrain
+    from .engines.smolagents_engine import SmolagentsEngine
+
+    engine = SmolagentsEngine(make_model(cfg, model_name), verbosity=verbosity)
+    return CognitionBrain(store, engine, cfg, critic_model=make_model(cfg, critic) if critic else None)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -39,7 +49,13 @@ def main(argv: list[str] | None = None) -> int:
     pa = sub.add_parser("ask")
     pa.add_argument("question")
     pa.add_argument("-v", "--verbose", action="store_true")
+    pa.add_argument("--model")
+    pa.add_argument("--critic", help="modelo revisor opcional")
+    pa.add_argument("--docs", help="ids de documentos separados por virgula (fontes)")
     sub.add_parser("check")
+    pw = sub.add_parser("web")
+    pw.add_argument("--host", default="127.0.0.1")
+    pw.add_argument("--port", type=int, default=8765)
     a = p.parse_args(argv)
     cfg = LabConfig()
 
@@ -67,13 +83,19 @@ def main(argv: list[str] | None = None) -> int:
         for t in store.tables():
             print(f"   {t['id']}: {t['title']} | p.{t['page']} | {t['n_rows']} linhas | {t['columns']}")
         return 0
-    if a.cmd == "ask":
-        from .cognition.brain import CognitionBrain
+    if a.cmd == "web":
+        import uvicorn
 
+        from .web.app import create_app
+
+        uvicorn.run(create_app(cfg), host=a.host, port=a.port)
+        return 0
+    if a.cmd == "ask":
         if not ollama_available(cfg.ollama_url):
             print(f"Ollama indisponivel em {cfg.ollama_url}. Rode 'ollama serve' e 'ollama pull {cfg.model}'.")
             return 2
-        res = CognitionBrain(store, make_model(cfg), cfg, verbosity=1 if a.verbose else 0).ask(a.question)
+        brain = make_brain(cfg, store, a.model, a.critic, 1 if a.verbose else 0)
+        res = brain.ask(a.question, {int(x) for x in a.docs.split(",")} if a.docs else None)
         print("\n" + res.text)
         print(f"\n[status={res.status} passos={res.steps} {res.seconds:.1f}s registro={res.run_file}]")
         return 0 if res.status == "ok" else 3

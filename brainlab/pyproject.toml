@@ -12,11 +12,14 @@ dependencies = [
   "python-docx>=1.1",        # docx
   "pypdf>=5",                # texto PDF (fallback)
   "pdfplumber>=0.11",        # MIT - tabelas em PDF (fallback sem Docling)
+  "fastapi>=0.115",          # MIT - interface web do laboratorio
+  "uvicorn>=0.30",
+  "python-multipart>=0.0.9", # upload de arquivos
 ]
 
 [project.optional-dependencies]
 docling = ["docling>=2.50"]  # MIT - layout/tabelas/OCR de alta qualidade (baixa modelos na 1a execucao)
-dev = ["pytest>=8", "reportlab>=4"]
+dev = ["pytest>=8", "reportlab>=4", "httpx>=0.27"]
 
 [project.scripts]
 brainlab = "campanario_lab.cli:main"

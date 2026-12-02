@@ -13,10 +13,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "evals"))
 
-from campanario_lab.cognition.answer import AnswerCheckError, validate_answer  # noqa: E402
+from campanario_lab.cognition.answer import AnswerCheckError, gate  # noqa: E402
 from campanario_lab.cognition.brain import CognitionBrain  # noqa: E402
 from campanario_lab.cognition.store import KnowledgeStore  # noqa: E402
-from campanario_lab.cognition.tools import EvidenceLedger, build_tools  # noqa: E402
+from campanario_lab.cognition.tools import EvidenceLedger, _see, build_tools  # noqa: E402
+from campanario_lab.engines.smolagents_engine import SmolagentsEngine  # noqa: E402
 from campanario_lab.shared.config import LabConfig  # noqa: E402
 from campanario_lab.shared.llm import ScriptedModel  # noqa: E402
 
@@ -62,7 +63,7 @@ def test_busca_sem_acento_e_com_flexao(store):
 
 def test_ferramentas_registram_evidencia(store):
     led = EvidenceLedger()
-    tools = {t.name: t for t in build_tools(store, led)}
+    tools = {t.name: t.fn for t in build_tools(store, led)}
     hits = tools["search_documents"](query="limite hospedagem")
     assert hits and all(h["chunk_id"] in led.texts for h in hits)
     tid = _table(store, "Vendas")["id"]
@@ -70,11 +71,20 @@ def test_ferramentas_registram_evidencia(store):
     assert len(df) == 12 and tid in led.texts
 
 
+def _va(raw, led, n):
+    """compat: n>0 simula saidas executadas contendo os numeros do texto das afirmacoes."""
+    obs = [str(raw)] if n else []
+    gate(raw, led, obs)
+    from campanario_lab.cognition.answer import Answer
+    return Answer.model_validate(raw)
+
+
 def _ledger_with(store, query):
     led = EvidenceLedger()
     for h in store.search(query, k=3):
-        led.see(h)
+        _see(led, h)
     led.searches.append(query)
+    led.log("search_documents", {"query": query}, 3)
     return led
 
 
@@ -82,12 +92,12 @@ def test_verificacao_rejeita_fonte_nao_lida_e_quote_inventada(store):
     led = _ledger_with(store, "memorando hospedagem")
     cid = next(k for k, v in led.texts.items() if "420" in v)
     with pytest.raises(AnswerCheckError, match="nao foram lidas"):
-        validate_answer({"answer": "x", "claims": [{"text": "x", "kind": "documented", "sources": ["d99:c1"],
+        _va({"answer": "x", "claims": [{"text": "x", "kind": "documented", "sources": ["d99:c1"],
                                                     "quote": "x"}]}, led, 0)
     with pytest.raises(AnswerCheckError, match="nao aparece"):
-        validate_answer({"answer": "x", "claims": [{"text": "x", "kind": "documented", "sources": [cid],
+        _va({"answer": "x", "claims": [{"text": "x", "kind": "documented", "sources": [cid],
                                                     "quote": "limite de R$ 999"}]}, led, 0)
-    ok = validate_answer({"answer": "R$ 420", "claims": [{"text": "limite 420", "kind": "documented",
+    ok = _va({"answer": "R$ 420", "claims": [{"text": "limite 420", "kind": "documented",
                           "sources": [cid], "quote": "hospedagem passa a ser R$ 420"}]}, led, 0)
     assert ok.claims[0].kind == "documented"
 
@@ -95,16 +105,17 @@ def test_verificacao_rejeita_fonte_nao_lida_e_quote_inventada(store):
 def test_verificacao_rejeita_desistencia_sem_investigar(store):
     led = EvidenceLedger()
     with pytest.raises(AnswerCheckError, match="sem investigar"):
-        validate_answer({"answer": "nao sei", "claims": [{"text": "nao sei", "kind": "unknown"}]}, led, 0)
-    led.searches += ["a", "b"]  # depois de investigar, "desconhecido" e uma resposta legitima
-    validate_answer({"answer": "nao encontrado", "claims": [{"text": "nao encontrado", "kind": "unknown"}]}, led, 0)
+        _va({"answer": "nao sei", "claims": [{"text": "nao sei", "kind": "unknown"}]}, led, 0)
+    led.log("search_documents", {}, 0)  # depois de investigar, "desconhecido" e uma resposta legitima
+    led.log("list_tables", {}, 0)
+    _va({"answer": "nao encontrado", "claims": [{"text": "nao encontrado", "kind": "unknown"}]}, led, 0)
 
 
 def test_computed_exige_codigo_executado(store):
     led = _ledger_with(store, "ferramentas dano")
     tid = next(k for k, v in led.meta.items() if v["kind"] == "table")
-    with pytest.raises(AnswerCheckError, match="calculo executado"):
-        validate_answer({"answer": "x", "claims": [{"text": "media 7", "kind": "computed", "sources": [tid]}]}, led, 0)
+    with pytest.raises(AnswerCheckError, match="nenhum codigo"):
+        _va({"answer": "x", "claims": [{"text": "media 7", "kind": "computed", "sources": [tid]}]}, led, 0)
 
 
 # ---------------------------------------------------------------- mecanica do laco (modelo roteirizado)
@@ -142,8 +153,8 @@ final_answer({"answer": "Pelo criterio de dano medio, a Besta pesada (1d12+1, me
   "claims": [
     {"text": "Besta pesada tem dano 1d12+1", "kind": "documented", "sources": [alvo['id']], "quote": "1d12+1"},
     {"text": "Dano medio da Besta pesada = 7.5, o maior da tabela", "kind": "computed", "sources": [alvo['id']]},
-    {"text": "Criterio 'mais forte' = maior dano medio; ignora alcance e custo", "kind": "inferred",
-     "sources": [alvo['id']]}],
+    {"text": "Pelo criterio adotado, a Besta pesada e a mais forte", "kind": "inferred",
+     "sources": [alvo['id']], "basis": [1], "reasoning": "mais forte = maior dano medio; ignora alcance e custo"}],
   "method": "list_tables -> load_table -> media de dados -> ordenacao", "gaps": []})
 </code>""",
 ]
@@ -151,10 +162,10 @@ final_answer({"answer": "Pelo criterio de dano medio, a Besta pesada (1d12+1, me
 
 def test_laco_agente_executa_ferramentas_reais_e_corrige_citacao(store, tmp_path):
     model = ScriptedModel(SCRIPT)
-    brain = CognitionBrain(store, model, LabConfig(data_dir=tmp_path), max_steps=6)
+    brain = CognitionBrain(store, SmolagentsEngine(model), LabConfig(data_dir=tmp_path), max_steps=6)
     res = brain.ask("qual a ferramenta mais forte?")
     assert res.status == "ok", res.text + str(res.error)
-    assert "Besta pesada" in res.text and "[CÁLCULO]" in res.text
+    assert "Besta pesada" in res.text and "[CÁLCULO]" in res.text and "[INFERÊNCIA]" in res.text
     assert [c["tool"] for c in res.tool_calls][:2] == ["list_tables", "load_table"]
     assert len(model.calls) == 4  # a 3a resposta foi rejeitada e o agente recebeu o erro
     assert Path(res.run_file).exists()

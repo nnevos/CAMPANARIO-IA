@@ -26,6 +26,7 @@ Write-Host "`n== Testes sem LLM =="
 Write-Host "`n== Proximo passo (modelo real) =="
 Write-Host "  `$env:BRAINLAB_MODEL='$Model'"
 if ($Embed) { Write-Host "  `$env:BRAINLAB_EMBED_MODEL='$Embed'" }
-Write-Host "  .venv\Scripts\python.exe evals\run_eval.py"
+Write-Host "  .venv\Scripts\python.exe evals\run_eval.py --models $Model,qwen2.5-coder:14b,qwen3:8b"
+Write-Host "  .venv\Scripts\python.exe -m campanario_lab.cli web   (http://127.0.0.1:8765)"
 Write-Host "  .venv\Scripts\python.exe -m campanario_lab.cli ingest C:\caminho\do\livro.pdf"
 Write-Host "  .venv\Scripts\python.exe -m campanario_lab.cli ask `"sua pergunta`" -v"

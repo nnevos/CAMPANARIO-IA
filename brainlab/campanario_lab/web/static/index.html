@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Campanário Brain Lab</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#f6f7f9; --panel:#fff; --line:#dde1e6; --text:#1d2329; --muted:#66707a; --accent:#2457c5;
+          --ok:#1e7d43; --warn:#a86400; --bad:#b3261e; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui, sans-serif; color:var(--text); background:var(--bg);
+         display:grid; grid-template-columns: 280px 1fr 420px; height:100vh; }
+  aside, main, section { overflow:auto; padding:12px; }
+  aside { border-right:1px solid var(--line); background:var(--panel); }
+  section { border-left:1px solid var(--line); background:var(--panel); }
+  h1 { font-size:16px; margin:0 0 10px; } h2 { font-size:13px; text-transform:uppercase; color:var(--muted); margin:16px 0 6px; }
+  select, input, textarea, button { font:inherit; }
+  select, textarea { width:100%; padding:6px; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  button { padding:6px 10px; border:1px solid var(--accent); background:var(--accent); color:#fff; border-radius:6px; cursor:pointer; }
+  button.ghost { background:#fff; color:var(--accent); } button:disabled { opacity:.5; cursor:default; }
+  .doc { display:flex; gap:6px; align-items:flex-start; padding:4px 0; border-bottom:1px dashed var(--line); }
+  .doc small { color:var(--muted); display:block; } .doc .x { margin-left:auto; color:var(--bad); cursor:pointer; border:0; background:none; padding:0 4px; }
+  .msg { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin-bottom:10px; white-space:pre-wrap; }
+  .msg.user { border-left:3px solid var(--accent); } .msg.sys { border-left:3px solid var(--ok); }
+  .status { font-size:12px; color:var(--muted); margin-top:6px; }
+  .pill { display:inline-block; padding:1px 7px; border-radius:10px; font-size:11px; color:#fff; }
+  .ok { background:var(--ok); } .unverified { background:var(--warn); } .error { background:var(--bad); }
+  #composer { position:sticky; bottom:0; background:var(--bg); padding-top:8px; }
+  .tabs button { background:#fff; color:var(--text); border-color:var(--line); margin:0 2px 6px 0; }
+  .tabs button.on { border-color:var(--accent); color:var(--accent); }
+  .ev { border-bottom:1px solid var(--line); padding:6px 0; font-size:12.5px; }
+  .ev pre { background:#f2f4f7; padding:6px; border-radius:4px; overflow:auto; max-height:260px; margin:4px 0; white-space:pre-wrap; }
+  .err { color:var(--bad); } .muted { color:var(--muted); }
+  table { border-collapse:collapse; width:100%; font-size:12px; } td, th { border:1px solid var(--line); padding:3px 5px; text-align:left; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Campanário Brain Lab</h1>
+  <div class="muted" id="ollama"></div>
+  <h2>Modelo de raciocínio</h2>
+  <select id="model"></select>
+  <h2>Crítico semântico (opcional)</h2>
+  <select id="critic"><option value="">(desligado)</option></select>
+  <h2>Fontes</h2>
+  <div class="muted">Marque para restringir; nenhuma marcada = toda a base.</div>
+  <div id="docs"></div>
+  <p><input type="file" id="file" multiple accept=".pdf,.docx,.xlsx,.xlsm,.csv,.md,.txt"></p>
+  <div id="upmsg" class="muted"></div>
+  <h2>Avaliação comparativa</h2>
+  <select id="evalModels" multiple size="5"></select>
+  <p><button class="ghost" id="evalBtn">Rodar avaliação</button></p>
+  <h2>Diagnóstico</h2>
+  <p><a href="/api/diagnostics.zip">Exportar diagnóstico (.zip)</a></p>
+  <h2>Execuções anteriores</h2>
+  <div id="runs"></div>
+</aside>
+<main>
+  <div id="chat"></div>
+  <div id="composer">
+    <textarea id="q" rows="3" placeholder="Pergunte, peça uma análise, comparação, plano… (Ctrl+Enter envia)"></textarea>
+    <p><button id="send">Enviar</button> <span id="live" class="muted"></span></p>
+  </div>
+</main>
+<section>
+  <div class="tabs" id="tabs"></div>
+  <div id="inspector" class="muted">Selecione uma resposta para inspecionar etapas, ferramentas, evidências e verificação.</div>
+</section>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const api = async (u, o) => { const r = await fetch(u, o); if (!r.ok) throw new Error((await r.json().catch(()=>({detail:r.statusText}))).detail); return r.json(); };
+let current = null, tab = "etapas";
+
+async function loadModels() {
+  const m = await api("/api/models");
+  const names = m.installed.map(x => x.name);
+  $("#ollama").textContent = names.length ? `Ollama: ${names.length} modelos instalados` : "Ollama indisponível ou sem modelos";
+  const opts = (names.length ? names : m.candidates.filter(c => c.role === "reasoning").map(c => c.name));
+  for (const sel of ["#model", "#evalModels"]) $(sel).innerHTML = opts.map(n => `<option ${n===m.default?"selected":""}>${esc(n)}</option>`).join("");
+  $("#critic").innerHTML = '<option value="">(desligado)</option>' + opts.map(n => `<option>${esc(n)}</option>`).join("");
+}
+async function loadDocs() {
+  const d = await api("/api/docs");
+  $("#docs").innerHTML = d.documents.map(x => `<div class="doc"><input type="checkbox" value="${x.id}" class="src">
+    <div>[${x.id}] ${esc(x.name)}<small>${esc(x.engine)} · ${x.n_chunks} trechos · ${x.n_tables} tabelas</small></div>
+    <button class="x" title="remover" onclick="delDoc(${x.id})">✕</button></div>`).join("") || '<div class="muted">Nenhum documento.</div>';
+}
+async function delDoc(id) { if (confirm("Remover documento " + id + "?")) { await api("/api/docs/" + id, {method:"DELETE"}); loadDocs(); } }
+async function loadRuns() {
+  const r = await api("/api/runs");
+  $("#runs").innerHTML = r.slice(0, 30).map(x => `<div class="ev"><a href="#" onclick="openRun('${x.name}');return false">${esc((x.question||"").slice(0,60))}</a>
+    <span class="pill ${x.status}">${x.status}</span><div class="muted">${esc(x.model)} · ${x.seconds}s</div></div>`).join("");
+}
+async function openRun(name) { current = await api("/api/runs/" + name); render(); }
+
+$("#file").onchange = async e => {
+  for (const f of e.target.files) {
+    $("#upmsg").textContent = "Processando " + f.name + "…";
+    const fd = new FormData(); fd.append("file", f);
+    try { const r = await api("/api/docs", {method:"POST", body:fd}); $("#upmsg").textContent = `${f.name}: ${r.status}${r.tables!=null? " ("+r.tables+" tabelas)":""}`; }
+    catch (err) { $("#upmsg").innerHTML = `<span class="err">${esc(err.message)}</span>`; }
+  }
+  e.target.value = ""; loadDocs();
+};
+
+async function poll(job, onEvent) {
+  let since = 0;
+  while (true) {
+    const j = await api(`/api/jobs/${job}?since=${since}`);
+    j.events.forEach(onEvent); since = j.next;
+    if (j.done) return j;
+    await new Promise(r => setTimeout(r, 700));
+  }
+}
+
+async function send() {
+  const question = $("#q").value.trim(); if (!question) return;
+  const sources = [...document.querySelectorAll(".src:checked")].map(x => +x.value);
+  $("#chat").insertAdjacentHTML("beforeend", `<div class="msg user">${esc(question)}</div>`);
+  $("#q").value = ""; $("#send").disabled = true;
+  const box = document.createElement("div"); box.className = "msg sys"; box.textContent = "Investigando…"; $("#chat").append(box);
+  const live = []; current = {events: live, steps: []}; render();
+  try {
+    const {job} = await api("/api/ask", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({question, model: $("#model").value || null, critic: $("#critic").value || null, sources: sources.length ? sources : null})});
+    const j = await poll(job, ev => { live.push(ev); $("#live").textContent = `${ev.kind}${ev.tool? ": "+ev.tool : ""}${ev.step? " #"+ev.step : ""} (${ev.t}s)`; if (current.events === live) render(); });
+    if (j.error) { box.innerHTML = `<span class="err">${esc(j.error)}</span>`; }
+    else {
+      current = {...j.result, events: live};
+      box.innerHTML = esc(j.result.text) + `<div class="status"><span class="pill ${j.result.status}">${j.result.status}</span> ${j.result.steps} passos · ${j.result.seconds.toFixed(1)}s · ${j.result.tool_calls.length} chamadas</div>`;
+      const run = j.result; box.onclick = () => { current = {...run, events: live}; render(); };
+      render(); loadRuns();
+    }
+  } catch (err) { box.innerHTML = `<span class="err">${esc(err.message)}</span>`; }
+  $("#send").disabled = false; $("#live").textContent = "";
+}
+$("#send").onclick = send;
+$("#q").onkeydown = e => { if (e.key === "Enter" && e.ctrlKey) send(); };
+
+$("#evalBtn").onclick = async () => {
+  const models = [...$("#evalModels").selectedOptions].map(o => o.value); if (!models.length) return alert("Selecione modelos.");
+  $("#evalBtn").disabled = true; const log = [];
+  current = {events: log, eval: true}; tab = "avaliação"; render();
+  try {
+    const {job} = await api("/api/eval", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({models, critic: $("#critic").value || null})});
+    const j = await poll(job, ev => { log.push(ev); render(); });
+    current = {events: log, eval: true, evalResult: j.result, error: j.error}; render();
+  } finally { $("#evalBtn").disabled = false; }
+};
+
+function render() {
+  const tabs = current?.eval ? ["avaliação"] : ["etapas", "ferramentas", "evidências", "verificação", "json"];
+  if (!tabs.includes(tab)) tab = tabs[0];
+  $("#tabs").innerHTML = tabs.map(t => `<button class="${t===tab?"on":""}" onclick="tab='${t}';render()">${t}</button>`).join("");
+  if (!current) return;
+  const c = current, el = $("#inspector"); el.classList.remove("muted");
+  if (tab === "avaliação") {
+    const s = c.evalResult?.summary || [];
+    el.innerHTML = (c.error ? `<p class="err">${esc(c.error)}</p>` : "") +
+      (s.length ? `<table><tr><th>modelo</th><th>aprov.</th><th>verif.</th><th>s</th><th>passos</th><th>VRAM</th></tr>${s.map(x => `<tr><td>${esc(x.model)}</td><td>${x.passed}/${x.total}</td><td>${Math.round(x.verified_rate*100)}%</td><td>${x.mean_seconds}</td><td>${x.mean_steps}</td><td>${x.peak_vram_gb} GB</td></tr>`).join("")}</table>
+      <p>Relatório: <code>${esc(c.evalResult.dir)}</code></p>
+      <table><tr><th>modelo</th><th>caso</th><th>ok</th><th>s</th></tr>${c.evalResult.rows.map(r => `<tr><td>${esc(r.model)}</td><td title="${esc(r.text)}">${esc(r.id)}</td><td>${r.ok?"✅":"❌"}</td><td>${r.seconds}</td></tr>`).join("")}</table>` : "") +
+      c.events.map(e => `<div class="ev">${esc(e.model||"")} ${esc(e.case||"")} ${esc(e.status||e.error||"")} ${e.ok!=null?(e.ok?"✅":"❌"):""}</div>`).join("");
+    return;
+  }
+  if (tab === "etapas") {
+    const steps = (c.steps && c.steps.length) ? c.steps : (c.events||[]).filter(e => e.kind === "step");
+    const checks = (c.events||[]).filter(e => e.kind === "check" && !e.ok);
+    el.innerHTML = steps.map(s => `<div class="ev"><b>Passo ${s.step}</b> ${s.seconds!=null? `<span class="muted">${s.seconds}s</span>`:""}
+      ${s.model_output ? `<pre>${esc(s.model_output.slice(0, 1500))}</pre>` : ""}
+      ${s.observations ? `<div class="muted">observação</div><pre>${esc(s.observations)}</pre>` : ""}
+      ${s.error ? `<div class="err">erro: ${esc(s.error)}</div>` : ""}</div>`).join("") +
+      checks.map(k => `<div class="ev err">verificação rejeitou: ${esc(k.error)}</div>`).join("") || "Aguardando…";
+  } else if (tab === "ferramentas") {
+    const t = c.tool_calls || (c.events||[]).filter(e => e.kind === "tool");
+    el.innerHTML = t.map(x => `<div class="ev"><b>${esc(x.tool)}</b> <code>${esc(JSON.stringify(x.args))}</code> → ${esc(x.results ?? x.error ?? "")}</div>`).join("") || "Nenhuma chamada.";
+  } else if (tab === "evidências") {
+    const ev = c.evidence || {};
+    const cited = new Set((c.answer?.claims || []).flatMap(x => x.sources));
+    el.innerHTML = Object.entries(ev).sort(([a],[b]) => cited.has(b) - cited.has(a)).map(([id, v]) =>
+      `<div class="ev"><b>${esc(id)}</b> ${cited.has(id) ? '<span class="pill ok">citada</span>' : '<span class="muted">lida</span>'}
+       <div class="muted">${esc(v.doc)}${v.page? ", p."+v.page:""}${v.section? " · "+esc(v.section):""}</div><pre>${esc(v.text)}</pre></div>`).join("") || "Nenhuma evidência lida.";
+  } else if (tab === "verificação") {
+    const claims = c.answer?.claims || [];
+    el.innerHTML = `<p>Status: <span class="pill ${c.status}">${esc(c.status)}</span></p>` +
+      claims.map((x, i) => `<div class="ev"><b>#${i} ${esc(x.kind)}</b> ${esc(x.text)}
+        ${x.quote ? `<div class="muted">citação: “${esc(x.quote)}”</div>` : ""}
+        ${x.reasoning ? `<div class="muted">raciocínio: ${esc(x.reasoning)}</div>` : ""}
+        <div class="muted">fontes: ${esc(x.sources.join(", ") || "—")} ${x.basis?.length ? "· apoia-se em #" + x.basis.join(", #") : ""}</div></div>`).join("") +
+      (c.warnings?.length ? `<h2>Alertas</h2>${c.warnings.map(w => `<div class="ev">${esc(w)}</div>`).join("")}` : "") +
+      (c.blocks?.length ? `<h2>Pendências</h2>${c.blocks.map(w => `<div class="ev err">${esc(w)}</div>`).join("")}` : "") +
+      (c.critic?.length ? `<h2>Crítico</h2>${c.critic.map(r => `<div class="ev">#${r.index}: <b>${esc(r.verdict)}</b> ${esc(r.why)}</div>`).join("")}` : "") +
+      (c.error ? `<p class="err">${esc(c.error)}</p>` : "");
+  } else {
+    el.innerHTML = `<pre>${esc(JSON.stringify(c, null, 2))}</pre>`;
+  }
+}
+loadModels(); loadDocs(); loadRuns();
+</script>
+</body>
+</html>

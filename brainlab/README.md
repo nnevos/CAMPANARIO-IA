@@ -21,8 +21,9 @@ execução e depois funciona offline.
 .venv\Scripts\python.exe -m campanario_lab.cli check
 .venv\Scripts\python.exe -m campanario_lab.cli ingest C:\livros\manual.pdf C:\planilhas
 .venv\Scripts\python.exe -m campanario_lab.cli docs
-.venv\Scripts\python.exe -m campanario_lab.cli ask "Qual a arma mais forte?" -v
-.venv\Scripts\python.exe evals\run_eval.py            # avaliação com modelo real
+.venv\Scripts\python.exe -m campanario_lab.cli ask "Qual a arma mais forte?" -v --model qwen3:14b --docs 1,2
+.venv\Scripts\python.exe -m campanario_lab.cli web  # laboratório em http://127.0.0.1:8765
+.venv\Scripts\python.exe evals\run_eval.py --models qwen3:14b,qwen2.5-coder:14b,qwen3:8b
 .venv\Scripts\python.exe -m pytest -q                 # testes de mecânica (sem LLM)
 ```
 
@@ -34,5 +35,12 @@ Cada pergunta gera um registro em `lab_data/runs/*.json` com o código executado
 ferramentas usadas e a resposta verificada. Envie esses arquivos quando algo der errado.
 
 ## Tipos de afirmação na resposta
-`FATO DOCUMENTADO` (citação literal verificada) · `CÁLCULO` (código executado) · `INFERÊNCIA` (conclusão com
-fontes) · `HIPÓTESE` · `DESCONHECIDO` (depois de investigar).
+`FATO DOCUMENTADO` (citação literal verificada) · `CÁLCULO` (valor impresso por código executado) · `INFERÊNCIA`
+(conclusão com base e raciocínio, sem citação literal) · `ESTIMATIVA` (com premissas) · `HIPÓTESE` ·
+`DESCONHECIDO` (só depois de investigar).
+
+## Estrutura
+`core/` contratos neutros · `engines/` motor (smolagents) · `sandbox/` execução isolada · `cognition/` documentos,
+busca, ferramentas, verificação, crítico · `shared/` configuração e modelos · `web/` laboratório · `evaluation.py`.
+Segurança: o código gerado roda num processo separado, sem acesso a arquivos ou rede e com tempo limitado; ainda não
+é isolamento de SO completo (ver ARCHITECTURE.md §9).

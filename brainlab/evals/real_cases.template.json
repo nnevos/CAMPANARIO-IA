@@ -1,0 +1,8 @@
+[
+  {"id": "real_progressao_classe", "competencia": "progressao de classe em livro real",
+   "question": "O que um Ocultista recebe com 20% de NEX?",
+   "must_include": [["PREENCHA com um termo que DEVE aparecer na resposta correta"]], "kinds_any": ["documented"]},
+  {"id": "real_superlativo", "competencia": "comparacao por criterio em livro real",
+   "question": "Qual é a arma mais forte do sistema?",
+   "must_include": [["PREENCHA com o nome da arma esperada segundo seu criterio"]], "kinds_any": ["computed", "inferred"]}
+]

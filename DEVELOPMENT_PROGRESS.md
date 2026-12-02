@@ -1,20 +1,76 @@
 # DEVELOPMENT_PROGRESS — Campanário Brain Lab
 
 > Arquivo de continuidade. Nova sessão: leia **Estado atual** e **Próxima tarefa prioritária**.
+> Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Implementação anterior (R3.23, `src/campanario/`) preservada intacta como referência/legado.
 
-## Estado atual (sessão 1 — 02/12/2026)
+## Estado atual (sessão 2 — 02/12/2026)
 
 | Item | Estado |
 |---|---|
-| Brain Lab (`brainlab/`) | criado, independente do legado |
-| Cognition Brain | **funcional mecanicamente**; **inteligência NÃO medida** (sem modelo real neste ambiente) |
-| Execution / Perception / Communication | não iniciados (só a infraestrutura compartilhada está pronta para eles) |
-| Testes sem LLM | 9/9 passam (`brainlab/tests`) |
-| Eval com modelo real | preparado (`brainlab/evals/run_eval.py`, 8 casos). **Ainda não foi executado.** |
-| Personas / Auto Forge | fora do escopo desta etapa (de propósito) |
+| Núcleo desacoplado (`core/`: ToolSpec, Risk, ReasoningEngine, RunEvent, EvidenceLedger) | ✅ (teste garante que core/cognition não importam smolagents) |
+| Motor: smolagents CodeAgent atrás de `ReasoningEngine` (`engines/`) | ✅ |
+| Execução de código em processo isolado (`sandbox/`) | ✅ testado contra 8 vetores de fuga + travamento |
+| Verificação revisada (6 tipos, bloqueio × alerta, cálculo conferido contra saídas reais) + crítico semântico opcional | ✅ determinístico; crítico ⏳ não executado com modelo real |
+| Seleção de modelos (`shared/models.py`: instalados, VRAM via /api/ps, perfis) | ✅ (sem Ollama aqui: lista vazia, testado) |
+| Escopo de fontes selecionáveis | ✅ testado |
+| Interface web do laboratório (`brainlab web`) | ✅ testada com motor roteirizado + captura de tela |
+| Avaliação multi-modelo (12 casos controlados + modelo para casos reais) | ✅ pronta; **nunca executada com modelo real** |
+| Testes | **27/27** (determinísticos + simulados) |
+| Execution/Perception/Communication, memória, personas, Auto Forge | ⏳ só arquitetura (de propósito) |
+
+### Próxima tarefa prioritária
+**Rodar a avaliação com modelos reais no Windows** (VALIDATION_PROTOCOL §5) e enviar `report.md` + diagnóstico ZIP.
+Sem isso, nenhuma afirmação sobre a inteligência do sistema é sustentável.
 
 ---
+
+## Sessão 2 — revisão crítica e consolidação
+
+### Autocrítica da sessão 1 (o que estava errado ou frágil)
+| Problema | Evidência | Correção |
+|---|---|---|
+| **Executor inseguro**: o código gerado lia e gravava qualquer arquivo via `pandas.read_csv`/`to_csv`/`numpy.loadtxt` | probe reproduzido (leitura de /etc/hostname, gravação em /tmp) | `SubprocessExecutor`: processo-filho, RPC, E/S e rede bloqueadas, numpy fora, rlimits (Linux), kill por timeout |
+| Timeout não interrompia o código (thread) | documentação do smolagents + teste | kill do processo; estado reconstituído |
+| Acoplamento: ferramentas eram subclasses de `smolagents.Tool`; a verificação lia a memória do smolagents | leitura do código | `ToolSpec` neutro + adaptador; a verificação recebe observações via contrato |
+| Verificação exigia fonte em toda inferência; "computed" aceitava qualquer código executado | revisão | inferência apoiada em `basis` + `reasoning`; `computed` exige que o número tenha aparecido nas saídas; `estimate` adicionado; alertas não bloqueiam; resposta com pendência entregue marcada |
+| Descarte apressado de AnythingLLM/Open WebUI/Khoj | revisão | reavaliados como fontes de componentes (TECHNOLOGY_MAP) |
+| Avaliação estreita (8 casos), sem ambiguidade, injeção ou planejamento | revisão | 12 casos + multi-modelo + recursos + suíte real |
+
+### Respostas às perguntas de revisão
+- **O smolagents é a melhor fundação?** Como *implementação do laço*, é a melhor opção avaliada para análise de
+  dados (código > JSON para compor operações). Como *fundação do sistema*, não: a fundação são os contratos do
+  núcleo. Decisão: o smolagents fica como motor substituível.
+- **Dependência do modelo:** alta. O modelo precisa gerar Python, seguir o formato e decidir. Isso é inerente a
+  qualquer sistema que "pensa" com um LLM; a mitigação é medir (avaliação multi-modelo) e manter um motor
+  alternativo como plano B.
+- **Raciocínio complexo / planejamento:** o laço permite. O limite prático é o contexto (16k em local). Desenho:
+  subtarefas com contexto próprio usando o mesmo motor (ARCHITECTURE §6).
+- **Generalização:** nenhuma regra depende do domínio. Só será comprovada com modelo real + documentos inéditos.
+- **Risco de repetir o legado:** existe se voltarmos a corrigir falhas com regras específicas. Proibido no núcleo
+  (ver os riscos no ROADMAP).
+
+### Projetos inspecionados nesta sessão
+Código lido: Khoj (laço de pesquisa, sandbox de código externo), mem0 (ADD/UPDATE/DELETE/NONE), Graphiti (validade
+temporal), GPT Researcher (planejar → subperguntas → relatório), smolagents (executores, limites). Detalhes e níveis
+de evidência em TECHNOLOGY_MAP.md.
+
+### Medições
+- Prompt do agente: ~3,2 mil tokens no 1º passo, +300 a 500 por passo (modelo roteirizado, estimativa de 4
+  caracteres por token).
+- Sandbox: arranque do processo-filho ~0,6 s; travamento encerrado no tempo configurado; recuperação automática.
+
+### Limitações conhecidas (novas)
+- No Windows não há limite de memória/CPU do processo-filho (só timeout). Para escrita/execução geral será
+  necessário Docker/WSL2 ou Job Objects.
+- Multiprocessing `spawn`: scripts próprios que usem o motor precisam de `if __name__ == "__main__":` (a CLI e o
+  servidor já cumprem).
+- O crítico semântico e o caso de injeção ainda não foram exercitados com modelo real.
+- A interface não tem autenticação: escuta só em 127.0.0.1.
+
+---
+
+# Histórico — Sessão 1
 
 ## 1. Auditoria do legado (R3.23)
 

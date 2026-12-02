@@ -22,7 +22,7 @@ import pandas as pd
 from .ingest import ParsedDocument, parse_file
 
 _SCHEMA = """
-CREATE TABLE IF NOT EXISTS documents(id INTEGER PRIMARY KEY, name TEXT, path TEXT, sha256 TEXT UNIQUE,
+CREATE TABLE IF NOT EXISTS documents(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, path TEXT, sha256 TEXT UNIQUE,
   engine TEXT, pages INTEGER);
 CREATE TABLE IF NOT EXISTS chunks(id TEXT PRIMARY KEY, doc_id INTEGER, seq INTEGER, page INTEGER,
   section TEXT, kind TEXT, table_id TEXT, text TEXT);
@@ -94,7 +94,8 @@ class KnowledgeStore:
         for b in parsed.blocks:
             table_id = None
             if b.kind == "table" and b.table is not None:
-                n = self.db.execute("SELECT COUNT(*) FROM tables_").fetchone()[0] + 1
+                n = self.db.execute("SELECT COALESCE(MAX(CAST(SUBSTR(id,2) AS INTEGER)),0) FROM tables_"
+                                    ).fetchone()[0] + 1
                 table_id = f"t{n}"
                 csv_path = self.tables_dir / f"{table_id}.csv"
                 b.table.to_csv(csv_path, index=False)
@@ -129,6 +130,18 @@ class KnowledgeStore:
             self.db.executemany("INSERT OR REPLACE INTO embeddings VALUES(?,?,?)",
                                 [(cid, self.embed_model, json.dumps(v)) for (cid, _), v in zip(batch, vecs)])
         self.db.commit()
+
+    def delete_document(self, doc_id: int) -> bool:
+        ids = [r[0] for r in self.db.execute("SELECT id FROM chunks WHERE doc_id=?", (doc_id,))]
+        for t in self.db.execute("SELECT csv_path FROM tables_ WHERE doc_id=?", (doc_id,)).fetchall():
+            Path(t[0]).unlink(missing_ok=True)
+        self.db.executemany("DELETE FROM chunks_fts WHERE chunk_id=?", [(i,) for i in ids])
+        self.db.executemany("DELETE FROM embeddings WHERE chunk_id=?", [(i,) for i in ids])
+        for tbl in ("chunks", "tables_"):
+            self.db.execute(f"DELETE FROM {tbl} WHERE doc_id=?", (doc_id,))
+        n = self.db.execute("DELETE FROM documents WHERE id=?", (doc_id,)).rowcount
+        self.db.commit()
+        return n > 0
 
     # ------------------------------------------------------------------ consulta
     def documents(self) -> list[dict]:

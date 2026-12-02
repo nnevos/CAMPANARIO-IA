@@ -519,7 +519,13 @@ class ChatService:
             sourced_answer = canonical.canonical_answer
         grounded_synthesized = False
         grounded_approved_text = None
-        if (self._brain_executor is not None and canonical is not None
+        from campanario.chat.local_library import DocumentLookupFailure as _DocFailure
+        document_failure = isinstance(research_guard, _DocFailure)
+        if document_failure:
+            # R3.16: o usuário pediu uma fonte e ela não sustentou nada. A resposta é
+            # SEMPRE o motivo determinístico; o modelo nunca preenche a lacuna.
+            assistant_text = research_guard.message
+        elif (self._brain_executor is not None and canonical is not None
                 and canonical.mode != AnswerMode.CONVERSATIONAL
                 and canonical.status.value in {'not_found', 'tool_error', 'conflicting'}):
             # V9: the absence/failure/conflict of a named source is final data,
@@ -971,6 +977,15 @@ class ChatService:
             yield AgentStreamEvent("speaker_done", profile.id, reason=reason)
             return
 
+        try:  # R3.16: rastreamento local opcional (desligado por padrão; ver chat/trace.py)
+            from campanario.chat.trace import record_turn
+            record_turn(correlation_id=correlation_id, session_id=session_id, agent=profile.id,
+                        question=latest_user, guard=research_guard, canonical=canonical,
+                        fact_sheet=fact_sheet, answer=assistant_text, model=self._default_model,
+                        library_db=getattr(self._local_library, 'database', None),
+                        model_streamed=(True if first_token_seen else (False if document_failure else None)))
+        except Exception:  # noqa: BLE001
+            pass
         assistant_message = Message(
             id=uuid4(),
             session_id=session_id,
@@ -1081,6 +1096,10 @@ class ChatService:
                                if previous_repository is not None else [])
         document_intent = (None if wake_target or manual_search else
                            document_request(text, prior_user_messages))
+        if document_intent is None and not (wake_target or manual_search):
+            from campanario.chat.document_intent import implicit_document_request
+            document_intent = implicit_document_request(
+                getattr(self._local_library, 'database', None), text)
         # Subject recognition for local evidence is independent of web permission.
         from campanario.chat.evidence_gate import is_subjective_turn
         subjective_turn = is_subjective_turn(offline_question)

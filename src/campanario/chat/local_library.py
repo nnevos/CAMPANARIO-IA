@@ -96,6 +96,8 @@ class LocalFactSheet:
     failure: str = ''
     candidates: tuple[str, ...] = ()
     conflicts: tuple[LibraryQuote, ...] = ()
+    # R3.16: resposta determinística (ex.: comparação com critério explícito).
+    answer: str = ''
 
     @property
     def requires_abstention(self) -> bool:
@@ -116,6 +118,8 @@ class LocalFactSheet:
 
     @property
     def verified_answer(self) -> str:
+        if self.answer and self.status == 'grounded':
+            return self.answer
         if self.status == 'semantic_candidate':
             return ('Encontrei um trecho possivelmente relacionado na biblioteca, '
                     'mas NAO confirmei que responda a sua pergunta:\n\n'
@@ -135,6 +139,43 @@ class LocalFactSheet:
                 f'“{self.quote.excerpt}”\n\n'
                 f'Fonte: {self.quote.locator} '
                 f'(documento importado; SHA-256: {self.quote.sha256[:16]}…).' + ocr_note)
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentLookupFailure:
+    """Consulta documental pedida pelo usuário que NÃO produziu evidência.
+
+    Distingue 'biblioteca vazia', 'documento sem texto indexado', 'termos
+    ausentes' e 'comparação impossível'. Nunca vira permissão para o modelo
+    completar a lacuna com conhecimento geral.
+    """
+    subject: str
+    query: str
+    reason: str            # no_documents | not_indexed | not_found | no_comparison | error
+    message: str
+    status: str = 'insufficient'
+    source_kind: str = 'library'
+    read_count: int = 0
+    failure: str = ''
+    candidates: tuple[str, ...] = ()
+    conflicts: tuple = ()
+
+    @property
+    def requires_abstention(self) -> bool:
+        return False
+
+    @property
+    def sources(self) -> tuple:
+        return ()
+
+    @property
+    def note(self) -> str:
+        return ('CONSULTA DOCUMENTAL SEM EVIDENCIA: ' + self.message +
+                ' Nao invente o conteudo do documento.')
+
+    @property
+    def verified_answer(self) -> str:
+        return self.message
 
 
 class ReadOnlyLocalLibrary:

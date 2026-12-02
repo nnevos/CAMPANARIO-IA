@@ -10,7 +10,7 @@ from dataclasses import dataclass
 import json
 from uuid import UUID
 
-from campanario.chat.local_library import LocalFactSheet
+from campanario.chat.local_library import DocumentLookupFailure, LocalFactSheet
 from campanario.chat.zim_wikipedia import ZimFactSheet
 from campanario.utilities.web_chat import ResearchResult
 
@@ -128,6 +128,9 @@ def build_turn_fact_sheet(turn_id: UUID, question: str, guard: object | None,
             ('Dados tabulares importados; cálculo determinístico local, não gerado pelo modelo.',),
             guard.verified_answer,
         )
+    if isinstance(guard, DocumentLookupFailure):
+        return TurnFactSheet(turn_id, question, guard.subject, 'insufficient', 'library',
+                             limitations=(guard.message, 'Nao completar a lacuna com conhecimento geral.'))
     if isinstance(guard, LocalFactSheet):
         quotes = (guard.quote,) + guard.conflicts
         sources = tuple(

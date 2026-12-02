@@ -23,6 +23,11 @@ class KnowledgeBrain:
         if not self.health_check()[0]:
             return BrainResult('knowledge', BrainStatus.UNAVAILABLE, request.trace_id, 0, warnings=('document_database_unavailable',))
         guard = search_document(self.database, DocumentRequest(request.query[:request.budget.max_input_chars], request.document_hint))
+        from campanario.chat.local_library import DocumentLookupFailure
+        if isinstance(guard, DocumentLookupFailure):
+            # R3.16: preserva o MOTIVO (vazio / não indexado / termos ausentes / comparação impossível).
+            return BrainResult('knowledge', BrainStatus.PARTIAL, request.trace_id, 0, operations=('library.retrieve',),
+                               warnings=('no_matching_excerpt', guard.reason), guard=guard)
         if guard is None or guard.read_count < 1:
             return BrainResult('knowledge', BrainStatus.PARTIAL, request.trace_id, 0, operations=('library.retrieve',), warnings=('no_matching_excerpt',))
         quotes = (guard.quote, *guard.conflicts)

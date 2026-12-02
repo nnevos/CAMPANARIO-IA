@@ -21,6 +21,7 @@ OPERATIONS = {
  'files.list':'Listar arquivos autorizados','files.search':'Buscar nomes de arquivos','files.read':'Ler arquivo textual','files.find_text':'Pesquisar texto em arquivos','files.duplicates':'Detectar duplicados por SHA-256','files.mkdir':'Criar pasta','files.copy':'Copiar arquivo','files.move':'Mover arquivo','files.delete':'Mover arquivo para lixeira interna',
  'library.import':'Importar documentos suportados','library.rename':'Renomear documento da biblioteca','library.reindex':'Reprocessar documento original','library.search':'Pesquisar biblioteca offline','library.list':'Listar documentos','library.delete':'Remover documento','library.export':'Exportar biblioteca em ZIP',
  'library.retrieve':'Recuperar trechos documentais com evidências de página ou seção',
+ 'library.catalog':'Catálogo unificado de arquivos: biblioteca, pasta de utilidades e vínculo com Casos',
  'library.document':'Inspecionar metadados e Markdown de documento importado',
  'library.compare':'Comparar duas versões importadas sem inventar divergências',
  'data.inspect':'Inspecionar colunas, tipos e ausências de planilha importada',
@@ -263,6 +264,10 @@ class UtilityService:
    if op=='library.reindex':
     from campanario.utilities.document_v8 import reindex_document
     return reindex_document(self,required(a,'id',100))
+   if op=='library.catalog':
+    from campanario.utilities.library_catalog import build_catalog
+    cases=self.base.parent.parent/'cases'
+    return build_catalog(self,a,case_root=cases if cases.is_dir() else None)
    if op=='library.retrieve':
     from campanario.utilities.document_v8 import retrieve
     return retrieve(self,required(a,'query',500),
@@ -279,15 +284,16 @@ class UtilityService:
    if op=='library.delete':
     uid=required(a,'id',100)
     with self.connect() as db:
-     d=db.execute('SELECT name FROM documents WHERE id=?',(uid,)).fetchone()
+     d=db.execute('SELECT name,sha256 FROM documents WHERE id=?',(uid,)).fetchone()
      if not d:return {'deleted':False}
+     # Casos guardam a PRÓPRIA cópia (cofre separado): excluir da biblioteca nunca apaga evidência de caso.
      try:db.execute('DELETE FROM document_fts WHERE document_id=?',(uid,))
      except sqlite3.OperationalError:pass
      db.execute('DELETE FROM document_sections WHERE document_id=?',(uid,))
      db.execute('DELETE FROM document_details WHERE document_id=?',(uid,))
      db.execute('DELETE FROM documents WHERE id=?',(uid,))
     (self.docs/(uid+Path(d['name']).suffix.lower())).unlink(missing_ok=True)
-    return {'deleted':True}
+    return {'deleted':True,'id':uid,'name':d['name'],'cases_untouched':True}
    if op=='library.export':
     dest=self.base/'exports';dest.mkdir(exist_ok=True);path=dest/f'biblioteca-{uuid4().hex}.zip'
     with zipfile.ZipFile(path,'w',zipfile.ZIP_DEFLATED) as z:

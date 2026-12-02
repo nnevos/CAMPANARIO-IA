@@ -227,7 +227,8 @@ def build_canonical(sheet: TurnFactSheet, guard: object | None, *,
     elif sheet.extractive_answer and status != VerificationStatus.NOT_FOUND:
         answer = sheet.extractive_answer
     elif status == VerificationStatus.NOT_FOUND:
-        answer = 'Não encontrei evidências suficientes na fonte solicitada para responder com segurança.'
+        answer = (getattr(guard, 'message', '') if guard.__class__.__name__ == 'DocumentLookupFailure' else '') or \
+            'Não encontrei evidências suficientes na fonte solicitada para responder com segurança.'
     elif status == VerificationStatus.TOOL_ERROR:
         answer = 'A consulta à fonte não foi concluída; não posso confirmar essa informação.'
     elif status == VerificationStatus.CONFLICTING:

@@ -24,7 +24,8 @@ from uuid import uuid4
 from campanario.chat.local_library import _fold, _tokens
 
 VERSION = '8.0.1'
-SUPPORTED = frozenset({'.pdf', '.docx', '.txt', '.md', '.csv', '.xlsx', '.json', '.log'})
+IMAGE_TYPES = frozenset({'.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tif', '.tiff'})
+SUPPORTED = frozenset({'.pdf', '.docx', '.txt', '.md', '.csv', '.xlsx', '.json', '.log', '.html', '.htm'}) | IMAGE_TYPES
 DATA_TYPES = frozenset({'.csv', '.xlsx', '.json'})
 MAX_CHARS = 8_000_000
 MAX_PAGES = 3_000
@@ -40,7 +41,7 @@ CREATE TABLE IF NOT EXISTS document_details (
 CREATE TABLE IF NOT EXISTS document_sections (
  document_id TEXT NOT NULL, ordinal INTEGER NOT NULL, page INTEGER,
  heading TEXT NOT NULL, body TEXT NOT NULL, method TEXT NOT NULL,
- evidence_id TEXT NOT NULL, PRIMARY KEY(document_id,ordinal)
+ evidence_id TEXT NOT NULL, trail TEXT NOT NULL DEFAULT '', PRIMARY KEY(document_id,ordinal)
 );
 CREATE INDEX IF NOT EXISTS ix_document_sections_document ON document_sections(document_id);
 '''
@@ -49,6 +50,11 @@ CREATE INDEX IF NOT EXISTS ix_document_sections_document ON document_sections(do
 def ensure_schema(db: sqlite3.Connection) -> None:
     """Additive SQLite migration. Existing documents, chats, and memories untouched."""
     db.executescript(DETAILS_SCHEMA)
+    try:  # R3.16: migração aditiva (bancos antigos ganham a coluna, nada é apagado)
+        db.execute("ALTER TABLE document_sections ADD COLUMN trail TEXT NOT NULL DEFAULT ''")
+        db.commit()
+    except sqlite3.OperationalError:
+        pass
     try:
         db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS document_fts USING fts5("
                    "heading, body, document_id UNINDEXED, evidence_id UNINDEXED, "
@@ -98,6 +104,56 @@ def _ocr_pdf_page(path: Path, page_number: int) -> str:
         return result.stdout.decode('utf-8', errors='replace').strip()
 
 
+
+def _page_columns_text(page: Any) -> str | None:
+    """Leitura por colunas (R3.16). Devolve None se a página não for de 2+ colunas.
+
+    pypdf devolve linhas intercaladas em livros de duas colunas (ficha de uma
+    criatura misturada à da vizinha: "VD 80 / VD 350"). Aqui os fragmentos de
+    texto são agrupados pela posição X e lidos coluna a coluna.
+    """
+    frags: list[tuple[float, float, str]] = []
+
+    def visit(text, cm, tm, font_dict, font_size):
+        clean = (text or '').strip()
+        if not clean:
+            return
+        x = tm[4] * cm[0] + tm[5] * cm[2] + cm[4]
+        y = tm[4] * cm[1] + tm[5] * cm[3] + cm[5]
+        frags.append((x, y, clean))
+
+    try:
+        page.extract_text(visitor_text=visit)
+        width = float(page.mediabox.width)
+    except Exception:  # noqa: BLE001 - pypdf pode falhar de formas diversas; cai no método padrão
+        return None
+    if len(frags) < 8 or width <= 0:
+        return None
+    starts = sorted({round(f[0] / 6) * 6 for f in frags})
+    boundary = None
+    for a, b in zip(starts, starts[1:]):
+        if b - a > 0.22 * width:
+            left = sum(1 for f in frags if f[0] < (a + b) / 2)
+            right = len(frags) - left
+            if left >= 0.25 * len(frags) and right >= 0.25 * len(frags):
+                boundary = (a + b) / 2
+                break
+    if boundary is None:
+        return None
+
+    def render(group: list[tuple[float, float, str]]) -> str:
+        lines: list[tuple[float, list[tuple[float, str]]]] = []
+        for x, y, t in sorted(group, key=lambda f: (-f[1], f[0])):
+            if lines and abs(lines[-1][0] - y) <= 2.5:
+                lines[-1][1].append((x, t))
+            else:
+                lines.append((y, [(x, t)]))
+        return '\n'.join(' '.join(t for _, t in sorted(row)) for _, row in lines)
+
+    return (render([f for f in frags if f[0] < boundary]) + '\n\n' +
+            render([f for f in frags if f[0] >= boundary])).strip()
+
+
 @dataclass
 class Extraction:
     pages: list[dict[str, Any]]
@@ -114,17 +170,78 @@ def extract_document(path: Path, *, ocr: bool = True) -> Extraction:
         raise ValueError('Formato não suportado')
     pages: list[dict[str, Any]] = []
     warnings: list[str] = []
+    informational: list[str] = []
     method = ext.lstrip('.')
-    if ext == '.pdf':
+    if ext in IMAGE_TYPES:
+        if not shutil.which('tesseract'):
+            raise RuntimeError('Imagem sem OCR: instale o Tesseract local (com idioma por) para torná-la pesquisável')
+        try:
+            result = subprocess.run(['tesseract', str(path), 'stdout', '-l', 'por+eng'], check=True,
+                                    capture_output=True, timeout=60)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise RuntimeError(f'OCR da imagem falhou ({type(exc).__name__})') from exc
+        body = result.stdout.decode('utf-8', errors='replace').strip()
+        if not body:
+            raise ValueError('OCR não encontrou texto na imagem')
+        warnings.append('Imagem: texto obtido por OCR local; conferir a imagem original')
+        pages.append({'page': 1, 'text': body, 'method': 'ocr_local'})
+        method = 'image_ocr'
+    elif ext in {'.html', '.htm'}:
+        import html as _html
+        from html.parser import HTMLParser
+        if path.stat().st_size > MAX_CHARS * 4:
+            raise ValueError('Arquivo HTML muito grande para processamento em memória')
+
+        class _Text(HTMLParser):
+            def __init__(self):
+                super().__init__(convert_charrefs=True)
+                self.out: list[str] = []
+                self.skip = 0
+            def handle_starttag(self, tag, attrs):
+                if tag in {'script', 'style', 'noscript', 'template'}:
+                    self.skip += 1
+                elif tag in {'h1', 'h2', 'h3', 'h4', 'h5', 'h6'}:
+                    self.out.append('\n\n' + '#' * int(tag[1]) + ' ')
+                elif tag in {'p', 'div', 'br', 'li', 'tr', 'section', 'article'}:
+                    self.out.append('\n')
+            def handle_endtag(self, tag):
+                if tag in {'script', 'style', 'noscript', 'template'} and self.skip:
+                    self.skip -= 1
+                elif tag in {'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'tr'}:
+                    self.out.append('\n')
+                elif tag in {'td', 'th'}:
+                    self.out.append(' | ')
+            def handle_data(self, data):
+                if not self.skip:
+                    self.out.append(data)
+        raw = path.read_bytes().decode('utf-8-sig', errors='replace')
+        parser = _Text()
+        parser.feed(raw)
+        text = re.sub(r'\n{3,}', '\n\n', re.sub(r'[ \t]+', ' ', ''.join(parser.out))).strip()
+        pages.append({'page': None, 'text': _html.unescape(text), 'method': 'html_text'})
+        warnings.append('HTML: scripts e estilos foram ignorados; só o texto visível foi extraído')
+        method = 'html_text'
+    elif ext == '.pdf':
         from pypdf import PdfReader
         pdf = PdfReader(str(path), strict=False)
         if pdf.is_encrypted:
             raise ValueError('PDF protegido por senha; não foi possível extrair')
         if len(pdf.pages) > MAX_PAGES:
             raise ValueError('PDF excede o limite de 3000 páginas')
+        warnings_columns: list[int] = []
         for number, page in enumerate(pdf.pages, 1):
+            table_view = ''
             try:
-                body = (page.extract_text(extraction_mode='layout') or '').strip()
+                columns = _page_columns_text(page)
+                if columns:
+                    body = columns
+                    warnings_columns.append(number)
+                    try:  # visão em linhas da MESMA página: preserva linhas de tabela (colunas espaçadas)
+                        table_view = (page.extract_text(extraction_mode='layout') or '').strip()
+                    except (TypeError, ValueError, KeyError, IndexError):
+                        table_view = ''
+                else:
+                    body = (page.extract_text(extraction_mode='layout') or '').strip()
             except (TypeError, ValueError, KeyError, IndexError) as exc:
                 # Missing /Contents on a blank/scanned page is not a broken book.
                 try:
@@ -146,6 +263,11 @@ def extract_document(path: Path, *, ocr: bool = True) -> Extraction:
             if not body:
                 warnings.append(f'Página {number}: sem texto recuperável')
             pages.append({'page': number, 'text': body, 'method': source})
+            if table_view and table_view != body and source == 'pdf_text':
+                pages.append({'page': number, 'text': table_view, 'method': 'pdf_table_view'})
+        if warnings_columns:
+            # Informativo: não torna o documento 'parcial'.
+            informational.append(f'Leitura em colunas aplicada em {len(warnings_columns)} página(s)')
         method = 'pdf_text+ocr' if any(p['method'] == 'ocr_local' for p in pages) else 'pdf_text'
     elif ext == '.docx':
         from docx import Document
@@ -222,15 +344,21 @@ def extract_document(path: Path, *, ocr: bool = True) -> Extraction:
         (f'<!-- Página {page["page"]} -->\n\n' if page.get('page') else '') + page['text']
         for page in pages
     )
-    state = 'available' if total and not warnings else 'partial'
-    return Extraction(pages, markdown, method, warnings, state)
+    # Avisos informativos (leitura em colunas, HTML limpo, OCR deliberado) não rebaixam o estado.
+    hard = [w for w in warnings if not w.startswith(('HTML:', 'DOCX:', 'XLSX:', 'Imagem:'))
+            and 'OCR local; conferir' not in w]
+    state = 'available' if total and not hard else 'partial'
+    return Extraction(pages, markdown, method, warnings + informational, state)
 
 
 def _sections(pages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Preserve headings and tables; bound large paragraphs without fabricating text."""
     result = []
     for page in pages:
-        heading = str(page.get('section') or '')
+        base_heading = str(page.get('section') or '')
+        trail: list[tuple[int, str]] = []
+        heading = base_heading
+        trail_text = base_heading
         current: list[str] = []
         def flush():
             if not current:
@@ -238,14 +366,20 @@ def _sections(pages: list[dict[str, Any]]) -> list[dict[str, Any]]:
             body = '\n'.join(current).strip()
             current.clear()
             if body:
-                result.append({'page': page.get('page'), 'heading': heading,
+                result.append({'page': page.get('page'), 'heading': heading, 'trail': trail_text,
                                'text': (heading + '\n' + body if heading else body),
                                'method': page.get('method', 'unknown')})
         for line in str(page.get('text', '')).splitlines():
             clean = line.strip()
             if clean.startswith('#') and re.match(r'^#{1,6}\s+', clean):
                 flush()
-                heading = clean.lstrip('# ').strip()
+                level = len(clean) - len(clean.lstrip('#'))
+                while trail and trail[-1][0] >= level:
+                    trail.pop()
+                trail.append((level, clean.lstrip('# ').strip()))
+                # Trilha de títulos: "Criaturas de Morte > Rei Ossuário" mantém a categoria.
+                heading = trail[-1][1]
+                trail_text = ' > '.join(([base_heading] if base_heading else []) + [t for _, t in trail])
                 continue
             if not clean:
                 if len('\n'.join(current)) > 200:
@@ -312,9 +446,11 @@ def import_file(util: Any, args: dict[str, Any]) -> dict[str, Any]:
                         json.dumps(error, ensure_ascii=False), markdown, VERSION, now()))
             for ordinal, section in enumerate(entries):
                 evidence_id = f'library:{uid}:{ordinal}'
-                rowid = db.execute('INSERT INTO document_sections VALUES (?,?,?,?,?,?,?)',
+                rowid = db.execute('INSERT INTO document_sections (document_id,ordinal,page,heading,body,method,evidence_id,trail) '
+                                   'VALUES (?,?,?,?,?,?,?,?)',
                                    (uid, ordinal, section['page'], section['heading'],
-                                    section['text'], section['method'], evidence_id)).lastrowid
+                                    section['text'], section['method'], evidence_id,
+                                    section.get('trail', ''))).lastrowid
                 try:
                     db.execute('INSERT INTO document_fts '
                                '(rowid,document_id,heading,body,evidence_id) VALUES (?,?,?,?,?)',
@@ -324,7 +460,7 @@ def import_file(util: Any, args: dict[str, Any]) -> dict[str, Any]:
 
     return {'imported': True, 'id': uid, 'pages': len(pages), 'sha256': sha,
             'state': status, 'method': method, 'warnings': error,
-            'indexed_sections': len(entries), 'requires_ocr': status == 'partial' and
+            'indexed_sections': len(entries), 'requires_ocr': status in {'partial', 'error'} and
             any('OCR' in value for value in error) and not any(p.get('text') for p in pages)}
 
 
@@ -370,9 +506,11 @@ def reindex_document(util: Any, uid: str) -> dict[str, Any]:
                         extraction.markdown, VERSION, now()))
             for ordinal, section in enumerate(entries):
                 evidence_id = f'library:{uid}:{ordinal}'
-                rowid = db.execute('INSERT INTO document_sections VALUES (?,?,?,?,?,?,?)',
+                rowid = db.execute('INSERT INTO document_sections (document_id,ordinal,page,heading,body,method,evidence_id,trail) '
+                                   'VALUES (?,?,?,?,?,?,?,?)',
                                    (uid, ordinal, section['page'], section['heading'],
-                                    section['text'], section['method'], evidence_id)).lastrowid
+                                    section['text'], section['method'], evidence_id,
+                                    section.get('trail', ''))).lastrowid
                 try:
                     db.execute('INSERT INTO document_fts '
                                '(rowid,document_id,heading,body,evidence_id) VALUES (?,?,?,?,?)',
@@ -409,80 +547,12 @@ def document_info(util: Any, uid: str, *, markdown: bool = False) -> dict[str, A
 
 def retrieve(util: Any, query: str, *, document_id: str = '',
              document_hint: str = '', limit: int = 6) -> dict[str, Any]:
-    """Actual local reading; return candidates as excerpts, not generated answers."""
-    query = query.strip()[:500]
-    if not query:
-        raise ValueError('Consulta vazia')
-    limit = max(1, min(20, int(limit)))
-    words = _tokens(query) - {'database', 'documento', 'documentos', 'arquivo', 'arquivos',
-                               'biblioteca', 'pdf', 'livro', 'segundo', 'consulte', 'procure',
-                               'busque', 'enviou', 'enviei', 'enviado', 'encontrei', 'informacoes',
-                               'ganha', 'ganham', 'qual', 'quais', 'sobre'}
-    # Numeric levels and percentages are decisive, never silently relaxed.
-    numbers = set(re.findall(r'\b\d+(?:[.,]\d+)?\b', query))
+    """Leitura local real (R3.16): BM25 com flexão, seleção por nome OU conteúdo,
+    ranking comparativo e diagnóstico explícito. Ver ``document_search``."""
+    from campanario.utilities.document_search import retrieve_v2
     with util.connect() as db:
-        fts_ids = None
-        try:
-            fts_words = list(sorted(words))[:18]
-            if fts_words:
-                literal = ' OR '.join('"' + word.replace('"', '') + '"' for word in fts_words)
-                fts_ids = {row[0] for row in db.execute(
-                    'SELECT rowid FROM document_fts WHERE document_fts MATCH ? '
-                    'ORDER BY bm25(document_fts), rowid LIMIT 10000', (literal,))}
-        except sqlite3.OperationalError:
-            fts_ids = None
-        docs = db.execute('SELECT id,name,sha256,pages FROM documents ORDER BY created DESC LIMIT 300').fetchall()
-        candidates: list[dict[str, Any]] = []
-        seen_docs = []
-        for doc in docs:
-            if document_id and doc['id'] != document_id:
-                continue
-            name = _fold(doc['name'])
-            hint_terms = _tokens(document_hint)
-            if hint_terms and not hint_terms.issubset(_tokens(name)):
-                continue
-            seen_docs.append(doc['name'])
-            try:
-                sections = db.execute('SELECT rowid,* FROM document_sections WHERE document_id=? ORDER BY ordinal LIMIT 20000',
-                                      (doc['id'],)).fetchall()
-            except sqlite3.OperationalError:  # legacy read-only databases lack this additive table
-                sections = []
-            if sections:
-                blocks = [dict(s) for s in sections
-                          if fts_ids is None or not fts_ids or s['rowid'] in fts_ids]
-            else:
-                # Old documents remain searchable with no migration/reimport.
-                try:
-                    blocks = [dict(p, heading='', body=p.get('text', ''),
-                                   evidence_id=f'library:{doc["id"]}:page:{i}',
-                                   method='legacy')
-                              for i, p in enumerate(json.loads(doc['pages']))]
-                except (ValueError, TypeError):
-                    blocks = []
-            for s in blocks:
-                text = s['body'][:2400]
-                found = _tokens(text)
-                matches = words & found
-                if numbers and not numbers.issubset(set(re.findall(r'\b\d+(?:[.,]\d+)?\b', text))):
-                    continue
-                if len(matches) < min(2, len(words)) or not matches:
-                    continue
-                # Avoid presenting topical matches as an answer, even if ranked.
-                coverage = len(matches) / max(1, len(words))
-                if coverage < 0.42:
-                    continue
-                score = round(coverage * 10 + len(matches) +
-                              (3 if document_hint and hint_terms.issubset(_tokens(name)) else 0), 4)
-                candidates.append({'evidence_id': s['evidence_id'], 'document_id': doc['id'],
-                                   'document': doc['name'], 'sha256': doc['sha256'],
-                                   'page': s.get('page'), 'section': s.get('heading') or None,
-                                   'excerpt': text[:1600], 'method': 'fts5+lexical_sections' if fts_ids else 'lexical_sections',
-                                   'extraction_method': s.get('method'), 'score': score})
-    candidates.sort(key=lambda x: (-x['score'], x['document'], str(x['page']), x['evidence_id']))
-    return {'query': query, 'searched_documents': len(seen_docs),
-            'documents': seen_docs[:30], 'evidence': candidates[:limit],
-            'status': 'found' if candidates else 'not_found',
-            'note': 'Trechos literais; pertinência e veracidade externa não são garantidas.'}
+        return retrieve_v2(db, query, document_id=document_id,
+                           document_hint=document_hint, limit=limit)
 
 
 def compare(util: Any, first: str, second: str) -> dict[str, Any]:

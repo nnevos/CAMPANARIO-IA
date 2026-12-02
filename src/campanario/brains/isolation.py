@@ -31,6 +31,10 @@ def _guard_from_json(kind: str | None, guard: dict | None):
         return None
     if kind == 'data':
         return DataAnalysisResult(**guard)
+    if kind == 'doc_failure':
+        from campanario.chat.local_library import DocumentLookupFailure
+        return DocumentLookupFailure(**{**guard, 'candidates': tuple(guard.get('candidates', ())),
+                                        'conflicts': ()})
     if kind == 'library':
         return LocalFactSheet(**{
             **guard,
@@ -42,7 +46,9 @@ def _guard_from_json(kind: str | None, guard: dict | None):
 
 
 def encode_result(result: BrainResult) -> bytes:
+    from campanario.chat.local_library import DocumentLookupFailure
     kind = ('library' if isinstance(result.guard, LocalFactSheet)
+            else 'doc_failure' if isinstance(result.guard, DocumentLookupFailure)
             else 'data' if isinstance(result.guard, DataAnalysisResult) else None)
     data = {
         'brain_id': result.brain_id, 'status': result.status.value,

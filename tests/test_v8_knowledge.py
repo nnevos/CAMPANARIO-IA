@@ -251,4 +251,4 @@ def test_local_document_fts_index_is_persistent_if_supported(util):
     reopened = UtilityService(util.base)
     hits = reopened.run('library.retrieve', {'query': 'índice evidência kappa'})['result']['evidence']
     assert hits and hits[0]['document_id'] == imported['id']
-    assert hits[0]['method'] == 'fts5+lexical_sections'
+    assert hits[0]['method'].startswith('fts5+')  # R3.16: FTS5 pré-seleciona, BM25 ordena

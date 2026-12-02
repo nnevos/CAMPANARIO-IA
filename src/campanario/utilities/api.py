@@ -18,7 +18,8 @@ from campanario.utilities.service import OPERATIONS, WRITE
 # PDFs maiores devem ser enviados diretamente do navegador, em fluxo, nunca
 # transformados em uma string Base64 inteira na memoria do processo.
 MAX_UPLOAD_BYTES = 1_073_741_824  # 1 GiB, streamed (prevents accidental disk exhaustion)
-_ALLOWED_UPLOAD_EXT = frozenset(('.txt', '.md', '.pdf', '.csv', '.json', '.log', '.docx', '.xlsx'))
+_ALLOWED_UPLOAD_EXT = frozenset(('.txt', '.md', '.pdf', '.csv', '.json', '.log', '.docx', '.xlsx', '.html', '.htm',
+                                 '.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tif', '.tiff'))
 
 router=APIRouter(prefix='/api/v1/utilities',tags=['utilidades'])
 
@@ -383,9 +384,25 @@ async def upload_stream(request: Request, filename: str, index: bool = False):
                         sections = db.execute(
                             'SELECT count(*) FROM document_sections WHERE document_id=?',
                             (result['document_id'],)).fetchone()[0]
+                    if outcome.get('duplicate_id') and sections == 0:
+                        # Mesmo arquivo já enviado antes, mas sem texto indexado: reprocessa o original.
+                        again = await asyncio.to_thread(util.run, 'library.reindex',
+                                                        {'id': result['document_id'], 'confirm': True})
+                        if again['status'] == 'success':
+                            outcome = {**outcome, 'state': again['result'].get('state', 'available')}
+                            with util.connect() as db:
+                                sections = db.execute(
+                                    'SELECT count(*) FROM document_sections WHERE document_id=?',
+                                    (result['document_id'],)).fetchone()[0]
+                        result['reindexed_duplicate'] = True
                     result['indexed'] = outcome.get('state') != 'error' and sections > 0
                     result['indexed_sections'] = sections
                     result['index_state'] = outcome.get('state','duplicate')
+                    result['ready_for_query'] = bool(result['indexed'])
+                    result['message'] = (
+                        f'Indexação concluída: {sections} trecho(s) pesquisável(is). Já pode perguntar sobre o arquivo.'
+                        if result['indexed'] else
+                        'O arquivo foi salvo, mas ainda NÃO está pronto para consulta (sem texto extraído).')
                     if not result['indexed']:
                         result['index_error'] = '; '.join(outcome.get('warnings',[])) or 'Nenhum trecho textual recuperado; verifique OCR'
             except Exception as exc:

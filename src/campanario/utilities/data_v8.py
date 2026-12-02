@@ -231,4 +231,71 @@ def analyze(util, args: dict[str, Any]) -> dict[str, Any]:
         return {'source': source, 'operation': operation, 'rows_matched': len(result),
                 'result': _rows(result), 'result_truncated': len(result) > 50,
                 'status': 'computed'}
-    raise ValueError('Operação desconhecida (sum, describe, missing, group, trend, growth, filter)')
+    # ---- R3.16: operações determinísticas adicionais (nada é estimado pelo LLM) ----
+    if operation == 'count':
+        if group:
+            counts = (df.groupby(group, dropna=False).size().reset_index(name='count')
+                      .sort_values(['count', group], ascending=[False, True]))
+            return {'source': source, 'operation': operation, 'group_by': group, 'rows_analyzed': len(df),
+                    'result': _rows(counts, 100), 'result_truncated': len(counts) > 100, 'status': 'computed'}
+        return {'source': source, 'operation': operation, 'rows_analyzed': len(df),
+                'result': [{'count': int(len(df))}], 'status': 'computed'}
+    if operation in {'mean', 'min', 'max', 'top'}:
+        if not isinstance(column, str) or not pd.api.types.is_numeric_dtype(df[column]):
+            raise ValueError('Esta operação exige uma coluna numérica identificada')
+        series = df[column].dropna()
+        excluded = int(df[column].isna().sum())
+        if series.empty:
+            return {'source': source, 'operation': operation, 'column': column, 'status': 'insufficient_data',
+                    'result': [], 'limitation': 'Coluna sem valores numéricos'}
+        base = {'source': source, 'operation': operation, 'column': column, 'rows_analyzed': len(df),
+                'rows_used': int(len(series)), 'rows_missing_excluded': excluded, 'status': 'computed'}
+        if operation == 'mean':
+            return {**base, 'result': [{'mean': float(series.mean())}]}
+        if operation in {'min', 'max'}:
+            extreme = series.min() if operation == 'min' else series.max()
+            hits = df.loc[df[column] == extreme]
+            return {**base, 'result': [{operation: _json_clean(extreme)}], 'rows_at_extreme': int(len(hits)),
+                    'examples': _rows(hits, 5)}
+        n = max(1, min(50, int(args.get('n') or 5)))
+        ordered = df.dropna(subset=[column]).sort_values(column, ascending=bool(args.get('ascending')),
+                                                         kind='mergesort')
+        return {**base, 'n': n, 'result': _rows(ordered.head(n), n)}
+    if operation == 'duplicates':
+        subset = args.get('columns') or None
+        if subset is not None and (not isinstance(subset, list) or any(c not in df for c in subset)):
+            raise ValueError('Colunas de duplicidade inexistentes')
+        mask = df.duplicated(subset=subset, keep=False)
+        dup = df.loc[mask]
+        groups = int(dup.drop_duplicates(subset=subset).shape[0]) if len(dup) else 0
+        return {'source': source, 'operation': operation, 'rows_analyzed': len(df), 'subset': subset,
+                'duplicate_rows': int(mask.sum()), 'duplicate_groups': groups,
+                'result': _rows(dup.sort_values(subset or list(df.columns)), 10), 'status': 'computed'}
+    if operation == 'share':
+        if not group or not isinstance(column, str) or not pd.api.types.is_numeric_dtype(df[column]):
+            raise ValueError('Participação exige coluna de grupo e coluna numérica')
+        sums = df.groupby(group, dropna=False)[column].sum().reset_index()
+        total = float(sums[column].sum())
+        if total == 0:
+            return {'source': source, 'operation': operation, 'status': 'insufficient_data', 'result': [],
+                    'limitation': 'Total igual a zero: percentual indefinido'}
+        sums['percent'] = (sums[column] / total * 100).round(2)
+        sums = sums.sort_values('percent', ascending=False)
+        return {'source': source, 'operation': operation, 'group_by': group, 'column': column,
+                'rows_analyzed': len(df), 'total': total, 'result': _rows(sums, 100), 'status': 'computed'}
+    if operation == 'cross':
+        other_id = str(args.get('other_document_id') or '')
+        key, other_key = args.get('key'), args.get('other_key') or args.get('key')
+        other, other_source = _load(util, other_id, args.get('other_sheet'))
+        if key not in df or other_key not in other:
+            raise ValueError('Chave de cruzamento inexistente em uma das tabelas')
+        norm = lambda ser: ser.astype('string').str.strip().str.casefold()
+        left_keys, right_keys = set(norm(df[key]).dropna()), set(norm(other[other_key]).dropna())
+        both = sorted(left_keys & right_keys)
+        return {'source': source, 'other_source': other_source, 'operation': operation, 'key': key,
+                'other_key': other_key, 'left_rows': len(df), 'right_rows': len(other),
+                'matched_keys': len(both), 'only_left_keys': len(left_keys - right_keys),
+                'only_right_keys': len(right_keys - left_keys),
+                'result': [{'only_left': sorted(left_keys - right_keys)[:10],
+                            'only_right': sorted(right_keys - left_keys)[:10]}], 'status': 'computed'}
+    raise ValueError('Operação desconhecida (sum, describe, missing, group, trend, growth, filter, count, mean, min, max, top, duplicates, share, cross)')

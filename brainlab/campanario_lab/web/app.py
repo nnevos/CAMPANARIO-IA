@@ -2,9 +2,14 @@
 
 Escuta so em 127.0.0.1 por padrao. Sem autenticacao: nao exponha na rede.
 Execucoes rodam em threads; a pagina acompanha os eventos por polling (/api/jobs/{id}).
+
+Concorrencia (sessao 4): importacoes NAO usam a trava de inferencia (a GPU); sao serializadas por uma trava
+propria. Perguntas e avaliacoes compartilham a trava de inferencia e informam quando estao aguardando.
+Toda operacao longa aceita cancelamento (POST /api/jobs/{id}/cancel).
 """
 from __future__ import annotations
 
+import inspect
 import io
 import json
 import re
@@ -17,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel
 
@@ -24,6 +30,10 @@ from ..shared.config import LabConfig
 
 ALLOWED_EXT = {".pdf", ".docx", ".xlsx", ".xlsm", ".csv", ".md", ".txt"}
 STATIC = Path(__file__).parent / "static"
+LEIA_EVAL = ("Avaliacao do Campanario Brain Lab.\nreport.md / report.json: resultados por modelo e caso (gravados a "
+             "cada caso: tambem existem em avaliacoes interrompidas).\nstatus.json: situacao da avaliacao.\n"
+             "runs/: registro completo de cada pergunta.\nambiente.json: maquina, Ollama, modelos, documentos.\n"
+             "ATENCAO: pode conter trechos dos seus documentos; revise antes de compartilhar.\n")
 
 
 class AskIn(BaseModel):
@@ -46,14 +56,45 @@ class PullIn(BaseModel):
 
 
 class Job:
-    def __init__(self, kind: str):
-        self.id, self.kind = uuid.uuid4().hex[:10], kind
+    MAX_EVENTS = 5000
+
+    def __init__(self, kind: str, title: str = ""):
+        self.id, self.kind, self.title = uuid.uuid4().hex[:10], kind, title
         self.events: list[dict] = []
         self.done, self.result, self.error = False, None, None
-        self.started = time.time()
+        self.started, self.finished = time.time(), None
+        self.cancel = threading.Event()
+        self.state = "queued"           # queued | waiting | running | done | error | cancelled
+        self.dropped = 0
 
     def emit(self, kind: str, data: dict) -> None:
+        if len(self.events) >= self.MAX_EVENTS:   # protege memoria/rede em execucoes muito longas
+            self.dropped += 1
+            if kind in ("tokens",) or data.get("phase") == "tokens":
+                return
         self.events.append({"kind": kind, "t": round(time.time() - self.started, 2), **data})
+
+    def summary(self) -> dict:
+        return {"id": self.id, "kind": self.kind, "title": self.title, "state": self.state, "done": self.done,
+                "error": self.error, "started": self.started, "cancel_requested": self.cancel.is_set(),
+                "elapsed": round((self.finished or time.time()) - self.started, 1)}
+
+
+def ask_with_cancel(brain: Any, question: str, sources, on_event, cancel):
+    """Chama brain.ask repassando o cancelamento quando o cerebro (ou um substituto injetado) o aceita."""
+    try:
+        accepts = "cancel" in inspect.signature(brain.ask).parameters
+    except (TypeError, ValueError):
+        accepts = False
+    if accepts:
+        return brain.ask(question, sources, on_event, cancel=cancel)
+    return brain.ask(question, sources, on_event)
+
+
+def _short(v: Any, n: int = 160) -> Any:
+    if isinstance(v, str) and len(v) > n:
+        return v[:n] + "…"
+    return v
 
 
 def create_app(cfg: LabConfig | None = None, brain_factory: Callable[..., Any] | None = None,
@@ -61,10 +102,14 @@ def create_app(cfg: LabConfig | None = None, brain_factory: Callable[..., Any] |
     from ..cli import make_brain, open_store
     from ..shared import models as mreg
 
+    from .. import evaluation as evaluation_mod
+
     cfg = cfg or LabConfig()
     store = open_store(cfg)
-    lock = threading.Lock()                # SQLite + uma inferencia por vez na GPU
+    lock = threading.Lock()                # uma inferencia por vez na GPU (perguntas e avaliacoes)
+    import_lock = threading.Lock()         # uma importacao pesada (Docling/OCR) por vez
     jobs: dict[str, Job] = {}
+    interrupted = store.mark_interrupted_imports()   # importacoes de uma execucao anterior que caiu
     def resolve_model(name: str | None) -> str | None:
         """Sem escolha explicita: o padrao configurado, se instalado; senao o primeiro modelo instalado."""
         if name:
@@ -110,23 +155,88 @@ def create_app(cfg: LabConfig | None = None, brain_factory: Callable[..., Any] |
                 "tables": [{k: t[k] for k in ("id", "doc_id", "doc", "page", "title", "columns", "n_rows")}
                            for t in store.tables()]}
 
+    @app.get("/api/imports")
+    def imports():
+        return {"imports": store.imports(), "active": store.active_imports(), "interrupted_at_startup": interrupted}
+
+    def import_work(import_id: int, dest: Path, name: str, job: Job | None) -> dict:
+        from ..cognition.ingest import ImportCancelled
+        cancel = job.cancel if job else None
+        t0 = time.time()
+        last = {"t": 0.0}
+
+        def progress(stage: str, fraction: float | None, detail: str = "") -> None:
+            if job:
+                job.emit("import", {"stage": stage, "fraction": fraction, "detail": detail,
+                                    "elapsed": round(time.time() - t0, 1)})
+            if time.time() - last["t"] > 0.5 or fraction in (0.0, 1.0):   # registro persistente com folga
+                last["t"] = time.time()
+                store.update_import(import_id, stage=stage, progress=fraction, detail=detail)
+
+        if job:
+            job.emit("import", {"stage": "na fila", "fraction": None, "detail": "aguardando outra importacao"
+                                if import_lock.locked() else "", "elapsed": 0})
+        with import_lock:
+            if cancel is not None and cancel.is_set():
+                store.update_import(import_id, status="cancelled", stage="cancelada", finished=time.time())
+                raise ImportCancelled()
+            store.update_import(import_id, status="processing", stage="iniciando", started=time.time())
+            try:
+                res = store.add_file(dest, progress=progress, cancel=cancel)
+            except ImportCancelled:
+                store.update_import(import_id, status="cancelled", stage="cancelada", finished=time.time(),
+                                    error="cancelada pelo usuario")
+                raise
+            except Exception as exc:
+                store.update_import(import_id, status="error", stage="falhou", finished=time.time(),
+                                    error=f"{type(exc).__name__}: {exc}")
+                raise
+            store.update_import(import_id, status="ready", stage="disponivel", progress=1.0, finished=time.time(),
+                                doc_id=res.get("doc_id"), result=res)
+            if job:
+                job.emit("import", {"stage": "disponivel", "fraction": 1.0, "detail": res.get("status", ""),
+                                    "elapsed": round(time.time() - t0, 1)})
+            return {**res, "import_id": import_id, "name": name, "seconds": round(time.time() - t0, 1)}
+
     @app.post("/api/docs")
-    async def upload(file: UploadFile = File(...)):
+    async def upload(file: UploadFile = File(...), background: bool = False):
+        """background=true: devolve imediatamente {job, import_id} e processa em segundo plano (interface).
+        Sem o parametro: responde quando o documento estiver disponivel (scripts e testes)."""
         name = Path(file.filename or "").name
         if Path(name).suffix.lower() not in ALLOWED_EXT:
-            raise HTTPException(400, f"formato nao suportado: {name}")
-        dest = cfg.data_dir / "uploads" / name
+            raise HTTPException(400, f"formato nao suportado: {name or '(sem nome)'}. "
+                                     f"Aceitos: {', '.join(sorted(ALLOWED_EXT))}")
+        import_id = store.create_import(name, "")
+        dest = cfg.data_dir / "uploads" / str(import_id) / name
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(await file.read())
-        with lock:
-            try:
-                return store.add_file(dest)
-            except Exception as exc:
-                raise HTTPException(422, f"falha ao processar {name}: {exc}") from exc
+        size = 0
+        try:
+            with dest.open("wb") as fh:          # grava em blocos: nao segura o arquivo inteiro na memoria
+                while chunk := await file.read(1 << 20):
+                    fh.write(chunk)
+                    size += len(chunk)
+        except Exception as exc:
+            store.update_import(import_id, status="error", stage="falhou no envio", finished=time.time(),
+                                error=str(exc))
+            raise HTTPException(500, f"falha ao receber {name}: {exc}") from exc
+        if size == 0:
+            store.update_import(import_id, status="error", stage="arquivo vazio", finished=time.time(),
+                                error="arquivo vazio")
+            raise HTTPException(400, f"arquivo vazio: {name}")
+        store.update_import(import_id, path=str(dest), detail=f"{size / 1e6:.1f} MB recebidos")
+        if background:
+            out = start("import", lambda job: import_work(import_id, dest, name, job), use_lock=False,
+                        title=name)
+            store.update_import(import_id, job=out["job"])
+            return {**out, "import_id": import_id, "name": name}
+        try:
+            return await run_in_threadpool(import_work, import_id, dest, name, None)
+        except Exception as exc:
+            raise HTTPException(422, f"falha ao processar {name}: {type(exc).__name__}: {exc}") from exc
 
     @app.delete("/api/docs/{doc_id}")
     def delete(doc_id: int):
-        with lock:
+        with import_lock:
             if not store.delete_document(doc_id):
                 raise HTTPException(404, "documento inexistente")
         return {"deleted": doc_id}
@@ -139,37 +249,101 @@ def create_app(cfg: LabConfig | None = None, brain_factory: Callable[..., Any] |
             raise HTTPException(404, str(exc)) from exc
         return {"columns": list(df.columns), "rows": df.head(200).values.tolist()}
 
-    def start(kind: str, work: Callable[[Job], Any], use_lock: bool = True) -> dict:
-        job = Job(kind)
+    def acquire(job: Job) -> bool:
+        """Espera a trava de inferencia sem bloquear para sempre; informa a espera e respeita cancelamento."""
+        if lock.acquire(blocking=False):
+            return True
+        busy = [j.title or j.kind for j in jobs.values() if j.kind in ("ask", "eval") and j.state == "running"]
+        job.state = "waiting"
+        job.emit("waiting", {"msg": "aguardando a operacao em andamento terminar"
+                             + (f": {busy[0]}" if busy else "")})
+        while not lock.acquire(timeout=0.5):
+            if job.cancel.is_set():
+                return False
+        return True
+
+    def start(kind: str, work: Callable[[Job], Any], use_lock: bool = True, title: str = "") -> dict:
+        job = Job(kind, title)
         jobs[job.id] = job
+        for old in [j for j in jobs.values() if j.done][:-50]:   # mantem so os 50 ultimos concluidos
+            jobs.pop(old.id, None)
 
         def runner():
+            from ..cognition.ingest import ImportCancelled
+            from ..core.contracts import OperationCancelled
+            locked = False
             try:
                 if use_lock:
-                    with lock:
-                        job.result = work(job)
-                else:
-                    job.result = work(job)
+                    locked = acquire(job)
+                    if not locked:
+                        raise OperationCancelled("cancelado enquanto aguardava")
+                job.state = "running"
+                job.emit("started", {})
+                job.result = work(job)
+                cancelled = job.cancel.is_set() or (isinstance(job.result, dict) and
+                                                    job.result.get("status") == "cancelled")
+                job.state = "cancelled" if cancelled else "done"
+            except (OperationCancelled, ImportCancelled):
+                job.state, job.error = "cancelled", "cancelado pelo usuario"
+                job.emit("cancelled", {})
             except Exception as exc:
+                job.state = "error"
                 job.error = f"{type(exc).__name__}: {exc}"
                 job.emit("error", {"error": job.error})
             finally:
+                if locked:
+                    lock.release()
+                job.finished = time.time()
                 job.done = True
-        threading.Thread(target=runner, daemon=True).start()
+        threading.Thread(target=runner, daemon=True, name=f"job-{kind}-{job.id}").start()
         return {"job": job.id}
+
+    @app.get("/api/jobs")
+    def list_jobs():
+        return {"jobs": [j.summary() for j in sorted(jobs.values(), key=lambda j: -j.started)][:50]}
+
+    @app.post("/api/jobs/{job_id}/cancel")
+    def cancel_job(job_id: str):
+        j = jobs.get(job_id)
+        if j is None:
+            raise HTTPException(404, "operacao inexistente (o servidor pode ter sido reiniciado)")
+        if not j.done:
+            j.cancel.set()
+            j.emit("cancel_requested", {})
+        return j.summary()
 
     @app.post("/api/ask")
     def ask(body: AskIn):
+        if not body.question.strip():
+            raise HTTPException(400, "pergunta vazia")
+        active = store.active_imports()
+        if active:
+            raise HTTPException(409, "aguarde: documento(s) ainda em importacao: "
+                                     + ", ".join(i["name"] for i in active))
+        if not store.documents():
+            raise HTTPException(409, "nenhum documento disponivel: importe um documento antes de perguntar")
+        if body.sources:
+            known = {d["id"] for d in store.documents()}
+            missing = sorted(set(body.sources) - known)
+            if missing:
+                raise HTTPException(409, f"documento(s) {missing} nao disponivel(is); atualize a lista")
+
         def work(job: Job):
             from ..diagnostics import diagnose
+            job.emit("info", {"msg": "carregando o modelo e preparando as ferramentas"})
             brain = factory(body.model, body.critic)
-            res = brain.ask(body.question, set(body.sources) if body.sources else None,
-                            on_event=lambda ev: job.emit(ev.kind, ev.data))
+
+            def relay(ev):
+                data = {k: _short(v) if k not in ("model_output", "code", "observations") else v
+                        for k, v in ev.data.items()}
+                job.emit(ev.kind, data)
+            res = ask_with_cancel(brain, body.question, set(body.sources) if body.sources else None, relay,
+                                  job.cancel)
             out = res.to_dict()
             if res.run_file:
                 out["diagnosis"] = diagnose(json.loads(Path(res.run_file).read_text(encoding="utf-8")))
             return out
-        return start("ask", work)
+        return start("ask", work, title=body.question[:80])
 
     @app.post("/api/eval")
     def run_eval(body: EvalIn):
@@ -179,16 +353,95 @@ def create_app(cfg: LabConfig | None = None, brain_factory: Callable[..., Any] |
             raise HTTPException(400, "suite deve ser 'controlada' ou 'base'")
         if body.suite == "base" and not body.custom_cases:
             raise HTTPException(400, "a suite 'base' exige casos (custom_cases) com o que a resposta deve conter")
+        if not body.models:
+            raise HTTPException(400, "escolha ao menos um modelo")
         for c in body.custom_cases or []:
             if not c.get("id") or not c.get("question"):
                 raise HTTPException(400, "cada caso precisa de 'id' e 'question'")
+        if body.suite == "base" and not store.documents() and not store.active_imports():
+            raise HTTPException(400, "a base esta vazia: importe documentos antes de rodar casos reais")
 
         def work(job: Job):
+            if body.suite == "base":
+                while store.active_imports():      # casos reais precisam dos documentos disponiveis
+                    if job.cancel.is_set():
+                        return {"status": "cancelled"}
+                    job.emit("eval", {"phase": "prepare", "msg": "aguardando importacoes terminarem"})
+                    time.sleep(1)
             cases = body.custom_cases or evaluation.load_cases(None, body.cases)
+            factory_ = None
+            if eval_brain_factory is not None:     # cerebros injetados (testes) podem nao aceitar cancel
+                def factory_(c_, s_, m_, cr_):
+                    b = eval_brain_factory(c_, s_, m_, cr_)
+
+                    class _Compat:
+                        def ask(self, q, sources=None, on_event=None, cancel=None):
+                            return ask_with_cancel(b, q, sources, on_event, cancel)
+                    return _Compat()
             return evaluation.run(cfg, body.models, cases, None, body.critic,
                                   on_progress=lambda e: job.emit("eval", e),
-                                  use_current_base=body.suite == "base", brain_factory=eval_brain_factory)
-        return start("eval", work)
+                                  use_current_base=body.suite == "base", brain_factory=factory_, cancel=job.cancel)
+        label = f"benchmark {body.suite}: {', '.join(body.models)}"
+        return start("eval", work, title=label)
+
+    def eval_dir(eid: str) -> Path:
+        if not evaluation_mod.EVAL_ID.fullmatch(eid):
+            raise HTTPException(400, "identificador de avaliacao invalido")
+        d = cfg.data_dir / "evals" / eid
+        if not d.is_dir():
+            raise HTTPException(404, "avaliacao inexistente")
+        return d
+
+    @app.get("/api/evals")
+    def evals_history():
+        return {"evals": evaluation_mod.history(cfg)}
+
+    @app.get("/api/evals/{eid}")
+    def eval_detail(eid: str):
+        f = eval_dir(eid) / "report.json"
+        if not f.exists():
+            raise HTTPException(404, "relatorio ainda nao gravado")
+        data = json.loads(f.read_text(encoding="utf-8"))
+        hist = {e["id"]: e for e in evaluation_mod.history(cfg, 500)}
+        if eid in hist:
+            data["status"] = {**data.get("status", {}), "status": hist[eid]["status"]}
+        return data
+
+    @app.get("/api/evals/{eid}/report.md")
+    def eval_md(eid: str):
+        f = eval_dir(eid) / "report.md"
+        if not f.exists():
+            raise HTTPException(404, "relatorio Markdown ainda nao gravado")
+        return FileResponse(f, media_type="text/markdown; charset=utf-8", filename=f"avaliacao_{eid}.md")
+
+    @app.get("/api/evals/{eid}/report.json")
+    def eval_json(eid: str):
+        f = eval_dir(eid) / "report.json"
+        if not f.exists():
+            raise HTTPException(404, "relatorio JSON ainda nao gravado")
+        return FileResponse(f, media_type="application/json", filename=f"avaliacao_{eid}.json")
+
+    @app.get("/api/evals/{eid}/download.zip")
+    def eval_zip(eid: str):
+        d = eval_dir(eid)
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("ambiente.json", json.dumps(env_snapshot(), ensure_ascii=False, indent=2, default=str))
+            for f in sorted(d.rglob("*")):
+                if f.is_file() and "fixtures" not in f.relative_to(d).parts and f.suffix in (".md", ".json"):
+                    z.write(f, f"{eid}/{f.relative_to(d)}")
+            z.writestr("LEIA.txt", LEIA_EVAL)
+        return Response(buf.getvalue(), media_type="application/zip",
+                        headers={"Content-Disposition": f"attachment; filename=avaliacao_{eid}.zip"})
+
+    def env_snapshot() -> dict:
+        from ..shared.health import check
+        try:
+            h = check(cfg)
+        except Exception as exc:   # o diagnostico nao pode falhar por causa da verificacao de ambiente
+            h = {"error": f"{type(exc).__name__}: {exc}"}
+        return {**h, "config": {k: str(v) for k, v in cfg.__dict__.items()},
+                "documents": store.documents(), "tables": store.tables(), "imports": store.imports()}
 
     @app.get("/api/jobs/{job_id}")
     def job(job_id: str, since: int = 0):
@@ -235,12 +488,9 @@ def create_app(cfg: LabConfig | None = None, brain_factory: Callable[..., Any] |
     def diagnostics():
         buf = io.BytesIO()
         from ..diagnostics import diagnose
-        from ..shared.health import check
         summary = []
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-            z.writestr("ambiente.json", json.dumps({**check(cfg), "config": {k: str(v) for k, v in cfg.__dict__.items()},
-                                                    "documents": store.documents(), "tables": store.tables()},
-                                                   ensure_ascii=False, indent=2, default=str))
+            z.writestr("ambiente.json", json.dumps(env_snapshot(), ensure_ascii=False, indent=2, default=str))
             if cfg.runs_dir.exists():
                 for f in sorted(cfg.runs_dir.glob("*.json"))[-100:]:
                     z.write(f, f"runs/{f.name}")

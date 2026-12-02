@@ -73,7 +73,7 @@ o mesmo pipeline de áudio em tempo real).
 |---|---|---|
 | `ToolSpec` (nome, descrição, parâmetros, saída, `fn`, `risk`, `capability`) | `core/contracts.py` | Toda capacidade de qualquer família é publicada assim. Não depende da biblioteca de agentes |
 | `Risk` = READ / COMPUTE / WRITE / EXTERNAL | `core/contracts.py` | Base das permissões. WRITE e EXTERNAL vão exigir aprovação (⏳ fila de aprovação) |
-| `ReasoningEngine.run(task, instructions, tools, check, on_event, max_steps)` | `core/contracts.py` | O laço. Implementação atual: `engines/smolagents_engine.py`. Trocável |
+| `ReasoningEngine.run(task, instructions, tools, check, on_event, max_steps, cancel=None)` | `core/contracts.py` | O laço. Implementação atual: `engines/smolagents_engine.py`. Trocável. `cancel` (sessão 4): pedido cooperativo de interrupção (qualquer objeto com `is_set()`) |
 | `RunEvent` (step/tool/check/error/final) | `core/contracts.py` | Alimenta a interface, o diagnóstico, as avaliações e (no futuro) o Auto Forge |
 | `EvidenceLedger` | `core/evidence.py` | Registra o que foi lido ou executado de fato. A verificação só aceita o que está aqui |
 | `Answer` / `Claim` (tipos epistêmicos) | `cognition/answer.py` | Contrato de saída: documented, computed, inferred, estimate, hypothesis, unknown |

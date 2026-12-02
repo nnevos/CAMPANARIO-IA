@@ -16,6 +16,14 @@ from campanario_lab import evaluation  # noqa: E402
 from campanario_lab.shared.config import LabConfig  # noqa: E402
 
 
+def _print_progress(e: dict) -> None:
+    if e.get("phase") == "case":
+        print(f"[{e['index']}/{e['total']}] [{e['model']}] {e['case']}: {e['status']}"
+              + (f" ok={e['ok']} ({e['seconds']}s)" if "ok" in e else ""), flush=True)
+    elif e.get("phase") in ("prepare", "start", "end"):
+        print(f"-- {e.get('msg') or e.get('dir') or e.get('status')}", flush=True)
+
+
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -31,8 +39,10 @@ def main() -> int:
     cases = evaluation.load_cases(a.cases, a.only.split(",") if a.only else None)
     try:
         rep = evaluation.run(cfg, models, cases, a.docs, a.critic,
-                             on_progress=lambda e: print(f"[{e['model']}] {e['case']}: {e['status']}"
-                                                         + (f" ok={e['ok']}" if "ok" in e else ""), flush=True))
+                             on_progress=_print_progress)
+    except KeyboardInterrupt:
+        print("\nInterrompido: os resultados parciais ja foram salvos em lab_data/evals/<data>/")
+        return 130
     except RuntimeError as exc:
         print(exc)
         return 2

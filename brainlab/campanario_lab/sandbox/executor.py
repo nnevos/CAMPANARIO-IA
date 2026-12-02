@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import multiprocessing as mp
 import pickle
+import time
 from typing import Any
 
 from smolagents.local_python_executor import CodeOutput, PythonExecutor
@@ -32,6 +33,8 @@ class SubprocessExecutor(PythonExecutor):
         self.conn = None
         self.restarts = 0
         self.history: list[str] = []   # saidas de execucoes bem-sucedidas (base para verificar calculos)
+        self.cancel = None             # objeto com is_set(): cancelamento pedido pelo usuario
+        self.on_event = None           # callback(kind, data): progresso da execucao
 
     # ---------------------------------------------------------------- ciclo de vida do filho
     def _start(self) -> None:
@@ -83,11 +86,39 @@ class SubprocessExecutor(PythonExecutor):
         if self.proc is not None and self.proc.is_alive():
             self._send({"type": "variables", "pickle": pickle.dumps(variables).hex()})
 
+    def _wait(self) -> bool:
+        """Espera mensagem do filho por ate `timeout` (o tempo das ferramentas no pai nao conta), checando cancelamento."""
+        deadline = time.monotonic() + self.timeout
+        while time.monotonic() < deadline:
+            if self.cancel is not None and self.cancel.is_set():
+                self._kill()
+                raise SandboxError("Execucao cancelada pelo usuario.")
+            if self.conn.poll(min(0.25, max(0.0, deadline - time.monotonic()))):
+                return True
+        return False
+
     def __call__(self, code_action: str) -> CodeOutput:
+        t0 = time.monotonic()
+        if self.on_event:
+            self.on_event("exec", {"phase": "start", "lines": code_action.count("\n") + 1})
+        try:
+            out = self._run(code_action)
+        except Exception as exc:
+            if self.on_event:
+                self.on_event("exec", {"phase": "end", "seconds": round(time.monotonic() - t0, 2),
+                                       "error": str(exc)[:300]})
+            raise
+        if self.on_event:
+            self.on_event("exec", {"phase": "end", "seconds": round(time.monotonic() - t0, 2)})
+        return out
+
+    def _run(self, code_action: str) -> CodeOutput:
+        if self.cancel is not None and self.cancel.is_set():
+            raise SandboxError("Execucao cancelada pelo usuario.")
         self._ensure()
         self._send({"type": "code", "code": code_action})
         while True:
-            if not self.conn.poll(self.timeout):
+            if not self._wait():
                 self._kill()
                 raise SandboxError(f"Execucao excedeu {self.timeout:.0f}s e o processo foi encerrado; as variaveis "
                                  "anteriores foram perdidas. Use operacoes menores.")

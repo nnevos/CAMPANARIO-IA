@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 from pathlib import Path
 
 from .shared.config import LabConfig
@@ -92,8 +93,19 @@ def main(argv: list[str] | None = None) -> int:
         files = [f for p_ in a.paths for f in ([Path(p_)] if Path(p_).is_file() else sorted(Path(p_).rglob("*")))
                  if f.is_file() and f.suffix.lower() in exts]
         for f in files:
+            t0 = time.time()
+
+            def progress(stage, fraction, detail="", f=f, t0=t0):
+                pct = f" {fraction:.0%}" if fraction is not None else ""
+                print(f"  {f.name}: {stage}{pct} {detail} ({time.time() - t0:.0f}s)", flush=True)
             try:
-                print(f.name, store.add_file(f, prefer_docling=not a.no_docling))
+                res = store.add_file(f, prefer_docling=not a.no_docling, progress=progress)
+                for w in res.get("warnings") or []:
+                    print("  AVISO:", w)
+                print(f.name, {k: res.get(k) for k in ("doc_id", "status", "engine", "chunks", "tables")})
+            except KeyboardInterrupt:
+                print(f.name, "cancelado (nada foi gravado para este arquivo)")
+                return 130
             except Exception as exc:
                 print(f.name, "ERRO:", exc)
         return 0

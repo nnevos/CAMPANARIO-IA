@@ -12,6 +12,8 @@ import json
 import math
 import re
 import sqlite3
+import threading
+import time
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -19,7 +21,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .ingest import ParsedDocument, parse_file
+from .ingest import ImportCancelled, ParsedDocument, parse_file
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS documents(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, path TEXT, sha256 TEXT UNIQUE,
@@ -31,7 +33,11 @@ CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(text, section, chunk_id
 CREATE TABLE IF NOT EXISTS tables_(id TEXT PRIMARY KEY, doc_id INTEGER, page INTEGER, section TEXT,
   title TEXT, csv_path TEXT, n_rows INTEGER, columns TEXT, chunk_id TEXT);
 CREATE TABLE IF NOT EXISTS embeddings(chunk_id TEXT PRIMARY KEY, model TEXT, vec TEXT);
+CREATE TABLE IF NOT EXISTS imports(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, path TEXT, status TEXT,
+  stage TEXT, progress REAL, detail TEXT, started REAL, finished REAL, error TEXT, doc_id INTEGER, result TEXT,
+  job TEXT);
 """
+IMPORT_ACTIVE = ("queued", "processing")
 
 # Palavras funcionais: so para nao poluir o BM25. Nao e classificacao de intencao.
 _STOP = set("""a o e as os um uma uns umas de do da dos das em no na nos nas por para pra com sem que
@@ -69,25 +75,99 @@ class KnowledgeStore:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.tables_dir = self.db_path.parent / "tables"
         self.tables_dir.mkdir(exist_ok=True)
-        self.db = sqlite3.connect(str(self.db_path), check_same_thread=False)
-        self.db.row_factory = sqlite3.Row
+        self._local = threading.local()   # uma conexao por thread: leituras e escritas concorrentes seguras
+        self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(_SCHEMA)
+        cols = {r[1] for r in self.db.execute("PRAGMA table_info(documents)")}
+        for col in ("warnings", "stats"):          # migracao de bases criadas antes da sessao 4
+            if col not in cols:
+                self.db.execute(f"ALTER TABLE documents ADD COLUMN {col} TEXT")
+        self.db.commit()
         self.embedder, self.embed_model = embedder, embed_model
 
+    @property
+    def db(self) -> sqlite3.Connection:
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = sqlite3.connect(str(self.db_path), timeout=30)
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA busy_timeout=30000")
+            self._local.conn = conn
+        return conn
+
+    # ------------------------------------------------------------------ registro de importacoes
+    def create_import(self, name: str, path: str) -> int:
+        cur = self.db.execute("INSERT INTO imports(name,path,status,stage,progress,started) VALUES(?,?,?,?,?,?)",
+                              (name, path, "queued", "na fila", 0.0, time.time()))
+        self.db.commit()
+        return cur.lastrowid
+
+    def update_import(self, import_id: int, **fields) -> None:
+        if "result" in fields and not isinstance(fields["result"], str):
+            fields["result"] = json.dumps(fields["result"], ensure_ascii=False, default=str)
+        keys = ", ".join(f"{k}=?" for k in fields)
+        self.db.execute(f"UPDATE imports SET {keys} WHERE id=?", (*fields.values(), import_id))
+        self.db.commit()
+
+    def imports(self, limit: int = 30) -> list[dict]:
+        rows = self.db.execute("SELECT * FROM imports ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["result"] = json.loads(d["result"]) if d.get("result") else None
+            d["elapsed"] = round((d["finished"] or time.time()) - (d["started"] or time.time()), 1)
+            out.append(d)
+        return out
+
+    def active_imports(self) -> list[dict]:
+        return [i for i in self.imports(100) if i["status"] in IMPORT_ACTIVE]
+
+    def mark_interrupted_imports(self) -> int:
+        n = self.db.execute("UPDATE imports SET status='interrupted', stage='interrompida', finished=?, "
+                            "error='o servidor foi encerrado durante a importacao; importe novamente' "
+                            "WHERE status IN ('queued','processing')", (time.time(),)).rowcount
+        self.db.commit()
+        return n
+
     # ------------------------------------------------------------------ ingestao
-    def add_file(self, path: str | Path, prefer_docling: bool = True) -> dict:
+    def add_file(self, path: str | Path, prefer_docling: bool = True, progress=None, cancel=None) -> dict:
+        """progress(etapa, fracao, detalhe) e cancel (threading.Event) sao opcionais."""
         path = Path(path)
         sha = hashlib.sha256(path.read_bytes()).hexdigest()
         row = self.db.execute("SELECT id FROM documents WHERE sha256=?", (sha,)).fetchone()
         if row:
             return {"doc_id": row["id"], "status": "ja_indexado"}
-        return self.add_parsed(parse_file(path, prefer_docling=prefer_docling), sha)
+        parsed = parse_file(path, prefer_docling=prefer_docling, progress=progress, cancel=cancel)
+        if cancel is not None and cancel.is_set():
+            raise ImportCancelled()
+        return self.add_parsed(parsed, sha, progress=progress, cancel=cancel)
 
-    def add_parsed(self, parsed: ParsedDocument, sha: str | None = None) -> dict:
+    def add_parsed(self, parsed: ParsedDocument, sha: str | None = None, progress=None, cancel=None) -> dict:
+        """Grava o documento numa unica transacao: ou fica disponivel completo, ou nao fica."""
         sha = sha or hashlib.sha256(json.dumps([b.text for b in parsed.blocks]).encode()).hexdigest()
-        pages = max([b.page or 0 for b in parsed.blocks] or [0]) or None
-        cur = self.db.execute("INSERT INTO documents(name,path,sha256,engine,pages) VALUES(?,?,?,?,?)",
-                              (parsed.name, parsed.path, sha, parsed.engine, pages))
+        pages = parsed.stats.get("pages") or max([b.page or 0 for b in parsed.blocks] or [0]) or None
+        if progress:
+            progress("indexando", None, f"{len(parsed.blocks)} blocos")
+        written: list[Path] = []
+        try:
+            result, new_chunks = self._insert(parsed, sha, pages, written)
+            self.db.commit()
+        except BaseException:
+            self.db.rollback()
+            for f in written:
+                f.unlink(missing_ok=True)
+            raise
+        if self.embedder and new_chunks:
+            if progress:
+                progress("embeddings", None, f"{result['chunks']} trechos")
+            self._embed(new_chunks, progress, cancel)
+        return result
+
+    def _insert(self, parsed: ParsedDocument, sha: str, pages, written: list[Path]) -> tuple[dict, list]:
+        cur = self.db.execute("INSERT INTO documents(name,path,sha256,engine,pages,warnings,stats) "
+                              "VALUES(?,?,?,?,?,?,?)",
+                              (parsed.name, parsed.path, sha, parsed.engine, pages,
+                               json.dumps(parsed.warnings, ensure_ascii=False), json.dumps(parsed.stats)))
         doc_id = cur.lastrowid
         seq = n_tables = 0
         new_chunks: list[tuple[str, str]] = []
@@ -99,6 +179,7 @@ class KnowledgeStore:
                 table_id = f"t{n}"
                 csv_path = self.tables_dir / f"{table_id}.csv"
                 b.table.to_csv(csv_path, index=False)
+                written.append(csv_path)
                 pieces = [((f"Tabela {table_id}: {b.title}\n" if b.title else f"Tabela {table_id}\n")
                            + b.text)]
                 n_tables += 1
@@ -117,14 +198,15 @@ class KnowledgeStore:
                                     (table_id, doc_id, b.page, b.section, b.title,
                                      str(csv_path), len(b.table), json.dumps(list(map(str, b.table.columns))),
                                      cid))
-        self.db.commit()
-        if self.embedder and new_chunks:
-            self._embed(new_chunks)
-        return {"doc_id": doc_id, "status": "indexado", "engine": parsed.engine,
-                "chunks": seq, "tables": n_tables}
+        return {"doc_id": doc_id, "status": "indexado", "engine": parsed.engine, "chunks": seq,
+                "tables": n_tables, "pages": pages, "warnings": parsed.warnings, "stats": parsed.stats}, new_chunks
 
-    def _embed(self, chunks: list[tuple[str, str]]) -> None:
+    def _embed(self, chunks: list[tuple[str, str]], progress=None, cancel=None) -> None:
         for i in range(0, len(chunks), 32):
+            if cancel is not None and cancel.is_set():
+                break   # documento ja disponivel pela busca lexical; embeddings parciais sao aceitaveis
+            if progress:
+                progress("embeddings", i / len(chunks), f"{i}/{len(chunks)} trechos")
             batch = chunks[i:i + 32]
             vecs = self.embedder([t for _, t in batch])
             self.db.executemany("INSERT OR REPLACE INTO embeddings VALUES(?,?,?)",
@@ -159,8 +241,16 @@ class KnowledgeStore:
     def documents(self) -> list[dict]:
         rows = self.db.execute("""SELECT d.id,d.name,d.engine,d.pages,
             (SELECT COUNT(*) FROM chunks c WHERE c.doc_id=d.id) n_chunks,
-            (SELECT COUNT(*) FROM tables_ t WHERE t.doc_id=d.id) n_tables FROM documents d""").fetchall()
-        return [dict(r) for r in rows]
+            (SELECT COUNT(*) FROM tables_ t WHERE t.doc_id=d.id) n_tables, d.warnings, d.stats
+            FROM documents d""").fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["warnings"] = json.loads(d["warnings"]) if d.get("warnings") else []
+            d["stats"] = json.loads(d["stats"]) if d.get("stats") else {}
+            d["status"] = "disponivel"
+            out.append(d)
+        return out
 
     def tables(self, doc_id: int | None = None) -> list[dict]:
         q = "SELECT t.*, d.name doc FROM tables_ t JOIN documents d ON d.id=t.doc_id"

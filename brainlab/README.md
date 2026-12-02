@@ -32,6 +32,11 @@ Variáveis: `BRAINLAB_MODEL` (padrão `qwen3:14b`), `BRAINLAB_NUM_CTX` (16384), 
 (vazio = só BM25; ex. `nomic-embed-text`), `BRAINLAB_DATA_DIR` (`./lab_data`), `BRAINLAB_MAX_STEPS` (12),
 `BRAINLAB_OLLAMA_URL`.
 
+Na interface: a importação roda em segundo plano com etapas, progresso, tempo e botão cancelar (o OCR do Docling
+só é usado nas páginas sem camada de texto); o envio de perguntas fica bloqueado até o documento estar disponível;
+a investigação mostra ao vivo o modelo, o código executado e as ferramentas; o benchmark mostra o progresso por
+pergunta e modelo, grava os resultados a cada caso e oferece downloads (Markdown, JSON, ZIP) e o histórico.
+
 Cada pergunta gera um registro em `lab_data/runs/*.json` com o código executado, as observações, os erros, as
 ferramentas usadas e a resposta verificada. Envie esses arquivos quando algo der errado.
 

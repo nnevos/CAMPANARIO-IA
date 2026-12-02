@@ -4,7 +4,68 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Implementação anterior (R3.23, `src/campanario/`) preservada intacta como referência/legado.
 
-## Estado atual (sessão 3 — 02/12/2026)
+## Estado atual (sessão 4 — 02/12/2026)
+
+Primeira execução real no Windows (relato do usuário): Ollama, Qwen3.5:9b, RTX 5060 Ti 16 GB e Docling detectados
+corretamente. Problemas relatados e **causas encontradas no código** (leitura + reprodução aqui, sem Windows):
+
+| Sintoma relatado | Causa raiz | Correção |
+|---|---|---|
+| Importação de PDF parada em "Processando…" | `POST /api/docs` era `async` e chamava `store.add_file` **de forma síncrona dentro do laço de eventos** e **dentro da trava global de inferência**: o servidor inteiro congelava durante o Docling; não havia nenhum progresso emitido | importação vira operação em segundo plano (`?background=true`), fora da trava da GPU, com trava própria, progresso por etapa/lote, tempo decorrido e cancelamento; registro persistente na tabela `imports` |
+| Avisos do RapidOCR de "resultado vazio" | Docling rodava com OCR em **todas** as páginas (padrão), inclusive as que já têm texto | camada de texto medida por página (pypdf); conversão em lotes de 8 páginas com `page_range`; **OCR só nos lotes com página sem texto** (o Docling preserva o texto nativo das demais áreas); logger do RapidOCR em ERROR; queda para pdfplumber por lote com aviso; aviso explícito de páginas sem texto quando não há OCR |
+| Pergunta enviada antes do documento existir | nada verificava disponibilidade | `/api/ask` responde 409 com mensagem clara se há importação em andamento, se não há documentos ou se a fonte escolhida não existe; botão Enviar desabilitado com o motivo; documentos mostram "disponível" |
+| Chat parado em "Investigando…" | a chamada ao modelo (minutos) não emitia eventos; a interface só mostrava o último evento | eventos ao vivo: modelo (início, tokens gerados, fim com tempo/tokens), execução de código (início/fim/erro), ferramentas com argumentos, passos, verificação, espera pela GPU; linha do tempo com cronômetro e botão cancelar |
+| Não foi possível baixar a análise do benchmark | não existia endpoint de download (a interface só mostrava o caminho da pasta) e os relatórios só eram gravados **no fim** | relatório MD/JSON + `status.json` gravados (atomicamente) **após cada caso**; botões Markdown / JSON / ZIP; histórico de avaliações; interrompidas aparecem como "interrompida" com os resultados parciais |
+
+| Item | Estado |
+|---|---|
+| Base SQLite: conexão por thread + WAL + busy_timeout; gravação de documento numa única transação com rollback (sem documento ou CSV pela metade); migração automática (`warnings`, `stats`) | ✅ testado (falha simulada no meio da gravação; leituras concorrentes durante importação) |
+| Importação: etapas (analisando camada de texto → extraindo lote a lote → indexando → embeddings), fração, tempo, cancelamento, avisos por documento; importações interrompidas por queda do servidor marcadas na reinicialização | ✅ testado (Docling **simulado** para a política de OCR) |
+| Cancelamento cooperativo (`cancel` opcional no contrato `ReasoningEngine.run`): antes de cada chamada ao modelo, durante o streaming do Ollama, antes de cada ferramenta, durante a execução de código (o processo-filho é encerrado) e entre casos do benchmark | ✅ testado (motor roteirizado, Ollama falso em streaming, executor real) |
+| Benchmark: progresso por pergunta e modelo (índice/total, matriz modelo × caso, atividade atual), persistência incremental, cancelamento preservando o parcial, histórico, downloads MD/JSON/ZIP | ✅ testado + fluxo completo no Chromium com motor roteirizado |
+| Testes | **52/52** (determinísticos + simulados). Modelo real: ainda **não executado por mim** (não há Ollama/GPU aqui) |
+| Arquitetura cognitiva (instruções, ferramentas, verificação, laço) | **inalterada** (sem evidência de falha cognitiva; os problemas eram de infraestrutura) |
+
+### Próxima tarefa prioritária
+No Windows: `START.bat` → importar o PDF real (acompanhar etapas/tempo; conferir avisos de páginas sem texto) →
+benchmark controlado com Qwen3.5:9b → benchmark real com os 2 casos históricos → baixar o ZIP da avaliação e o
+diagnóstico completo e enviá-los. A próxima sessão corrige as falhas pela etapa indicada (nunca com regras
+específicas).
+
+### Sessão 4 — alterações
+- `cognition/ingest.py`: pipeline de PDF em lotes com OCR sob demanda, progresso (`progress(etapa, fração, detalhe)`),
+  cancelamento (`ImportCancelled`), `warnings`/`stats` no `ParsedDocument`; aviso de carregamento inicial do Docling.
+- `cognition/store.py`: conexões por thread (WAL), transação atômica com limpeza de CSV, tabela `imports`
+  (fila/processando/disponível/erro/cancelada/interrompida, etapa, progresso, job), `add_file(progress, cancel)`.
+- `core/contracts.py`: `CancelToken`, `OperationCancelled`; `ReasoningEngine.run(..., cancel=None)` (opcional,
+  compatível). **Justificativa:** cancelar operações demoradas exige que o motor pare entre etapas; sem isso o
+  usuário só pode matar o servidor.
+- `engines/smolagents_engine.py`: modelo observado (eventos de início/tokens/fim, sem alterar prompt nem resposta),
+  cancelamento em ferramentas e passos (`agent.interrupt`). `sandbox/executor.py`: espera em fatias de 0,25 s com
+  cancelamento e eventos `exec`. `shared/llm.py`: streaming cancelável do Ollama **somente quando há ganchos**
+  (sem ganchos o pedido continua idêntico ao anterior, `stream: false`).
+- `cognition/brain.py`: status `cancelled` (registro salvo). `evaluation.py`: persistência incremental atômica,
+  eventos `start/prepare/case/activity/end`, cancelamento, `history()` com detecção de interrompidas.
+- `web/app.py`: importação em segundo plano, `/api/imports`, `/api/jobs` (lista), `/api/jobs/{id}/cancel`, espera
+  informada pela trava de inferência, 409 para perguntas sem documento disponível, `/api/evals`,
+  `/api/evals/{id}`, `/report.md`, `/report.json`, `/download.zip`, limite de eventos por job, mensagens de erro.
+- `web/static/index.html`: cartões de importação (etapa, barra, tempo, cancelar, erros), estado dos documentos,
+  envio bloqueado com motivo, linha do tempo ao vivo da investigação com cancelar, progresso do benchmark
+  (barra, matriz, atividade), downloads, histórico, retomada do acompanhamento ao recarregar a página, erro claro
+  quando o servidor não responde.
+- `cli.py ingest`: progresso por etapa e avisos. `evals/run_eval.py`: progresso `[i/total]`, Ctrl+C preserva parcial.
+- `tests/test_session4.py`: 14 testes novos.
+
+### Limitações (sessão 4)
+- Nada foi executado em Windows nem com Docling/RapidOCR reais (não instalados aqui): a política "OCR só onde falta
+  texto" foi testada com Docling **simulado**; a qualidade do OCR e o tempo real por lote precisam ser medidos aí.
+- A primeira conversão do Docling carrega modelos (pode levar minutos); a interface informa, mas não há fração
+  dentro de um lote. O cancelamento de importação acontece entre lotes (até ~8 páginas de atraso).
+- O cancelamento durante a geração depende do streaming do Ollama; o crítico semântico opcional não é cancelável
+  no meio da chamada.
+- Avaliações e importações são retomadas apenas como registro (não continuam sozinhas após reiniciar o servidor).
+
+## Estado anterior (sessão 3 — 02/12/2026)
 
 | Item | Estado |
 |---|---|

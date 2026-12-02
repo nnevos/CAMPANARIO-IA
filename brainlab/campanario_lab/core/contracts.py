@@ -54,8 +54,19 @@ class EngineOutput:
     token_usage: dict[str, int]
 
 
+class CancelToken(Protocol):
+    """Qualquer objeto com is_set() (ex.: threading.Event). Pedido de cancelamento cooperativo."""
+
+    def is_set(self) -> bool: ...
+
+
+class OperationCancelled(Exception):
+    """A operacao foi cancelada pelo usuario."""
+
+
 class ReasoningEngine(Protocol):
     name: str
 
     def run(self, task: str, instructions: str, tools: list[ToolSpec], check: AnswerCheck,
-            on_event: EventSink | None = None, max_steps: int = 12) -> EngineOutput: ...
+            on_event: EventSink | None = None, max_steps: int = 12,
+            cancel: CancelToken | None = None) -> EngineOutput: ...

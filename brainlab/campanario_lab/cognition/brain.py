@@ -63,7 +63,7 @@ Cite so ids (chunk_id/table_id) devolvidos pelas ferramentas. Se a verificacao r
 @dataclass
 class BrainResult:
     question: str
-    status: str                       # ok | unverified | error
+    status: str                       # ok | unverified | error | cancelled
     text: str
     answer: Answer | None = None
     warnings: list[str] = field(default_factory=list)
@@ -91,7 +91,8 @@ class CognitionBrain:
         self.max_steps = max_steps or self.config.max_steps
         self.critic_model = critic_model
 
-    def ask(self, question: str, sources: set[int] | None = None, on_event: EventSink | None = None) -> BrainResult:
+    def ask(self, question: str, sources: set[int] | None = None, on_event: EventSink | None = None,
+            cancel=None) -> BrainResult:
         ledger = EvidenceLedger()
         t0 = time.time()
         events: list[dict] = []
@@ -106,8 +107,13 @@ class CognitionBrain:
             f"{question}\n\n(Fontes selecionadas pelo usuario: documentos {sorted(sources)}.)")
         try:
             out = self.engine.run(task, INSTRUCTIONS, tools, lambda raw, obs: gate(raw, ledger, obs),
-                                  on_event=sink, max_steps=self.max_steps)
-        except Exception as exc:  # falha real do motor/modelo: reportada, nunca mascarada
+                                  on_event=sink, max_steps=self.max_steps, cancel=cancel)
+        except Exception as exc:
+            if cancel is not None and cancel.is_set():
+                res = BrainResult(question, "cancelled", "Investigação cancelada pelo usuário.",
+                                  error="cancelado", seconds=time.time() - t0, tool_calls=ledger.tool_calls)
+                sink(RunEvent("final", {"status": "cancelled"}))
+                return self._save(res, events, ledger)  # falha real do motor/modelo: reportada, nunca mascarada
             res = BrainResult(question, "error", f"Falha na execucao: {exc}", error=repr(exc),
                               seconds=time.time() - t0, tool_calls=ledger.tool_calls)
             return self._save(res, events, ledger)

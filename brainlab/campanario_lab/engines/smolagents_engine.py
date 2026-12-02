@@ -5,20 +5,64 @@ O codigo do modelo roda em SubprocessExecutor (processo separado); ferramentas r
 """
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from smolagents import CodeAgent, Tool
 from smolagents.memory import ActionStep
 from smolagents.models import Model
 
-from ..core.contracts import AnswerCheck, EngineOutput, EventSink, RunEvent, ToolSpec
+from ..core.contracts import AnswerCheck, CancelToken, EngineOutput, EventSink, OperationCancelled, RunEvent, ToolSpec
 from ..sandbox.executor import SubprocessExecutor
 
 AUTHORIZED_IMPORTS = ["pandas", "re", "math", "statistics", "collections", "itertools", "json",
                       "unicodedata", "fractions", "decimal", "datetime"]
 
 
-def to_smol_tool(spec: ToolSpec, on_event: EventSink | None) -> Tool:
+class _ObservedModel(Model):
+    """Delegacao transparente ao modelo real que emite inicio/fim de cada chamada e respeita cancelamento.
+    Nao altera prompts nem respostas."""
+
+    def __init__(self, inner: Model, on_event: EventSink | None, cancel: CancelToken | None):
+        super().__init__(model_id=getattr(inner, "model_id", None))
+        self.inner, self.on_event, self.cancel = inner, on_event, cancel
+        self.calls = 0
+
+    def generate(self, messages, stop_sequences=None, response_format=None, tools_to_call_from=None, **kw):
+        if self.cancel is not None and self.cancel.is_set():
+            raise OperationCancelled("cancelado pelo usuario")
+        self.calls += 1
+        t0 = time.time()
+        if self.on_event:
+            self.on_event(RunEvent("model", {"phase": "start", "call": self.calls,
+                                             "model": getattr(self.inner, "model_id", None)}))
+        hooks = hasattr(self.inner, "cancel")
+        if hooks:   # modelos que aceitam ganchos (OllamaModel): streaming cancelavel com contagem de tokens
+            self.inner.cancel = self.cancel
+            self.inner.on_progress = (lambda n: self.on_event(RunEvent("model", {"phase": "tokens", "tokens": n}))
+                                      ) if self.on_event else None
+        try:
+            msg = self.inner.generate(messages, stop_sequences=stop_sequences, response_format=response_format,
+                                      tools_to_call_from=tools_to_call_from, **kw)
+        except Exception as exc:
+            if self.on_event:
+                self.on_event(RunEvent("model", {"phase": "end", "seconds": round(time.time() - t0, 2),
+                                                 "error": str(exc)[:300]}))
+            raise
+        finally:
+            if hooks:
+                self.inner.cancel = self.inner.on_progress = None
+        if self.cancel is not None and self.cancel.is_set():
+            raise OperationCancelled("cancelado pelo usuario")
+        tu = getattr(msg, "token_usage", None)
+        if self.on_event:
+            self.on_event(RunEvent("model", {"phase": "end", "seconds": round(time.time() - t0, 2),
+                                             "tokens_in": getattr(tu, "input_tokens", 0) if tu else 0,
+                                             "tokens_out": getattr(tu, "output_tokens", 0) if tu else 0}))
+        return msg
+
+
+def to_smol_tool(spec: ToolSpec, on_event: EventSink | None, cancel: CancelToken | None = None) -> Tool:
     class _T(Tool):
         name = spec.name
         description = spec.description
@@ -29,6 +73,8 @@ def to_smol_tool(spec: ToolSpec, on_event: EventSink | None) -> Tool:
         def forward(self, *args, **kwargs):
             names = list(spec.params)
             kwargs.update({names[i]: a for i, a in enumerate(args)})
+            if cancel is not None and cancel.is_set():
+                raise OperationCancelled("cancelado pelo usuario")
             try:
                 result = spec.fn(**kwargs)
             except Exception as exc:
@@ -53,11 +99,17 @@ class SmolagentsEngine:
         self.verbosity, self.use_subprocess = verbosity, use_subprocess
 
     def run(self, task: str, instructions: str, tools: list[ToolSpec], check: AnswerCheck,
-            on_event: EventSink | None = None, max_steps: int = 12) -> EngineOutput:
+            on_event: EventSink | None = None, max_steps: int = 12,
+            cancel: CancelToken | None = None) -> EngineOutput:
         observations: list[str] = []
         executor = SubprocessExecutor(AUTHORIZED_IMPORTS, timeout_seconds=self.sandbox_timeout,
                                       memory_mb=self.sandbox_memory_mb) if self.use_subprocess else None
+        if executor is not None:
+            executor.cancel = cancel
+            if on_event:
+                executor.on_event = lambda kind, data: on_event(RunEvent(kind, data))
         seen = executor.history if executor is not None else observations
+        holder: dict[str, Any] = {}
 
         def on_step(step: Any, agent: Any = None) -> None:
             if isinstance(step, ActionStep):
@@ -65,6 +117,8 @@ class SmolagentsEngine:
                     observations.append(step.observations)
                 if on_event:
                     on_event(RunEvent("step", _step_dict(step)))
+            if cancel is not None and cancel.is_set() and "agent" in holder:
+                holder["agent"].interrupt()
 
         def smol_check(final_answer: Any, memory: Any, agent: Any = None) -> bool:
             # o passo final ainda nao passou pelo callback: inclui suas observacoes
@@ -78,12 +132,18 @@ class SmolagentsEngine:
                 raise
             return True
 
-        agent = CodeAgent(tools=[to_smol_tool(t, on_event) for t in tools], model=self.model,
+        model = _ObservedModel(self.model, on_event, cancel) if (on_event or cancel) else self.model
+        agent = CodeAgent(tools=[to_smol_tool(t, on_event, cancel) for t in tools], model=model,
                           instructions=instructions, additional_authorized_imports=AUTHORIZED_IMPORTS,
                           max_steps=max_steps, final_answer_checks=[smol_check], step_callbacks=[on_step],
                           verbosity_level=self.verbosity, executor=executor)
+        holder["agent"] = agent
         try:
             raw = agent.run(task)
+        except Exception as exc:
+            if cancel is not None and cancel.is_set():
+                raise OperationCancelled("cancelado pelo usuario") from exc
+            raise
         finally:
             if executor is not None:
                 executor.cleanup()

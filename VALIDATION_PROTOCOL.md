@@ -8,7 +8,8 @@
 | **Simulado** (modelo roteirizado `ScriptedModel`) | mecânica do laço: ferramentas reais chamadas, rejeição e correção, eventos | que um modelo real tomaria essas decisões | `test_cognition.py::test_laco...`, `test_web.py` |
 | **Modelo real** (Ollama) | competência cognitiva | — | `brainlab/evals/run_eval.py`, botão "Rodar avaliação" na interface |
 
-Estado em 02/12/2026: determinístico + simulado = **27/27 aprovados**. Modelo real = **nunca executado**.
+Estado em 02/12/2026 (sessão 4): determinístico + simulado = **52/52 aprovados**. Modelo real = **nunca executado
+por mim** (o usuário já iniciou o laboratório no Windows; aguardando os resultados exportados).
 
 ## 2. Suíte controlada (documentos inéditos gerados, com resultados conhecidos)
 
@@ -75,7 +76,11 @@ Pela linha de comando (alternativa):
 .venv\Scripts\python.exe evals\run_eval.py --models MODELO_A,MODELO_B
 ```
 
-Os resultados ficam em `lab_data\evals\<data>\` (`report.md`, `report.json`, `runs\*.json`).
+Os resultados ficam em `lab_data\evals\<data>\` (`report.md`, `report.json`, `status.json`, `runs\*.json`) e são
+gravados **a cada caso**: uma avaliação cancelada, com erro ou interrompida (servidor fechado) mantém os resultados
+parciais. Na interface: "Avaliações anteriores" lista todas, com botões **Markdown**, **JSON** e **ZIP** (relatório
++ registros + ambiente). A importação de documentos mostra etapa, progresso e tempo; perguntas só são aceitas com
+os documentos disponíveis; toda operação longa tem botão **cancelar**.
 
 ### Classificação de falhas (diagnóstico)
 Cada execução recebe a **etapa provável da falha**, em ordem: `modelo` (indisponível ou fora do formato) →

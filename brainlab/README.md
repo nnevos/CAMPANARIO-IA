@@ -18,6 +18,15 @@ Decisões, auditoria e progresso: [`../DEVELOPMENT_PROGRESS.md`](../DEVELOPMENT_
 4. **`COMPARAR_MODELOS.bat [modelos] [repetições]`**: benchmark das suítes controlada e geral com os modelos já
    instalados.
 5. **`EXPERIMENTO_FLUXO.bat [modelo] [repetições] [crítico]`**: experimento controlado, fluxo completo × simples.
+6. **`VIABILIDADE.bat [modelos] [braços] [repetições]`** (sessão 8; ver `ARCHITECTURE_REVIEW.md`): experimento de
+   viabilidade com modelos reais. Braços: `bare` (só o modelo), `contexto` (documentos no prompt), `nucleo` (laço
+   mínimo de tool-calling nativo) e `brainlab` (sistema atual). Usa 30 casos, gerais e de documentos. Gera
+   `report.md` e uma **avaliação cega** (`avaliacao_cega.md`, a preencher em `notas.csv`). Depois, consolide as notas:
+   ```bash
+   .venv\Scripts\python.exe viability\run.py --consolidar lab_data\viabilidade\PASTA
+   ```
+   Livro real: `--docs-dir PASTA --cases viability\casos_livro_real.json`.
+   llama.cpp ou LM Studio: `--backend openai --url http://127.0.0.1:8080`.
 
 A versão em execução aparece no painel (código `xxxxxxxxxx`). Ela identifica os arquivos carregados mesmo quando a
 atualização foi feita por ZIP sobre um clone git: nesse caso o commit do git aparece como "alterado".

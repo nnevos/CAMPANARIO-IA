@@ -1,5 +1,8 @@
 # ARCHITECTURE — Campanário
 
+> **Sessão 8:** esta é a arquitetura **atual** do Brain Lab, sob reavaliação. A proposta revisada, as causas
+> fundamentais e o experimento que decide entre as duas estão em `ARCHITECTURE_REVIEW.md`.
+
 > Status: **arquitetura proposta, ainda não validada com modelos reais.** O que já existe em código está marcado
 > como ✅ implementado (com o tipo de teste que o cobre); o resto é ⏳ desenho. Revisar depois da primeira rodada
 > de avaliação com Ollama (ver VALIDATION_PROTOCOL.md).

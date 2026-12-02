@@ -1,0 +1,10 @@
+{
+  "_doc": "Modelo para o experimento E3 (livro real). Copie para casos_livro_real.json, ajuste as perguntas e escreva o gabarito a partir do livro (NUNCA a partir de respostas do sistema). Sem gabarito seguro, use \"exploratory\": true (vai so para a avaliacao cega). Rode: .venv\\Scripts\\python.exe viability\\run.py --cases viability\\casos_livro_real.json --docs-dir C:\\caminho\\da\\pasta\\do\\livro --models MODELO --arms nucleo,brainlab",
+  "general": [],
+  "documents": [
+    {"id": "livro_ocultista_nex20", "question": "O que o Ocultista recebe com 20% de NEX?", "exploratory": true},
+    {"id": "livro_arma_mais_forte", "question": "Qual é a arma mais forte em Ordem Paranormal? Explique o critério.", "exploratory": true},
+    {"id": "livro_ficha_ocultista", "question": "Monte uma ficha completa de um Ocultista com 20% de NEX seguindo as regras do livro.", "exploratory": true},
+    {"id": "livro_especialista_nex50", "question": "O que um Especialista ganha até 50% de NEX?", "exploratory": true}
+  ]
+}

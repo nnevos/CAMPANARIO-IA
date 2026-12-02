@@ -1,7 +1,13 @@
 # CLAUDE.md — diretrizes permanentes do Campanário
 
+## Ponto de decisão (sessão 8)
+`ARCHITECTURE_REVIEW.md` reavaliou o projeto. Até o experimento de viabilidade (`brainlab/VIABILIDADE.bat`) ser rodado
+com modelos reais e analisado, **não acrescente mecanismos ao Brain Lab** nem corrija falhas pontuais do benchmark antigo.
+Os princípios 4 e 8 abaixo estão em revisão. A proposta é que a factualidade passe a ser garantida por proveniência e
+anotação posterior, não por portão no laço, e que o plano seja decisão do modelo.
+
 ## Antes de começar
-Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa) e, conforme o trabalho, `ARCHITECTURE.md`,
+Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.md` e, conforme o trabalho, `ARCHITECTURE.md`,
 `VALIDATION_PROTOCOL.md`, `DEVELOPMENT_ROADMAP.md`, `TECHNOLOGY_MAP.md`. Atualize o PROGRESS ao final de cada sessão.
 
 ## Onde está o quê

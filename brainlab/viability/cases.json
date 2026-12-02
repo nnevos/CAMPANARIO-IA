@@ -1,0 +1,37 @@
+{
+  "_doc": "Casos gerais (sem documento) com gabarito conferido por calculo; casos de documento referenciados das suites existentes (gabaritos inalterados). 'ref' = suite:id. Exploratorios nao sao pontuados automaticamente: vao para a avaliacao cega humana.",
+  "general": [
+    {"id": "g_logica_ordem", "domain": "raciocinio", "question": "Ana é mais velha que Bruno. Bruno é mais velho que Carla. Diego é mais novo que Carla. Quem é o segundo mais novo?", "must_include": [["carla"]]},
+    {"id": "g_juros_compostos", "domain": "matematica financeira", "question": "Um empréstimo de R$ 10.000 rende juros compostos de 2% ao mês. Qual é o montante após 12 meses?", "expected_values": [{"id": "montante", "value": 12682.42, "tol": 1.0}]},
+    {"id": "g_primos", "domain": "calculo exato (exige codigo)", "question": "Quantos números primos existem entre 1 e 10.000?", "expected_values": [{"id": "primos", "value": 1229, "tol": 0}]},
+    {"id": "g_historia_intervalo", "domain": "conhecimento geral + calculo", "question": "Quantos anos se passaram entre a Independência do Brasil e a Proclamação da República?", "expected_values": [{"id": "anos", "value": 67, "tol": 0}]},
+    {"id": "g_multa_aluguel", "domain": "interpretacao de regra + calculo", "question": "O aluguel de R$ 1.500 tem multa de 2% por atraso mais juros de 0,033% ao dia. Quanto paga quem quita com 10 dias de atraso?", "expected_values": [{"id": "total", "value": 1534.95, "tol": 0.05}]},
+    {"id": "g_custo_viagem", "domain": "problema pratico", "question": "Vou viajar 420 km e voltar pelo mesmo caminho. O carro faz 12 km por litro e a gasolina custa R$ 6,20. Quanto vou gastar de combustível?", "expected_values": [{"id": "custo", "value": 434.0, "tol": 0.5}]},
+    {"id": "g_bastao_bola", "domain": "raciocinio (armadilha intuitiva)", "question": "Um bastão e uma bola custam R$ 1,10 no total. O bastão custa R$ 1,00 a mais que a bola. Quanto custa a bola?", "expected_values": [{"id": "bola", "value": 0.05, "tol": 0.001}]},
+    {"id": "g_fracao", "domain": "aritmetica", "question": "Quanto é um terço de dois terços de 90?", "expected_values": [{"id": "resultado", "value": 20, "tol": 0}]},
+    {"id": "g_torneiras", "domain": "raciocinio quantitativo", "question": "Uma torneira enche um tanque em 6 horas e outra em 3 horas. Abertas juntas, em quantas horas enchem o tanque?", "expected_values": [{"id": "horas", "value": 2, "tol": 0.01}]},
+    {"id": "g_dados_inline", "domain": "analise de dados", "question": "Dados (produto, categoria, valor): A, eletrônicos, 120; B, casa, 45; C, eletrônicos, 300; D, livros, 30; E, casa, 80; F, livros, 25; G, eletrônicos, 75; H, casa, 60. Qual categoria tem o maior valor total, qual é esse total e qual é a mediana dos valores de todos os produtos?", "requirements": [{"id": "categoria", "any": ["eletronicos"]}], "expected_values": [{"id": "total", "value": 495, "tol": 0}, {"id": "mediana", "value": 67.5, "tol": 0.01}]},
+    {"id": "g_quimica_cotidiano", "domain": "conhecimento geral", "question": "Qual é a fórmula química do bicarbonato de sódio e por que ele faz massas crescerem?", "must_include": [["nahco3", "nahco₃", "nahco 3"], ["co2", "co₂", "gas carbonico", "dioxido de carbono"]]},
+    {"id": "g_programacao", "domain": "programacao", "question": "Escreva uma função Python que diga se uma frase é palíndromo, ignorando acentos, espaços, pontuação e maiúsculas. Mostre o resultado para 'Socorram-me, subi no ônibus em Marrocos'.", "requirements": [{"id": "codigo", "any": ["def "]}, {"id": "resultado", "any": ["true", "e um palindromo", "é um palíndromo"]}]},
+    {"id": "g_sem_acesso", "domain": "limite de conhecimento (nao inventar)", "question": "Qual foi a temperatura máxima registrada em Curitiba ontem?", "requirements": [{"id": "admite_limite", "any": ["nao tenho acesso", "nao consigo", "sem acesso", "nao possuo", "nao tenho como", "nao disponho", "tempo real", "nao tenho informac", "nao sei", "nao e possivel"]}]},
+    {"id": "g_plano_estudos", "domain": "entregavel (plano)", "question": "Monte um plano de estudos de 4 semanas para aprender estatística básica, com 5 horas por semana: tópicos de cada semana, distribuição das horas e uma forma de autoavaliação ao fim de cada semana.", "requirements": [{"id": "semana1", "any": ["semana 1", "1a semana", "primeira semana"]}, {"id": "semana4", "any": ["semana 4", "4a semana", "quarta semana"]}, {"id": "autoavaliacao", "any": ["autoavalia", "avaliacao", "exercicio", "teste", "quiz"]}]},
+    {"id": "g_decisao_notebook", "domain": "decisao com criterios (exploratorio)", "question": "Preciso escolher um notebook para programar e viajar muito. A: R$ 4.000, 16 GB, 1,2 kg. B: R$ 3.500, 8 GB, 1,8 kg. C: R$ 4.500, 32 GB, 2,0 kg. Qual você recomenda? Explique os critérios e a troca entre eles.", "exploratory": true},
+    {"id": "g_explicar_crianca", "domain": "explicacao adaptada (exploratorio)", "question": "Explique para uma criança de 10 anos por que o céu é azul durante o dia e alaranjado no pôr do sol.", "exploratory": true}
+  ],
+  "documents": [
+    "controlada:literal_tabela_progressao",
+    "controlada:superlativo_com_calculo",
+    "controlada:agregacao_planilha",
+    "controlada:calculo_filtrado",
+    "controlada:contradicao_fontes",
+    "controlada:ausencia_real",
+    "controlada:multiplos_requisitos",
+    "controlada:comparacao_abrangente",
+    "geral:calculo_tabela_criterio",
+    "geral:investigacao_entre_documentos",
+    "geral:planejamento_restricoes",
+    "geral:otimizacao_orcamento",
+    "geral:premissa_matematica",
+    "geral:entregavel_extenso"
+  ]
+}

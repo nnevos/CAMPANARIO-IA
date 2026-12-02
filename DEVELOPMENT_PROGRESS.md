@@ -4,7 +4,69 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Implementação anterior (R3.23, `src/campanario/`) preservada intacta como referência/legado.
 
-## Estado atual (sessão 7b — 02/12/2026): primeiro experimento real de fluxo
+## Estado atual (sessão 8 — 02/12/2026): reavaliação estrutural
+
+**Leia `ARCHITECTURE_REVIEW.md` antes de qualquer trabalho.** O projeto está num **ponto de decisão**. Até o experimento de
+viabilidade rodar com modelos reais, não se acrescentam mecanismos ao Brain Lab.
+
+**Diagnóstico (resumo; detalhes e evidências na revisão):**
+- Reprocessei os registros reais. Na execução `155253` (código S6), **11 de 14 respostas tinham o conteúdo correto, mas só 2
+  foram aprovadas**: 8 respostas corretas foram rejeitadas pela nossa própria verificação. Na `143447` (S5): 11 de 12
+  corretas, 6 aprovadas. O "ok" do benchmark exige passar na nossa verificação, então mede o arcabouço, não a inteligência.
+- Custo por pergunta: cerca de 8 a 10 chamadas, cerca de 56 mil tokens de entrada e 37 a 48 s, até para um fato de tabela.
+- Causas fundamentais:
+  - **C1:** o sistema foi construído como leitor de documentos, não como generalista ("conhecimento próprio não é fonte";
+    28 de 28 casos documentais).
+  - **C2:** verificação como portão dentro do laço, com autoanotação epistêmica feita pelo modelo.
+  - **C3:** a resposta final é um dict Python escrito em código (CodeAgent).
+  - **C4:** só um modelo de 9B foi medido.
+  - **C5:** a metodologia não tem linha de base e pontua a própria verificação.
+  - **C6:** camadas compensatórias.
+  - **C7:** janela de 16k.
+- Também revi as minhas decisões das sessões 1 a 7 (seção 4 da revisão). O CodeAgent, o portão de verificação, o
+  `plan_task` e o monitor foram decisões erradas ou mal posicionadas. Ingestão, busca, sandbox, interface e registro
+  estão certos e serão reaproveitados.
+
+**Recomendação (condicionada ao experimento):**
+- núcleo mínimo de **tool-calling nativo**, com resposta em texto natural e poucas ferramentas gerais (python no sandbox,
+  conhecimento, arquivos);
+- **verificação posterior e não bloqueante** (proveniência, origem dos números, crítico opcional);
+- modelo escolhido por medição: provavelmente um MoE de cerca de 30B com experts na CPU, ou gpt-oss-20b;
+- memória e personas como camadas sobre o núcleo.
+
+**Entregue nesta sessão:**
+- `ARCHITECTURE_REVIEW.md`;
+- o kit de experimento `brainlab/viability/` com `brainlab/VIABILIDADE.bat`:
+  - braços `bare`, `contexto`, `nucleo` e `brainlab`;
+  - 30 casos: 16 gerais novos, com gabarito conferido por cálculo, e 14 documentais com gabaritos herdados e inalterados;
+  - avaliação cega humana (`notas.csv` → `--consolidar`);
+  - backends Ollama e compatível com OpenAI (llama.cpp/LM Studio);
+  - `--docs-dir` e `--cases` para o livro real (modelo em `viability/casos_livro_real.template.json`).
+- Nenhum código do Brain Lab foi alterado.
+
+**Por nível de teste:**
+- `tests/test_viability.py` (4 testes) valida **só a infraestrutura** do kit, com servidor de modelo **falso**: laço,
+  sandbox real, ferramentas, pontuação, relatórios, avaliação cega e backend OpenAI.
+- Nenhuma conclusão sobre inteligência foi tirada deles.
+- Total: 127/127.
+- Com modelo real: nada executado nesta sessão (o ambiente não roda modelos).
+
+### Próxima tarefa prioritária (sessão 8)
+No Windows, depois de atualizar:
+1. **E1:** rodar `VIABILIDADE.bat qwen3.5:9b`, com os quatro braços (cerca de 1 h).
+2. **E2:** repetir com 2 ou 3 modelos maiores já baixados, nos braços `bare,contexto,nucleo` (candidatos e cuidados na
+   seção 5.3 da revisão; confira as tags em ollama.com antes de baixar):
+   ```bash
+   VIABILIDADE.bat modeloA,modeloB bare,contexto,nucleo
+   ```
+3. **E3:** com o livro real, escrever `casos_livro_real.json` a partir do modelo e rodar com `--docs-dir`.
+4. Preencher `notas.csv` (avaliação cega) e rodar `--consolidar`.
+5. Enviar as pastas de `lab_data\viabilidade\`.
+
+A sessão seguinte **decide pela árvore da seção 10 da revisão**: reconstruir o núcleo sobre o laço nativo, ou manter o
+atual, ou concluir que o gargalo é o modelo.
+
+## Estado anterior (sessão 7b — 02/12/2026): primeiro experimento real de fluxo
 
 **Entrada:** terminal de `EXPERIMENTO_FLUXO.bat` com **modelo real** (qwen3.5:9b, Ollama, Windows), 2 repetições,
 sem crítico, código `d400f8b23c` (sessão 7). Só chegou a suíte **controlada**: a suíte geral ainda estava rodando

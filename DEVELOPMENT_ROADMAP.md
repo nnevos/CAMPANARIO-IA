@@ -1,0 +1,33 @@
+# DEVELOPMENT_ROADMAP — Campanário
+
+Regra: **não se avança de fase sem cumprir o critério de saída medido com modelo real.**
+
+| Fase | Objetivo | Entregas | Critério de saída | Estado |
+|---|---|---|---|---|
+| **1. Fundação cognitiva** | o laço compreende, investiga, analisa e conclui sobre documentos e dados | Brain Lab, contratos, verificação, sandbox de processo, avaliação | VALIDATION_PROTOCOL §6 | ◐ mecânica pronta; **falta a avaliação real** |
+| 1b. Robustez cognitiva | contexto e pesquisa | subtarefas com contexto próprio; resumo de passos; Docling validado; embeddings medidos; ferramenta de pesquisa web/offline (SearXNG/Kiwix/GPT Researcher) com ledger | ganho medido nos casos de recuperação/pesquisa sem regressão | ⏳ |
+| **2. Execução** | operar de forma real e segura | sandbox de SO (Docker/WSL2 ou Job Objects), ferramentas WRITE (gerar arquivos, planilhas), fila de aprovação, registro auditável | testes de fuga do sandbox; tarefas "gere a planilha X" verificáveis; zero escrita sem aprovação | ⏳ |
+| 3. Integração Cognição+Execução | tarefas completas | planos com várias etapas, artefatos verificáveis | suíte de tarefas ponta a ponta | ⏳ |
+| **4. Memória** | aprender com a experiência | armazenamento com proveniência, consolidação (ADD/UPDATE/INVALIDATE), `recall`, fila de revisão, biblioteca de estratégias | casos de memória: lembrar, atualizar, detectar contradição, não promover hipótese a fato | ⏳ |
+| 5. Percepção e Comunicação | multimodal e voz | OCR/visão como ferramentas; STT/TTS (faster-whisper/Piper); Wyoming | latência de voz; observações com origem | ⏳ |
+| 6. Personas | Morgana/Todd e futuras | registro de persona, expressão sobre `Answer`, memória própria | as personas passam nos mesmos testes factuais que o modo neutro | ⏳ |
+| 7. Remoto e dispositivos | celular, RPi, ESP32 | VPN, autenticação por dispositivo, MQTT | permissões por dispositivo; modo degradado | ⏳ |
+| 8. Auto Forge | autoevolução controlada | ferramentas de engenharia + worktree em container + comparação de avaliações + aprovação | só depois de 1–4 aprovadas; nenhuma mudança sem testes, avaliação e aprovação | ⏳ |
+
+## Próximos passos imediatos (em ordem)
+1. **Rodar a avaliação controlada no Windows** com 3 modelos (qwen3:14b, qwen2.5-coder:14b, qwen3:8b) e enviar o
+   `report.md` e o diagnóstico em ZIP.
+2. Ingerir o livro real com Docling e rodar os 2 casos históricos.
+3. Analisar as falhas pelos registros e classificar cada uma: formato, recuperação, raciocínio, verificação
+   excessiva ou extração.
+4. Corrigir na camada certa: instruções, ferramenta, extração ou motor. Nunca com regra específica da pergunta.
+5. Repetir até cumprir o critério da fase 1. Só então começar a 1b.
+
+## Riscos monitorados
+| Risco | Sinal | Resposta |
+|---|---|---|
+| Modelo local fraco demais para o CodeAgent | erros de formato e código repetidos | motor de tool-calling; modelo maior; subtarefas menores |
+| Verificação bloqueia o raciocínio | casos respondíveis terminando em "unverified" | ajustar bloqueio → alerta, com base nos registros |
+| Recaída em heurísticas (o problema do legado) | qualquer `if` dependente do texto da pergunta | proibido no núcleo; revisar diffs |
+| Extração de PDF real ruim | `brainlab docs` sem as tabelas esperadas | Docling; OCR; Perception |
+| Contexto estourando | prompt_eval perto do `num_ctx` (aviso no log) | subtarefas; resumo; janela maior |

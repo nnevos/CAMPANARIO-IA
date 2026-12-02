@@ -1,0 +1,11 @@
+[
+  {"id": "real_progressao_classe", "competencia": "progressao de classe em livro real",
+   "question": "O que um Ocultista recebe com 20% de NEX?",
+   "must_include": [["PREENCHA com um termo que DEVE aparecer na resposta correta"]], "kinds_any": ["documented"],
+   "_como_preencher": "Troque o texto PREENCHA por termos copiados do livro (cada grupo = alternativas aceitas). Enquanto houver PREENCHA o caso NAO roda. Sem gabarito, apague must_include/kinds_any e use \"exploratory\": true (roda e registra, mas nao pontua)."},
+  {"id": "real_superlativo", "competencia": "comparacao por criterio em livro real",
+   "question": "Qual é a arma mais forte do sistema?",
+   "must_include": [["PREENCHA com o nome da arma esperada segundo seu criterio"]], "kinds_any": ["computed", "inferred"]},
+  {"id": "real_exploratorio", "competencia": "pergunta aberta sem gabarito (nao pontuada)",
+   "question": "Quais atributos uma ficha de personagem usa e como cada um é obtido?", "exploratory": true}
+]

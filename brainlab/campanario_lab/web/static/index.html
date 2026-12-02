@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Campanário Brain Lab</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#f6f7f9; --panel:#fff; --line:#dde1e6; --text:#1d2329; --muted:#66707a; --accent:#2457c5;
+          --ok:#1e7d43; --warn:#a86400; --bad:#b3261e; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui, sans-serif; color:var(--text); background:var(--bg);
+         display:grid; grid-template-columns: 280px 1fr 420px; height:100vh; }
+  aside, main, section { overflow:auto; padding:12px; }
+  aside { border-right:1px solid var(--line); background:var(--panel); }
+  section { border-left:1px solid var(--line); background:var(--panel); }
+  h1 { font-size:16px; margin:0 0 10px; } h2 { font-size:13px; text-transform:uppercase; color:var(--muted); margin:16px 0 6px; }
+  select, input, textarea, button { font:inherit; }
+  select, textarea { width:100%; padding:6px; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  button { padding:6px 10px; border:1px solid var(--accent); background:var(--accent); color:#fff; border-radius:6px; cursor:pointer; }
+  button.ghost { background:#fff; color:var(--accent); } button:disabled { opacity:.5; cursor:default; }
+  .doc { display:flex; gap:6px; align-items:flex-start; padding:4px 0; border-bottom:1px dashed var(--line); }
+  .doc small { color:var(--muted); display:block; } .doc .x { margin-left:auto; color:var(--bad); cursor:pointer; border:0; background:none; padding:0 4px; }
+  .msg { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin-bottom:10px; white-space:pre-wrap; }
+  .msg.user { border-left:3px solid var(--accent); } .msg.sys { border-left:3px solid var(--ok); }
+  .status { font-size:12px; color:var(--muted); margin-top:6px; }
+  .pill { display:inline-block; padding:1px 7px; border-radius:10px; font-size:11px; color:#fff; }
+  .ok { background:var(--ok); } .unverified { background:var(--warn); } .error { background:var(--bad); }
+  #composer { position:sticky; bottom:0; background:var(--bg); padding-top:8px; }
+  .tabs button { background:#fff; color:var(--text); border-color:var(--line); margin:0 2px 6px 0; }
+  .tabs button.on { border-color:var(--accent); color:var(--accent); }
+  .ev { border-bottom:1px solid var(--line); padding:6px 0; font-size:12.5px; }
+  .ev pre { background:#f2f4f7; padding:6px; border-radius:4px; overflow:auto; max-height:260px; margin:4px 0; white-space:pre-wrap; }
+  .err { color:var(--bad); } .muted { color:var(--muted); }
+  .bar { height:6px; background:#e7eaee; border-radius:3px; overflow:hidden; margin:4px 0; }
+  .bar > i { display:block; height:100%; background:var(--accent); width:0; transition:width .4s; }
+  .bar.indet > i { width:30% !important; animation:indet 1.2s infinite linear; }
+  @keyframes indet { from { margin-left:-30%; } to { margin-left:100%; } }
+  .card { border:1px solid var(--line); border-radius:6px; padding:6px 8px; margin:6px 0; font-size:12.5px; background:#fbfcfd; }
+  .card .row { display:flex; gap:6px; align-items:center; } .card .row b { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tl { font-size:12.5px; margin:6px 0 0; padding-left:0; list-style:none; max-height:280px; overflow:auto; }
+  .tl .it { padding:2px 0; border-bottom:1px dotted var(--line); } .tl .it.run { color:var(--accent); }
+  .tl .t { color:var(--muted); font-variant-numeric:tabular-nums; margin-right:6px; }
+  button.small { padding:2px 8px; font-size:12px; } button.danger { border-color:var(--bad); background:#fff; color:var(--bad); }
+  .dl a { margin-right:8px; } .cell { text-align:center; } .banner { background:#fff4e5; border:1px solid #f0c47a; padding:6px 8px; border-radius:6px; margin:6px 0; }
+  .cancelled { background:#6b7280; } .running, .waiting, .processing, .queued { background:var(--accent); } .completed, .ready, .done { background:var(--ok); } .interrupted { background:var(--warn); }
+  table { border-collapse:collapse; width:100%; font-size:12px; } td, th { border:1px solid var(--line); padding:3px 5px; text-align:left; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Campanário Brain Lab</h1>
+  <div id="health" class="muted">Verificando ambiente…</div>
+  <p><button class="ghost" onclick="loadHealth()">Verificar novamente</button></p>
+  <h2>Modelo de raciocínio</h2>
+  <select id="model"></select>
+  <details><summary class="muted">Instalar outro modelo (opcional)</summary>
+    <p><input id="pullName" placeholder="ex.: qwen3:8b" style="width:100%;padding:6px"></p>
+    <p><button class="ghost" id="pullBtn">Instalar via Ollama</button></p><div id="pullMsg" class="muted"></div>
+  </details>
+  <h2>Crítico semântico (opcional)</h2>
+  <select id="critic"><option value="">(desligado)</option></select>
+  <h2>Fontes</h2>
+  <div class="muted">Marque para restringir; nenhuma marcada = toda a base.</div>
+  <div id="docs"></div>
+  <p><input type="file" id="file" multiple accept=".pdf,.docx,.xlsx,.xlsm,.csv,.md,.txt"></p>
+  <div id="imports"></div>
+  <div id="emb" class="muted"></div>
+  <div id="upmsg" class="muted"></div>
+  <h2>Benchmark comparativo</h2>
+  <select id="suite"><option value="controlada">Controlada (documentos de teste gerados)</option>
+    <option value="geral">Geral (domínios variados: calibração, cronograma, compras)</option>
+    <option value="base">Real (documentos importados + seus casos)</option></select>
+  <label class="muted">Repetições por caso <input id="evalRepeat" type="number" min="1" max="20" value="1" style="width:4em"></label>
+  <div id="realBox" style="display:none">
+    <div class="muted">Casos em JSON: question + must_include (o que a resposta correta deve conter). Casos com
+      "PREENCHA" não rodam; sem gabarito, use "exploratory": true (roda e registra, mas não é pontuado).</div>
+    <textarea id="realCases" rows="8" style="font-family:monospace;font-size:12px"></textarea>
+  </div>
+  <div class="muted">Modelos (Ctrl+clique para vários):</div>
+  <select id="evalModels" multiple size="5"></select>
+  <p><button class="ghost" id="evalBtn">Rodar benchmark</button></p>
+  <div id="evalProg"></div>
+  <h2>Avaliações anteriores</h2>
+  <div id="evalHist" class="muted">—</div>
+  <h2>Diagnóstico</h2>
+  <p><a href="/api/diagnostics.zip" download>Exportar diagnóstico completo (.zip)</a></p>
+  <h2>Execuções anteriores</h2>
+  <div id="runs"></div>
+</aside>
+<main>
+  <div id="chat"></div>
+  <div id="composer">
+    <textarea id="q" rows="3" placeholder="Pergunte, peça uma análise, comparação, plano… (Ctrl+Enter envia)"></textarea>
+    <p><button id="send">Enviar</button> <span id="sendHint" class="muted"></span></p>
+  </div>
+</main>
+<section>
+  <div class="tabs" id="tabs"></div>
+  <div id="inspector" class="muted">Selecione uma resposta para inspecionar etapas, ferramentas, evidências e verificação.</div>
+</section>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const okSym = ok => ok == null ? "—" : ok ? "✅" : "❌";   // — = exploratório (não pontuado)
+const fmtS = s => s < 60 ? `${Math.floor(s)}s` : `${Math.floor(s/60)}min ${String(Math.floor(s%60)).padStart(2,"0")}s`;
+async function api(u, o) {
+  let r;
+  try { r = await fetch(u, o); }
+  catch (e) { throw new Error("O servidor do Brain Lab não respondeu. Verifique se a janela do START.bat continua aberta."); }
+  if (!r.ok) {
+    const d = await r.json().catch(() => ({detail: r.statusText}));
+    const msg = typeof d.detail === "string" ? d.detail : JSON.stringify(d.detail);
+    const e = new Error(msg || `erro HTTP ${r.status}`); e.status = r.status; throw e;
+  }
+  return r.json();
+}
+const post = (u, body) => api(u, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+let current = null, tab = "etapas", docsState = {documents: [], active: []};
+
+async function loadHealth() {
+  $("#health").textContent = "Verificando ambiente…";
+  try {
+    const h = await api("/api/health");
+    const o = h.ollama, g = h.gpus[0];
+    const missing = Object.entries(h.required).filter(([,v]) => !v).map(([k]) => k);
+    $("#health").innerHTML = `<div>${h.ok ? '<span class="pill ok">pronto</span>' : '<span class="pill unverified">atenção</span>'}</div>
+      <div>Ollama: ${o.reachable ? "v" + esc(o.version) + " ✔" : '<span class="err">não responde</span>'}</div>
+      <div>Modelos: ${h.models_installed.length}</div>
+      <div>Docling: ${h.optional.docling.version ? "✔ " + esc(h.optional.docling.version) : "não instalado (usa pdfplumber)"}</div>
+      ${g ? `<div>GPU: ${esc(g.name)} (${g.vram_used_gb}/${g.vram_total_gb} GB)</div>` : ""}
+      ${missing.length ? `<div class="err">Faltam: ${esc(missing.join(", "))}</div>` : ""}
+      ${h.problems.map(p => `<div class="err">• ${esc(p)}</div>`).join("")}`;
+  } catch (e) { $("#health").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+$("#suite").onchange = async () => {
+  const real = $("#suite").value === "base"; $("#realBox").style.display = real ? "" : "none";
+  if (real && !$("#realCases").value.trim()) { const c = await api("/api/cases"); $("#realCases").value = JSON.stringify(c.real_template, null, 1); }
+};
+$("#pullBtn").onclick = async () => {
+  const name = $("#pullName").value.trim(); if (!name) return;
+  $("#pullBtn").disabled = true; $("#pullMsg").textContent = "Iniciando…";
+  try {
+    const {job} = await post("/api/models/pull", {name});
+    const j = await poll(job, e => { $("#pullMsg").textContent = `${e.status || e.error || ""} ${e.percent != null ? e.percent + "%" : ""}`; });
+    $("#pullMsg").innerHTML = j.error ? `<span class="err">${esc(j.error)}</span>` : "Instalado: " + esc(name);
+    loadModels(); loadHealth();
+  } catch (e) { $("#pullMsg").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  $("#pullBtn").disabled = false;
+};
+async function loadModels() {
+  try {
+    const m = await api("/api/models");
+    const names = m.installed.map(x => x.name).filter(n => !n.includes("embed"));
+    const opts = (names.length ? names : m.candidates.filter(c => c.role === "reasoning").map(c => c.name));
+    for (const sel of ["#model", "#evalModels"]) $(sel).innerHTML = opts.map(n => `<option ${n===m.default?"selected":""}>${esc(n)}</option>`).join("");
+    $("#critic").innerHTML = '<option value="">(desligado)</option>' + opts.map(n => `<option>${esc(n)}</option>`).join("");
+  } catch (e) { $("#model").innerHTML = `<option value="">(${esc(e.message)})</option>`; }
+}
+
+// ------------------------------------------------------------ documentos e importações
+let importTimer = null;
+async function loadDocs() {
+  const checked = new Set([...document.querySelectorAll(".src:checked")].map(x => +x.value));
+  try {
+    const [d, im] = await Promise.all([api("/api/docs"), api("/api/imports")]);
+    docsState = {documents: d.documents, active: im.active};
+    $("#docs").innerHTML = d.documents.map(x => `<div class="doc"><input type="checkbox" value="${x.id}" class="src" ${checked.has(x.id)?"checked":""}>
+      <div>[${x.id}] ${esc(x.name)} <span class="pill ok" title="pronto para perguntas">disponível</span>
+      <small>${esc(x.engine)} · ${x.pages ? x.pages + " p. · " : ""}${x.n_chunks} trechos · ${x.n_tables} tabelas${x.stats?.ocr_pages ? " · OCR em " + x.stats.ocr_pages + " p." : ""}</small>
+      ${(x.warnings||[]).map(w => `<small class="err">⚠ ${esc(w)}</small>`).join("")}</div>
+      <button class="x" title="remover" onclick="delDoc(${x.id})">✕</button></div>`).join("") || '<div class="muted">Nenhum documento disponível.</div>';
+    const recent = im.imports.filter(i => im.active.some(a => a.id === i.id) || (i.finished && Date.now()/1000 - i.finished < 600 && i.status !== "ready"));
+    $("#imports").innerHTML = recent.map(importCard).join("");
+    if (im.interrupted_at_startup && !sessionStorage.interruptedShown) {
+      sessionStorage.interruptedShown = 1;
+      $("#upmsg").innerHTML = `<div class="banner">${im.interrupted_at_startup} importação(ões) foram interrompidas porque o servidor foi fechado. Importe novamente.</div>`;
+    }
+  } catch (e) { $("#docs").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  updateSend();
+  clearTimeout(importTimer);
+  if (docsState.active.length) importTimer = setTimeout(loadDocs, 1000);
+}
+function importCard(i) {
+  const active = ["queued", "processing"].includes(i.status);
+  const frac = i.progress == null ? null : Math.round(i.progress * 100);
+  const label = {queued:"na fila", processing:"processando", ready:"disponível", error:"falhou", cancelled:"cancelada", interrupted:"interrompida"}[i.status] || i.status;
+  return `<div class="card"><div class="row"><b title="${esc(i.name)}">${esc(i.name)}</b><span class="pill ${i.status === "error" ? "error" : i.status}">${label}</span>
+    ${active && i.job ? `<button class="small danger" onclick="cancelJob('${i.job}', this)">cancelar</button>` : ""}</div>
+    ${active ? `<div class="bar ${frac == null ? "indet" : ""}"><i style="width:${frac ?? 0}%"></i></div>` : ""}
+    <div class="muted">${esc(i.stage || "")}${frac != null && active ? ` · ${frac}%` : ""}${i.detail ? " · " + esc(i.detail) : ""} · ${fmtS(i.elapsed)}</div>
+    ${i.error ? `<div class="err">${esc(i.error)}</div>` : ""}</div>`;
+}
+async function loadEmb() {
+  try {
+    const e = await api("/api/embeddings");
+    if (!e.enabled) { $("#emb").innerHTML = "Busca semântica: desligada (nenhum modelo de embedding instalado no Ollama)."; return; }
+    const missing = e.chunks - e.embedded;
+    $("#emb").innerHTML = `Busca semântica (${esc(e.model)}): ${e.embedded}/${e.chunks} trechos` +
+      (missing > 0 ? ` <button class="small ghost" id="embBtn">gerar para ${missing} trechos</button>` : " ✔");
+    const b = document.querySelector("#embBtn");
+    if (b) b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const {job} = await api("/api/embeddings", {method:"POST"});
+        await poll(job, ev => { if (ev.kind === "import") $("#emb").textContent = `Busca semântica: ${ev.detail} (${ev.fraction != null ? Math.round(ev.fraction*100) : "…"}%)`; });
+      } catch (err) { alert(err.message); }
+      loadEmb();
+    };
+  } catch (err) { $("#emb").textContent = ""; }
+}
+async function cancelJob(id, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = "cancelando…"; }
+  try { await api(`/api/jobs/${id}/cancel`, {method:"POST"}); } catch (e) { alert(e.message); }
+  setTimeout(loadDocs, 300);
+}
+async function delDoc(id) {
+  if (!confirm("Remover documento " + id + "?")) return;
+  try { await api("/api/docs/" + id, {method:"DELETE"}); } catch (e) { alert(e.message); }
+  loadDocs();
+}
+$("#file").onchange = async e => {
+  const files = [...e.target.files]; e.target.value = ""; $("#upmsg").textContent = "";
+  for (const f of files) {
+    const fd = new FormData(); fd.append("file", f);
+    $("#upmsg").textContent = `Enviando ${f.name} (${(f.size/1e6).toFixed(1)} MB)…`;
+    try { await api("/api/docs?background=true", {method:"POST", body:fd}); $("#upmsg").textContent = ""; }
+    catch (err) { $("#upmsg").innerHTML = `<span class="err">${esc(f.name)}: ${esc(err.message)}</span>`; }
+    loadDocs();
+  }
+};
+
+// ------------------------------------------------------------ disponibilidade do envio
+let asking = false;
+function updateSend() {
+  let why = "";
+  if (asking) why = "investigação em andamento";
+  else if (docsState.active.length) why = `aguarde a importação: ${docsState.active.map(a => a.name).join(", ")}`;
+  else if (!docsState.documents.length) why = "importe um documento para começar";
+  $("#send").disabled = !!why; $("#sendHint").textContent = why;
+}
+
+async function loadRuns() {
+  try {
+    const r = await api("/api/runs");
+    $("#runs").innerHTML = r.slice(0, 30).map(x => `<div class="ev"><a href="#" onclick="openRun('${x.name}');return false">${esc((x.question||"").slice(0,60))}</a>
+      <span class="pill ${x.status}">${x.status}</span><div class="muted">${esc(x.model)} · ${x.seconds}s</div></div>`).join("");
+  } catch (e) { $("#runs").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+async function openRun(name) {
+  try {
+    current = await api("/api/runs/" + name);
+    current.diagnosis = current.diagnosis || await api(`/api/runs/${name}/diagnosis`).catch(() => null);
+    tab = current.status === "ok" ? tab : "diagnóstico"; render();
+  } catch (e) { alert(e.message); }
+}
+
+async function poll(job, onEvent, onTick) {
+  let since = 0, fails = 0;
+  while (true) {
+    let j;
+    try { j = await api(`/api/jobs/${job}?since=${since}`); fails = 0; }
+    catch (e) {
+      if (e.status === 404) throw new Error("A operação não existe mais: o servidor foi reiniciado. Os resultados já gravados continuam em disco.");
+      if (++fails >= 5) throw e;
+      await new Promise(r => setTimeout(r, 1500)); continue;
+    }
+    j.events.forEach(onEvent); since = j.next; if (onTick) onTick(j);
+    if (j.done) return j;
+    await new Promise(r => setTimeout(r, 600));
+  }
+}
+
+// ------------------------------------------------------------ atividade ao vivo
+function describe(ev) {
+  const a = ev.args ? Object.entries(ev.args).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ") : "";
+  switch (ev.kind) {
+    case "started": return ["Iniciado", false];
+    case "waiting": return [`Aguardando: ${ev.msg}`, true];
+    case "info": return [ev.msg, false];
+    case "model":
+      if (ev.phase === "start") return [`Modelo pensando (chamada ${ev.call}${ev.window ? `, ~${ev.estimated_tokens}/${ev.window} tokens` : ""}${ev.compacted ? `, ${ev.compacted} observações compactadas` : ""})…`, true];
+      if (ev.phase === "tokens") return [`Modelo gerando… ${ev.tokens} tokens`, true, "tokens"];
+      if (ev.phase === "end") return [ev.error ? `Modelo falhou: ${ev.error}` : `Modelo respondeu em ${ev.seconds}s (${ev.tokens_in} tokens lidos, ${ev.tokens_out} gerados)${ev.truncated ? " ⚠ janela de contexto cheia: resposta pode ter sido cortada" : ""}`, false, "model"];
+      break;
+    case "exec":
+      if (ev.phase === "start") return [`Executando código (${ev.lines} linhas)…`, true];
+      return [ev.error ? `Código com erro (${ev.seconds}s): ${ev.error}` : `Código executado em ${ev.seconds}s`, false, "exec"];
+    case "tool": return [`Ferramenta ${ev.tool}(${a}) → ${ev.error ? "erro: " + ev.error : (ev.results ?? "ok") + " resultado(s)"}`, false];
+    case "step": return [`Passo ${ev.step} concluído${ev.error ? " com erro: " + String(ev.error).slice(0, 200) : ""}`, false];
+    case "check": return [ev.ok ? "Verificação aprovou a resposta" : `Verificação rejeitou: ${ev.error}`, false];
+    case "import": return [`${ev.stage}${ev.fraction != null ? " " + Math.round(ev.fraction*100) + "%" : ""} ${ev.detail || ""}`, true];
+    case "final": return [`Concluído: ${ev.status}`, false];
+    case "monitor": return [ev.finalize ? `Monitor: encerrar investigação e sintetizar (${ev.reason})` : String(ev.note || "").replace("[monitor] ", "Monitor: "), false];
+    case "finalize": return [ev.error ? `Síntese final falhou: ${ev.error}` : `Sintetizando a resposta com o que foi obtido (${ev.reason})…`, true];
+    case "cancel_requested": return ["Cancelamento solicitado…", true];
+    case "cancelled": return ["Cancelado", false];
+    case "error": return [`Erro: ${ev.error}`, false];
+  }
+  return [null];
+}
+function timeline(box, startedAt) {
+  const ul = document.createElement("div"); ul.className = "tl"; box.append(ul);
+  let lastRun = null;
+  return ev => {
+    const [txt, running, merge] = describe(ev); if (!txt) return;
+    if (lastRun && (merge === "tokens" || merge === "model" || merge === "exec")) { lastRun.remove(); }
+    if (lastRun && !running) lastRun.classList.remove("run");
+    const li = document.createElement("div"); li.className = "it" + (running ? " run" : "");
+    li.innerHTML = `<span class="t">${fmtS(ev.t ?? (Date.now()/1000 - startedAt))}</span>${esc(txt)}`;
+    ul.append(li); ul.scrollTop = ul.scrollHeight;
+    lastRun = running ? li : null;
+  };
+}
+
+async function send() {
+  const question = $("#q").value.trim(); if (!question || $("#send").disabled) return;
+  const sources = [...document.querySelectorAll(".src:checked")].map(x => +x.value);
+  $("#chat").insertAdjacentHTML("beforeend", `<div class="msg user">${esc(question)}</div>`);
+  $("#q").value = ""; asking = true; updateSend();
+  const box = document.createElement("div"); box.className = "msg sys"; $("#chat").append(box);
+  box.innerHTML = `<div class="row" style="display:flex;gap:8px;align-items:center"><b>Investigando</b> <span class="muted el">0s</span>
+    <button class="small danger cx" disabled>cancelar</button></div><div class="muted cur">enviando…</div>`;
+  box.scrollIntoView({block: "end"});
+  const t0 = Date.now(); const tick = setInterval(() => box.querySelector(".el").textContent = fmtS((Date.now() - t0) / 1000), 1000);
+  const add = timeline(box, t0 / 1000);
+  const live = []; current = {events: live, steps: []}; render();
+  try {
+    const {job} = await post("/api/ask", {question, model: $("#model").value || null, critic: $("#critic").value || null, sources: sources.length ? sources : null});
+    const cx = box.querySelector(".cx"); cx.disabled = false; cx.onclick = () => cancelJob(job, cx);
+    const j = await poll(job, ev => {
+      live.push(ev); add(ev);
+      const [txt] = describe(ev); if (txt) box.querySelector(".cur").textContent = txt;
+      if (current.events === live) render();
+    });
+    clearInterval(tick);
+    const done = document.createElement("div");
+    if (j.error && !j.result) { done.innerHTML = `<span class="err">${esc(j.error)}</span>`; }
+    else {
+      const run = {...j.result, events: live};
+      const cx = run.context || {};
+      const fin = {max_steps:"orçamento de passos esgotado", stagnation:"investigação sem progresso", context:"janela de contexto cheia", monitor:"monitor"}[run.finalization];
+      const body = run.answer_text || run.text;
+      done.innerHTML = esc(body) +
+        (run.details ? `<details class="det"><summary class="muted">fontes, tipos de afirmação e verificação</summary><div style="white-space:pre-wrap">${esc(run.details)}</div></details>` : "") +
+        `<div class="status"><span class="pill ${run.status}">${run.status}</span> ${run.steps} passos · ${run.seconds.toFixed(1)}s · ${run.tool_calls.length} chamadas` +
+        (cx.window ? ` · pico ${cx.peak_prompt_tokens}/${cx.window} tokens` : "") + (cx.compactions ? ` · ${cx.compactions} compactações` : "") +
+        (cx.truncated_calls ? ` · <span class="err">${cx.truncated_calls} chamada(s) no limite da janela</span>` : "") +
+        (fin ? ` · <span class="muted">síntese final: ${fin}</span>` : "") + ` · clique para inspecionar</div>`;
+      done.onclick = () => { current = run; render(); };
+      current = run; if (run.status !== "ok") tab = "diagnóstico";
+    }
+    const tl = box.querySelector(".tl"); const det = document.createElement("details");
+    det.innerHTML = `<summary class="muted">atividade (${live.length} eventos, ${fmtS((Date.now() - t0)/1000)})</summary>`; det.append(tl);
+    box.innerHTML = ""; box.append(done, det);
+    render(); loadRuns();
+  } catch (err) {
+    clearInterval(tick);
+    box.querySelector(".cur").innerHTML = `<span class="err">${esc(err.message)}</span>`;
+    box.querySelector(".cx")?.remove(); box.querySelector("b").textContent = "Não enviado";
+  }
+  asking = false; loadDocs();
+}
+$("#send").onclick = send;
+$("#q").onkeydown = e => { if (e.key === "Enter" && e.ctrlKey) send(); };
+
+// ------------------------------------------------------------ benchmark
+let evalView = null;   // {job, id, models, cases, cells, index, total, activity, status, error, t0}
+function dl(id) {
+  return `<span class="dl"><a href="/api/evals/${id}/report.md" download>Markdown</a><a href="/api/evals/${id}/report.json" download>JSON</a><a href="/api/evals/${id}/download.zip" download>ZIP</a></span>`;
+}
+function renderEvalProg() {
+  const v = evalView; if (!v) { $("#evalProg").innerHTML = ""; return; }
+  const running = !v.done; const frac = v.total ? Math.round(100 * v.finished / v.total) : null;
+  $("#evalProg").innerHTML = `<div class="card"><div class="row"><b>${running ? "Benchmark em andamento" : "Benchmark " + ({completed:"concluído", cancelled:"cancelado", error:"interrompido por erro"}[v.status] || v.status)}</b>
+    ${running ? `<button class="small danger" onclick="cancelJob('${v.job}', this)">cancelar</button>` : ""}</div>
+    <div class="bar ${frac == null && running ? "indet" : ""}"><i style="width:${frac ?? 0}%"></i></div>
+    <div class="muted">${v.finished}/${v.total || "?"} execuções · ${fmtS((Date.now() - v.t0)/1000)}${v.current ? ` · agora: ${esc(v.current)}` : ""}</div>
+    ${v.activity && running ? `<div class="muted">${esc(v.activity)}</div>` : ""}
+    ${v.error ? `<div class="err">${esc(v.error)}</div>` : ""}
+    ${v.id ? `<div>Relatório${running ? " parcial" : ""}: ${dl(v.id)}</div>` : ""}</div>`;
+}
+let evalTick = null;
+async function followEval(job, t0) {
+  evalView = {job, t0: t0 || Date.now(), cells: {}, models: [], cases: [], finished: 0, total: 0, done: false, events: [], eval: true};
+  current = evalView; tab = "avaliação"; $("#evalBtn").disabled = true;
+  clearInterval(evalTick); evalTick = setInterval(renderEvalProg, 1000);
+  try {
+    const j = await poll(job, ev => {
+      const v = evalView;
+      if (ev.kind === "waiting") v.activity = ev.msg;
+      if (ev.kind !== "eval") return;
+      if (ev.phase === "start") { Object.assign(v, {id: ev.id, models: ev.models, cases: ev.cases, total: ev.total}); loadEvalHist(); }
+      else if (ev.phase === "prepare") v.activity = ev.msg;
+      else if (ev.phase === "case") {
+        const key = ev.model + "|" + ev.case, prev = v.cells[key];
+        v.cells[key] = {...ev, results: [...(prev?.results || []), ...(ev.status === "done" ? [ev.ok] : [])]};
+        if (ev.status === "running") { v.current = `${ev.model} · ${ev.case} (${ev.index}/${ev.total})`; v.activity = "modelo pensando…"; }
+        else { v.finished = ev.index; loadEvalHist(); }
+      } else if (ev.phase === "activity") {
+        const [txt] = describe({...ev, kind: ev.event, phase: ev.sub}); if (txt) v.activity = `${ev.case}: ${txt}`;
+      }
+      if (tab === "avaliação" && current === v && ev.phase !== "activity") render();
+    });
+    evalView.done = true;
+    evalView.status = j.result?.status || (j.error ? (j.error.includes("cancel") ? "cancelled" : "error") : "completed");
+    evalView.error = j.error && !j.error.includes("cancel") ? j.error : null;
+    if (j.result?.rows) evalView.result = j.result;
+  } catch (e) { evalView.done = true; evalView.status = "error"; evalView.error = e.message; }
+  clearInterval(evalTick); renderEvalProg(); $("#evalBtn").disabled = false;
+  if (current === evalView) render();
+  loadEvalHist(); loadRuns();
+}
+$("#evalBtn").onclick = async () => {
+  const models = [...$("#evalModels").selectedOptions].map(o => o.value); if (!models.length) return alert("Selecione ao menos um modelo.");
+  const suite = $("#suite").value; let custom_cases = null;
+  if (suite === "base") { try { custom_cases = JSON.parse($("#realCases").value); } catch (e) { return alert("JSON dos casos inválido: " + e.message); } }
+  try {
+    const repeat = Math.max(1, Math.min(20, parseInt($("#evalRepeat").value || "1", 10)));
+    const {job} = await post("/api/eval", {models, suite, custom_cases, repeat, critic: $("#critic").value || null});
+    followEval(job);
+  } catch (e) { $("#evalProg").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+};
+async function loadEvalHist() {
+  try {
+    const {evals} = await api("/api/evals");
+    const st = {running:"em andamento", completed:"concluída", cancelled:"cancelada", error:"erro", interrupted:"interrompida"};
+    $("#evalHist").classList.remove("muted");
+    $("#evalHist").innerHTML = evals.slice(0, 20).map(e => {
+      const sm = (e.summary || []).map(s => `${esc(s.model)}: ${s.passed}/${s.total}`).join(" · ");
+      return `<div class="ev"><a href="#" onclick="openEval('${e.id}');return false">${e.id.replace(/(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/, "$3/$2/$1 $4:$5")}</a>
+        <span class="pill ${e.status}">${st[e.status] || e.status}</span> <span class="muted">${e.done_cases ?? 0}/${e.total ?? "?"}</span>
+        <div class="muted">${sm || "sem resultados"}</div><div>${dl(e.id)}</div></div>`;
+    }).join("") || '<span class="muted">Nenhuma avaliação.</span>';
+  } catch (e) { $("#evalHist").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+async function openEval(id) {
+  try {
+    const d = await api(`/api/evals/${id}`);
+    current = {eval: true, saved: d, id}; tab = "avaliação"; render();
+  } catch (e) { alert(e.message); }
+}
+function evalTable(rows, summary, id, status, cons) {
+  return (summary.length ? `<table><tr><th>modelo</th><th>aprov.</th><th>verif.</th><th>s médio</th><th>passos</th><th>VRAM</th></tr>${summary.map(x => `<tr><td>${esc(x.model)}</td><td>${x.passed}/${x.total}${x.exploratory ? ` <small class="muted">+${x.exploratory} expl.</small>` : ""}</td><td>${Math.round(x.verified_rate*100)}%</td><td>${x.mean_seconds}</td><td>${x.mean_steps}</td><td>${x.peak_vram_gb} GB</td></tr>`).join("")}</table>` : "") +
+    (id ? `<p>Baixar${status && status !== "completed" ? " (parcial)" : ""}: ${dl(id)}</p>` : "") +
+    (rows.length ? `<table><tr><th>modelo</th><th>caso</th><th>ok</th><th>etapa da falha</th><th>s</th></tr>${rows.map(r => `<tr><td>${esc(r.model)}</td><td><a href="#" onclick="openRun('${esc(String(r.run_file).split(/[\\/]/).pop())}');return false" title="${esc(r.question)}">${esc(r.id)}</a></td><td>${okSym(r.ok)}${r.rep > 1 ? ` <small class="muted">#${r.rep}</small>` : ""}</td><td>${esc(r.failure_stage || "-")}${r.finalization ? ` <small class="muted">(síntese: ${esc(r.finalization)})</small>` : ""}</td><td>${r.seconds}</td></tr>`).join("")}</table>
+    <p class="muted">Clique no caso para abrir o registro completo. — = exploratório (sem gabarito, não pontuado).</p>` : "") +
+    (cons && cons.length ? `<h3>Consistência entre repetições</h3><table><tr><th>modelo</th><th>caso</th><th>execuções</th><th>concordância</th><th>similaridade</th></tr>${cons.map(c => `<tr><td>${esc(c.model)}</td><td>${esc(c.id)}</td><td>${c.runs}</td><td>${c.ok_agreement ?? "-"}</td><td>${c.answer_similarity}</td></tr>`).join("")}</table>` : "");
+}
+async function resumeJobs() {   // reabre o acompanhamento de um benchmark após recarregar a página
+  try {
+    const {jobs} = await api("/api/jobs");
+    const ev = jobs.find(j => j.kind === "eval" && !j.done);
+    if (ev) followEval(ev.id, ev.started * 1000);
+  } catch (e) { /* servidor indisponível: loadHealth já informa */ }
+}
+
+function render() {
+  const tabs = current?.eval ? ["avaliação"] : ["diagnóstico", "etapas", "ferramentas", "evidências", "verificação", "json"];
+  if (!tabs.includes(tab)) tab = tabs[0];
+  $("#tabs").innerHTML = tabs.map(t => `<button class="${t===tab?"on":""}" onclick="tab='${t}';render()">${t}</button>`).join("");
+  if (!current) return;
+  const c = current, el = $("#inspector"); el.classList.remove("muted");
+  if (tab === "avaliação") {
+    if (c.saved) {
+      const st = c.saved.status || {};
+      el.innerHTML = `<p>Avaliação ${esc(c.id)} · <span class="pill ${st.status}">${esc(st.status || "-")}</span> ${st.error ? `<span class="err">${esc(st.error)}</span>` : ""}</p>` +
+        evalTable(c.saved.rows || [], c.saved.summary || [], c.id, st.status, c.saved.consistency);
+      return;
+    }
+    const v = c;
+    const matrix = v.models.length ? `<table><tr><th>caso</th>${v.models.map(m => `<th>${esc(m)}</th>`).join("")}</tr>${v.cases.map(cs => `<tr><td>${esc(cs)}</td>${v.models.map(m => {
+        const x = v.cells[m + "|" + cs]; const sym = !x ? "·" : (x.results || []).map(okSym).join("") + (x.status === "running" ? "⏳" : "");
+        return `<td class="cell" title="${x && x.seconds != null ? x.seconds + "s" : ""}${x && x.failure_stage ? " · " + esc(x.failure_stage) : ""}">${sym}${x && x.seconds != null ? ` <small class="muted">${x.seconds}s</small>` : ""}</td>`; }).join("")}</tr>`).join("")}</table>` : "<p>Preparando…</p>";
+    el.innerHTML = `<p><b>${v.done ? "Resultado" : "Progresso"}</b> · ${v.finished}/${v.total || "?"} execuções</p>${matrix}` +
+      (v.error ? `<p class="err">${esc(v.error)}</p>` : "") +
+      (v.result ? evalTable(v.result.rows, v.result.summary, v.id, v.status, v.result.consistency) : (v.id ? `<p>Relatório parcial: ${dl(v.id)}</p>` : ""));
+    return;
+  }
+  if (tab === "diagnóstico") {
+    const d = c.diagnosis;
+    if (!d) { el.innerHTML = "Diagnóstico disponível ao final da execução."; return; }
+    const sg = d.signals || {};
+    el.innerHTML = `<p>Etapa provável da falha: <b>${esc(d.primary_stage || "nenhuma detectada")}</b>
+      ${d.has_ground_truth ? "" : '<br><span class="muted">Sem gabarito: extração/recuperação/compreensão só são distinguíveis no benchmark (casos com must_include).</span>'}</p>
+      ${d.findings.map(f => `<div class="ev"><span class="pill ${f.severity === "falha" ? "error" : "unverified"}">${esc(f.severity)}</span> <b>${esc(f.stage)}</b>: ${esc(f.why)}</div>`).join("") || '<div class="ev">Nenhum problema encontrado nos sinais.</div>'}
+      <h2>Sinais</h2><div class="ev">status ${esc(sg.status)} · ${sg.steps} passos · ${sg.tool_calls} chamadas (${esc((sg.tools_used||[]).join(", "))}) · ${sg.step_errors} erros de passo · ${sg.verification_rejections} rejeições da verificação</div>
+      ${(sg.expected||[]).map(e => `<div class="ev">${esc(e.terms.join(" | "))}: base ${e.in_base===null?"?":e.in_base?"✔":"✘"} · lido ${e.in_evidence_read?"✔":"✘"} · na resposta ${e.in_answer?"✔":"✘"}</div>`).join("")}`;
+  } else if (tab === "etapas") {
+    const steps = (c.steps && c.steps.length) ? c.steps : (c.events||[]).filter(e => e.kind === "step");
+    const checks = (c.events||[]).filter(e => e.kind === "check" && !e.ok);
+    el.innerHTML = steps.map(s => `<div class="ev"><b>Passo ${s.step}</b> ${s.seconds!=null? `<span class="muted">${s.seconds}s</span>`:""}
+      ${s.model_output ? `<pre>${esc(s.model_output.slice(0, 1500))}</pre>` : ""}
+      ${s.observations ? `<div class="muted">observação</div><pre>${esc(s.observations)}</pre>` : ""}
+      ${s.error ? `<div class="err">erro: ${esc(s.error)}</div>` : ""}</div>`).join("") +
+      checks.map(k => `<div class="ev err">verificação rejeitou: ${esc(k.error)}</div>`).join("") || "Aguardando…";
+  } else if (tab === "ferramentas") {
+    const t = c.tool_calls || (c.events||[]).filter(e => e.kind === "tool");
+    el.innerHTML = t.map(x => `<div class="ev"><b>${esc(x.tool)}</b> <code>${esc(JSON.stringify(x.args))}</code> → ${esc(x.results ?? x.error ?? "")}</div>`).join("") || "Nenhuma chamada.";
+  } else if (tab === "evidências") {
+    const ev = c.evidence || {};
+    const cited = new Set((c.answer?.claims || []).flatMap(x => x.sources));
+    el.innerHTML = Object.entries(ev).sort(([a],[b]) => cited.has(b) - cited.has(a)).map(([id, v]) =>
+      `<div class="ev"><b>${esc(id)}</b> ${cited.has(id) ? '<span class="pill ok">citada</span>' : '<span class="muted">lida</span>'}
+       <div class="muted">${esc(v.doc)}${v.page? ", p."+v.page:""}${v.section? " · "+esc(v.section):""}</div><pre>${esc(v.text)}</pre></div>`).join("") || "Nenhuma evidência lida.";
+  } else if (tab === "verificação") {
+    const claims = c.answer?.claims || [];
+    el.innerHTML = `<p>Status: <span class="pill ${c.status}">${esc(c.status)}</span></p>` +
+      claims.map((x, i) => `<div class="ev"><b>#${i} ${esc(x.kind)}</b> ${esc(x.text)}
+        ${x.quote ? `<div class="muted">citação: “${esc(x.quote)}”</div>` : ""}
+        ${x.reasoning ? `<div class="muted">raciocínio: ${esc(x.reasoning)}</div>` : ""}
+        <div class="muted">fontes: ${esc(x.sources.join(", ") || "—")} ${x.basis?.length ? "· apoia-se em #" + x.basis.join(", #") : ""}</div></div>`).join("") +
+      (c.warnings?.length ? `<h2>Alertas</h2>${c.warnings.map(w => `<div class="ev">${esc(w)}</div>`).join("")}` : "") +
+      (c.blocks?.length ? `<h2>Pendências</h2>${c.blocks.map(w => `<div class="ev err">${esc(w)}</div>`).join("")}` : "") +
+      (c.critic?.length ? `<h2>Crítico</h2>${c.critic.map(r => `<div class="ev">#${r.index}: <b>${esc(r.verdict)}</b> ${esc(r.why)}</div>`).join("")}` : "") +
+      (c.error ? `<p class="err">${esc(c.error)}</p>` : "");
+  } else {
+    el.innerHTML = `<pre>${esc(JSON.stringify(c, null, 2))}</pre>`;
+  }
+}
+loadHealth(); loadModels(); loadDocs(); loadRuns(); loadEvalHist(); resumeJobs(); loadEmb();
+</script>
+</body>
+</html>

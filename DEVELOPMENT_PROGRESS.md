@@ -1,0 +1,430 @@
+# DEVELOPMENT_PROGRESS — Campanário Brain Lab
+
+> Arquivo de continuidade. Nova sessão: leia **Estado atual** e **Próxima tarefa prioritária**.
+> Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
+> Implementação anterior (R3.23, `src/campanario/`) preservada intacta como referência/legado.
+
+## Estado atual (sessão 5 — 02/12/2026)
+
+Entrada: avaliação real no Windows (`avaliacao_20261202-133512`: qwen3.5:9b, num_ctx 16384, Docling 2.156,
+"ORDEM PARANORMAL LIVRO DE REGRAS.pdf" com 330 páginas, 5.908 trechos e 32 tabelas), seis conversas livres e o log do
+SETUP/START. Resultados relatados: testes no Windows 49 ok e 3 falhas; benchmark real 0/2 (gabaritos ainda com
+"PREENCHA"); chat 2/6 verificadas; **todas** as respostas não verificadas pararam em exatamente 13 passos.
+
+### Causas confirmadas (lidas nos registros reais, não supostas)
+| Sintoma | Evidência no registro | Causa | Correção |
+|---|---|---|---|
+| Respostas truncadas, "'(' was never closed", 13 passos | tokens de entrada por chamada 3.376 → **16.296** (janela 16.384); a geração do passo 11 foi cortada no limite | **contexto saturado**: observações longas (trechos inteiros, prévias de tabela) acumulavam até a janela; o Ollama corta sem avisar | ajuste do contexto **antes de cada chamada** (compacta observações antigas preservando ids de evidência, reserva de saída), ferramentas compactas, trechos já vistos abreviados, saída do executor limitada a 4.000 caracteres (histórico completo guardado para verificação), registro de tokens por chamada e de truncamento |
+| Texto livre "NÃO VERIFICADO" ao fim | `max steps reached` → o smolagents pede uma resposta livre fora do formato | **finalização** sem estrutura | finalização estruturada: memória de trabalho (ids lidos, buscas, saídas) → `final_answer` executado no sandbox → verificação → 1 nova tentativa |
+| Passos desperdiçados, buscas e páginas repetidas | mesmas consultas e leituras após a evidência correta (d1:c536, p. 42, já vista no passo 2) | sem acompanhamento de **progresso** | `InvestigationMonitor`: orçamento adaptativo (passos extras só com progresso), estagnação (3 passos sem evidência/saída nova → síntese), notas de consulta repetida, resultado vazio e erros recorrentes |
+| Verificação rejeitou "Bazuca III 10d8 x2 Médio I 2" (tabela t7) | a citação era de células de uma linha de tabela, não texto corrido | verificação de citação **literal demais para tabelas** | citação tabular aceita quando todas as células citadas estão na MESMA linha (`celula \| celula`); fora disso continua rejeitada |
+| Valor esperado de 10d8 = 44 | fórmula `(n+1)*d/2` no código executado | premissa matemática errada sem conferência | instrução geral: validar fórmulas de forma independente (enumeração, simulação com `random`, caso trivial); o crítico recebe o **código executado** para checar premissas. *Eficácia não medida com modelo real.* |
+| Busca só lexical | `ambiente.json`: `embed_model=''` com embeddinggemma instalado | embeddings desligados por padrão | `BRAINLAB_EMBED_MODEL=auto` (usa um modelo instalado com "embed" no nome), geração posterior para documentos já importados (botão na interface), falha de embedding vira aviso |
+| 3 testes falhando no Windows | `IndexError` em `[t for t in tabs if 'Ferramentas' in t['title']][0]` com Docling instalado | testes dependiam do motor de PDF disponível; títulos de tabela do Docling vazios/genéricos | `tests/conftest.py` fixa pdfplumber e embeddings off nos testes; títulos de tabela do Docling = legenda, ou linha curta anterior na mesma página, ou seção (verificado com docling-core real) |
+| "crítico: None", marcadores vazios na linha do tempo | veredito `None` exibido; eventos sem descrição | apresentação | vereditos normalizados (`sem_veredito`), só parcial/não sustentado aparecem; eventos novos descritos |
+| WinError 10048 | porta 8765 ocupada pela instância anterior | START sempre subia outra instância | `/api/whoami`: se já é o Brain Lab, só abre o navegador; se é outro programa, usa a próxima porta livre; **nunca encerra processos** |
+| venv perdido ao substituir a pasta | — | sem procedimento de atualização | `UPDATE.bat` (git pull ou ZIP; preserva `.venv`, `lab_data`, `brainlab.env`), `brainlab.env` para configurações locais |
+| SETUP dizia "concluído" com testes falhando | — | código de saída ignorado | SETUP mostra "HÁ TESTES REPROVADOS" e sai com código 2 |
+| Avisos de depreciação do Docling; `cryptography` ausente | log | — | avisos filtrados na conversão e no pytest; `cryptography>=3.1` nas dependências |
+| Benchmark 0/2 | gabaritos com "PREENCHA" | casos inválidos foram executados e pontuados | casos com texto de preenchimento **não rodam** (CLI, API e interface) |
+
+### Hipóteses NÃO confirmadas (dependem de rodar com modelo real no Windows)
+- Que compactação + monitor + finalização estruturada aumentem a taxa de respostas verificadas e corretas.
+- Que a instrução de validar fórmulas e o crítico com código evitem erros como o de 10d8.
+- Que siglas (NEX → "Novo Experiência", VD → "Vitalidade") deixem de ser expandidas sem evidência: a instrução agora
+  proíbe expandir sigla não definida no documento e manda procurar a definição, mas nada disso foi medido.
+- Que "Vontade listada como atributo" e a falta de cobertura em comparações melhorem (instrução: cobrir TODOS os
+  candidatos; ferramenta `outline` para listas e capítulos).
+- Que a busca híbrida com embeddinggemma melhore a recuperação nesse livro.
+
+### O que foi feito, por nível de teste
+| Item | Nível |
+|---|---|
+| Ajuste de contexto, compactação, detecção de truncamento, contagem de tokens por chamada e acumulada | **simulado** (`ScriptedModel`) + determinístico |
+| Monitor (estagnação, repetição, erros, orçamento) e finalização estruturada | determinístico + **simulado** |
+| Verificação tabular por células, executor (pré-checagem de sintaxe, limite de saída, variáveis existentes) | determinístico |
+| Títulos de tabela do Docling | **dependência real** (docling-core 2.109 num venv isolado, sem converter PDF) |
+| Detecção de porta / instância | **dependência real** (uvicorn real) |
+| Embeddings: cobertura, geração posterior, falha tolerada, resolução "auto" | determinístico (embedder falso; nenhum Ollama real) |
+| Benchmark: validação, exploratórios, repetições, consistência, configuração, suíte geral, diagnóstico | determinístico + **simulado**; interface conferida no Chromium com motor roteirizado |
+| Inteligência com modelo real | **não executado** (não há Ollama nem GPU aqui). Nada nesta sessão está validado com modelo real |
+
+Testes: **73/73** aprovados (Linux, Python 3.13, sem Docling, sem Ollama). `.bat` revisados por leitura (não
+executados: não há Windows aqui).
+
+### Próxima tarefa prioritária
+No Windows: `UPDATE.bat` (ou pull) → confirmar `SETUP`/testes sem falhas → `START.bat` → em "Busca semântica",
+gerar embeddings do livro → rodar `COMPARAR_MODELOS.bat qwen3.5:9b 2` (suítes controlada e geral, 2 repetições) →
+preencher `real_cases.json` com termos reais do livro (sem "PREENCHA") e rodar a suíte real ×2 → refazer as seis
+perguntas do chat → enviar os ZIPs. A próxima sessão analisa as falhas pela etapa indicada no diagnóstico.
+
+### Sessão 5 — alterações
+- **Contexto** (`engines/smolagents_engine.py`): `_ObservedModel.fit` ajusta as mensagens a `(janela − reserva) × 0,92`
+  com estimativa calibrada pelo `prompt_eval_count`; compacta primeiro observações antigas, depois recentes, depois
+  pensamentos antigos, sempre mantendo os ids citáveis (`d1:c536`, `t7`); eventos `model` com tokens estimados,
+  compactação, tokens reais e `truncated`; relatório por execução (`EngineOutput.context`).
+- **Laço**: `core/contracts.py` ganha `Advice`, `RunMonitor` e `ReasoningEngine.run(..., monitor=None)` (opcional,
+  compatível); `EngineOutput.finalization` e `context`. **Justificativa:** o motor precisa de um ponto neutro para
+  aceitar orientação de processo e pedir síntese, sem que o núcleo conheça o smolagents. `cognition/monitor.py`
+  (novo) implementa o monitor só com sinais estruturais (ids novos, saída nova, mensagens de erro, contagens).
+- **Ferramentas** (`cognition/tools.py`): resultados compactos (`chunk_id`, `page`, `section`, `text`), trechos já
+  vistos abreviados, tabelas resumidas com indicação de `load_table`, `outline()` (seções do documento com páginas),
+  limites de `k` e de contexto.
+- **Verificação** (`cognition/answer.py`): citação por células de uma linha de tabela; `render_details` separa a
+  resposta natural dos detalhes técnicos. `cognition/critic.py`: recebe o código executado; vereditos normalizados.
+- **Instruções** (`cognition/brain.py`): plano no primeiro passo, conhecido/faltante a cada passo, cobrir todos os
+  candidatos, não expandir siglas não definidas, validar fórmulas, imprimir só o necessário, checar resultado vazio,
+  citar tabela por células. Nenhuma regra de domínio, pergunta ou documento.
+- **Executor** (`sandbox/`): pré-checagem `ast.parse` (aviso "código parece cortado"), saída limitada ao modelo com
+  histórico completo, variáveis existentes informadas nos erros.
+- **Recuperação** (`cognition/store.py`, `cli.py`): busca semântica com cache numpy; embeddings "auto"; cobertura e
+  geração posterior (`/api/embeddings`).
+- **Benchmark** (`evaluation.py`, `diagnostics.py`, `evals/`): validação de casos (rejeita "PREENCHA", grupos
+  vazios, tipos desconhecidos, ids repetidos); casos exploratórios (rodam, não pontuam); `repeat` com consistência
+  (concordância de acerto e de verificação, similaridade das respostas); configuração completa em `status.json`
+  (modelos, num_ctx, temperatura, passos, PDF, embeddings, versões, Ollama, commit); linhas com resposta completa,
+  finalização, pico de contexto, compactações, truncamentos, fontes e ferramentas; etapas novas `contexto`,
+  `planejamento` e `finalizacao`; resultado errado sem sinal suficiente = `indeterminada` (não mais `compreensao`
+  por padrão); suíte **geral** (`cases_geral.json` + `make_fixtures.main_geral`: calibração com sigla definida,
+  cronograma com dependências, otimização sob orçamento em que a escolha gulosa erra, média ponderada, dados
+  sujos, investigação entre documentos, ausência, 2 exploratórios) com gabaritos conferidos por cálculo
+  independente num teste; `run_eval.py --suite --repeat --base` pula modelos não instalados; `COMPARAR_MODELOS.bat`.
+- **Infraestrutura**: `conftest.py`, `UPDATE.bat`, `brainlab.env(.example)`, START com `brainlab.env` e detecção de
+  instância, SETUP honesto, `cryptography`, filtros de depreciação, `BRAINLAB_PDF_ENGINE`, `BRAINLAB_EXTRA_STEPS`.
+- **Interface**: resposta natural + "fontes, tipos de afirmação e verificação" recolhível; pico de tokens/janela,
+  compactações, truncamentos e motivo da síntese; painel de busca semântica; suíte geral, repetições, "—" para
+  exploratórios e tabela de consistência no benchmark.
+- Testes novos: `tests/test_session5.py` (11) e `tests/test_session5_bench.py` (10).
+
+### Limitações (sessão 5)
+- Nenhuma melhoria cognitiva foi medida com modelo real. A estimativa de tokens antes da primeira chamada usa
+  ~3,5 caracteres por token até ser calibrada pela resposta do Ollama.
+- A compactação descarta texto de observações antigas: se o modelo precisar de um trecho antigo, deve relê-lo
+  (os ids são preservados para isso).
+- A comparação qwen3.5:9b × qwen3:14b × qwen2.5-coder:14b está **preparada**, não executada; nenhum modelo é
+  instalado automaticamente.
+- A similaridade entre respostas (difflib) mede estabilidade textual, não equivalência semântica.
+- O diagnóstico por etapas continua sendo uma heurística declarada sobre o registro.
+
+## Estado anterior (sessão 4 — 02/12/2026)
+
+Primeira execução real no Windows (relato do usuário): Ollama, Qwen3.5:9b, RTX 5060 Ti 16 GB e Docling detectados
+corretamente. Problemas relatados e **causas encontradas no código** (leitura + reprodução aqui, sem Windows):
+
+| Sintoma relatado | Causa raiz | Correção |
+|---|---|---|
+| Importação de PDF parada em "Processando…" | `POST /api/docs` era `async` e chamava `store.add_file` **de forma síncrona dentro do laço de eventos** e **dentro da trava global de inferência**: o servidor inteiro congelava durante o Docling; não havia nenhum progresso emitido | importação vira operação em segundo plano (`?background=true`), fora da trava da GPU, com trava própria, progresso por etapa/lote, tempo decorrido e cancelamento; registro persistente na tabela `imports` |
+| Avisos do RapidOCR de "resultado vazio" | Docling rodava com OCR em **todas** as páginas (padrão), inclusive as que já têm texto | camada de texto medida por página (pypdf); conversão em lotes de 8 páginas com `page_range`; **OCR só nos lotes com página sem texto** (o Docling preserva o texto nativo das demais áreas); logger do RapidOCR em ERROR; queda para pdfplumber por lote com aviso; aviso explícito de páginas sem texto quando não há OCR |
+| Pergunta enviada antes do documento existir | nada verificava disponibilidade | `/api/ask` responde 409 com mensagem clara se há importação em andamento, se não há documentos ou se a fonte escolhida não existe; botão Enviar desabilitado com o motivo; documentos mostram "disponível" |
+| Chat parado em "Investigando…" | a chamada ao modelo (minutos) não emitia eventos; a interface só mostrava o último evento | eventos ao vivo: modelo (início, tokens gerados, fim com tempo/tokens), execução de código (início/fim/erro), ferramentas com argumentos, passos, verificação, espera pela GPU; linha do tempo com cronômetro e botão cancelar |
+| Não foi possível baixar a análise do benchmark | não existia endpoint de download (a interface só mostrava o caminho da pasta) e os relatórios só eram gravados **no fim** | relatório MD/JSON + `status.json` gravados (atomicamente) **após cada caso**; botões Markdown / JSON / ZIP; histórico de avaliações; interrompidas aparecem como "interrompida" com os resultados parciais |
+
+| Item | Estado |
+|---|---|
+| Base SQLite: conexão por thread + WAL + busy_timeout; gravação de documento numa única transação com rollback (sem documento ou CSV pela metade); migração automática (`warnings`, `stats`) | ✅ testado (falha simulada no meio da gravação; leituras concorrentes durante importação) |
+| Importação: etapas (analisando camada de texto → extraindo lote a lote → indexando → embeddings), fração, tempo, cancelamento, avisos por documento; importações interrompidas por queda do servidor marcadas na reinicialização | ✅ testado (Docling **simulado** para a política de OCR) |
+| Cancelamento cooperativo (`cancel` opcional no contrato `ReasoningEngine.run`): antes de cada chamada ao modelo, durante o streaming do Ollama, antes de cada ferramenta, durante a execução de código (o processo-filho é encerrado) e entre casos do benchmark | ✅ testado (motor roteirizado, Ollama falso em streaming, executor real) |
+| Benchmark: progresso por pergunta e modelo (índice/total, matriz modelo × caso, atividade atual), persistência incremental, cancelamento preservando o parcial, histórico, downloads MD/JSON/ZIP | ✅ testado + fluxo completo no Chromium com motor roteirizado |
+| Testes | **52/52** (determinísticos + simulados). Modelo real: ainda **não executado por mim** (não há Ollama/GPU aqui) |
+| Arquitetura cognitiva (instruções, ferramentas, verificação, laço) | **inalterada** (sem evidência de falha cognitiva; os problemas eram de infraestrutura) |
+
+### Próxima tarefa prioritária
+No Windows: `START.bat` → importar o PDF real (acompanhar etapas/tempo; conferir avisos de páginas sem texto) →
+benchmark controlado com Qwen3.5:9b → benchmark real com os 2 casos históricos → baixar o ZIP da avaliação e o
+diagnóstico completo e enviá-los. A próxima sessão corrige as falhas pela etapa indicada (nunca com regras
+específicas).
+
+### Sessão 4 — alterações
+- `cognition/ingest.py`: pipeline de PDF em lotes com OCR sob demanda, progresso (`progress(etapa, fração, detalhe)`),
+  cancelamento (`ImportCancelled`), `warnings`/`stats` no `ParsedDocument`; aviso de carregamento inicial do Docling.
+- `cognition/store.py`: conexões por thread (WAL), transação atômica com limpeza de CSV, tabela `imports`
+  (fila/processando/disponível/erro/cancelada/interrompida, etapa, progresso, job), `add_file(progress, cancel)`.
+- `core/contracts.py`: `CancelToken`, `OperationCancelled`; `ReasoningEngine.run(..., cancel=None)` (opcional,
+  compatível). **Justificativa:** cancelar operações demoradas exige que o motor pare entre etapas; sem isso o
+  usuário só pode matar o servidor.
+- `engines/smolagents_engine.py`: modelo observado (eventos de início/tokens/fim, sem alterar prompt nem resposta),
+  cancelamento em ferramentas e passos (`agent.interrupt`). `sandbox/executor.py`: espera em fatias de 0,25 s com
+  cancelamento e eventos `exec`. `shared/llm.py`: streaming cancelável do Ollama **somente quando há ganchos**
+  (sem ganchos o pedido continua idêntico ao anterior, `stream: false`).
+- `cognition/brain.py`: status `cancelled` (registro salvo). `evaluation.py`: persistência incremental atômica,
+  eventos `start/prepare/case/activity/end`, cancelamento, `history()` com detecção de interrompidas.
+- `web/app.py`: importação em segundo plano, `/api/imports`, `/api/jobs` (lista), `/api/jobs/{id}/cancel`, espera
+  informada pela trava de inferência, 409 para perguntas sem documento disponível, `/api/evals`,
+  `/api/evals/{id}`, `/report.md`, `/report.json`, `/download.zip`, limite de eventos por job, mensagens de erro.
+- `web/static/index.html`: cartões de importação (etapa, barra, tempo, cancelar, erros), estado dos documentos,
+  envio bloqueado com motivo, linha do tempo ao vivo da investigação com cancelar, progresso do benchmark
+  (barra, matriz, atividade), downloads, histórico, retomada do acompanhamento ao recarregar a página, erro claro
+  quando o servidor não responde.
+- `cli.py ingest`: progresso por etapa e avisos. `evals/run_eval.py`: progresso `[i/total]`, Ctrl+C preserva parcial.
+- `tests/test_session4.py`: 14 testes novos.
+
+### Limitações (sessão 4)
+- Nada foi executado em Windows nem com Docling/RapidOCR reais (não instalados aqui): a política "OCR só onde falta
+  texto" foi testada com Docling **simulado**; a qualidade do OCR e o tempo real por lote precisam ser medidos aí.
+- A primeira conversão do Docling carrega modelos (pode levar minutos); a interface informa, mas não há fração
+  dentro de um lote. O cancelamento de importação acontece entre lotes (até ~8 páginas de atraso).
+- O cancelamento durante a geração depende do streaming do Ollama; o crítico semântico opcional não é cancelável
+  no meio da chamada.
+- Avaliações e importações são retomadas apenas como registro (não continuam sozinhas após reiniciar o servidor).
+
+## Estado anterior (sessão 3 — 02/12/2026)
+
+| Item | Estado |
+|---|---|
+| Instalação e inicialização no Windows: `brainlab/SETUP.bat`, `brainlab/START.bat` | ✅ escritos (CRLF); **não executados num Windows real** |
+| Verificação de ambiente (`cli doctor`, `/api/health`): Python, dependências, Ollama (versão), modelos, GPU (nvidia-smi), pasta de dados | ✅ testado contra Ollama falso |
+| Modelos: usa os instalados (padrão ausente → primeiro instalado); instalação opcional pela interface (`/api/pull`) | ✅ testado contra Ollama falso |
+| Benchmark pela interface: suíte controlada ou **real** (documentos importados + casos JSON editáveis) | ✅ testado com motor roteirizado |
+| Diagnóstico por etapa (`diagnostics.py`): modelo → ferramentas → execução → extração → recuperação → compreensão → verificação | ✅ 9 testes |
+| Exportação de diagnóstico completo (ZIP: ambiente, registros, relatórios, resumo de falhas, aviso de privacidade) | ✅ testado |
+| `CLAUDE.md` com diretrizes permanentes | ✅ |
+| Testes | **38/38** (determinísticos + simulados). Modelo real: **ainda nunca executado** |
+| Arquitetura e competências | inalteradas nesta sessão (por decisão) |
+
+### Próxima tarefa prioritária
+No Windows: `SETUP.bat` → `START.bat` → benchmark controlado com os modelos disponíveis → importar o livro real →
+benchmark real com os 2 casos históricos → **Exportar diagnóstico** e enviar o ZIP. A próxima sessão parte desse ZIP
+para corrigir falhas na etapa indicada (nunca com regras específicas).
+
+### Sessão 3 — alterações
+- Novos: `brainlab/SETUP.bat`, `brainlab/START.bat`, `brainlab/.gitattributes`, `campanario_lab/diagnostics.py`,
+  `campanario_lab/shared/health.py`, `tests/test_session3.py`, `CLAUDE.md`.
+- Alterados: `web/app.py` (health, pull, cases, diagnosis, benchmark real, ZIP completo, busca de registros do
+  benchmark), `web/static/index.html` (painel de ambiente, instalação de modelo, benchmark real, aba Diagnóstico),
+  `evaluation.py` (base atual, diagnóstico e etapa da falha por caso, falhas por etapa no relatório, fábrica
+  injetável), `cognition/store.py` (`contains`), `cli.py` (`doctor`, `web --open`).
+- Limitações: os .bat não foram executados em Windows (não há Windows neste ambiente); o diagnóstico é uma
+  heurística sobre o registro e depende do gabarito para separar extração, recuperação e compreensão; o Docling
+  continua não testado; o processo-filho do sandbox não tem limite de memória no Windows.
+
+## Estado anterior (sessão 2)
+
+
+| Item | Estado |
+|---|---|
+| Núcleo desacoplado (`core/`: ToolSpec, Risk, ReasoningEngine, RunEvent, EvidenceLedger) | ✅ (teste garante que core/cognition não importam smolagents) |
+| Motor: smolagents CodeAgent atrás de `ReasoningEngine` (`engines/`) | ✅ |
+| Execução de código em processo isolado (`sandbox/`) | ✅ testado contra 8 vetores de fuga + travamento |
+| Verificação revisada (6 tipos, bloqueio × alerta, cálculo conferido contra saídas reais) + crítico semântico opcional | ✅ determinístico; crítico ⏳ não executado com modelo real |
+| Seleção de modelos (`shared/models.py`: instalados, VRAM via /api/ps, perfis) | ✅ (sem Ollama aqui: lista vazia, testado) |
+| Escopo de fontes selecionáveis | ✅ testado |
+| Interface web do laboratório (`brainlab web`) | ✅ testada com motor roteirizado + captura de tela |
+| Avaliação multi-modelo (12 casos controlados + modelo para casos reais) | ✅ pronta; **nunca executada com modelo real** |
+| Testes | **27/27** (determinísticos + simulados) |
+| Execution/Perception/Communication, memória, personas, Auto Forge | ⏳ só arquitetura (de propósito) |
+
+### Próxima tarefa (sessão 2)
+**Rodar a avaliação com modelos reais no Windows** (VALIDATION_PROTOCOL §5) e enviar `report.md` + diagnóstico ZIP.
+Sem isso, nenhuma afirmação sobre a inteligência do sistema é sustentável.
+
+---
+
+## Sessão 2 — revisão crítica e consolidação
+
+### Autocrítica da sessão 1 (o que estava errado ou frágil)
+| Problema | Evidência | Correção |
+|---|---|---|
+| **Executor inseguro**: o código gerado lia e gravava qualquer arquivo via `pandas.read_csv`/`to_csv`/`numpy.loadtxt` | probe reproduzido (leitura de /etc/hostname, gravação em /tmp) | `SubprocessExecutor`: processo-filho, RPC, E/S e rede bloqueadas, numpy fora, rlimits (Linux), kill por timeout |
+| Timeout não interrompia o código (thread) | documentação do smolagents + teste | kill do processo; estado reconstituído |
+| Acoplamento: ferramentas eram subclasses de `smolagents.Tool`; a verificação lia a memória do smolagents | leitura do código | `ToolSpec` neutro + adaptador; a verificação recebe observações via contrato |
+| Verificação exigia fonte em toda inferência; "computed" aceitava qualquer código executado | revisão | inferência apoiada em `basis` + `reasoning`; `computed` exige que o número tenha aparecido nas saídas; `estimate` adicionado; alertas não bloqueiam; resposta com pendência entregue marcada |
+| Descarte apressado de AnythingLLM/Open WebUI/Khoj | revisão | reavaliados como fontes de componentes (TECHNOLOGY_MAP) |
+| Avaliação estreita (8 casos), sem ambiguidade, injeção ou planejamento | revisão | 12 casos + multi-modelo + recursos + suíte real |
+
+### Respostas às perguntas de revisão
+- **O smolagents é a melhor fundação?** Como *implementação do laço*, é a melhor opção avaliada para análise de
+  dados (código > JSON para compor operações). Como *fundação do sistema*, não: a fundação são os contratos do
+  núcleo. Decisão: o smolagents fica como motor substituível.
+- **Dependência do modelo:** alta. O modelo precisa gerar Python, seguir o formato e decidir. Isso é inerente a
+  qualquer sistema que "pensa" com um LLM; a mitigação é medir (avaliação multi-modelo) e manter um motor
+  alternativo como plano B.
+- **Raciocínio complexo / planejamento:** o laço permite. O limite prático é o contexto (16k em local). Desenho:
+  subtarefas com contexto próprio usando o mesmo motor (ARCHITECTURE §6).
+- **Generalização:** nenhuma regra depende do domínio. Só será comprovada com modelo real + documentos inéditos.
+- **Risco de repetir o legado:** existe se voltarmos a corrigir falhas com regras específicas. Proibido no núcleo
+  (ver os riscos no ROADMAP).
+
+### Projetos inspecionados nesta sessão
+Código lido: Khoj (laço de pesquisa, sandbox de código externo), mem0 (ADD/UPDATE/DELETE/NONE), Graphiti (validade
+temporal), GPT Researcher (planejar → subperguntas → relatório), smolagents (executores, limites). Detalhes e níveis
+de evidência em TECHNOLOGY_MAP.md.
+
+### Medições
+- Prompt do agente: ~3,2 mil tokens no 1º passo, +300 a 500 por passo (modelo roteirizado, estimativa de 4
+  caracteres por token).
+- Sandbox: arranque do processo-filho ~0,6 s; travamento encerrado no tempo configurado; recuperação automática.
+
+### Limitações conhecidas (novas)
+- No Windows não há limite de memória/CPU do processo-filho (só timeout). Para escrita/execução geral será
+  necessário Docker/WSL2 ou Job Objects.
+- Multiprocessing `spawn`: scripts próprios que usem o motor precisam de `if __name__ == "__main__":` (a CLI e o
+  servidor já cumprem).
+- O crítico semântico e o caso de injeção ainda não foram exercitados com modelo real.
+- A interface não tem autenticação: escuta só em 127.0.0.1.
+
+---
+
+# Histórico — Sessão 1
+
+## 1. Auditoria do legado (R3.23)
+
+Escopo lido: documento de conceito V3.1, `AUDIT_PROGRESS.md`, CHANGELOGs, fluxo `chat/service.py::stream_turn`,
+`chat/document_intent.py`, `utilities/table_analysis.py`, `model/`. 196 arquivos Python, ~34 mil linhas.
+O ZIP enviado é idêntico ao repositório (exceto artefatos de build Android).
+
+### Causa-raiz (comprovada por leitura de código)
+**O modelo de linguagem nunca trabalhou com os dados. Ele só redigia o texto final.**
+
+1. `ModelRequest` (`model/protocol.py`) não tem ferramentas; o adaptador Ollama só faz streaming de texto.
+   O modelo não pode pedir mais evidências, ler a página vizinha, carregar uma tabela, calcular ou tentar de novo.
+2. Toda a "compreensão" fica em heurísticas antes do modelo: `stream_turn` decide o caminho com regex
+   (`document_request`, `implicit_document_request`, `web_intent.decide`, `_NO_WEB`, `_QUESTION`,
+   `is_data_request`, `standalone_wake_target`, `capability_router.plan`). 15 módulos usam `re.compile`
+   para intenção/roteamento.
+3. A análise foi codificada à mão: `table_analysis.py` tem um dicionário de adjetivos
+   (`'forte' -> ('forca','max')`, 7 temas), e `investigation.py` tem 6 estratégias fixas.
+4. Consequência, e isso explica os **dois** sintomas:
+   - quando a heurística não reconhece a pergunta → o modelo responde com o que já sabe → **invenção**
+     (caso do Ocultista; achado #6 do AUDIT: `model_calls=1`, resposta inventada);
+   - quando reconhece, mas não sabe analisar → o portão de evidência bloqueia → **recusa**
+     (caso da "arma mais forte": `compare_items` → "0 itens comparáveis" → `DocumentLookupFailure`).
+   Cada correção (R3.16 → R3.23) acrescentou mais um caso especial. Isso não generaliza para documentos inéditos.
+
+### Outros problemas comprovados
+- `chat/service.py` tem 1741 linhas; um único turno passa por wake word, web, ZIM, documento, dados, cérebros,
+  guarda, auditoria e personas. É difícil saber qual camada produziu uma resposta.
+- Validação com modelos simulados: 23 arquivos de teste usam `FakeModelProvider`. O próprio AUDIT declara que
+  nunca houve medição com Ollama real nem com o livro real.
+- O escopo cresceu (Ren'Py factory, mapas, Android, voz) antes do núcleo factual ser validado.
+
+### Hipóteses verificadas e descartadas
+- *Truncamento por `num_ctx`*: o adaptador legado envia `num_ctx` quando `model_context_window` está
+  configurado (`config.py:148`). Não é a causa provável; o Brain Lab envia esse valor sempre.
+
+### Hipóteses NÃO verificadas (dependem do PDF real)
+- O PDF real de Ordem Paranormal pode ter tabelas como imagem ou com um layout que `pypdf` desmonta.
+  O legado extraía só texto (`pypdf`). Para testar, ingerir o livro com Docling no Brain Lab (`brainlab docs`)
+  e conferir se a tabela de progressão aparece estruturada.
+
+### Inventário (destino no novo sistema)
+| Componente legado | Classificação | Destino |
+|---|---|---|
+| Roteamento por regex (`document_intent`, `web_intent`, `data_intent`, `agents/router`) | introduz o problema | **descartar** da cognição (no máximo um atalho opcional para comandos como `/pesquisar`) |
+| `table_analysis.py` / `investigation.py` (estratégias fixas) | parcial, não generaliza | **substituído** por pandas + agente; a ideia de tabelas tipadas continua |
+| Busca FTS5/BM25 com stemming leve | funciona | **reimplementado** de forma compacta em `brainlab/.../store.py` |
+| `action_claims.py`, `chat/trace.py` | boa ideia | conceito reaproveitado: ledger de evidências + registro JSON por execução |
+| Adaptador Ollama (`think` no nível superior, `num_ctx`) | funciona | conhecimento reaproveitado em `shared/llm.py` |
+| Kiwix/ZIM (Wikipedia offline), Meilisearch, SearXNG | não auditados a fundo | **futuras ferramentas** do Cognition Brain (busca externa/offline) |
+| Voz, mapas, Android, Field PWA, Ren'Py | fora do núcleo | Perception/Communication/Apps; reavaliar depois das fases 1–3 |
+| Agentes Morgana/Todd (`agents/`) | personas | fase 6; o núcleo não depende delas |
+
+---
+
+## 2. Open source: por que se reconstruía tudo e o que reutilizar
+
+**Diagnóstico:** o legado tentou *imitar resultados* dos projetos externos (busca, citações, guardas) com
+código próprio, sem adotar o princípio comum a todos eles: **o LLM opera num laço com ferramentas**
+(raciocinar → agir → observar → repetir). Faltando esse laço, cada competência exigia mais código especial.
+
+Análise por arquitetura (baseada na documentação pública e no conhecimento dos projetos; a engenharia reversa em
+código-fonte nesta sessão foi feita **só no smolagents**, instalado e inspecionado):
+
+| Projeto | Licença | O que faz bem | Decisão |
+|---|---|---|---|
+| **smolagents** (HF) | Apache-2.0 | CodeAgent: o modelo age escrevendo Python que chama ferramentas e manipula dados; interpretador AST restrito; `final_answer_checks`; memória de passos | **ADOTADO como motor** do Cognition Brain |
+| **Docling** (IBM) | MIT | layout de PDF, tabelas estruturadas (TableFormer), OCR, DOCX/PPTX/HTML | **ADOTADO** como extrator preferencial (opcional; baixa modelos na 1ª execução) |
+| **pdfplumber** | MIT | tabelas em PDF digital, leve | **ADOTADO** como alternativa quando o Docling não está instalado |
+| Pydantic AI | MIT | saída tipada, ferramentas tipadas | não adotado agora (pydantic já valida o contrato); candidato se trocarmos o laço para tool-calling JSON |
+| GPT Researcher | Apache-2.0 | planejador → subperguntas → pesquisa paralela → relatório | **referência** para a ferramenta de pesquisa web (próximas etapas) |
+| Open Interpreter / OpenHands | AGPL-3.0 / MIT | execução de código, agente de engenharia em sandbox | referência para o Execution Brain e o Auto Forge (OpenHands: sandbox Docker + edição + testes) |
+| RAGFlow | Apache-2.0 | "deep document understanding", chunking por template | pesado (Docker, ES/Infinity); ideia já coberta pelo Docling |
+| AnythingLLM / Open WebUI / Khoj | MIT / BSD-3* / AGPL-3.0 | produtos completos (UI + RAG + agentes) | não usar como núcleo: o RAG deles é "recupera trechos → responde" de uma só vez, que é justamente o padrão que falhou. Open WebUI pode servir de **interface** futura via API |
+
+\* Open WebUI tem cláusula de marca nas versões recentes; confira antes de redistribuir.
+
+---
+
+## 3. Arquitetura do Brain Lab
+
+```
+brainlab/
+  campanario_lab/
+    shared/        infraestrutura comum aos 4 cérebros: config, adaptadores de modelo (Ollama nativo)
+    cognition/
+      ingest.py    PDF(Docling→pdfplumber) DOCX XLSX CSV MD → blocos de texto + TABELAS (DataFrame)
+      store.py     SQLite: trechos (FTS5 sem acentos) + tabelas (CSV) + embeddings opcionais; busca híbrida RRF
+      tools.py     ferramentas reais do agente + EvidenceLedger (tudo que foi lido de fato)
+      answer.py    contrato epistêmico + verificação mecânica
+      brain.py     CodeAgent (smolagents) + instruções de método + registro JSON por execução
+    cli.py         ingest | docs | ask | check
+  evals/           fixtures inéditas geradas + 8 casos + run_eval.py (modelo real)
+  tests/           testes sem LLM (mecânica, não inteligência)
+```
+
+**Fluxo de uma pergunta:** pergunta → CodeAgent decide (sem regex) → `list_documents`/`list_tables`/
+`search_documents`/`read_context`/`read_page`/`load_table` → código pandas executado de verdade → observações →
+novas buscas ou cálculos, se necessário → `final_answer(dict)` → **verificação**:
+- `documented` exige fonte **lida nesta execução** e `quote` literal presente nela;
+- `computed` exige código executado sem erro;
+- `inferred` exige fontes; `hypothesis`/`unknown` são permitidos;
+- responder só "desconhecido" sem ≥2 buscas ou sem carregar tabela é **rejeitado** (contra a recusa preguiçosa).
+Se a verificação reprovar, o erro volta ao agente, que corrige (testado). Se o limite de passos acabar, a resposta
+sai marcada como `[NAO VERIFICADO]`.
+
+**Decisões técnicas**
+- *CodeAgent em vez de tool-calling JSON*: analisar dados exige compor operações (filtrar, converter notação,
+  ordenar). Em código isso é natural; em JSON exigiria uma ferramenta para cada operação, e voltaríamos às
+  heurísticas.
+- *API nativa `/api/chat` do Ollama* (adaptador próprio de cerca de 40 linhas) em vez do endpoint compatível com
+  OpenAI: só a nativa aceita `num_ctx`. Sem isso, o Ollama corta o prompt sem avisar.
+- *Nenhum classificador de intenção.* Palavras funcionais (stopwords) só ajudam o BM25.
+- *Personas ausentes por construção*: as instruções são neutras; uma persona futura só mudará a expressão da
+  resposta já verificada.
+- *Preparado para o Auto Forge*: o registro JSON de cada execução (código, observações, erros, ferramentas) e os
+  evals reprodutíveis formam a base para comparar uma versão com a anterior.
+
+**Dependências:** smolagents 1.26, pandas, openpyxl, python-docx, pypdf, pdfplumber, httpx, pydantic;
+opcional: docling. Dev: pytest, reportlab. Modelo: Ollama (`qwen3:14b` sugerido para 16 GB; alternativa
+`qwen2.5-coder:14b`); embeddings opcionais `nomic-embed-text` ou `bge-m3`.
+
+---
+
+## 4. Resultados de testes (sessão 1, Linux, Python 3.12, sem GPU/Ollama)
+
+`python -m pytest -q` → **9 passed**
+- ingestão real de PDF (pdfplumber), DOCX, XLSX e MD com tabelas como DataFrames (colunas e linhas conferidas);
+- deduplicação por hash; busca sem acento e com flexão;
+- ferramentas registram evidências; a verificação rejeita fonte não lida, citação inventada, "desconhecido" sem
+  investigação e `computed` sem código;
+- laço completo com `ScriptedModel`: list_tables → load_table → cálculo pandas executado → resposta com fonte falsa
+  **rejeitada** → corrigida → `status=ok`;
+- contrato HTTP do adaptador Ollama contra um servidor falso (`num_ctx`, `stop`, papéis).
+
+**Não validado:** competência com modelo real (este ambiente não tem acesso a ollama.com nem a huggingface.co);
+o caminho Docling (não instalável aqui: torch + modelos do HF); embeddings.
+
+---
+
+## 5. Limitações conhecidas
+- O executor local do smolagents restringe imports e operações, mas **não é um sandbox de SO**. Ele serve para
+  analisar dados no Lab. Executar código arbitrário (Execution Brain) exige um sandbox de verdade (Docker/WSL ou
+  processo isolado).
+- pdfplumber: o texto de cada página fica antes das tabelas da página (a ordem fina se perde) e tabelas sem bordas
+  podem não ser detectadas. Docling resolve melhor.
+- PDFs escaneados exigem Docling com OCR.
+- Busca semântica: implementada, mas não medida. Cosseno em Python puro (adequado até dezenas de milhares de
+  trechos).
+- Ainda não há memória persistente nem pesquisa web no Cognition Brain.
+
+---
+
+## 6. Próxima tarefa prioritária
+1. **No Windows:** `powershell -ExecutionPolicy Bypass -File brainlab\scripts\setup_windows.ps1 -Docling`
+   e depois `python evals\run_eval.py`. Envie `report.md` e os JSON de `lab_data/evals/<data>/runs/`
+   dos casos que falharem.
+2. Ingerir o **livro real** (`brainlab ingest livro.pdf`, depois `brainlab docs`) e fazer as duas perguntas
+   históricas (o que o Ocultista recebe com 20% de NEX; qual a arma mais forte). Comparar com o legado.
+3. Com base nos resultados: ajustar as instruções e as ferramentas (não o roteamento), testar 2 modelos
+   (qwen3:14b × qwen2.5-coder:14b) e ligar os embeddings se a cobertura da busca for baixa.
+4. Depois: ferramenta de pesquisa web/offline (SearXNG / Kiwix) com o mesmo ledger; memória persistente;
+   e então o Execution Brain com sandbox real.

@@ -134,8 +134,9 @@ def build_tools(store: KnowledgeStore, ledger: EvidenceLedger,
         ToolSpec("list_documents", "Lista os documentos disponiveis: id, nome, paginas, numero de trechos e de "
                  "tabelas.", {}, "array", list_documents),
         ToolSpec("outline", "Sumario: secoes/titulos na ordem do documento, com pagina inicial e first_chunk "
-                 "(use read_context(first_chunk, after=N) para ler a secao). query filtra titulos por termos. Bom "
-                 "para perguntas sobre listas, capitulos, categorias e para achar onde um assunto e definido.",
+                 "(use read_context(first_chunk, after=N) para ler a secao). query: devolve as secoes cujo titulo, "
+                 "tabelas ou texto contem os termos, das mais relevantes para as menos (match='titulo'|'conteudo'). "
+                 "Bom para listas, capitulos, categorias e para achar onde um assunto e definido.",
                  {"doc_id": {"type": "integer", "description": "documento (opcional)", "nullable": True},
                   "query": {"type": "string", "description": "termos para filtrar titulos (opcional)",
                             "nullable": True}}, "array", outline),
@@ -154,7 +155,8 @@ def build_tools(store: KnowledgeStore, ledger: EvidenceLedger,
                   "before": {"type": "integer", "description": "trechos anteriores (padrao 1)", **opt},
                   "after": {"type": "integer", "description": "trechos posteriores (padrao 2)", **opt}},
                  "array", read_context),
-        ToolSpec("read_page", "Le todos os trechos de uma pagina (doc_id, page).",
+        ToolSpec("read_page", "Le todos os trechos de uma pagina (doc_id, page). Documentos sem paginas (DOCX, MD, "
+                 "planilhas): page=1 devolve o inicio do documento; para o resto use search_documents/read_context.",
                  {"doc_id": {"type": "integer", "description": "id do documento"},
                   "page": {"type": "integer", "description": "numero da pagina"}}, "array", read_page),
         ToolSpec("list_tables", "Lista tabelas estruturadas: id, doc, page, title, columns, n_rows.",

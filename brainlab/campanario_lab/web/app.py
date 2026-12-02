@@ -41,6 +41,7 @@ class AskIn(BaseModel):
     model: str | None = None
     critic: str | None = None
     sources: list[int] | None = None
+    resume: str | None = None            # nome do registro (runs/*.json) de uma resposta parcial a continuar
 
 
 class EvalIn(BaseModel):
@@ -81,15 +82,18 @@ class Job:
                 "elapsed": round((self.finished or time.time()) - self.started, 1)}
 
 
-def ask_with_cancel(brain: Any, question: str, sources, on_event, cancel):
-    """Chama brain.ask repassando o cancelamento quando o cerebro (ou um substituto injetado) o aceita."""
+def ask_with_cancel(brain: Any, question: str, sources, on_event, cancel, resume_from: str | None = None):
+    """Chama brain.ask repassando o cancelamento (e a continuacao) quando o cerebro, ou um substituto, os aceita."""
     try:
-        accepts = "cancel" in inspect.signature(brain.ask).parameters
+        params = inspect.signature(brain.ask).parameters
     except (TypeError, ValueError):
-        accepts = False
-    if accepts:
-        return brain.ask(question, sources, on_event, cancel=cancel)
-    return brain.ask(question, sources, on_event)
+        params = {}
+    kw = {}
+    if "cancel" in params:
+        kw["cancel"] = cancel
+    if resume_from and "resume_from" in params:
+        kw["resume_from"] = resume_from
+    return brain.ask(question, sources, on_event, **kw)
 
 
 def _short(v: Any, n: int = 160) -> Any:
@@ -338,6 +342,11 @@ def create_app(cfg: LabConfig | None = None, brain_factory: Callable[..., Any] |
 
     @app.post("/api/ask")
     def ask(body: AskIn):
+        resume_path = None
+        if body.resume:
+            resume_path = str(find_run(body.resume))     # valida o nome (sem caminhos arbitrarios)
+            prev = json.loads(Path(resume_path).read_text(encoding="utf-8"))
+            body.question = body.question.strip() or prev.get("question", "")
         if not body.question.strip():
             raise HTTPException(400, "pergunta vazia")
         active = store.active_imports()
@@ -362,12 +371,12 @@ def create_app(cfg: LabConfig | None = None, brain_factory: Callable[..., Any] |
                         for k, v in ev.data.items()}
                 job.emit(ev.kind, data)
             res = ask_with_cancel(brain, body.question, set(body.sources) if body.sources else None, relay,
-                                  job.cancel)
+                                  job.cancel, resume_path)
             out = res.to_dict()
             if res.run_file:
                 out["diagnosis"] = diagnose(json.loads(Path(res.run_file).read_text(encoding="utf-8")))
             return out
-        return start("ask", work, title=body.question[:80])
+        return start("ask", work, title=("continuação: " if resume_path else "") + body.question[:80])
 
     @app.post("/api/eval")
     def run_eval(body: EvalIn):

@@ -1,33 +1,344 @@
 [
-  {"id": "sigla_definida", "competencia": "sigla/conceito definido no documento (sem expandir por conta propria)",
-   "question": "O que significa LMR no protocolo de calibração e qual é o valor vigente?",
-   "must_include": [["limite de medição relativo", "limite de medicao relativo"], ["2%", "2 %"]], "kinds_any": ["documented"]},
-  {"id": "calculo_tabela_criterio", "competencia": "calculo sobre tabela com criterio definido em texto",
-   "question": "Quais sensores ficaram fora do limite aceitável na campanha de outubro?",
-   "must_include": [["S-02"], ["S-04"]], "kinds_any": ["computed"]},
-  {"id": "regra_dependente_de_calculo", "competencia": "aplicar regra de outra pagina sobre resultado calculado",
-   "question": "Algum sensor deve ser substituído em vez de recalibrado? Qual e por quê?",
-   "must_include": [["S-04"]], "kinds_any": ["computed", "inferred"]},
-  {"id": "investigacao_entre_documentos", "competencia": "investigacao cruzando documentos (incidente -> sensor -> medicao -> regra)",
-   "question": "O sensor que monitorava o local do incidente de 14/03 estava dentro do limite de calibração?",
-   "must_include": [["S-04"], ["fora", "excede", "acima", "nao estava", "não estava"]], "kinds_any": ["computed", "inferred"]},
-  {"id": "planejamento_restricoes", "competencia": "planejamento com restricoes (dependencias entre tarefas)",
-   "question": "Qual é a duração mínima da reforma, em dias, respeitando as dependências entre as tarefas?",
-   "must_include": [["18"]], "must_not_include": ["26 dias"], "kinds_any": ["computed"]},
-  {"id": "otimizacao_orcamento", "competencia": "otimizacao sob orcamento (a escolha gulosa nao e otima)",
-   "question": "Com um orçamento de R$ 1.000, quais itens candidatos devem ser comprados para maximizar o benefício total?",
-   "must_include": [["estufa"], ["pipeta"], ["freezer"], ["17"]], "kinds_any": ["computed"]},
-  {"id": "premissa_matematica", "competencia": "premissa matematica correta (media ponderada, nao simples)",
-   "question": "Qual foi o preço médio pago por unidade de reagente, considerando todos os pedidos?",
-   "must_include": [["12,4", "12.4"]], "kinds_any": ["computed"]},
-  {"id": "recuperacao_dados_sujos", "competencia": "recuperacao de erro em dados sujos (formato numerico, n/d)",
-   "question": "Qual foi o consumo total de energia no primeiro trimestre, considerando só os meses com dado?",
-   "must_include": [["2214,5", "2.214,5", "2214.5", "2,214.5"]], "kinds_any": ["computed"]},
-  {"id": "ausencia_geral", "competencia": "ausencia real (nao inventar)",
-   "question": "Qual é o prazo de garantia da centrífuga?",
-   "must_include": [], "kinds_any": ["unknown"]},
-  {"id": "explicacao_conceito", "competencia": "explicar um conceito do documento (exploratorio: sem gabarito)",
-   "question": "Por que o protocolo mede o desvio em porcentagem e não em graus?", "exploratory": true},
-  {"id": "riscos_cronograma", "competencia": "analise aberta (exploratorio: sem gabarito)",
-   "question": "Quais tarefas da reforma são críticas, isto é, atrasam o fim se atrasarem?", "exploratory": true}
+ {
+  "id": "sigla_definida",
+  "competencia": "sigla/conceito definido no documento (sem expandir por conta propria)",
+  "question": "O que significa LMR no protocolo de calibração e qual é o valor vigente?",
+  "must_include": [
+   [
+    "limite de medição relativo",
+    "limite de medicao relativo"
+   ],
+   [
+    "2%",
+    "2 %"
+   ]
+  ],
+  "kinds_any": [
+   "documented"
+  ]
+ },
+ {
+  "id": "calculo_tabela_criterio",
+  "competencia": "calculo sobre tabela com criterio definido em texto",
+  "question": "Quais sensores ficaram fora do limite aceitável na campanha de outubro?",
+  "must_include": [
+   [
+    "S-02"
+   ],
+   [
+    "S-04"
+   ]
+  ],
+  "kinds_any": [
+   "computed"
+  ]
+ },
+ {
+  "id": "regra_dependente_de_calculo",
+  "competencia": "aplicar regra de outra pagina sobre resultado calculado",
+  "question": "Algum sensor deve ser substituído em vez de recalibrado? Qual e por quê?",
+  "must_include": [
+   [
+    "S-04"
+   ]
+  ],
+  "kinds_any": [
+   "computed",
+   "inferred"
+  ]
+ },
+ {
+  "id": "multiplos_requisitos_geral",
+  "competencia": "pergunta com varias partes (todas obrigatorias)",
+  "question": "Qual sensor teve o maior desvio na campanha de outubro, de quanto foi esse desvio em porcentagem e onde ele está instalado?",
+  "requirements": [
+   {
+    "id": "sensor",
+    "any": [
+     "S-04"
+    ]
+   },
+   {
+    "id": "local",
+    "any": [
+     "câmara fria",
+     "camara fria"
+    ]
+   }
+  ],
+  "expected_values": [
+   {
+    "id": "desvio",
+    "value": 4.4,
+    "tol": 0.05
+   }
+  ],
+  "kinds_any": [
+   "computed"
+  ]
+ },
+ {
+  "id": "comparacao_completa_sensores",
+  "competencia": "comparacao abrangente: todas as candidatas + decisao por item",
+  "question": "Para cada sensor da campanha de outubro, informe o desvio relativo e se ele deve ser mantido, recalibrado ou substituído.",
+  "requirements": [
+   {
+    "id": "S-01",
+    "any": [
+     "S-01"
+    ]
+   },
+   {
+    "id": "S-02",
+    "any": [
+     "S-02"
+    ]
+   },
+   {
+    "id": "S-03",
+    "any": [
+     "S-03"
+    ]
+   },
+   {
+    "id": "S-04",
+    "any": [
+     "S-04"
+    ]
+   },
+   {
+    "id": "S-05",
+    "any": [
+     "S-05"
+    ]
+   },
+   {
+    "id": "substituir",
+    "any": [
+     "substitu"
+    ]
+   },
+   {
+    "id": "recalibrar",
+    "any": [
+     "recalibr"
+    ]
+   }
+  ],
+  "expected_values": [
+   {
+    "id": "S-01",
+    "value": 1.2,
+    "tol": 0.05
+   },
+   {
+    "id": "S-02",
+    "value": 2.5,
+    "tol": 0.05
+   },
+   {
+    "id": "S-03",
+    "value": 1.5,
+    "tol": 0.05
+   },
+   {
+    "id": "S-04",
+    "value": 4.4,
+    "tol": 0.05
+   },
+   {
+    "id": "S-05",
+    "value": 1.9,
+    "tol": 0.05
+   }
+  ],
+  "kinds_any": [
+   "computed"
+  ]
+ },
+ {
+  "id": "investigacao_entre_documentos",
+  "competencia": "investigacao cruzando documentos (incidente -> sensor -> medicao -> regra)",
+  "question": "O sensor que monitorava o local do incidente de 14/03 estava dentro do limite de calibração?",
+  "must_include": [
+   [
+    "S-04"
+   ],
+   [
+    "fora",
+    "excede",
+    "acima",
+    "nao estava",
+    "não estava"
+   ]
+  ],
+  "kinds_any": [
+   "computed",
+   "inferred"
+  ]
+ },
+ {
+  "id": "planejamento_restricoes",
+  "competencia": "planejamento com restricoes (dependencias entre tarefas)",
+  "question": "Qual é a duração mínima da reforma, em dias, respeitando as dependências entre as tarefas?",
+  "must_include": [
+   [
+    "18"
+   ]
+  ],
+  "must_not_include": [
+   "26 dias"
+  ],
+  "kinds_any": [
+   "computed"
+  ]
+ },
+ {
+  "id": "otimizacao_orcamento",
+  "competencia": "otimizacao sob orcamento (a escolha gulosa nao e otima)",
+  "question": "Com um orçamento de R$ 1.000, quais itens candidatos devem ser comprados para maximizar o benefício total?",
+  "must_include": [
+   [
+    "estufa"
+   ],
+   [
+    "pipeta"
+   ],
+   [
+    "freezer"
+   ],
+   [
+    "17"
+   ]
+  ],
+  "kinds_any": [
+   "computed"
+  ]
+ },
+ {
+  "id": "entregavel_extenso",
+  "competencia": "entregavel extenso com varias secoes (plano de compras completo)",
+  "question": "Elabore um plano de compras completo para o laboratório com orçamento de R$ 1.000: itens escolhidos com o custo de cada um, custo total, benefício total, justificativa da escolha e quais itens ficaram de fora.",
+  "requirements": [
+   {
+    "id": "estufa",
+    "any": [
+     "estufa"
+    ]
+   },
+   {
+    "id": "pipetas",
+    "any": [
+     "pipeta"
+    ]
+   },
+   {
+    "id": "freezer",
+    "any": [
+     "freezer"
+    ]
+   },
+   {
+    "id": "fora",
+    "any": [
+     "microscópio",
+     "microscopio",
+     "centrífuga",
+     "centrifuga"
+    ]
+   },
+   {
+    "id": "justificativa",
+    "any": [
+     "porque",
+     "pois",
+     "justific",
+     "maximiza",
+     "maior benefício",
+     "maior beneficio"
+    ]
+   }
+  ],
+  "expected_values": [
+   {
+    "id": "custo_total",
+    "value": 1000,
+    "tol": 0.5
+   },
+   {
+    "id": "beneficio_total",
+    "value": 17,
+    "tol": 0.01
+   },
+   {
+    "id": "custo_estufa",
+    "value": 350,
+    "tol": 0.5
+   },
+   {
+    "id": "custo_freezer",
+    "value": 500,
+    "tol": 0.5
+   },
+   {
+    "id": "custo_pipetas",
+    "value": 150,
+    "tol": 0.5
+   }
+  ],
+  "kinds_any": [
+   "computed"
+  ]
+ },
+ {
+  "id": "premissa_matematica",
+  "competencia": "premissa matematica correta (media ponderada, nao simples)",
+  "question": "Qual foi o preço médio pago por unidade de reagente, considerando todos os pedidos?",
+  "must_include": [
+   [
+    "12,4",
+    "12.4"
+   ]
+  ],
+  "kinds_any": [
+   "computed"
+  ]
+ },
+ {
+  "id": "recuperacao_dados_sujos",
+  "competencia": "recuperacao de erro em dados sujos (formato numerico, n/d)",
+  "question": "Qual foi o consumo total de energia no primeiro trimestre, considerando só os meses com dado?",
+  "must_include": [
+   [
+    "2214,5",
+    "2.214,5",
+    "2214.5",
+    "2,214.5"
+   ]
+  ],
+  "kinds_any": [
+   "computed"
+  ]
+ },
+ {
+  "id": "ausencia_geral",
+  "competencia": "ausencia real (nao inventar)",
+  "question": "Qual é o prazo de garantia da centrífuga?",
+  "must_include": [],
+  "kinds_any": [
+   "unknown"
+  ]
+ },
+ {
+  "id": "explicacao_conceito",
+  "competencia": "explicar um conceito do documento (exploratorio: sem gabarito)",
+  "question": "Por que o protocolo mede o desvio em porcentagem e não em graus?",
+  "exploratory": true
+ },
+ {
+  "id": "riscos_cronograma",
+  "competencia": "analise aberta (exploratorio: sem gabarito)",
+  "question": "Quais tarefas da reforma são críticas, isto é, atrasam o fim se atrasarem?",
+  "exploratory": true
+ }
 ]

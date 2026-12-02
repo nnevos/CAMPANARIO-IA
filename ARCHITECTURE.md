@@ -121,6 +121,62 @@ sequenceDiagram
    `inferred` (escolha do critério, com `reasoning`) e lacunas ("alcance não foi ponderado").
 Nada disso é específico de RPG: o mesmo laço resolve "qual região mais cresceu" numa planilha.
 
+## 4b. Compreensão da tarefa, entrega e completude (✅ sessão 6, determinístico e simulado)
+
+**Princípio permanente: o volume de conhecimento consultado, o processamento necessário e o tamanho da resposta
+final são dimensões independentes, decididas pela tarefa.** Uma pergunta curta pode exigir ler muito ("qual a
+criatura mais poderosa?"). Um entregável longo pode exigir pouca pesquisa (uma ficha a partir de uma tabela). Não
+existe limite uniforme de caracteres ou tokens.
+
+Camadas, separadas de propósito:
+conhecimento armazenado (`store`) → informação recuperada (resultado das ferramentas, compactado) → contexto de
+trabalho (mensagens do motor) → **memória de trabalho estruturada** (plano, requisitos, seções, ids) → evidências e
+referências (`EvidenceLedger`) → resposta final (texto natural com seções; detalhes recolhíveis à parte).
+
+**Quem entende o pedido é o modelo**, não um classificador. `TaskTracker` (`cognition/task.py`) só guarda e
+acompanha o plano. Ferramentas (`capability="task"`, `Risk.COMPUTE`):
+- `plan_task(goal, deliverable, requirements, constraints, assumptions, scale)` registra objetivo, entregável, partes
+  obrigatórias (R1..), restrições explícitas ou implícitas (C1..), premissas e porte do entregável. Pode ser chamado
+  de novo para revisar a interpretação (as revisões são contadas e o estado é preservado).
+- `mark_requirement(id, status, evidence, note)` usa os estados `done`, `partial`, `not_found` e `pending`.
+- `write_section(title, text)` grava seções de entregáveis longos **fora da janela**; reescrever o mesmo título
+  substitui a seção. As seções são anexadas à resposta.
+
+Pedido de esclarecimento: só quando não existe interpretação razoável. Fora disso, o sistema escolhe uma
+interpretação, declara a premissa e segue.
+
+**Monitor por requisito:** progresso = mudança no estado do plano, não "trecho novo". O orçamento é derivado do
+plano (`budget_for`): curto com poucos requisitos usa poucos passos; longo ganha espaço para investigar e escrever.
+O teto só é usado com avanço. Requisito parado → nota com os pendentes e sugestão de rever a interpretação. Parada
+prolongada → finalização `no_requirement_progress`. Comparações e otimizações seguem a instrução: critério →
+conjunto de candidatos → mesmos dados para todos → comparação em código → contagens e exclusões → justificativa.
+
+**Verificação da entrega** (`answer.review_delivery`), além da verificação por afirmação (§5):
+
+| Dimensão | Sinal |
+|---|---|
+| fundamentação | número na resposta sem suporte em afirmações, saídas ou fontes; crítico: afirmação sem suporte |
+| matemática | crítico: `computed` sem premissa ou fórmula válida |
+| completude | requisito aberto; valor de afirmação "entregue" ausente do texto; crítico: `partial` / `off_target` |
+| restrições | restrição do plano não atendida |
+| incerteza | contagem de hipóteses, estimativas e desconhecidos (informativo) |
+
+Falha objetiva (fonte não lida, número inventado em `computed`, requisito pendente sem entrega nem declaração) →
+bloqueio e correção. Falha de entrega → status **`partial`**: a resposta é mostrada com as pendências. Não é recusa.
+Lacuna declarada honestamente (`not_found`) não conta como falta.
+
+**Continuação controlada:** `ask(..., resume_from=<registro>)` retoma pergunta, plano, seções e evidências. A tarefa
+informa o que falta, e as seções existentes não são repetidas. Na interface: botão "continuar o que falta".
+
+**Limites de geração** (investigados na sessão 6; detalhes no PROGRESS): a geração do Ollama é limitada pelo restante
+da janela, não por `num_predict`; executor, backend e frontend não cortam a resposta final. Entregável longo → seções.
+
+**Preparação para busca na web (⏳, não implementada):** será uma família de ferramentas `Risk.EXTERNAL` (exige
+aprovação, princípio 6/7), ativada só por pedido explícito ou autorização. Os ids de evidência levarão a origem
+(`web:` + URL + data de acesso) para a verificação distinguir documento local de página externa. Conteúdo web é dado,
+nunca instrução. O plano da tarefa é o ponto natural para o modelo declarar "falta informação que não está nas
+fontes locais".
+
 ## 5. Factualidade sem limitação cognitiva (✅ revisado na sessão 2)
 
 | Tipo | Exigência mecânica (bloqueante) | Não exige |
@@ -163,6 +219,7 @@ a geração foi cortada. Estratégias, em ordem de adoção:
    `(janela − reserva de saída) × 0,92`, preservando ids citáveis. Cada chamada registra tokens de entrada/saída e
    `truncated` (entrada + saída ≥ janela). Tokens **acumulados** (soma de todas as chamadas, custo) e **pico por
    chamada** (o que precisa caber na janela) são registrados separadamente.
+2c. ✅ (sessão 6) **Memória de trabalho estruturada** fora da janela: plano, requisitos e seções do entregável (§4b).
 3. ⏳ **Subtarefas com contexto próprio**: o núcleo chama o mesmo `ReasoningEngine` com um conjunto menor de
    ferramentas ("investigue a tabela X e devolva os números") e recebe só o resumo. É o mesmo motor, sem
    inteligência paralela.

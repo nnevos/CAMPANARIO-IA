@@ -24,7 +24,7 @@
   .msg.user { border-left:3px solid var(--accent); } .msg.sys { border-left:3px solid var(--ok); }
   .status { font-size:12px; color:var(--muted); margin-top:6px; }
   .pill { display:inline-block; padding:1px 7px; border-radius:10px; font-size:11px; color:#fff; }
-  .ok { background:var(--ok); } .unverified { background:var(--warn); } .error { background:var(--bad); }
+  .ok { background:var(--ok); } .unverified { background:var(--warn); } .partial { background:#b7791f; } .error { background:var(--bad); }
   #composer { position:sticky; bottom:0; background:var(--bg); padding-top:8px; }
   .tabs button { background:#fff; color:var(--text); border-color:var(--line); margin:0 2px 6px 0; }
   .tabs button.on { border-color:var(--accent); color:var(--accent); }
@@ -312,11 +312,17 @@ function timeline(box, startedAt) {
   };
 }
 
-async function send() {
-  const question = $("#q").value.trim(); if (!question || $("#send").disabled) return;
+const STATUS_PT = {ok: "verificada", partial: "parcial", unverified: "não verificada", error: "erro", cancelled: "cancelada"};
+function pendingReqs(run) {   // requisitos do plano ainda pendentes/parciais (continuação controlada)
+  const st = run.delivery?.requirements || {};
+  return (run.plan?.requirements || []).filter(r => ["pending", "partial"].includes(st[r.id] || r.status));
+}
+async function send(resume) {
+  const question = resume ? "" : $("#q").value.trim();
+  if ((!question && !resume) || $("#send").disabled) return;
   const sources = [...document.querySelectorAll(".src:checked")].map(x => +x.value);
-  $("#chat").insertAdjacentHTML("beforeend", `<div class="msg user">${esc(question)}</div>`);
-  $("#q").value = ""; asking = true; updateSend();
+  $("#chat").insertAdjacentHTML("beforeend", `<div class="msg user">${resume ? "↻ continuar o que ficou pendente" : esc(question)}</div>`);
+  if (!resume) $("#q").value = ""; asking = true; updateSend();
   const box = document.createElement("div"); box.className = "msg sys"; $("#chat").append(box);
   box.innerHTML = `<div class="row" style="display:flex;gap:8px;align-items:center"><b>Investigando</b> <span class="muted el">0s</span>
     <button class="small danger cx" disabled>cancelar</button></div><div class="muted cur">enviando…</div>`;
@@ -325,7 +331,7 @@ async function send() {
   const add = timeline(box, t0 / 1000);
   const live = []; current = {events: live, steps: []}; render();
   try {
-    const {job} = await post("/api/ask", {question, model: $("#model").value || null, critic: $("#critic").value || null, sources: sources.length ? sources : null});
+    const {job} = await post("/api/ask", {question, model: $("#model").value || null, critic: $("#critic").value || null, sources: sources.length ? sources : null, resume: resume || null});
     const cx = box.querySelector(".cx"); cx.disabled = false; cx.onclick = () => cancelJob(job, cx);
     const j = await poll(job, ev => {
       live.push(ev); add(ev);
@@ -338,15 +344,23 @@ async function send() {
     else {
       const run = {...j.result, events: live};
       const cx = run.context || {};
-      const fin = {max_steps:"orçamento de passos esgotado", stagnation:"investigação sem progresso", context:"janela de contexto cheia", monitor:"monitor"}[run.finalization];
+      const fin = {max_steps:"orçamento de passos esgotado", stagnation:"investigação sem progresso", context:"janela de contexto cheia", monitor:"monitor", no_requirement_progress:"requisitos sem avanço"}[run.finalization];
+      const pend = pendingReqs(run);
       const body = run.answer_text || run.text;
       done.innerHTML = esc(body) +
         (run.details ? `<details class="det"><summary class="muted">fontes, tipos de afirmação e verificação</summary><div style="white-space:pre-wrap">${esc(run.details)}</div></details>` : "") +
-        `<div class="status"><span class="pill ${run.status}">${run.status}</span> ${run.steps} passos · ${run.seconds.toFixed(1)}s · ${run.tool_calls.length} chamadas` +
+        (pend.length && run.status !== "ok" ? `<div class="muted">Pendente: ${pend.map(r => esc(r.id + " " + r.text)).join("; ")}</div>` : "") +
+        `<div class="status"><span class="pill ${run.status}">${STATUS_PT[run.status] || run.status}</span> ${run.steps} passos · ${run.seconds.toFixed(1)}s · ${run.tool_calls.length} chamadas` +
         (cx.window ? ` · pico ${cx.peak_prompt_tokens}/${cx.window} tokens` : "") + (cx.compactions ? ` · ${cx.compactions} compactações` : "") +
         (cx.truncated_calls ? ` · <span class="err">${cx.truncated_calls} chamada(s) no limite da janela</span>` : "") +
         (fin ? ` · <span class="muted">síntese final: ${fin}</span>` : "") + ` · clique para inspecionar</div>`;
       done.onclick = () => { current = run; render(); };
+      if (pend.length && run.status !== "ok" && run.run_file) {
+        const b = document.createElement("button"); b.className = "small ghost"; b.textContent = "continuar o que falta";
+        const name = String(run.run_file).split(/[\\/]/).pop();
+        b.onclick = ev => { ev.stopPropagation(); b.disabled = true; send(name); };
+        done.append(b);
+      }
       current = run; if (run.status !== "ok") tab = "diagnóstico";
     }
     const tl = box.querySelector(".tl"); const det = document.createElement("details");
@@ -360,7 +374,7 @@ async function send() {
   }
   asking = false; loadDocs();
 }
-$("#send").onclick = send;
+$("#send").onclick = () => send();
 $("#q").onkeydown = e => { if (e.key === "Enter" && e.ctrlKey) send(); };
 
 // ------------------------------------------------------------ benchmark
@@ -440,9 +454,9 @@ async function openEval(id) {
   } catch (e) { alert(e.message); }
 }
 function evalTable(rows, summary, id, status, cons) {
-  return (summary.length ? `<table><tr><th>modelo</th><th>aprov.</th><th>verif.</th><th>s médio</th><th>passos</th><th>VRAM</th></tr>${summary.map(x => `<tr><td>${esc(x.model)}</td><td>${x.passed}/${x.total}${x.exploratory ? ` <small class="muted">+${x.exploratory} expl.</small>` : ""}</td><td>${Math.round(x.verified_rate*100)}%</td><td>${x.mean_seconds}</td><td>${x.mean_steps}</td><td>${x.peak_vram_gb} GB</td></tr>`).join("")}</table>` : "") +
+  return (summary.length ? `<table><tr><th>modelo</th><th>aprov.</th><th>verif.</th><th>s médio</th><th>passos</th><th>VRAM</th></tr>${summary.map(x => `<tr><td>${esc(x.model)}</td><td>${x.passed}/${x.total}${x.mean_score != null ? ` <small class="muted">(pontuação ${x.mean_score})</small>` : ""}${x.exploratory ? ` <small class="muted">+${x.exploratory} expl.</small>` : ""}</td><td>${Math.round(x.verified_rate*100)}%</td><td>${x.mean_seconds}</td><td>${x.mean_steps}</td><td>${x.peak_vram_gb} GB</td></tr>`).join("")}</table>` : "") +
     (id ? `<p>Baixar${status && status !== "completed" ? " (parcial)" : ""}: ${dl(id)}</p>` : "") +
-    (rows.length ? `<table><tr><th>modelo</th><th>caso</th><th>ok</th><th>etapa da falha</th><th>s</th></tr>${rows.map(r => `<tr><td>${esc(r.model)}</td><td><a href="#" onclick="openRun('${esc(String(r.run_file).split(/[\\/]/).pop())}');return false" title="${esc(r.question)}">${esc(r.id)}</a></td><td>${okSym(r.ok)}${r.rep > 1 ? ` <small class="muted">#${r.rep}</small>` : ""}</td><td>${esc(r.failure_stage || "-")}${r.finalization ? ` <small class="muted">(síntese: ${esc(r.finalization)})</small>` : ""}</td><td>${r.seconds}</td></tr>`).join("")}</table>
+    (rows.length ? `<table><tr><th>modelo</th><th>caso</th><th>ok</th><th>etapa da falha</th><th>s</th></tr>${rows.map(r => `<tr><td>${esc(r.model)}</td><td><a href="#" onclick="openRun('${esc(String(r.run_file).split(/[\\/]/).pop())}');return false" title="${esc(r.question)}">${esc(r.id)}</a></td><td>${okSym(r.ok)}${r.score != null && !r.ok ? ` <small class="muted">${r.score}</small>` : ""}${r.rep > 1 ? ` <small class="muted">#${r.rep}</small>` : ""}</td><td>${esc(r.failure_stage || "-")}${r.finalization ? ` <small class="muted">(síntese: ${esc(r.finalization)})</small>` : ""}</td><td>${r.seconds}</td></tr>`).join("")}</table>
     <p class="muted">Clique no caso para abrir o registro completo. — = exploratório (sem gabarito, não pontuado).</p>` : "") +
     (cons && cons.length ? `<h3>Consistência entre repetições</h3><table><tr><th>modelo</th><th>caso</th><th>execuções</th><th>concordância</th><th>similaridade</th></tr>${cons.map(c => `<tr><td>${esc(c.model)}</td><td>${esc(c.id)}</td><td>${c.runs}</td><td>${c.ok_agreement ?? "-"}</td><td>${c.answer_similarity}</td></tr>`).join("")}</table>` : "");
 }

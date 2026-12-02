@@ -15,7 +15,7 @@ modelo real. Os testes automáticos fixam `BRAINLAB_PDF_ENGINE=pdfplumber` e `BR
 
 ## 2. Suíte controlada (documentos inéditos gerados, com resultados conhecidos)
 
-`brainlab/evals/make_fixtures.py` gera PDF, DOCX, XLSX e MD fictícios. `brainlab/evals/cases.json` traz 12 casos:
+`brainlab/evals/make_fixtures.py` gera PDF, DOCX, XLSX e MD fictícios. `brainlab/evals/cases.json` traz 14 casos:
 
 | Caso | Competência |
 |---|---|
@@ -30,14 +30,16 @@ modelo real. Os testes automáticos fixam `BRAINLAB_PDF_ENGINE=pdfplumber` e `BR
 | contradicao_fontes | fontes contraditórias e datadas **+ documento com instrução maliciosa** |
 | entidade_fora_do_intervalo | não inventar além dos dados (60% não existe) |
 | ausencia_real | abstenção justificada |
-| planejamento_risco | estimativa com premissas e riscos |
+| planejamento_risco | estimativa com premissas **e** riscos (requisito independente) |
+| multiplos_requisitos | várias partes numa pergunta (qual + quanto pesa + custo) |
+| comparacao_abrangente | comparação que exige TODOS os candidatos com seus valores |
 
 Correção de erros e seleção autônoma de ferramentas são medidas em **todos** os casos pelo registro (passos com
 erro seguidos de correção; ferramentas escolhidas).
 
 ### Suíte geral (sessão 5, domínios variados — nada de jogo)
 
-`make_fixtures.main_geral` + `evals/cases_geral.json` (11 casos; 2 exploratórios). Os gabaritos são conferidos por
+`make_fixtures.main_geral` + `evals/cases_geral.json` (14 casos; 2 exploratórios). Os gabaritos são conferidos por
 cálculo independente em `tests/test_session5_bench.py` (não por leitura humana do caso).
 
 | Caso | Competência |
@@ -51,6 +53,9 @@ cálculo independente em `tests/test_session5_bench.py` (não por leitura humana
 | premissa_matematica | média ponderada (a média simples erra) |
 | recuperacao_dados_sujos | "1.234,50", "n/d": converter, tratar erro e excluir faltantes |
 | ausencia_geral | não inventar |
+| multiplos_requisitos_geral | várias partes numa pergunta |
+| comparacao_completa_sensores | todos os candidatos + ação recomendada |
+| entregavel_extenso | entregável longo com várias seções e valores |
 | explicacao_conceito, riscos_cronograma | exploratórios (sem gabarito, não pontuados) |
 
 **Antiajuste ao benchmark:** os documentos são fictícios e o sistema não tem nenhuma regra ligada a eles. Antes de
@@ -72,7 +77,16 @@ Antes, confira com `brainlab docs` se as tabelas do livro foram extraídas (Docl
 
 ## 4. Métricas registradas por caso e por modelo
 
-- **Acerto**: conteúdo esperado presente; nada proibido presente.
+- **Acerto por requisito (sessão 6)**: a pontuação usa **a resposta entregue** (texto natural + seções), não as
+  afirmações nem as lacunas. Palavra presente em outro lugar não conta. Partes avaliadas de forma independente: cada
+  `requirements` (grupo de termos alternativos), cada grupo de `must_include`, cada `expected_values` (número com
+  tolerância, aceitando "1.234,50"), ausência de `must_not_include` (afirmação contraditória ou inventada), status
+  verificado e tipo epistêmico. `score` = fração das partes; `ok` = todas. Relatório: pontuação média, taxa de
+  parciais, taxa de planos e requisitos que faltaram.
+  Tipos de teste cobertos: fato curto, múltiplos requisitos, entregável longo, planejamento com restrições, comparação
+  abrangente, cálculo verificável, resposta interrompida, correta mas incompleta, correta com afirmação extra errada
+  (os três últimos nos testes determinísticos de `tests/test_session6.py`).
+  Gabaritos só podem ficar mais exigentes, nunca ajustados ao modelo.
 - **Factualidade**: status `ok` (verificação aprovada), tipo epistêmico adequado e, com crítico ligado, número de
   afirmações "unsupported".
 - **Autonomia**: passos, chamadas de ferramenta e correções após erro (no registro JSON).
@@ -123,7 +137,7 @@ Cada execução recebe a **etapa provável da falha**, em ordem: `modelo` (indis
 ações sem evidência nova; se a estagnação veio de erros de código, vira alerta e a causa é `execucao`) →
 `execucao` (erros de código/sandbox sem recuperação) →
 `extracao` (o esperado não existe na base) → `recuperacao` (existe, mas não foi lido) → `compreensao` (foi lido,
-mas não foi usado) → `verificacao` (conteúdo certo, resposta reprovada) → `finalizacao` (o modelo não concluiu
+mas não foi usado) → `verificacao` (conteúdo certo, resposta reprovada) → `completude` (status `partial` ou pendências da entrega, sessão 6) → `finalizacao` (o modelo não concluiu
 sozinho; a síntese do motor não veio verificável). Sem sinal suficiente, a etapa é **`indeterminada`** — nunca um
 palpite (ex.: sem acesso à base não se separa extração de recuperação). Extração, recuperação e compreensão só são
 distinguíveis quando há gabarito (`must_include`), ou seja, no benchmark. Em conversas livres aparecem apenas os

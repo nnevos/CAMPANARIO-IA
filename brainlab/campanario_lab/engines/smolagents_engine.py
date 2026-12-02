@@ -210,6 +210,9 @@ CONCLUSAO DA INVESTIGACAO ({reason}). Nao ha mais passos de investigacao. Com ba
 - Se a investigacao nao terminou, entregue uma resposta PARCIAL util: o que foi encontrado (com fontes), o que nao
   foi (claims "unknown" dizendo o que foi procurado) e as lacunas em "gaps". Nao invente para completar.
 - Valores calculados so como "computed" se aparecem nas saidas de codigo abaixo; senao use "inferred" ou "unknown".
+- Se houver PLANO DA TAREFA na memoria, preencha "coverage" com um item por requisito (done | partial | not_found |
+  pending): o que ficou pendente fica explicito para o usuario poder pedir a continuacao.
+- Secoes ja gravadas com write_section sao anexadas automaticamente: nao as repita em "answer".
 """
 
 

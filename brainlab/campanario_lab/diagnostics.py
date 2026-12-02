@@ -10,6 +10,8 @@ Etapas, na ordem do pipeline:
   recuperacao   - a informacao existe na base, mas o agente nunca a leu
   compreensao   - o agente leu a informacao, mas a resposta nao a usa corretamente
   verificacao   - o conteudo esta certo, mas a verificacao reprovou/marcou a resposta
+  completude    - (sessao 6) a resposta verificada nao entrega todas as partes do pedido (requisitos do plano
+                  pendentes/parciais, valores omitidos, valor sem sustentacao no texto, critico da entrega)
   finalizacao   - o modelo nao concluiu sozinho: o motor sintetizou ao fim do orcamento, ou a sintese nao veio
                   no formato verificavel
 Quando os sinais nao bastam para apontar uma etapa, a etapa principal e "indeterminada" (nunca um palpite).
@@ -24,7 +26,7 @@ import unicodedata
 from typing import Any
 
 STAGES = ("modelo", "contexto", "ferramentas", "planejamento", "execucao", "extracao", "recuperacao", "compreensao",
-          "verificacao", "finalizacao")
+          "verificacao", "completude", "finalizacao")
 UNDETERMINED = "indeterminada"
 INVESTIGATION_TOOLS = {"search_documents", "read_context", "read_page", "list_tables", "load_table", "list_documents"}
 MODEL_ERRORS = ("error in generating model output", "connection", "timed out", "readtimeout", "httpstatuserror")
@@ -101,6 +103,17 @@ def diagnose(run: dict[str, Any], expected: list[list[str]] | None = None, store
         add("finalizacao", f"o modelo nao concluiu sozinho; o motor sintetizou a resposta (motivo: {fin})"
             + ("; a sintese nao veio no formato verificavel" if unverifiable else ""),
             "falha" if unverifiable else "alerta")
+    plan = run.get("plan") or {}
+    delivery = run.get("delivery") or {}
+    signals.update(planned=bool(plan.get("requirements")), plan_revisions=plan.get("revisions", 0),
+                   requirements={r["id"]: r.get("status") for r in plan.get("requirements") or []},
+                   delivery_dimensions=delivery.get("dimensions"))
+    if status == "partial" or delivery.get("issues"):
+        add("completude", "entrega incompleta: " + " | ".join(delivery.get("issues") or ["status parcial"])[:400],
+            "falha" if status == "partial" else "alerta")
+    if status not in ("error", "cancelled") and not plan.get("requirements") and len(run.get("steps", [])) > 2:
+        add("planejamento", "o agente nao registrou o plano da tarefa (requisitos), entao a completude nao pode "
+            "ser acompanhada", "alerta")
     if status == "unverified" or rejections:
         add("verificacao", f"{len(rejections)} rejeicao(oes) da verificacao; status final {status}",
             "falha" if status == "unverified" else "alerta")

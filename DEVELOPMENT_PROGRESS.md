@@ -4,7 +4,110 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Implementação anterior (R3.23, `src/campanario/`) preservada intacta como referência/legado.
 
-## Estado atual (sessão 5 — 02/12/2026)
+## Estado atual (sessão 6 — 02/12/2026)
+
+Entrada: `avaliacao_20261202-143447.zip`, com benchmark controlado real (12 casos, 6/12, 67% verificadas, 47,9 s,
+8,8 passos, pico de 11.610 tokens, nenhum truncamento, 6 respostas sintetizadas pelo motor), e as transcrições de
+cinco conversas livres coladas pelo usuário (criatura mais poderosa: não verificada, 112,7 s, 60 chamadas e 65
+compactações; ficha de Combatente: genérica, não verificada).
+
+**Versão:** o `status.json` registra o commit `c0fcdf5`, que **não existe no repositório remoto** (a entrega da
+sessão 5 foi `e54633b`). Os campos `config`, `packages`, `repeat` e `exploratory` do `status.json` só existem a partir
+de `e54633b`. Conclusão provável: um commit local por cima de `e54633b` (por exemplo, feito pelo GitHub Desktop ou por
+um merge local). Para confirmar no Windows: `git log -3 --oneline`.
+
+**Limite do diagnóstico:** o ZIP contém apenas as 12 execuções do benchmark. As conversas livres (criatura, ficha,
+Ocultista) **não estão no ZIP**. As causas desses casos abaixo são **inferidas** do mecanismo e das transcrições, não
+lidas nos registros.
+
+### Causas confirmadas (lidas nos registros reais)
+| Sintoma | Evidência | Causa | Correção |
+|---|---|---|---|
+| "Arco longo" sem o peso aprovado; estimativa sem riscos aprovada; Cartógrafo "aprovado" falando de salário; contradição com "420" | os termos esperados estavam só nas **afirmações**, não na resposta | o benchmark pontuava `res.text` (resposta + afirmações + lacunas): **palavra presente ≠ entrega** | pontuação sobre a **resposta entregue** (`answer_text`), por **requisito** independente, valores esperados com tolerância e afirmações contraditórias (`must_not_include`) |
+| Cartógrafo: 13 passos procurando salário | passo 1 interpretou "recebe" como salário; a tabela t1 tinha a coluna "Capacidades recebidas" e a interpretação nunca foi revista | **compreensão do pedido** não explícita nem revisável | `plan_task` (objetivo, entregável, requisitos, restrições, premissas) e instrução de interpretar palavras no sentido das fontes e revisar o plano |
+| `entidade_fora_do_intervalo`: 34 chamadas a `outline` com 0 resultados | `outline(query)` comparava só títulos de seção; pdfplumber não gera seções | ferramenta | `outline` também busca no **conteúdo** dos trechos e nos títulos das tabelas; trechos sem seção são agrupados por página |
+| `superlativo`: "defesa" não achava "Capítulo 4 - Equipamentos"; "documentos vazios" | `read_page` devolvia `[]` em md/docx (sem páginas) | ferramenta | `read_page` em documento sem páginas devolve os primeiros trechos; descrição atualizada |
+| Erros com `row[0]` e citações de várias linhas (Windows/Docling) | cabeçalho da tabela virou linha de dados (colunas '0','1') | extração | `promote_header`: primeira linha completa e textual vira cabeçalho (inclusive em tabelas já importadas) |
+| Agregação "Leste" correta bloqueada | "2025" (da pergunta e do nome do arquivo) tratado como número calculado não impresso | verificação rígida demais | números da pergunta e dos metadados são contexto aceito; autorreferência de `basis` e fonte não lida em `unknown`/`hypothesis` viram **alerta** |
+| `contradicao`: "não tenho acesso à data atual" | o crítico marcou unsupported e o status ficou ok | faltava a data; o crítico não afetava o status | a data de hoje vai na tarefa; o veredito do crítico passa a entrar na avaliação da entrega (status `partial`) |
+| Prorrogação de passos sem progresso real | o monitor contava qualquer id de trecho novo como progresso | progresso medido por evidência, não pela tarefa | progresso por **requisito** (assinatura do plano); evidência nova sem avanço não prorroga. Isso explica o caso da criatura (60 chamadas), mas aquele registro não estava no ZIP |
+
+Também observados: `ambigua_criterio` sem critério declarado e `ausencia_real` com presunção rotulada `inferred`. Ambos ficam
+cobertos pela instrução de comparação (critério, candidatos, mesmos dados) e pela avaliação da entrega. Não foram
+criadas regras específicas.
+
+### Hipóteses NÃO confirmadas (exigem modelo real)
+- Que o modelo local chame `plan_task`, `mark_requirement` e `coverage` com regularidade (o monitor lembra no passo 2).
+- Que o progresso por requisito evite os 60 passos da criatura e produza um critério estável entre execuções.
+- Ficha de Combatente genérica e progressão extra do Ocultista: sem registro, causa não confirmada (hipótese:
+  entregável não explicitado e afirmação sem suporte na resposta, ambos agora tratados pela entrega por seções e pela
+  checagem de números da resposta).
+
+### Limites de geração investigados (por leitura de código e configuração)
+| Camada | Limite real |
+|---|---|
+| Ollama (geração) | sem `num_predict`; a saída é limitada pelo que sobra da janela: o prompt é ajustado a (janela − 2048) × 0,92, então sobram cerca de 3 mil tokens com prompt de 13 mil |
+| Executor | `max_output_chars=4000` vale só para **observações** de código, não para a resposta final |
+| Filho do sandbox | `repr` limitado a 20.000 apenas para objetos não JSON |
+| Backend/render | sem corte |
+| Frontend | sem corte da resposta (só prévias de `model_output` com 1.500) |
+
+Conclusão: entregáveis longos não cabem numa única geração com janela de 16k. Por isso foi criada a **geração por
+seções** (`write_section`), guardada fora do contexto e anexada à resposta. Não se aplica um limite uniforme de
+tamanho.
+
+### Sessão 6 — alterações
+- `cognition/task.py` (novo): `TaskTracker` (plano, requisitos e restrições com estado, premissas, porte do
+  entregável, seções, revisões), `budget_for` (orçamento de passos derivado do plano do modelo) e as ferramentas
+  `plan_task`, `mark_requirement` e `write_section` (`Risk.COMPUTE`).
+- `monitor.py`: progresso por requisito; orçamento recalculado quando o plano aparece; notas para plano ausente,
+  requisito parado (lista os pendentes e sugere rever a interpretação) e lote de chamadas sem evidência nova;
+  finalização `no_requirement_progress`; o plano abre a memória de trabalho.
+- `answer.py`: `coverage` no `final_answer`; requisito pendente sem entrega nem declaração bloqueia; `review_delivery`
+  com as dimensões fundamentação, matemática, completude, restrições e incerteza; número na resposta sem suporte →
+  parcial; valores omitidos → parcial.
+- Status novo **`partial`**: verificado, mas incompleto ou com alerta de entrega (não é recusa).
+- `critic.py`: recebe pedido, requisitos e resposta entregue; devolve um veredito da entrega (`complete`, `partial`
+  ou `off_target`).
+- `brain.py`: instruções "ENTENDA O PEDIDO", comparação (critério, candidatos, mesmos dados, contagens), "RESPOSTA E
+  TAMANHO"; data de hoje na tarefa; **continuação controlada** (`resume_from`: retoma plano, seções e evidências sem
+  duplicar).
+- `ingest.py` / `store.py` / `tools.py`: `promote_header`, `outline` por conteúdo, `read_page` sem páginas.
+- Web: botão **"continuar o que falta"** com a lista de pendências; pílula "parcial"; pontuação no benchmark.
+- `evaluation.py`: pontuação por requisito sobre a resposta entregue, `expected_values`, `must_not_include` como
+  contradição, `score` fracionário, taxa de parciais e de planos. `diagnostics.py`: etapa `completude`.
+- Casos: controlada com 14 casos (`multiplos_requisitos`, `comparacao_abrangente`; requisitos adicionados a
+  `planejamento_risco`, `calculo_filtrado` e `conversao_valores`); geral com 14 casos (`multiplos_requisitos_geral`,
+  `comparacao_completa_sensores`, `entregavel_extenso`). **Gabaritos só ficaram mais exigentes** (requisitos a mais),
+  nunca mais fáceis. Os resultados da sessão 5 não são diretamente comparáveis.
+
+### O que foi feito, por nível de teste
+| Item | Nível |
+|---|---|
+| Rastreador, orçamento, monitor por requisito, avaliação da entrega, pontuação | determinístico |
+| Laço completo com plano e seções, parcial → continuação sem duplicação | **simulado** (`ScriptedModel`) |
+| Interface: parcial → "continuar o que falta" → verificada | Chromium com motor roteirizado (simulado) |
+| `outline` por conteúdo, `read_page` sem páginas, promoção de cabeçalho | determinístico (fixtures geradas) |
+| Inteligência com modelo real | **não executado**: nada desta sessão está validado com modelo real |
+
+Testes: **88/88** aprovados (Linux, sem Docling, sem Ollama).
+
+### Próxima tarefa prioritária
+No Windows: `UPDATE.bat` → testes ok → `COMPARAR_MODELOS.bat <modelo> 2` com o crítico ligado (suítes controlada e
+geral) → refazer as seis perguntas do chat (identificação, classes, Ocultista NEX 20%, criatura mais poderosa, ficha
+de Combatente, Cartógrafo) → testar "continuar o que falta" numa resposta parcial → **Exportar diagnóstico** (ZIP com
+as execuções do chat) e enviar. A próxima sessão confere se o modelo planeja de fato e se o progresso por requisito
+contém o número de passos.
+
+### Limitações (sessão 6)
+- O plano depende do modelo. Sem `plan_task`, o sistema funciona como na sessão 5, com uma nota do monitor e um alerta
+  de planejamento no diagnóstico.
+- A checagem de números da resposta é mecânica: ignora inteiros de 0 a 10 e não entende unidades.
+- O veredito de entrega do crítico depende de um segundo modelo e custa uma chamada.
+- Subtarefas com contexto próprio continuam ⏳.
+- Busca na web: apenas preparada no desenho (ARCHITECTURE §4b), **não implementada**.
+
+## Estado anterior (sessão 5 — 02/12/2026)
 
 Entrada: avaliação real no Windows (`avaliacao_20261202-133512`: qwen3.5:9b, num_ctx 16384, Docling 2.156,
 "ORDEM PARANORMAL LIVRO DE REGRAS.pdf" com 330 páginas, 5.908 trechos e 32 tabelas), seis conversas livres e o log do

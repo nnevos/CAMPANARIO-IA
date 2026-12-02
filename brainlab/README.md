@@ -48,6 +48,11 @@ só é usado nas páginas sem camada de texto); o envio de perguntas fica bloque
 a investigação mostra ao vivo o modelo, o código executado e as ferramentas; o benchmark mostra o progresso por
 pergunta e modelo, grava os resultados a cada caso e oferece downloads (Markdown, JSON, ZIP) e o histórico.
 
+Resposta incompleta: aparece como **parcial**, com a lista do que falta e o botão **"continuar o que falta"**, que
+retoma o plano, as seções e as evidências sem repetir o que já foi entregue. Entregáveis longos (fichas, relatórios)
+são escritos por seções. Em "fontes, tipos de afirmação e verificação": como o pedido foi entendido, a lista de
+requisitos e a avaliação da entrega.
+
 Cada pergunta gera um registro em `lab_data/runs/*.json` com o código executado, as observações, os erros, as
 ferramentas usadas e a resposta verificada. Envie esses arquivos quando algo der errado.
 

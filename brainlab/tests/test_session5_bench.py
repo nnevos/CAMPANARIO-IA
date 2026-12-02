@@ -127,7 +127,7 @@ def test_diagnostico_planejamento_contexto_e_finalizacao():
     errs = [{"code": "x", "error": "IndexError: list index out of range"}] * 3
     d = diagnose(_run(steps=errs, finalization="stagnation"))
     assert d["primary_stage"] == "execucao"                # estagnou por erros: causa e execucao, nao plano
-    assert [f["severity"] for f in d["findings"] if f["stage"] == "planejamento"] == ["alerta"]
+    assert {f["severity"] for f in d["findings"] if f["stage"] == "planejamento"} == {"alerta"}
     d = diagnose(_run(status="ok", finalization="max_steps"))
     assert d["primary_stage"] is None                      # sintese verificada: so alertas
     assert {f["severity"] for f in d["findings"] if f["stage"] in ("planejamento", "finalizacao")} == {"alerta"}

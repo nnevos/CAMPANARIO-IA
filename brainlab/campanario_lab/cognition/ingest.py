@@ -72,6 +72,30 @@ def _clean_df(rows: list[list]) -> pd.DataFrame | None:
     return pd.DataFrame(rows[1:], columns=header)
 
 
+def promote_header(df: pd.DataFrame) -> pd.DataFrame:
+    """Cabecalho perdido na extracao (sessao 6, registro real com Docling: colunas '0', '1' e o cabecalho
+    "Patente | Capacidades recebidas" como primeira linha de dados). Regra estrutural, nao de dominio: se TODAS as
+    colunas sao indices numericos e a primeira linha esta completa e e predominantemente textual, ela vira o
+    cabecalho. Nomes repetidos recebem sufixo."""
+    if df is None or df.empty or len(df) < 2:
+        return df
+    if not all(re.fullmatch(r"\d+", str(c).strip()) for c in df.columns):
+        return df
+    first = [str(v).strip() for v in df.iloc[0].tolist()]
+    if any(not v for v in first):
+        return df
+    numeric = sum(1 for v in first if re.fullmatch(r"[-+]?[\d.,%]+", v))
+    if numeric > len(first) / 3:
+        return df
+    names, seen = [], {}
+    for v in first:
+        seen[v] = seen.get(v, 0) + 1
+        names.append(v if seen[v] == 1 else f"{v} ({seen[v]})")
+    out = df.iloc[1:].reset_index(drop=True)
+    out.columns = names
+    return out
+
+
 def df_to_markdown(df: pd.DataFrame, max_rows: int = 60) -> str:
     cols = [str(c) for c in df.columns]
     lines = ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
@@ -182,6 +206,7 @@ def _docling_blocks(conv, section: str | None) -> tuple[list[Block], str | None]
                 df = item.export_to_dataframe()
             if df is not None and not df.empty:
                 df.columns = [str(c) for c in df.columns]
+                df = promote_header(df.astype(str))
                 title = _table_title(item, conv, last_text, page, section)
                 blocks.append(Block("table", df_to_markdown(df), page, section, df.astype(str), title=title))
             last_text = None

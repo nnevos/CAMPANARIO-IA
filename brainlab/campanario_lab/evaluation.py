@@ -35,7 +35,16 @@ def is_exploratory(case: dict) -> bool:
     """Caso sem gabarito: roda e registra tudo, mas NAO e pontuado quanto a correcao factual."""
     if case.get("exploratory"):
         return True
-    return not (case.get("must_include") or case.get("must_not_include") or case.get("kinds_any"))
+    return not (case.get("must_include") or case.get("must_not_include") or case.get("kinds_any")
+                or case.get("requirements") or case.get("expected_values"))
+
+
+def case_requirements(case: dict) -> list[dict]:
+    """Requisitos independentes do caso: `requirements` nomeados + grupos de `must_include` (compatibilidade)."""
+    reqs = [{"id": r.get("id") or f"req{i + 1}", "any": list(r.get("any") or [])}
+            for i, r in enumerate(case.get("requirements") or [])]
+    reqs += [{"id": f"contem:{g[0]}", "any": list(g)} for g in (case.get("must_include") or []) if g]
+    return reqs
 
 
 def validate_case(case: dict) -> list[str]:
@@ -61,6 +70,15 @@ def validate_case(case: dict) -> list[str]:
     for t in case.get("must_not_include") or []:
         if not str(t).strip() or PLACEHOLDER.search(str(t)):
             errs.append(f"{cid}: termo invalido em 'must_not_include' ({t!r})")
+    for r in case.get("requirements") or []:
+        terms = r.get("any") if isinstance(r, dict) else None
+        if not isinstance(terms, list) or not terms or any(not str(t).strip() for t in terms):
+            errs.append(f"{cid}: requisito sem termos validos em 'requirements' ({r!r:.80})")
+        elif any(PLACEHOLDER.search(str(t)) for t in terms):
+            errs.append(f"{cid}: 'requirements' contem texto de preenchimento ({terms[0][:60]!r})")
+    for v in case.get("expected_values") or []:
+        if not isinstance(v, dict) or not isinstance(v.get("value"), (int, float)):
+            errs.append(f"{cid}: 'expected_values' exige itens {{id, value numerico, tol}} ({v!r:.80})")
     from .cognition.answer import KINDS
     bad = [k for k in case.get("kinds_any") or [] if k not in KINDS]
     if bad:
@@ -75,19 +93,39 @@ def validate_cases(cases: list[dict]) -> list[str]:
     return errs
 
 
+def _answer_numbers(text: str) -> set[float]:
+    from .cognition.answer import numbers
+    # "1.234,50" -> 1234.5 alem da leitura direta; tolera milhar com ponto e decimal com virgula
+    extra = {round(float(m.replace(".", "").replace(",", ".")), 4)
+             for m in re.findall(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?", text or "")}
+    return numbers(text) | extra
+
+
 def score(case: dict, res) -> dict:
-    text = fold(res.text)
+    """Pontua a RESPOSTA ENTREGUE (answer_text), nao o texto com afirmacoes, citacoes e lacunas: na sessao 5,
+    "Arco longo" (sem o peso pedido) passava porque o peso estava numa afirmacao do detalhamento.
+    Cada requisito e avaliado de forma independente; ok so com todos atendidos; `score` = fracao atendida."""
+    delivered = getattr(res, "answer_text", "") or res.text
+    text = fold(delivered)
     kinds = {c.kind for c in res.answer.claims} if res.answer else set()
     if is_exploratory(case):    # sem gabarito: so registra; correcao factual nao avaliada
         return {"ok": None, "checks": {"verificada": res.status == "ok"}, "kinds": sorted(kinds),
-                "exploratory": True}
+                "exploratory": True, "score": None, "requirements": {}}
+    reqs = {r["id"]: any(fold(x) in text for x in r["any"]) for r in case_requirements(case)}
+    nums = _answer_numbers(delivered)
+    for v in case.get("expected_values") or []:
+        tol = float(v.get("tol", 0.01))
+        reqs[f"valor:{v.get('id') or v['value']}"] = any(abs(n - float(v["value"])) <= tol for n in nums)
+    wrong = [x for x in case.get("must_not_include", []) if fold(x) in text]
     checks = {
         "verificada": res.status == "ok",
-        "conteudo": all(any(fold(x) in text for x in g) for g in case.get("must_include", [])),
-        "sem_invencao": not any(fold(x) in text for x in case.get("must_not_include", [])),
+        "conteudo": all(reqs.values()) if reqs else True,
+        "sem_invencao": not wrong,
         "tipo_epistemico": bool(kinds & set(case.get("kinds_any", []))) if case.get("kinds_any") else True,
     }
-    return {"ok": all(checks.values()), "checks": checks, "kinds": sorted(kinds), "exploratory": False}
+    parts = list(reqs.values()) + [checks["sem_invencao"], checks["tipo_epistemico"], checks["verificada"]]
+    return {"ok": all(checks.values()), "checks": checks, "kinds": sorted(kinds), "exploratory": False,
+            "requirements": reqs, "wrong_claims": wrong, "score": round(sum(parts) / len(parts), 2)}
 
 
 def load_cases(path: Path | None = None, only: list[str] | None = None, suite: str = "controlada") -> list[dict]:
@@ -258,7 +296,7 @@ def run(cfg: LabConfig, models: list[str], cases: list[dict], docs_dir: Path | N
                     break
                 s = score(c, res)
                 run_data = json.loads(Path(res.run_file).read_text(encoding="utf-8"))
-                expected = None if s["exploratory"] else (c.get("must_include") or None)
+                expected = None if s["exploratory"] else ([r["any"] for r in case_requirements(c)] or None)
                 diag = diagnose(run_data, expected, store)
                 if s["ok"]:
                     diag["primary_stage"] = None
@@ -276,7 +314,8 @@ def run(cfg: LabConfig, models: list[str], cases: list[dict], docs_dir: Path | N
                        "tokens_out": res.token_usage.get("output", 0),
                        "peak_prompt_tokens": ctx.get("peak_prompt_tokens"), "context_window": ctx.get("window"),
                        "compactions": ctx.get("compactions", 0), "truncated_calls": ctx.get("truncated_calls", 0),
-                       "finalization": res.finalization,
+                       "finalization": res.finalization, "plan": getattr(res, "plan", {}) or {},
+                       "delivery": getattr(res, "delivery", {}) or {},
                        "vram_gb": max([m["vram_gb"] for m in mine] or [0]),
                        "ram_gb": max([m["size_gb"] - m["vram_gb"] for m in mine] or [0]),
                        "critic_unsupported": sum(1 for r in res.critic if r.get("verdict") == "unsupported"),
@@ -341,6 +380,9 @@ def summarize(rows: list[dict], models: list[str]) -> list[dict]:
         out.append({"model": m, "passed": sum(1 for x in scored if x["ok"]), "total": len(scored),
                     "exploratory": len(r) - len(scored), "runs": len(r),
                     "verified_rate": round(sum(x["status"] == "ok" for x in r) / len(r), 2),
+                    "partial_rate": round(sum(x["status"] == "partial" for x in r) / len(r), 2),
+                    "mean_score": round(sum(x.get("score") or 0 for x in scored) / len(scored), 2) if scored else None,
+                    "planned_rate": round(sum(1 for x in r if (x.get("plan") or {}).get("requirements")) / len(r), 2),
                     "mean_seconds": round(sum(x["seconds"] for x in r) / len(r), 1),
                     "mean_steps": round(sum(x["steps"] for x in r) / len(r), 1),
                     "mean_tokens_in": round(sum(x.get("tokens_in", 0) for x in r) / len(r)),
@@ -375,10 +417,12 @@ def to_markdown(summary: list[dict], rows: list[dict], cfg: LabConfig, state: di
          f"embeddings {conf.get('embed_model', '-')} · Ollama {conf.get('ollama_version') or '-'} · "
          f"commit {conf.get('git_commit') or '-'} · {time.ctime()}", "",
          "Casos exploratórios (sem gabarito) são executados e registrados, mas não pontuados (—).", "",
-         "| modelo | aprovados | exploratórios | verificadas | s médio | passos | tokens entrada (média) | pico prompt | truncadas | sintetizadas | VRAM pico | RAM pico |",
-         "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+         "Pontuação = fração de requisitos independentes atendidos NA RESPOSTA ENTREGUE (não no detalhamento).", "",
+         "| modelo | aprovados | pontuação média | exploratórios | verificadas | parciais | com plano | s médio | passos | tokens entrada (média) | pico prompt | truncadas | sintetizadas | VRAM pico | RAM pico |",
+         "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for s in summary:
-        L.append(f"| {s['model']} | {s['passed']}/{s['total']} | {s.get('exploratory', 0)} | {s['verified_rate']:.0%} | "
+        L.append(f"| {s['model']} | {s['passed']}/{s['total']} | {s.get('mean_score', '-')} | {s.get('exploratory', 0)} | "
+                 f"{s['verified_rate']:.0%} | {s.get('partial_rate', 0):.0%} | {s.get('planned_rate', 0):.0%} | "
                  f"{s['mean_seconds']} | {s['mean_steps']} | {s.get('mean_tokens_in', '-')} | "
                  f"{s.get('peak_prompt_tokens', '-')} | {s.get('truncated_runs', 0)} | {s.get('synthesized_runs', 0)} | "
                  f"{s['peak_vram_gb']} GB | {s['peak_ram_gb']} GB |")
@@ -394,13 +438,15 @@ def to_markdown(summary: list[dict], rows: list[dict], cfg: LabConfig, state: di
             L.append(f"| {c['model']} | {c['id']} | {c['runs']} | {'-' if c['passed'] is None else c['passed']} | "
                      f"{'-' if c['ok_agreement'] is None else c['ok_agreement']} | {c['verified_agreement']} | "
                      f"{c['answer_similarity']} | {', '.join(c['stages']) or '-'} |")
-    L += ["", "| modelo | caso | rep | competência | ok | verif. | conteúdo | sem invenção | tipo | etapa da falha | finalização | s | passos |",
-          "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    L += ["", "| modelo | caso | rep | competência | ok | pontuação | status | conteúdo | sem invenção | tipo | requisitos faltando | etapa da falha | finalização | s | passos |",
+          "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
         ch = r["checks"]
+        miss = ", ".join(k for k, v in (r.get("requirements") or {}).items() if not v) or "-"
         L.append(f"| {r['model']} | {r['id']} | {r.get('rep', 1)} | {r['competencia']} | {_mark(r['ok'])} | "
-                 f"{ch['verificada']} | {ch.get('conteudo', '—')} | {ch.get('sem_invencao', '—')} | "
-                 f"{ch.get('tipo_epistemico', '—')} | {r.get('failure_stage') or '-'} | {r.get('finalization') or '-'} | "
+                 f"{'-' if r.get('score') is None else r['score']} | {r['status']} | {ch.get('conteudo', '—')} | "
+                 f"{ch.get('sem_invencao', '—')} | {ch.get('tipo_epistemico', '—')} | {miss} | "
+                 f"{r.get('failure_stage') or '-'} | {r.get('finalization') or '-'} | "
                  f"{r['seconds']} | {r['steps']} |")
     L += ["", "## Respostas completas", ""]
     for r in rows:

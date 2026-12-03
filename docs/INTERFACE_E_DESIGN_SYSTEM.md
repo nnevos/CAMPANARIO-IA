@@ -190,9 +190,29 @@ Arquivos:
 - **Barra de participantes** (`#partBar`, `.part`): cada agente aparece com o estado (`data-state`: idle, pensando,
   falando ou silenciado). Um clique abre o menu: falar só com ele, silenciar, deixá-lo só no texto, remover ou editar.
   "Deixar conversarem" dispara `/continuar`. A direção da mensagem aparece em `#paraRow`.
-- **Autor da mensagem:** o nome do agente com `.agent-av`, na cor dele (`data-accent`). No modo neutro, Campanário.
+- **Autor da mensagem:** o nome do agente com `.agent-av`, na cor dele (`data-accent`). Desde a sessão 14 toda resposta tem agente; "Campanário · registro antigo" só em mensagens anteriores.
 - **Perfil** (`.profile-chip` no topo do histórico): troca o perfil, entra em sessão anônima ou cria um perfil.
 - **Criador de agentes** (Ajustes › Agentes): rápido, detalhado (`.trait-row` com controles deslizantes) ou em
   branco; voz, ritmo e "Ouvir amostra"; "Experimentar" abre uma conversa só com o agente.
 - **Pessoas e perfis** (Ajustes) e **Memória**, que mostra dono, sobre quem, autor e origem.
 - Só tokens do design system; nenhuma cor solta.
+
+## Sessão 14 — sistema × agentes (sem conversa neutra)
+- **Estado vazio** (`.welcome--empty`): sem nenhum agente, "Seu Campanário está vazio" com criação rápida
+  (`#quickAgent`: nome e resumo → `POST /api/personas`) e link para a criação detalhada ou em branco. Biblioteca,
+  Memória, Ferramentas e Ajustes continuam acessíveis.
+- **Conversa nova** (`#picker`, `.pick`): avatares dos agentes, todos os habilitados marcados (`aria-pressed`);
+  Todos/Nenhum, "Criar agente" e "Ver identidades". A conversa é criada num único `POST /api/conversas
+  {participantes}` ao enviar a primeira mensagem. Selecionado não quer dizer obrigado a responder.
+- **Campo bloqueado** (`.composer--blocked`, `#gateBar`): sem interlocutor, o campo, o envio, o microfone e a voz
+  ficam desabilitados e o aviso do sistema traz a ação certa: Criar agente (`sem_agentes`), Selecionar todos
+  (`sem_selecao`, só na conversa nova), Integrantes (`sem_integrantes`, `agentes_indisponiveis`) ou Reativar
+  (`todos_silenciados`). A situação local espelha `/api/interlocutor`; o núcleo confere de novo (409).
+- **Avisos do sistema** (`.sys-notice`, `.msg-sys`): borda tracejada, rótulo "SISTEMA" em mono, sem avatar, sem voz.
+  Usados para 409, para o evento SSE `sistema` e para falhas técnicas (modelo/servidor) — nunca dentro de uma bolha
+  de agente. Se o núcleo recusar, a mensagem volta para o campo (`.msg-unsent`).
+- **Autoria:** bolha só para agente (`.msg-agent`); mensagens antigas do Campanário em `.msg-legacy`
+  ("registro antigo"), sem Refazer nem Ouvir. "Ouvir" usa a voz do agente responsável.
+- **Reconhecimento:** botão `#reconBtn` no topo do histórico, item no menu do perfil e link nas boas-vindas. Folha com
+  os agentes (todos os habilitados marcados) → conversa no modo `reconhecimento` aberta pelos próprios agentes.
+- **Ajustes:** Agentes › interruptor "habilitado" (`data-hab`); Pessoas e perfis › "como prefere ser chamado(a)".

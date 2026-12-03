@@ -1,6 +1,6 @@
 # CLAUDE.md — diretrizes permanentes do Campanário
 
-## Estado (sessão 10b)
+## Estado (sessão 10b; ver também sessão 14 abaixo)
 O produto oficial é o **Campanário original** (`src/campanario`, versão 3.0) com a inteligência substituída pelo
 **núcleo** (`brainlab/campanario_nucleo`), montado como `APIRouter`, e uma **interface unificada Dark Matter**
 (`src/campanario/web/app/`). Abre pelo `START.bat`/`CAMPANARIO.bat` (`python -m campanario.app.iniciar`, porta 8770),
@@ -14,8 +14,8 @@ Decisões: `ARCHITECTURE_REVIEW.md` §13–15; interface e design system: `docs/
 Missão: uma IA generalista que compreende, aprende, raciocina, percebe, age e se comunica. Os **quatro cérebros**
 (Cognitivo, Execução, Percepção, Comunicação) são **conjuntos de competências** do mesmo sistema, não modelos,
 agentes ou processos separados. Por cima deles: integração, Auto Forge e personas.
-- **Ordem:** competência → integração → personalidade. As personas são opcionais, removíveis e não mudam fatos,
-  cálculos nem permissões. O Campanário funciona inteiro sem elas.
+- **Ordem:** competência → integração → personalidade. Os agentes (antes "personas") não mudam fatos,
+  cálculos nem permissões. Sem agentes, as áreas do sistema funcionam, mas não há conversa (sessão 14).
 - **Como evoluir:** capacidades novas entram como ferramentas ou como contexto do mesmo laço, nunca como orquestrador
   ou camada em volta dele. Reaproveite a infraestrutura existente (mesmo SQLite, base de conhecimento, sandbox,
   eventos SSE) e o open source maduro.
@@ -32,7 +32,10 @@ agentes ou processos separados. Por cima deles: integração, Auto Forge e perso
   pedido original.
 
 ## Sistema e agentes (desde a sessão 12)
-O **Campanário é o sistema; agentes são habitantes opcionais.** Tudo funciona sem agentes (modo neutro).
+O **Campanário é o sistema; os agentes são a ponte com a pessoa.** Fluxo: pessoa → agentes → competências → agentes →
+pessoa. **Sessão 14: a conversa neutra foi revogada** (substitui a decisão da sessão 12 de "tudo funciona sem agentes
+(modo neutro)"). Sem agentes existe um ambiente funcional (biblioteca, memória, ferramentas, ajustes), mas não existe
+interlocutor conversacional.
 - **Agentes:**
   - têm identidade, valores, gostos, iniciativa, voz e memória individual (`persona`) e relacional (`relacao`);
   - sabem que são artificiais e não inventam experiências físicas;
@@ -66,10 +69,23 @@ O **Campanário é o sistema; agentes são habitantes opcionais.** Tudo funciona
   navegador num servidor de outra versão.
 - **Memória não confirmada** (`importado`/`anterior`) não entra sozinha no prompt; só por `recordar`, com rótulo,
   ou depois de confirmada pela pessoa.
-- Decisões: `ARCHITECTURE_REVIEW.md` §17–19.
+- **Sistema sem conversa neutra (sessão 14):**
+  - sem agente disponível o núcleo **não gera** (nem por API): `SemInterlocutor` → HTTP 409 com `codigo`
+    (`sem_agentes`, `sem_integrantes`, `agentes_indisponiveis`, `todos_silenciados`) e mensagem operacional
+    determinística. Nada de agente invisível, implícito, temporário ou "fallback" do Campanário;
+  - toda resposta conversacional tem autor `agente:<slug>`; mensagens antigas `campanario` ficam como registro
+    histórico ("Campanario (registro antigo)"), nunca reatribuídas;
+  - avisos do sistema são visualmente distintos (`.sys-notice`), sem personalidade e sem voz;
+  - conversa nova recebe todos os agentes **habilitados** (`personas.habilitado`); a escolha vale só para ela;
+  - **Reconhecimento** (`conversations.modo='reconhecimento'`): o sistema só abre a conversa; os agentes se
+    apresentam e aprendem como a pessoa quer ser chamada (`registrar_tratamento` → `usuarios.tratamento`).
+    "Perfil principal" é identificador interno, nunca nome nem tratamento;
+  - os agentes distinguem fato verificado, inferência, hipótese, opinião e incerteza; a personalidade nunca muda
+    fatos. Selecionado não significa obrigado a responder nem N chamadas ao modelo.
+- Decisões: `ARCHITECTURE_REVIEW.md` §17–20.
 
 ## Antes de começar
-Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.md` (seções 13–19) e, conforme o trabalho, `ARCHITECTURE.md` (Brain Lab),
+Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.md` (seções 13–20) e, conforme o trabalho, `ARCHITECTURE.md` (Brain Lab),
 `VALIDATION_PROTOCOL.md`, `DEVELOPMENT_ROADMAP.md`, `TECHNOLOGY_MAP.md`. Atualize o PROGRESS ao final de cada sessão.
 
 ## Onde está o quê
@@ -89,6 +105,7 @@ Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.
   interface `js/voz.js` (conversa por voz contínua). Decisões: ARCHITECTURE_REVIEW §16.
   Sessão 12: `fala.py` (motor de fala), `dependencias.py` (instalação automática), `usuarios.py` (perfis/autoria),
   `coletivo.py` (participantes e coordenador), `reflexao.py` (evolução dos agentes); voz própria em `voice25.py`.
+  Sessão 14: `coletivo.situacao`/`preencher_padrao`, `service.SemInterlocutor`, rota `/api/interlocutor`, Reconhecimento.
 - `brainlab/campanario_lab/` — Brain Lab (referência). `brainlab/viability/` — kit da sessão 8.
 - Testes: `cd brainlab && python -m pytest -q` (núcleo) e, na raiz, `python -m pytest -q tests` (produto; há falhas
   antigas registradas no PROGRESS: não aumente a lista). Não remova testes existentes.

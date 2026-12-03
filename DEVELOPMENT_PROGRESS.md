@@ -4,13 +4,67 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
+## Macrossessão 16.2 (03/12/2026) — Consolidação cognitiva e confiabilidade do conhecimento
+
+Decisões e causas: `ARCHITECTURE_REVIEW.md` §23. Diretriz: `CLAUDE.md` › "Confiabilidade do conhecimento".
+Registro das execuções com modelo real: `docs/validacao/m162_modelo_real.jsonl`. Versão: **3.2.1**; contrato da
+API **16** (inalterado: nenhuma rota ou campo da interface mudou).
+
+### Próxima tarefa (retomada) — M16.3, sem avançar para a M17
+**Confirmar no Windows com o PDF original e o gpt-oss:20b na GPU** (a validação desta sessão foi em CPU, com o
+livro em TXT e janela de 16k):
+1. Pedido explícito: "criar ficha de ocultista 20% de NEX no sistema ordem paranormal". Confira PV/PE/SAN e
+   poderes com o livro. Observe quantas consultas faz e se aparecem as notas "nenhum trecho novo" / "progresso".
+2. Pedido original ("20% de morte"): o modelo deve dizer a interpretação ou perguntar, não buscar sinônimos.
+3. Contestação: "você inventou isso" → deve reconsultar, diagnosticar e corrigir (o registro do sistema mostra o
+   que foi lido).
+4. "Leia a página 319" → com o PDF a numeração impressa (PageLabels) aparece na leitura.
+Depois: pendências M16.3 no ROADMAP (vocabulário de compreensão, extração de quadros laterais, fontes fora de
+`[dN:cM]`, A/B de esquemas seletivos).
+
+### O que foi feito
+- **Investigação** da conversa exportada "Ficha Ocultista 20% Morte": causas comprovadas, prováveis, do modelo e
+  hipóteses em §23.1. Provável: a pessoa usava uma versão anterior à sessão 14 (mensagens com autor "Campanário").
+- **Núcleo:**
+  - proveniência no histórico (`service.registro_de_fontes`): o modelo vê o que foi lido e o que foi citado sem
+    leitura; `toolbox.seen` sobrevive ao reinício;
+  - citação sem leitura volta uma vez ao modelo (`agent.citacoes_sem_leitura`, `revisao_citacoes`);
+  - recuperação de falha de ferramenta (`agent.RECUPERACAO`), só para o modelo; aviso de formato e de resposta
+    vazia sem convite a desistir ou inventar; resposta degenerada ("{}") tratada como vazia;
+  - argumentos inventados são ignorados com aviso; resultados reaproveitados do cache contam como lidos;
+  - `_fit` reserva os tokens dos esquemas de ferramentas (evita estouro da janela);
+  - **convergência** (`agent.nota_de_convergencia`): resultado sem trecho novo é sinalizado e, a cada 6 consultas,
+    o modelo vê o progresso e é orientado a reformular, concluir com o que tem ou marcar pendência. Sem limite novo:
+    o limite de etapas segue sendo a única proteção;
+  - documentos: títulos de tabela não dizem o conteúdo; documento sem paginação responde isso; página inexistente
+    informa o total; numeração impressa do PDF (PageLabels) é informada;
+  - memória: lembranças parecidas registradas depois apontam para a anterior (atualização ou conflito);
+  - prompt: autoridade do documento, contestação em etapas, Reconhecimento atende tarefas primeiro, bloco de
+    Cognição compactado.
+- **Esquemas seletivos de ferramentas:** avaliados e adiados (§23.2 item 9). Medido: 25 esquemas = ~3,8 mil
+  tokens (~1,9 mil das cognitivas); carregar sob demanda custa uma etapa e quebra o reaproveitamento do prefixo.
+- **Testes:** `brainlab/tests/test_m162.py` (14 determinísticos/simulados); núcleo 280 passaram; produto 25 falhas
+  = as mesmas da linha de base, nenhuma nova.
+
+### Execuções com modelo real (CPU, 4 núcleos, gpt-oss-20b MXFP4 via llama.cpp, janela 16k, livro em TXT)
+| Rodada | Código | Resultado |
+|---|---|---|
+| 1 | inicial | 1 busca; chamada mal formada chegou vazia e o aviso antigo levou a uma ficha inventada → corrigido |
+| 2 | + resposta vazia | 6 consultas reais (inclui página 319 e busca literal), estouro da janela → corrigido (`_fit`) |
+| 3 | + contexto | 11 consultas em ~1,5 h sem convergir (sinônimos de "morte"); cortado pelo limite de 2 h → convergência |
+| 4 | + convergência, pedido explícito (NEX) | RESULTADO_NEX |
+
+**A regressão não está resolvida:** nenhuma execução produziu uma ficha correta com modelo real. As correções
+eliminam a invenção por falha técnica e o estouro de contexto; a compreensão ("20% de morte") e a convergência
+dependem do modelo e precisam ser confirmadas na GPU.
+
 ## Macrossessão 16.1 (03/12/2026) — Cérebro de Cognição
 
 Decisões: `ARCHITECTURE_REVIEW.md` §22. Arquitetura, pesquisa e matriz: `docs/ARQUITETURA_COGNITIVA.md`.
 Catálogo vivo: `docs/COMPETENCIAS_COGNITIVAS.json`. Diretrizes: `CLAUDE.md` › "Roteiro em macrossessões e
 Cognição" e "Eficiência de trabalho". Versão: **3.2.0**; contrato da API **16**.
 
-### Próxima tarefa (retomada) — M16.2, sem avançar para a M17
+### Próxima tarefa da M16.1 (substituída pela M16.2 acima)
 **Validar a Cognição no uso normal (Windows, gpt-oss:20b na GPU).** Abra pelo START.bat (contrato 16) e use em
 conversas reais, sem bateria de benchmark:
 1. **Esforço:** uma pergunta simples ("quanto é 15% de 240?") deve continuar rápida, sem "aprofundar". Um problema

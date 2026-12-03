@@ -110,7 +110,7 @@ class FakeOllama(BaseHTTPRequestHandler):
             if "[d" in obs:
                 cite = " [" + obs.split("[", 2)[1].split("]")[0] + "]"
             return self._stream(say(f"Resultado:| {obs.strip()[:200]}{cite}"))
-        if "cite" in user:
+        if "cite" in user or "Verificacao de proveniencia" in user:   # insiste mesmo depois da revisao
             return self._stream(say("Conforme o anexo [d1:c1] e tambem [d9:c9]."))
         if "## Conversa em grupo" in system:
             nome = system.split("## Persona ativa: ", 1)[1].split(" ", 1)[0]
@@ -221,6 +221,9 @@ def test_documento_anexado_entra_inteiro_e_citacao_e_verificada(camp, tmp_path):
     assert "Biblioteca" in system and "manual.md" in system and "Ligue o aparelho" not in system
     assert "buscar_documentos" in {t["function"]["name"] for t in FakeOllama.requests[-1]["tools"]}
     assert out["meta"]["citations"] == ["d1:c1", "d9:c9"] and out["meta"]["unverified"] == ["d9:c9"]
+    # M16.2: citacao de trecho nunca lido volta UMA vez ao modelo; se ele insistir, a resposta sai com o aviso
+    assert out["meta"]["revisao_citacoes"] == ["d9:c9"]
+    assert sum(1 for k, d in events if k == "retry" and "citacoes" in d.get("reason", "")) == 1
 
 
 def test_documento_grande_fica_nas_ferramentas_de_busca(camp, tmp_path):

@@ -175,6 +175,9 @@ def _extra(m: dict, agente: str = "") -> str:
         out.append("sua" if agente and m["author"] == f"agente:{agente}" else f"de {m['author'][7:]}")
     if d.get("correcao"):
         out.append(f"corrigida ({d['correcao']})")
+    if d.get("parecidas"):
+        out.append("registrada depois de " + ", ".join(f"[m{i}]" for i in d["parecidas"])
+                   + ": se divergem, pode ser atualizacao ou conflito; nao trate as duas como igualmente validas")
     return f" ({'; '.join(out)})" if out else ""
 
 
@@ -235,6 +238,8 @@ class Memoria:
                 return {"id": m["id"], "status": "ja_existia", "similares": []}
             if _overlap(text, m["text"]) >= 0.5 and m["id"] != supersedes:
                 similar.append(m)
+        if similar and not supersedes:     # nova memoria parecida com outra ativa: pode ser atualizacao ou conflito
+            dados = {**(dados or {}), "parecidas": [m["id"] for m in similar[:4]]}
         now = time.time()
         cur = self.db.execute(
             "INSERT INTO memories(text, created, updated, kind, persona, status, supersedes, source_conv, user_id, about, "
@@ -261,6 +266,7 @@ class Memoria:
             raise ValueError(f"memoria {mem_id} nao existe ou ja foi substituida")
         nat = "declarada" if author == "usuario" else (old.get("natureza") or "declarada")
         d = dict(dados if dados is not None else (old.get("dados") or {}))
+        d.pop("parecidas", None)               # a correcao explicita resolve o possivel conflito
         if tipo_correcao:
             d["correcao"] = tipo_correcao
             d["corrigido_em"] = time.time()
@@ -449,7 +455,7 @@ class Memoria:
         lines = []
         if shown_users:
             lines.append("Sobre a pessoa desta conversa (perfil ativo):")
-            lines += [f"- [m{m['id']}] {m['text']}{_origem(m)}" for m in sorted(shown_users, key=lambda m: m["id"])]
+            lines += [f"- [m{m['id']}] {m['text']}{_origem(m)}{_extra(m)}" for m in sorted(shown_users, key=lambda m: m["id"])]
         if abertas:
             lines.append("Pendencias em aberto com esta pessoa (perguntas, compromissos e proximos passos combinados; "
                          "nada disso foi feito automaticamente; resolvida, use esquecer_memoria; mudou, corrigir_memoria):")

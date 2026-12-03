@@ -9,6 +9,7 @@ quando o servidor rejeita o formato da chamada (contada), ajuste do contexto den
 """
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -17,6 +18,17 @@ from .llm import Cancelled, Reply, ServerFormatError
 
 Emit = Callable[[str, dict], None]
 FORMAT_RETRIES = 2
+_CITACAO = re.compile(r"\bd\d+:c\d+\b")   # formato de id que o PROPRIO sistema gera (proveniencia, nao semantica)
+RECUPERACAO = ("\n(A chamada falhou. Corrija os argumentos e chame de novo, ou obtenha a informacao de outra "
+               "forma; nao peca a pessoa para repetir o pedido. Se nao houver alternativa, termine a tarefa com o que ja "
+               "obteve e diga o que faltou.)")
+
+
+def citacoes_sem_leitura(answer: str, seen) -> list[str]:
+    """Ids de trecho citados na resposta que nenhuma ferramenta mostrou nesta conversa (verificacao de proveniencia)."""
+    if seen is None:
+        return []
+    return sorted({c for c in _CITACAO.findall(answer or "") if c not in seen})
 CHARS_PER_TOKEN = 3.2          # estimativa conservadora (portugues, tokenizadores modernos)
 
 
@@ -46,6 +58,7 @@ class TurnResult:
     seconds: float = 0.0
     format_errors: int = 0
     partial: str = ""                       # texto da etapa atual (preservado se o usuario interromper)
+    revisao_citacoes: list = field(default_factory=list)   # citacoes sem leitura que motivaram a revisao (se houve)
 
 
 def _fit(messages: list[dict], turn_start: int, num_ctx: int) -> None:
@@ -68,6 +81,7 @@ def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Em
     t0 = time.monotonic()
     turn_start = len(messages)
     nudged = False
+    revisado = False          # uma unica revisao de proveniencia por turno (limitada; nunca um portao)
     try:
         step = 0
         while True:
@@ -107,7 +121,7 @@ def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Em
                                       "output": out[:4000], "error": bool(error), "seconds": sec})
                     emit("tool_end", {"id": call.id, "name": call.name, "output": out[:4000], "error": bool(error),
                                       "seconds": sec})
-                    messages.append(backend.tool_message(call, out))
+                    messages.append(backend.tool_message(call, out + (RECUPERACAO if error else "")))
                 continue
             answer = (reply.content or "").strip()
             if not answer and not nudged:
@@ -116,6 +130,24 @@ def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Em
                 messages.append(backend.assistant_message(Reply(content="", thinking=reply.thinking)))
                 messages.append({"role": "user", "content": "(sistema) Escreva agora a resposta final ao usuario."})
                 emit("retry", {"reason": "resposta vazia"})
+                continue
+            sem_leitura = citacoes_sem_leitura(answer, getattr(toolbox, "seen", None))
+            if sem_leitura and not revisado and tools and step < limite - 1:
+                # citacao de trecho que nunca foi lido: devolve UMA vez ao modelo para consultar e reescrever.
+                # Nao bloqueia: se depois da revisao ainda houver citacao sem leitura, a interface avisa (citation_report).
+                revisado = True
+                res.steps.append({"type": "think", "text": reply.thinking, "note": answer})
+                emit("step", {"thinking": reply.thinking, "text": answer})
+                emit("retry", {"reason": "citacoes de trechos que nao foram lidos; consultando os documentos"})
+                messages.append(backend.assistant_message(Reply(content=answer, thinking=reply.thinking)))
+                messages.append({"role": "user", "content": (
+                    "(sistema) Verificacao de proveniencia: a resposta acima cita " + ", ".join(sem_leitura[:12])
+                    + ", mas nenhum desses trechos foi lido nesta conversa (nenhuma ferramenta os mostrou). Nao e a "
+                    "pessoa quem escreveu isto. Consulte agora os documentos (buscar_documentos; ler_documento com "
+                    "trecho_id, pagina ou inicio) e reescreva a resposta COMPLETA usando so o que leu, citando os "
+                    "trechos realmente lidos. O que nao encontrar, diga que nao encontrou e marque como pendente, "
+                    "sem completar de memoria.")})
+                res.revisao_citacoes = sem_leitura
                 continue
             res.answer = answer or "(o modelo nao produziu resposta)"
             res.thinking = reply.thinking
@@ -146,7 +178,9 @@ def _chat(backend, messages, tools, emit: Emit, cancel, res: TurnResult) -> Repl
                 raise
             emit("retry", {"reason": "formato de chamada de ferramenta rejeitado pelo servidor", "detail": str(exc)})
             messages.append({"role": "user", "content": "(sistema) A ultima chamada de ferramenta veio em formato "
-                             "invalido e foi descartada. Se precisar de uma ferramenta, chame-a de novo com argumentos "
-                             "JSON validos conforme o esquema (ex.: executar_codigo com {\"codigo\": \"...\"}); "
-                             "senao, responda."})
+                             "invalido, foi descartada pelo servidor e NAO foi executada (falha tecnica, nao da pessoa). "
+                             "Refaca a mesma intencao agora, com o nome exato da ferramenta e argumentos JSON validos "
+                             "conforme o esquema (ex.: ler_documento com {\"documento_id\": 2, \"pagina\": 10}). Nao "
+                             "peca a pessoa para repetir o pedido. So responda sem a ferramenta se ela for dispensavel "
+                             "para a tarefa."})
     raise RuntimeError("inalcancavel")

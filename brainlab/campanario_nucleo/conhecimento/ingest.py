@@ -168,6 +168,19 @@ def text_layer(path: Path) -> list[int]:
     return counts
 
 
+def rotulos_de_pagina(path: Path) -> dict[str, int]:
+    """Numeracao impressa definida no proprio PDF (PageLabels), quando difere da posicao no arquivo:
+    {"319": 321, "iv": 4}. Vazio quando o PDF nao define rotulos ou eles coincidem com 1..n."""
+    from pypdf import PdfReader
+
+    try:
+        labels = list(PdfReader(str(path)).page_labels)
+    except Exception:  # noqa: BLE001 - PDF sem rotulos legiveis
+        return {}
+    out = {str(lab).strip(): i + 1 for i, lab in enumerate(labels) if str(lab).strip() and str(lab).strip() != str(i + 1)}
+    return out if len(out) < 5000 else {}
+
+
 def _docling_converter(ocr: bool):
     if ocr not in _CONVERTERS:
         from docling.datamodel.base_models import InputFormat  # type: ignore
@@ -255,6 +268,9 @@ def _pdf(path: Path, prefer_docling: bool, progress: Progress, cancel) -> Parsed
     textless = [i + 1 for i, c in enumerate(counts) if c < MIN_TEXT_CHARS]
     doc = ParsedDocument(path.name, str(path), "pdfplumber",
                          stats={"pages": n, "pages_without_text": len(textless), "ocr_pages": 0, "batches": []})
+    rotulos = rotulos_de_pagina(path)
+    if rotulos:
+        doc.stats["rotulos"] = rotulos
     docling_ok = False
     if prefer_docling:
         try:

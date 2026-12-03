@@ -390,7 +390,8 @@
     $(".act-icon", det).innerHTML = icon("activity", "ic--sm");
     $(".act-label", det).textContent = tools.length
       ? `${tools.length} ${tools.length > 1 ? "etapas" : "etapa"}: ${names.join(", ")}${meta.seconds ? ` · ${fmt.secs(meta.seconds)}` : ""}`
-      : `Raciocínio${meta.seconds ? ` · ${fmt.secs(meta.seconds)}` : ""}`;
+      : `Raciocínio interno${meta.seconds ? ` · ${fmt.secs(meta.seconds)}` : ""}`;
+    det.title = "Rascunho interno do modelo (muitas vezes em inglês). Não é a resposta nem uma decisão do Campanário.";
   }
 
   function extras(el, meta) {

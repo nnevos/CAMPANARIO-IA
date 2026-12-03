@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     model_timeout_seconds: float = 120.0
     model_temperature: float = Field(default=0.55, ge=0.0, le=2.0)
     # Low latency is opt-in for existing callers; the packaged Windows profile enables it.
-    model_think: bool | None = False
+    model_think: bool | str | None = False   # gpt-oss: false vira o nivel "low" (ver adapters/ollama.py)
     model_context_window: int = Field(default=4096, ge=1024, le=131072)
     model_max_output_tokens: int = Field(default=320, ge=16, le=8192)
     model_keep_alive: str = "20m"

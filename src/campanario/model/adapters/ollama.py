@@ -18,6 +18,14 @@ from campanario.model.protocol import (
 logger = logging.getLogger(__name__)
 
 
+_REASONING_BUDGET = 1024
+
+
+def _is_harmony_model(model: str) -> bool:
+    """Modelos no formato harmony (canais analysis/final), hoje a familia gpt-oss."""
+    return (model or "").split("/")[-1].lower().startswith("gpt-oss")
+
+
 class OllamaProvider(ModelProvider):
     """Ollama adapter using only Campanario-owned types at its boundary."""
 
@@ -26,7 +34,7 @@ class OllamaProvider(ModelProvider):
         base_url: str,
         timeout_seconds: float = 120.0,
         temperature: float = 0.35,
-        think: bool | None = None,
+        think: bool | str | None = None,
         context_window: int | None = None,
         max_output_tokens: int | None = None,
         keep_alive: str | None = None,
@@ -45,8 +53,11 @@ class OllamaProvider(ModelProvider):
         }
         max_tokens = request.max_output_tokens if request.max_output_tokens is not None else self._max_output_tokens
         window = request.context_window if request.context_window is not None else self._context_window
+        reasoning_model = _is_harmony_model(request.model)
         if max_tokens is not None:
-            options["num_predict"] = max_tokens
+            # gpt-oss gasta tokens no canal de raciocinio (analysis) antes da resposta (final); sem folga, um limite
+            # curto termina a geracao no meio do raciocinio e a resposta sai vazia.
+            options["num_predict"] = max_tokens + (_REASONING_BUDGET if reasoning_model else 0)
         if window is not None:
             options["num_ctx"] = window
         payload: dict[str, object] = {
@@ -61,8 +72,13 @@ class OllamaProvider(ModelProvider):
         if request.response_format:
             payload["format"] = request.response_format
         # think is a TOP-LEVEL Ollama chat API key, not an 'options' entry.
-        if self._think is not None:
-            payload["think"] = self._think
+        think = self._think
+        if reasoning_model and isinstance(think, bool):
+            # gpt-oss nao desliga o raciocinio: o Ollama ignora true/false para ele (docs.ollama.com/capabilities/
+            # thinking) e, em algumas versoes/rotas, o raciocinio vaza para `content`. O nivel controla o esforco.
+            think = "medium" if think else "low"
+        if think is not None:
+            payload["think"] = think
         if self._keep_alive is not None:
             payload["keep_alive"] = self._keep_alive
         return payload

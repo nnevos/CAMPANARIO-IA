@@ -18,7 +18,7 @@ class ModelRuntimeConfig:
     base_url: str
     timeout_seconds: float = 120.0
     temperature: float = 0.35
-    think: bool | None = None
+    think: bool | str | None = None
     context_window: int | None = None
     max_output_tokens: int | None = None
     keep_alive: str | None = None

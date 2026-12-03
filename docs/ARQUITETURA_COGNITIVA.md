@@ -132,3 +132,21 @@ Métodos: código lido, testes executados e execução com o gpt-oss-20b real (G
 - Limites do modelo: a escolha espontânea das ferramentas depende do gpt-oss:20b.
 - Limites do hardware: a validação aqui foi feita em CPU; a máquina de referência (RTX 5060 Ti 16 GB) não foi
   usada nesta sessão.
+
+## M16.2 — Confiabilidade do conhecimento (3.2.1)
+Decisões completas: `ARCHITECTURE_REVIEW.md` §23. Nada novo foi acrescentado em volta do laço; tudo é contexto ou
+retorno de ferramenta do mesmo laço.
+
+| Problema real (ficha do livro de regras) | Mecanismo | Onde |
+|---|---|---|
+| Citação de trecho não lido só avisada na interface | uma revisão: a resposta volta ao modelo para consultar e reescrever | `agent.citacoes_sem_leitura` |
+| Contestação sem saber o que foi consultado | registro do sistema com as fontes de cada resposta recente no histórico | `service.registro_de_fontes` |
+| "Tente de novo" após falha de ferramenta | erro com orientação de recuperação; argumentos inventados ignorados; avisos de formato/resposta vazia permitem chamar a ferramenta | `agent.RECUPERACAO`, `tools._args_aceitos` |
+| Onze consultas sem resposta | trechos repetidos e progresso anotados no resultado; ambiguidade resolvida por interpretação declarada ou pergunta | `agent.nota_de_convergencia` |
+| Janela estourada com muitas consultas | ajuste de contexto desconta os esquemas das ferramentas | `agent._fit(reserva=...)` |
+| Página pedida em documento sem paginação; numeração impressa | resposta explícita; PageLabels do PDF | `tools._t_ler_documento`, `ingest.rotulos_de_pagina` |
+| Memórias contraditórias igualmente válidas | `dados.parecidas` → "possível atualização ou conflito" | `memoria.add` |
+
+**Medidas (tokenizador do gpt-oss):** prompt de uma conversa simples ≈ 6,3 mil tokens (3.2.0: 6,2 mil); esquemas das
+25 ferramentas = 3,8 mil, das quais as 8 cognitivas ≈ 1,9 mil. A apresentação seletiva foi avaliada e adiada
+(§23.2, item 9).

@@ -1100,7 +1100,18 @@ preferir completar com conteúdo plausível a marcar pendência.
    atualização ou conflito"; a correção explícita resolve.
 7. **Eficiência:** o bloco de competências cognitivas foi encurtado (o esquema já descreve as ferramentas); o prompt
    ficou em ~6,3 mil tokens reais no gpt-oss (3.2.0: ~6,2 mil), apesar das instruções novas.
-8. **Rejeitados:** regras de Ordem Paranormal no prompt; classificador de pedido; ferramenta específica de ficha;
+8. **Convergência de consultas** (`agent.nota_de_convergencia`): rodada 3 fez 11 consultas sem responder (variações
+   de "morte", "Chance", "MORT", "mortal"). Agora o resultado de cada consulta diz, de forma determinística, quando
+   nenhum trecho é novo naquela resposta (todos já apareceram) e, a cada 6 consultas, o progresso (etapa N de M) com
+   a orientação de responder, declarar a interpretação, perguntar ou buscar só o que falta. A instrução manda resolver
+   a ambiguidade declarando a interpretação ou perguntando, em vez de buscar sinônimos. Rejeitado: cortar consultas
+   por contagem fixa (a complexidade varia) e classificador de "busca inútil".
+9. **Apresentação seletiva de ferramentas — avaliada, adiada.** Medido com o tokenizador do gpt-oss: 25 esquemas =
+   3,8 mil tokens; as 8 cognitivas ≈ 1,9 mil. Carregar sob demanda (meta-ferramenta) acrescenta uma etapa a cada uso,
+   com adoção já baixa, e mudar o conjunto de ferramentas entre turnos invalida o prefixo reaproveitado (no harmony
+   os esquemas ficam no início do prompt). Escolher por estado só funciona onde já é feito (documentos, internet).
+   Decisão: manter o conjunto fixo, encurtar instruções redundantes e decidir com A/B na GPU (M16.3).
+10. **Rejeitados:** regras de Ordem Paranormal no prompt; classificador de pedido; ferramenta específica de ficha;
    detecção por regex de "§"/"pág." (conteúdo); troca automática de modelo; segunda revisão.
 
 ### 23.3 Limites

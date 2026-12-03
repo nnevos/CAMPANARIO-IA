@@ -24,10 +24,23 @@ Catálogo `docs/COMPETENCIAS_COGNITIVAS.json` (nível 0–5 por evidência). Enc
 - planejamento, decisão, investigação e aprendizado experiencial em nível 4 em pelo menos um cenário real cada;
 - nenhuma regressão nas suítes; latência de pergunta simples sem aumento perceptível.
 
-### M16.2 — próximo (pendências registradas)
+### M16.2 — entregue (3.2.1): confiabilidade do conhecimento
+Proveniência no histórico, uma revisão para citação sem leitura, recuperação de falhas de ferramenta, convergência de
+consultas, paginação e rótulos impressos, contexto que desconta os esquemas, memória parecida marcada
+(`ARCHITECTURE_REVIEW.md` §23). **A regressão da ficha não está resolvida**: o gpt-oss passou a consultar o livro, mas
+não houve resposta correta comprovada (ver PROGRESS).
+
+### M16.3 — próximo (pendências registradas)
 | Item | Observação |
 |---|---|
-| Validação real no Windows | uso normal com gpt-oss:20b na GPU: aprofundar, projetos, planos, decidir, investigação, aprender (roteiro no PROGRESS) |
+| Confirmar a regressão da ficha no Windows | PDF original + gpt-oss na GPU: pedido explícito ("20% de NEX") e original ("20% de morte"), contestação e "página 319" |
+| Compreensão do pedido com vocabulário do documento | medir se o modelo procura os termos e declara a interpretação; sem regras de domínio |
+| Extração de quadros laterais/infográficos | o TXT perdeu PV/PE/SAN do Especialista e do Ocultista; verificar no PDF com Docling; detectar seção sem valores |
+| Fontes fora do formato `[dN:cM]` | "§5", "pág. 319": hoje não verificadas; avaliar pedir ids sempre que citar documento |
+| Apresentação seletiva de ferramentas | medido: 3,8 mil tokens (25 esquemas; cognitivas ~1,9 mil). Carregar sob demanda foi adiado: quebra o reaproveitamento do prefixo e acrescenta uma etapa; decidir com A/B na GPU |
+| Item | Observação |
+|---|---|
+| Validação real no Windows (M16.1) | uso normal com gpt-oss:20b na GPU: aprofundar, projetos, planos, decidir, investigação, aprender |
 | Seleção de ferramentas pelo modelo | medir se o modelo usa as novas ferramentas quando cabe e **não** as usa em perguntas simples; ajustar descrições, nunca regras por frase |
 | Edição de itens de projeto na interface | hoje só leitura + estado do projeto |
 | Paráfrases na consolidação | usar embeddings (quando ligados) além do Jaccard, mantendo só arquivamento |

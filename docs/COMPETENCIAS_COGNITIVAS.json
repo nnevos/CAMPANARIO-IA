@@ -1,5 +1,5 @@
 {
- "versao": "3.2.0",
+ "versao": "3.2.1",
  "atualizado": "2026-12-03",
  "escala": {
   "0": "Conceitual",
@@ -18,7 +18,8 @@
    "descricao": "Interpretar intenção, restrições e contexto da conversa (participantes, tempo, projeto, memória relevante).",
    "implementacao": [
     "service.system_prompt (blocos de tempo, integrantes, memória, projeto)",
-    "agent.run_turn"
+    "agent.run_turn",
+    "service.SYSTEM (termos desconhecidos procurados no documento; ambiguidade declarada ou perguntada)"
    ],
    "dependencias": [
     "modelo"
@@ -28,7 +29,8 @@
    "nivel": 3,
    "evidencias": [
     "Sessões 12–15: prompt com situação real (integrantes_block, tempo.bloco, Reconhecimento)",
-    "M16: bloco '## Projeto desta conversa' quando a conversa está vinculada"
+    "M16: bloco '## Projeto desta conversa' quando a conversa está vinculada",
+    "M16.2 (gpt-oss real, CPU, livro em TXT): '20% de morte' foi lido como 'chance de morte' nas 3 rodadas; com a instrução de procurar termos no documento, o modelo passou a buscá-los (rodada 3: 11 consultas), mas não convergiu para 'NEX 20% + elemento Morte' nem perguntou."
    ],
    "testes": [
     "tests/test_integrantes.py",
@@ -36,10 +38,12 @@
     "brainlab/tests/test_cognicao.py::test_projeto_itens_versionados_e_contexto"
    ],
    "limitacoes": [
-    "A interpretação depende do modelo; ambiguidade é tratada pelo modelo pedindo esclarecimento, sem medidor próprio."
+    "A interpretação depende do modelo; ambiguidade é tratada pelo modelo pedindo esclarecimento, sem medidor próprio.",
+    "Sem o vocabulário do documento, o modelo interpreta termos de domínio pelo senso comum; o nível 3 vale para a integração, não para a interpretação em domínios desconhecidos."
    ],
    "proximos_passos": [
-    "Medir com modelo real pedidos ambíguos e de múltiplas restrições em uso normal."
+    "Medir com modelo real pedidos ambíguos e de múltiplas restrições em uso normal.",
+    "M16.3: medir pedido explícito vs. ambíguo na GPU; verificar se a interpretação declarada ou a pergunta aparecem."
    ]
   },
   {
@@ -81,7 +85,9 @@
    "descricao": "BM25 (FTS5) + embeddings via RRF; modos literal (frase exata) e conceito (só significado).",
    "implementacao": [
     "conhecimento/store.KnowledgeStore.search(modo)",
-    "tools.buscar_documentos(modo)"
+    "tools.buscar_documentos(modo)",
+    "agent.nota_de_convergencia",
+    "tools._t_ler_documento (paginação ausente, rótulos impressos)"
    ],
    "dependencias": [
     "SQLite FTS5",
@@ -91,15 +97,19 @@
    "nivel_inicial": 3,
    "nivel": 3,
    "evidencias": [
-    "Busca híbrida validada nas sessões 9–10; modo literal com confirmação por substring"
+    "Busca híbrida validada nas sessões 9–10; modo literal com confirmação por substring",
+    "M16.2: buscas reais executadas pelo gpt-oss no livro (rodadas 2–3: 6 e 11 consultas) devolvem trechos do livro; ler_documento em documento sem paginação passou a explicar o caminho alternativo.",
+    "M16.2: nota determinística de trechos repetidos e de progresso a cada 6 consultas (convergência)."
    ],
    "testes": [
     "brainlab/tests/test_cognicao.py::test_busca_literal_e_conceito",
-    "tests/test_nucleo.py"
+    "tests/test_nucleo.py",
+    "brainlab/tests/test_m162.py"
    ],
    "limitacoes": [
     "Sem embeddings o modo conceito cai no léxico.",
-    "Sem reranker."
+    "Sem reranker.",
+    "A convergência depende do modelo seguir a nota; não houve resposta final medida depois dela (CPU)."
    ],
    "proximos_passos": [
     "Avaliar reranker leve local só se houver falha observada em uso."
@@ -112,7 +122,8 @@
    "descricao": "PDF, DOCX, XLSX/CSV, TXT/MD e (M16) HTML, EPUB por capítulo e JSON (tabelas a partir de listas de objetos).",
    "implementacao": [
     "conhecimento/ingest.parse_file",
-    "conhecimento/formatos.py"
+    "conhecimento/formatos.py",
+    "conhecimento.ingest.rotulos_de_pagina"
    ],
    "dependencias": [
     "pandas",
@@ -122,17 +133,20 @@
    "nivel_inicial": 3,
    "nivel": 3,
    "evidencias": [
-    "Scripts/estilos/nav descartados no HTML; EPUB pela ordem do spine; JSON vira caminho: valor + tabelas"
+    "Scripts/estilos/nav descartados no HTML; EPUB pela ordem do spine; JSON vira caminho: valor + tabelas",
+    "M16.2: numeração impressa de PDF (PageLabels via pypdf) guardada em stats.rotulos."
    ],
    "testes": [
     "brainlab/tests/test_cognicao.py::test_ingestao_html_epub_json"
    ],
    "limitacoes": [
     "EPUB com DRM ou só imagens não tem texto.",
-    "HTML sem limpeza de boilerplate além de nav/script."
+    "HTML sem limpeza de boilerplate além de nav/script.",
+    "No TXT do livro fornecido, os quadros laterais de PV/PE/Sanidade do Especialista e do Ocultista não existem e os ícones de dado viraram 'O'; o comportamento no PDF original via Docling não foi verificado (arquivo indisponível)."
    ],
    "proximos_passos": [
-    "Usar trafilatura (já presente) para páginas web ruidosas, se houver necessidade real."
+    "Usar trafilatura (já presente) para páginas web ruidosas, se houver necessidade real.",
+    "Verificar o PDF original no Windows; detectar seção com cabeçalho e sem valores (extração incompleta)."
    ]
   },
   {
@@ -181,11 +195,13 @@
    "nivel_inicial": 4,
    "nivel": 4,
    "evidencias": [
-    "Sessões 11–15 validadas em uso e com modelo real; M16: valido_ate, dados, tipo_correcao, status arquivada/desatualizada"
+    "Sessões 11–15 validadas em uso e com modelo real; M16: valido_ate, dados, tipo_correcao, status arquivada/desatualizada",
+    "M16.2: memória nova parecida com outra ativa recebe dados.parecidas e aparece como possível atualização ou conflito; a correção explícita resolve."
    ],
    "testes": [
     "tests/test_memoria.py",
-    "brainlab/tests/test_cognicao.py::test_aprender_experiencia_procedimento_e_correcao_tipada"
+    "brainlab/tests/test_cognicao.py::test_aprender_experiencia_procedimento_e_correcao_tipada",
+    "brainlab/tests/test_m162.py::test_memoria_parecida_marca_possivel_conflito_e_correcao_resolve"
    ],
    "limitacoes": [
     "Validade é definida só quando o modelo/pessoa informa."
@@ -508,14 +524,16 @@
    "area": "Metacognição",
    "descricao": "Categorias (argumentos, ferramenta, formato, limite, vazia, citação, internet, erro) lidas das respostas registradas.",
    "implementacao": [
-    "metacognicao.diagnostico"
+    "metacognicao.diagnostico",
+    "service.registro_de_fontes"
    ],
    "dependencias": [],
    "estado": "Integrada",
    "nivel_inicial": 1,
    "nivel": 3,
    "evidencias": [
-    "Lê meta.steps e status das mensagens"
+    "Lê meta.steps e status das mensagens",
+    "M16.2: registro do sistema com as fontes de cada resposta recente no histórico (o que foi consultado, erros, citações sem leitura)."
    ],
    "testes": [
     "brainlab/tests/test_cognicao.py::test_autoconhecimento_e_diagnostico_vem_do_sistema"
@@ -552,6 +570,73 @@
    ],
    "proximos_passos": [
     "Medir com modelo real respostas sob incerteza."
+   ]
+  },
+  {
+   "id": "conhecimento.fundamentacao",
+   "nome": "Fundamentação e citações",
+   "area": "Conhecimento",
+   "descricao": "Afirmar a partir do que foi lido e citar só trechos realmente consultados; distinguir encontrado, derivado, conhecimento do modelo, inferência e não verificado.",
+   "implementacao": [
+    "tools.citation_report",
+    "agent.citacoes_sem_leitura (uma revisão por resposta)",
+    "service.registro_de_fontes",
+    "service.SYSTEM (documento como autoridade; aplicar regras; pendências)"
+   ],
+   "dependencias": [
+    "conhecimento.recuperacao",
+    "modelo"
+   ],
+   "estado": "Implementada",
+   "nivel_inicial": 2,
+   "nivel": 2,
+   "evidencias": [
+    "Regressão real (ficha): citações [d2:cN] e páginas inventadas, só avisadas na interface.",
+    "M16.2: citação [dN:cM] sem leitura volta uma vez ao modelo (teste simulado).",
+    "M16.2 gpt-oss real, rodada 1: a resposta inventou atributos citando '§5' e 'pág. 319‑324', fora do formato verificável; nenhuma resposta correta comprovada."
+   ],
+   "testes": [
+    "brainlab/tests/test_m162.py",
+    "brainlab/tests/test_nucleo.py::test_documento_anexado_entra_inteiro_e_citacao_e_verificada"
+   ],
+   "limitacoes": [
+    "Fontes fora do formato [dN:cM] não são verificadas.",
+    "A correspondência trecho → afirmação não é conferida (só a existência da leitura)."
+   ],
+   "proximos_passos": [
+    "M16.3: medir na GPU se a revisão produz citações reais; avaliar exigir ids ao citar documento."
+   ]
+  },
+  {
+   "id": "metacognicao.autocorrecao",
+   "nome": "Contestação e autocorreção",
+   "area": "Metacognição",
+   "descricao": "Ao ser contestado: identificar o que foi contestado, rever as fontes, diagnosticar o erro, corrigir o errado, manter o confirmado e dizer o que ficou sem verificação.",
+   "implementacao": [
+    "service.registro_de_fontes (base da revisão)",
+    "service.SYSTEM (procedimento de contestação)",
+    "agent.RECUPERACAO e avisos de formato/resposta vazia (falhas de ferramenta)"
+   ],
+   "dependencias": [
+    "conhecimento.fundamentacao",
+    "modelo"
+   ],
+   "estado": "Implementada",
+   "nivel_inicial": 1,
+   "nivel": 1,
+   "evidencias": [
+    "Regressão real: defendeu o erro, culpou a edição e pediu que a pessoa repetisse após falha de ferramenta.",
+    "M16.2 gpt-oss real, rodada 1 (turno 2): não defendeu o conteúdo, mas também não reconsultou o livro; devolveu perguntas à pessoa. Rodada 1 (turno 3): argumento inventado derrubou a etapa e '{}' virou resposta — ambos corrigidos depois.",
+    "Falhas de ferramenta: recuperação verificada só em testes simulados."
+   ],
+   "testes": [
+    "brainlab/tests/test_m162.py"
+   ],
+   "limitacoes": [
+    "Não há evidência de correção bem-sucedida com modelo real. Nível mantido em 1 até haver."
+   ],
+   "proximos_passos": [
+    "M16.3: repetir a contestação na GPU com o PDF original."
    ]
   }
  ]

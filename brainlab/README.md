@@ -12,21 +12,21 @@ escolhidos nas configurações.
    - Primeira instalação: rode **`SETUP.bat`** antes.
 2. **Abrir:** rode **`START.bat`**. Ele inicia o Ollama, oferece baixar o `gpt-oss:20b` se ele faltar (cerca de
    13 GB) e abre http://127.0.0.1:8770 no navegador.
-3. **Usar:**
-   - Escreva e envie com Enter.
-   - 📎 (ou arrastar arquivos para a janela) anexa documentos à conversa: os pequenos entram inteiros no contexto, os
-     grandes são consultados por busca.
-   - 🌐 liga a **internet nesta conversa** (vem desligada). Com ela ligada, o Campanário pode pesquisar, ler
-     páginas e artigos públicos, comparar fontes e citar os links. Sem ela, tudo continua funcionando offline.
-   - **📚 Conhecimento** é a base local, disponível em todas as conversas, inclusive offline: arquivos, páginas da web
-     salvas e notas que o Campanário guardou (com origem e data). Ali dá para filtrar, ver, editar notas, salvar uma
-     página por URL e apagar itens. Guardar conhecimento não treina o modelo: é consulta.
-   - **🧠 Memória** guarda fatos que valem para todas as conversas.
-   - **⚙️ Configurações** muda o modelo, o esforço de raciocínio, a janela de contexto e as preferências pessoais.
-   - "Raciocínio e ferramentas" mostra o que o modelo pensou, o código que rodou e o que leu.
-   - As citações `d1:c4` são clicáveis e mostram o trecho do documento.
+3. **Usar** (versão 3.0, interface unificada; guia completo no `README.md` da raiz):
+   - **Conversas:**
+     - 📎 ou arrastar arquivos anexa documentos;
+     - o botão **Offline/Internet** liga a pesquisa nesta conversa (vem desligada);
+     - arquivos gerados, fontes e citações (`d1:c4`, clicáveis) aparecem na resposta;
+     - o painel ▯ "Nesta conversa" reúne tudo;
+     - o histórico tem busca no conteúdo, arquivamento e títulos automáticos.
+   - **Biblioteca:** arquivos, páginas salvas e notas, com origem e data; arquivos gerados. **Memória:** fatos para
+     todas as conversas.
+   - **Ferramentas:** mapa CARTO Dark Matter, notas, tarefas, calculadoras, emergência, backups.
+   - **Ajustes:** modelo, internet, documentos, voz, dados (importar o histórico anterior), sistema.
+   - Diagnóstico técnico do núcleo (interface da sessão 9, só para desenvolvimento): `DIAGNOSTICO_NUCLEO.bat` (porta
+     8771).
 
-Internet: nas Configurações, escolha o buscador. O padrão é o DuckDuckGo via `ddgs`, gratuito e sem chave. Quem
+Internet: em Ajustes › Internet, escolha o buscador. O padrão é o DuckDuckGo via `ddgs`, gratuito e sem chave. Quem
 tiver uma instância **SearXNG** própria pode usá-la. Se a busca falhar, ela recorre à Wikipedia.
 
 Dados locais: `campanario_dados/` (conversas, documentos, memória, arquivos gerados e `configuracoes.json`). Para

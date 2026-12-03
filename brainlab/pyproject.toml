@@ -1,7 +1,7 @@
 [project]
 name = "campanario-brainlab"
 version = "0.1.0"
-description = "Campanario: assistente local generalista (nucleo) + Brain Lab (referencia)"
+description = "Campanario: ambiente do produto (src/campanario) + nucleo cognitivo + Brain Lab (referencia)"
 requires-python = ">=3.11,<3.14"
 dependencies = [
   "smolagents>=1.26,<2",     # Apache-2.0 - laco agente (CodeAgent) e executor Python restrito
@@ -14,15 +14,23 @@ dependencies = [
   "cryptography>=3.1",       # pypdf: PDFs protegidos com AES
   "pdfplumber>=0.11",        # MIT - tabelas em PDF (fallback sem Docling)
   "fastapi>=0.115",          # MIT - interface web do laboratorio
-  "uvicorn>=0.30",
   "python-multipart>=0.0.9", # upload de arquivos
   "trafilatura>=2.0",        # Apache-2.0 - texto principal e metadados de paginas web (sessao 10)
   "ddgs>=9.0",               # MIT - metabuscador sem chave (DuckDuckGo, Bing, Brave, Wikipedia...) (sessao 10)
+  # produto oficial (src/campanario) no mesmo ambiente - sessao 10b
+  "uvicorn[standard]>=0.30,<1",
+  "pydantic-settings>=2.5,<3",
+  "sqlalchemy>=2.0,<2.1",
+  "alembic>=1.13,<2",
+  "platformdirs>=4.3,<5",
+  "psutil>=6,<8",
+  "websockets>=16,<18",
 ]
 
 [project.optional-dependencies]
 docling = ["docling>=2.50"]  # MIT - layout/tabelas/OCR de alta qualidade (baixa modelos na 1a execucao)
-dev = ["pytest>=8", "reportlab>=4", "httpx>=0.27"]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "reportlab>=4", "httpx>=0.27"]
+desktop = ["pywebview>=5.4,<7"]  # janela nativa opcional (campanario.app.desktop); o padrao abre no navegador
 
 [project.scripts]
 brainlab = "campanario_lab.cli:main"

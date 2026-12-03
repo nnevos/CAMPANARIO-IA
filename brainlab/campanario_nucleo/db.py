@@ -30,6 +30,13 @@ class Database:
         cols = {r[1] for r in self.db.execute("PRAGMA table_info(conversations)")}
         if "web" not in cols:                                   # sessao 10: internet por conversa
             self.db.execute("ALTER TABLE conversations ADD COLUMN web INTEGER")
+        if "title_source" not in cols:                          # reintegracao: titulo automatico/usuario
+            self.db.execute("ALTER TABLE conversations ADD COLUMN title_source TEXT DEFAULT 'provisorio'")
+            self.db.execute("UPDATE conversations SET title_source='provisorio'")
+        if "archived" not in cols:                              # reintegracao: arquivar conversas
+            self.db.execute("ALTER TABLE conversations ADD COLUMN archived INTEGER DEFAULT 0")
+        if "origin" not in cols:                                # reintegracao: conversa importada do legado
+            self.db.execute("ALTER TABLE conversations ADD COLUMN origin TEXT DEFAULT ''")
         self.db.commit()
 
     @property
@@ -42,9 +49,11 @@ class Database:
         return conn
 
     # ---------------------------------------------------------------- conversas
-    def create_conversation(self, title: str = "Nova conversa") -> dict:
+    def create_conversation(self, title: str = "Nova conversa", origin: str = "", created: float | None = None,
+                            title_source: str = "provisorio") -> dict:
         now = time.time()
-        cur = self.db.execute("INSERT INTO conversations(title, created, updated) VALUES(?,?,?)", (title, now, now))
+        cur = self.db.execute("INSERT INTO conversations(title, created, updated, title_source, origin) "
+                              "VALUES(?,?,?,?,?)", (title, created or now, created or now, title_source, origin))
         self.db.commit()
         return self.conversation(cur.lastrowid)
 
@@ -52,16 +61,58 @@ class Database:
         r = self.db.execute("SELECT * FROM conversations WHERE id=?", (conv_id,)).fetchone()
         return dict(r) if r else None
 
-    def conversations(self) -> list[dict]:
-        return [dict(r) for r in self.db.execute(
-            "SELECT id, title, created, updated, web FROM conversations ORDER BY updated DESC")]
+    def conversations(self, query: str = "", archived: bool | None = False, limit: int = 0,
+                      offset: int = 0) -> list[dict]:
+        """Historico em ordem cronologica (mais recente primeiro). `query` procura no titulo e no conteudo;
+        o resultado traz um trecho da mensagem encontrada. archived=None lista todas."""
+        where, args = [], []
+        if archived is not None:
+            where.append("COALESCE(c.archived,0)=?")
+            args.append(1 if archived else 0)
+        q = " ".join((query or "").split())
+        if q:
+            like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            where.append("(c.title LIKE ? ESCAPE '\\' OR EXISTS(SELECT 1 FROM messages m WHERE m.conv_id=c.id "
+                         "AND m.content LIKE ? ESCAPE '\\'))")
+            args += [like, like]
+        sql = ("SELECT c.id, c.title, c.created, c.updated, c.web, c.title_source, COALESCE(c.archived,0) AS archived, "
+               "COALESCE(c.origin,'') AS origin FROM conversations c")
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += " ORDER BY c.updated DESC"
+        if limit:
+            sql += f" LIMIT {int(limit)} OFFSET {int(offset)}"
+        rows = [dict(r) for r in self.db.execute(sql, args)]
+        if q:
+            low = q.lower()
+            for r in rows:
+                if low in (r["title"] or "").lower():
+                    continue
+                m = self.db.execute("SELECT content FROM messages WHERE conv_id=? AND content LIKE ? ESCAPE '\\' "
+                                    "ORDER BY id LIMIT 1", (r["id"], like)).fetchone()
+                if m:
+                    text = " ".join(m[0].split())
+                    i = text.lower().find(low)
+                    a = max(0, i - 50)
+                    r["snippet"] = ("..." if a else "") + text[a:i + len(q) + 70] + "..."
+        return rows
+
+    def count_conversations(self, archived: bool = False) -> int:
+        return self.db.execute("SELECT COUNT(*) FROM conversations WHERE COALESCE(archived,0)=?",
+                               (1 if archived else 0,)).fetchone()[0]
+
+    def set_archived(self, conv_id: int, archived: bool) -> None:
+        self.db.execute("UPDATE conversations SET archived=? WHERE id=?", (1 if archived else 0, conv_id))
+        self.db.commit()
 
     def set_web(self, conv_id: int, on: bool) -> None:
         self.db.execute("UPDATE conversations SET web=? WHERE id=?", (1 if on else 0, conv_id))
         self.db.commit()
 
-    def rename(self, conv_id: int, title: str) -> None:
-        self.db.execute("UPDATE conversations SET title=? WHERE id=?", (title.strip()[:120] or "Conversa", conv_id))
+    def rename(self, conv_id: int, title: str, source: str = "usuario") -> None:
+        """source: usuario (nunca e trocado automaticamente) | provisorio (primeira frase) | auto (gerado)."""
+        self.db.execute("UPDATE conversations SET title=?, title_source=? WHERE id=?",
+                        (title.strip()[:120] or "Conversa", source, conv_id))
         self.db.commit()
 
     def touch(self, conv_id: int) -> None:
@@ -79,10 +130,12 @@ class Database:
         self.db.commit()
 
     # ---------------------------------------------------------------- mensagens
-    def add_message(self, conv_id: int, role: str, content: str, meta: dict | None = None) -> int:
+    def add_message(self, conv_id: int, role: str, content: str, meta: dict | None = None,
+                    created: float | None = None) -> int:
+        ts = created or time.time()
         cur = self.db.execute("INSERT INTO messages(conv_id, role, content, meta, created) VALUES(?,?,?,?,?)",
-                              (conv_id, role, content, json.dumps(meta or {}, ensure_ascii=False), time.time()))
-        self.db.execute("UPDATE conversations SET updated=? WHERE id=?", (time.time(), conv_id))
+                              (conv_id, role, content, json.dumps(meta or {}, ensure_ascii=False), ts))
+        self.db.execute("UPDATE conversations SET updated=MAX(COALESCE(updated,0),?) WHERE id=?", (ts, conv_id))
         self.db.commit()
         return cur.lastrowid
 

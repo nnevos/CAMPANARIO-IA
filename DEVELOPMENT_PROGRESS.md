@@ -1,10 +1,81 @@
-# DEVELOPMENT_PROGRESS — Campanário Brain Lab
+# DEVELOPMENT_PROGRESS — Campanário
 
 > Arquivo de continuidade. Nova sessão: leia **Estado atual** e **Próxima tarefa prioritária**.
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
-> Implementação anterior (R3.23, `src/campanario/`) preservada intacta como referência/legado.
+> Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
-## Estado atual (sessão 10 — 03/12/2026): competência de pesquisa e base de conhecimento
+## Estado atual (sessão 10b — 03/12/2026): reintegração, redesign UI/UX e consolidação do produto
+
+**Decisão (ARCHITECTURE_REVIEW §15):**
+- O Campanário original (`src/campanario`) volta a ser **o produto**, versão **3.0.0**.
+- A inteligência antiga da conversa foi substituída pelo **núcleo** da sessão 9 (`brainlab/campanario_nucleo`).
+- O núcleo é montado no app do produto como `APIRouter`; ele **não** foi reconstruído e o laço não mudou.
+- A interface da sessão 9 deixou de ser produto e virou diagnóstico técnico (`brainlab/DIAGNOSTICO_NUCLEO.bat`, porta
+  8771).
+- **Um só Campanário:** `START.bat` (ou `CAMPANARIO.bat` na raiz) abre `http://127.0.0.1:8770`.
+
+**Implementado:**
+- **Integração** (`src/campanario/nucleo_integracao.py`, `produto_api.py`, `main.py`):
+  - proxy preguiçoso do núcleo e dados em `brainlab/campanario_dados` (os mesmos de antes);
+  - `/api/produto` informa as versões e o estado do núcleo e da voz.
+  - **Importação do histórico anterior**: conversas e memórias ativas. O banco antigo é lido sem alteração e a
+    importação é idempotente.
+  - `/` serve a nova interface; `/classico` serve a antiga (reversão); `/ferramentas/embutido` é a central de
+    utilidades embutível.
+- **Interface nova** em `src/campanario/web/app/`:
+  - design system Dark Matter: tokens e componentes, fontes locais OFL, ícones próprios, sigilo com anéis e pulso;
+  - cinco ambientes (Conversas, Biblioteca, Memória, Ferramentas, Ajustes);
+  - painel "Nesta conversa";
+  - mapa nativo com CARTO Dark Matter;
+  - utilidades do legado embutidas;
+  - celular com barra inferior e gavetas.
+  - Detalhes, auditoria, inventário de funcionalidades e limitações: **`docs/INTERFACE_E_DESIGN_SYSTEM.md`**;
+    capturas em `docs/capturas/`.
+- **Organização das conversas** (núcleo: `db.py`, `service.py`, `web.py`):
+  - título provisório e depois **título automático em segundo plano**, em fila que espera a GPU ficar livre;
+  - o título dado pelo usuário é preservado;
+  - arquivar e restaurar; busca em títulos e conteúdo com trecho;
+  - paginação e contagem;
+  - `/api/arquivos` (arquivos gerados em todas as conversas);
+  - preferência `auto_titles`.
+- **Correção Windows:** `salvar_arquivo` grava bytes exatos (sem `\n`→`\r\n`). O teste
+  `test_arquivo_gerado_no_sandbox_e_memoria` ficou mais forte: compara os bytes do arquivo.
+- **Privacidade:** os mapas online passaram a ser opt-in. A interface não carrega nada da internet (testado).
+- **Lançador:** `python -m campanario.app.iniciar` (navegador). A janela nativa `campanario.app.desktop` continua.
+  - Guarda `__main__` obrigatória: o sandbox usa `spawn`. Achado ao testar: um script sem guarda derruba o sandbox.
+  - As dependências do produto entraram em `brainlab/pyproject.toml` (ambiente único).
+  - `UPDATE.bat` também copia `src/` e `tests/`.
+
+**Testes:**
+- **Determinísticos:**
+  - `brainlab`: **159 passaram**, com 7 novos em `tests/test_organizacao.py`;
+  - produto (`tests/`): **1 398 passaram e 25 falharam**. As 25 são exatamente as que já falhavam antes da sessão
+    (linha de base medida no início), por isso nenhuma é nova. `test_v08_platform::test_frontend_is_local_and_modular`
+    foi atualizado para `/classico`, onde a interface antiga continua.
+  - Novos: `tests/test_reintegracao.py` (6).
+- **Simulados:** a interface foi percorrida no **Chromium real** com servidor de modelo **falso**, em 1440×900,
+  1024×768 e celular 390×844. Fluxos percorridos:
+  - importação do legado;
+  - conversa com arquivo gerado;
+  - título automático;
+  - anexo com citação e trecho;
+  - cálculo;
+  - busca e arquivamento;
+  - Biblioteca, Memória, Ferramentas (calculadoras embutidas, mapa) e Ajustes;
+  - persistência após recarregar.
+  - **0 erros de console.**
+- **Modelo real: não executado** nesta sessão (sem GPU/Ollama). A qualidade dos títulos e respostas será vista no
+  uso normal.
+
+### Próxima tarefa (sessão 11)
+1. Uso normal pelo usuário no Windows com gpt-oss:20b. Observar:
+   - a qualidade dos títulos automáticos;
+   - o tempo da fila de títulos com respostas longas;
+   - a importação do histórico real.
+2. Migrar a conversa do celular (gateway/Field) para o núcleo, para ter um mecanismo só.
+3. Reescrever as utilidades embutidas com os componentes novos, se o uso mostrar atrito.
+
+## Sessão 10 — 03/12/2026: competência de pesquisa e base de conhecimento
 
 **Decisão:** a pesquisa na internet passa a ser uma **competência opcional do modelo** (ferramentas), não um fluxo
 obrigatório. O registro está em `ARCHITECTURE_REVIEW.md`, seção 14. O laço (`agent.py`) não mudou.

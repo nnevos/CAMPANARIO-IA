@@ -86,6 +86,13 @@ class Campanario:
         self.import_lock = threading.Lock()
         self._lock = threading.Lock()
         self._backend = None
+        # Titulos automaticos: fila processada em segundo plano, so quando nenhuma resposta esta em andamento.
+        self._title_queue: list[int] = []
+        self._title_cv = threading.Condition()
+        self._title_thread: threading.Thread | None = None
+        self._closing = False
+        self.background = False               # ligado pelo aplicativo (start_background); testes ficam deterministicos
+        self.title_backend_factory = None     # testes podem trocar; padrao: o mesmo servidor, raciocinio baixo
 
     # ---------------------------------------------------------------- configuracao
     @property
@@ -159,6 +166,9 @@ class Campanario:
                 tb.sandbox.close()        # libera o processo; o historico de proveniencia da conversa fica
 
     def close(self) -> None:
+        with self._title_cv:
+            self._closing = True
+            self._title_cv.notify_all()
         for tb in self.toolboxes.values():
             tb.close()
         self.toolboxes.clear()
@@ -305,8 +315,8 @@ class Campanario:
             if not text.strip():
                 raise ValueError("mensagem vazia")
             user_id = self.db.add_message(conv_id, "user", text)
-            if conv["title"] in ("", "Nova conversa"):
-                self.db.rename(conv_id, _title(text))
+            if conv["title"] in ("", "Nova conversa") and conv.get("title_source") != "usuario":
+                self.db.rename(conv_id, _title(text), "provisorio")
             emit("user_saved", {"id": user_id})
         cancel = threading.Event()
         self.cancels[conv_id] = cancel
@@ -350,7 +360,81 @@ class Campanario:
         msg_id = self.db.add_message(conv_id, "assistant", content, meta)
         out = {"id": msg_id, "content": content, "meta": meta}
         emit("done", out)
+        if content.strip():
+            self.queue_title(conv_id)
         return out
+
+    # ---------------------------------------------------------------- titulos automaticos
+    def start_background(self) -> None:
+        """Tarefas de segundo plano do aplicativo: titulos de conversas antigas que ainda nao tem um."""
+        self.background = True
+        threading.Thread(target=self.queue_pending_titles, daemon=True).start()
+
+    def queue_title(self, conv_id: int) -> bool:
+        """Agenda a geracao do titulo. Nao roda durante uma resposta: espera a GPU ficar livre."""
+        conv = self.db.conversation(conv_id)
+        if not self.background or not conv or conv.get("title_source") not in (None, "provisorio") or not self.settings.auto_titles:
+            return False
+        with self._title_cv:
+            if conv_id not in self._title_queue:
+                self._title_queue.append(conv_id)
+            if self._title_thread is None or not self._title_thread.is_alive():
+                self._title_thread = threading.Thread(target=self._title_worker, daemon=True, name="titulos")
+                self._title_thread.start()
+            self._title_cv.notify_all()
+        return True
+
+    def queue_pending_titles(self, limit: int = 40) -> int:
+        """Conversas antigas sem titulo definido (ex.: todas "Nova conversa") entram na fila, mais recentes antes."""
+        n = 0
+        for c in self.db.conversations(archived=None):
+            if n >= limit:
+                break
+            if c.get("title_source") in (None, "provisorio") and self.db.db.execute(
+                    "SELECT 1 FROM messages WHERE conv_id=? AND role='assistant' AND content<>'' LIMIT 1",
+                    (c["id"],)).fetchone():
+                n += self.queue_title(c["id"])
+        return n
+
+    def _title_worker(self) -> None:
+        while True:
+            with self._title_cv:
+                while not self._title_queue and not self._closing:
+                    if not self._title_cv.wait(timeout=60):
+                        return                          # ocioso: a thread termina e renasce quando precisar
+                if self._closing:
+                    return
+                conv_id = self._title_queue.pop(0)
+            # prioridade da conversa: espera nao haver resposta em andamento nem pedido esperando
+            while self.cancels and not self._closing:
+                time.sleep(0.5)
+            with self.gpu_lock:
+                try:
+                    self.generate_title(conv_id)
+                except Exception:  # noqa: BLE001 - sem titulo gerado, fica o provisorio
+                    pass
+
+    def generate_title(self, conv_id: int) -> str | None:
+        conv = self.db.conversation(conv_id)
+        if not conv or conv.get("title_source") not in (None, "provisorio"):
+            return None
+        msgs = [m for m in self.db.messages(conv_id) if m["content"].strip()]
+        user = next((m["content"] for m in msgs if m["role"] == "user"), "")
+        answer = next((m["content"] for m in msgs if m["role"] == "assistant"), "")
+        if not user:
+            return None
+        from dataclasses import replace
+        factory = self.title_backend_factory or self.backend_factory
+        b = factory(replace(self.settings, reasoning="baixo"))
+        rep = b.chat([{"role": "system", "content": TITLE_PROMPT},
+                      {"role": "user", "content": f"Pedido do usuario:\n{user[:1500]}\n\nInicio da resposta:\n"
+                                                  f"{answer[:700]}"}])
+        title = _clean_title(rep.content or "")
+        current = self.db.conversation(conv_id)
+        if title and current and current.get("title_source") in (None, "provisorio"):   # usuario pode ter renomeado
+            self.db.rename(conv_id, title, "auto")
+            return title
+        return None
 
     def stop(self, conv_id: int) -> bool:
         ev = self.cancels.get(conv_id)
@@ -461,6 +545,21 @@ class Campanario:
             raise ValueError("a pagina nao tem texto extraivel (pode exigir JavaScript ou login)")
         self.db.cache_page(key, p.final_url, p.title, p.text, p.meta, p.fetched_at)
         return self.store.add_text(p.title or key, p.text, "web", key, p.fetched_at, p.meta)
+
+
+TITLE_PROMPT = ("Crie um titulo curto e descritivo (de 2 a 6 palavras) para esta conversa, no idioma do usuario, "
+                "dizendo o assunto. Responda somente com o titulo, sem aspas, sem ponto final e sem explicacoes.")
+
+
+def _clean_title(text: str) -> str:
+    """Formata a resposta do modelo como titulo (primeira linha, sem marcacao). Nao decide nada pelo conteudo."""
+    line = next((ln for ln in text.strip().splitlines() if ln.strip()), "")
+    line = line.strip().strip("#*_`\"'“”‘’ ").strip()
+    for prefix in ("Titulo:", "Título:", "Title:"):
+        if line.lower().startswith(prefix.lower()):
+            line = line[len(prefix):].strip().strip("\"'“”*")
+    line = line.rstrip(".")
+    return line[:80].strip()
 
 
 def _title(text: str) -> str:

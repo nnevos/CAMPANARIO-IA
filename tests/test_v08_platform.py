@@ -289,8 +289,10 @@ def test_future_audio_provider_is_explicitly_unconfigured():
 def test_frontend_is_local_and_modular():
     from campanario.main import app
     client=TestClient(app)
-    html=client.get('/').text
+    # sessao 10b: a interface anterior continua em /classico (reversao); a raiz serve a interface unificada, local
+    html=client.get('/classico').text
     assert '/static/chat.js' in html
+    assert '/app/js/main.js' in client.get('/').text
     assert 'localStorage.removeItem' in client.get('/static/chat.js').text
     assert 'server.url' not in (Path('apps/mobile/android/app/src/main/java/org/campanario/mobile/MainActivity.java').read_text())
     assert 'setAllowFileAccess(false)' in Path('apps/mobile/android/app/src/main/java/org/campanario/mobile/MainActivity.java').read_text()

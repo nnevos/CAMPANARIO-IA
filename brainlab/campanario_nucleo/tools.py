@@ -167,8 +167,9 @@ class Toolbox:
         self.files_dir.mkdir(parents=True, exist_ok=True)
         path = self.files_dir / nome
         text = conteudo if isinstance(conteudo, str) else str(conteudo)
-        path.write_text(text, encoding="utf-8")
-        info = {"name": nome, "bytes": path.stat().st_size}
+        data = text.encode("utf-8")      # bytes exatos: sem traduzir \n para \r\n no Windows (mesmo arquivo em todo SO)
+        path.write_bytes(data)
+        info = {"name": nome, "bytes": len(data)}
         self.files = [f for f in self.files if f["name"] != nome] + [info]
         return f"arquivo salvo: {nome} ({info['bytes']} bytes). O usuario recebe um link para baixar."
 

@@ -23,6 +23,19 @@ Regra: **não se avança de fase sem cumprir o critério de saída medido com mo
 4. Corrigir na camada certa: instruções, ferramenta, extração ou motor. Nunca com regra específica da pergunta.
 5. Repetir até cumprir o critério da fase 1. Só então começar a 1b.
 
+## Produto unificado (sessão 10b) — pendências registradas, não descartadas
+| Item | Depende de | Observação |
+|---|---|---|
+| Conversa do celular (gateway/Field) usando o núcleo | trabalho de integração | hoje usa o mecanismo antigo; ver Ajustes › Sistema |
+| Personas Morgana/Todd (acentos dourado/vermelho, vozes neurais, Central de Cérebros, Forja) | fase 6 (e 8 para a Forja) | tokens `--persona-*` prontos; nada é exibido como funcional |
+| Níveis operacionais da Patrulha | fase 2/7 (execução, dispositivos) | sem efeito real no núcleo; não reintegrados |
+| Casos e Rotinas na interface nova | fase 3/4 | disponíveis na central completa |
+| Ouvir respostas com voz neural neutra (Piper) | fase 5 | hoje: voz do sistema |
+| Reescrever as utilidades embutidas com os componentes novos | uso real | hoje: embutidas com tokens Dark Matter |
+| Categorias de conversas | uso real | busca + arquivo cobrem o uso atual |
+| Retirar `/classico` | algumas semanas de uso sem reversão | mantido só para reversão |
+| Importar a biblioteca de documentos do legado para o núcleo | uso real | conversas e memórias já são importáveis |
+
 ## Riscos monitorados
 | Risco | Sinal | Resposta |
 |---|---|---|

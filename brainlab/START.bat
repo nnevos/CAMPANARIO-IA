@@ -3,7 +3,8 @@ setlocal EnableExtensions
 chcp 65001 >nul
 cd /d "%~dp0"
 title Campanario
-rem Abre o Campanario (nucleo, sessao 9). O Brain Lab antigo continua disponivel em BRAINLAB_ANTIGO.bat.
+rem Abre o Campanario (produto unificado, sessao 10b): servidor do produto + nucleo cognitivo + interface Dark Matter.
+rem Diagnostico tecnico do nucleo: DIAGNOSTICO_NUCLEO.bat. Brain Lab antigo (referencia): BRAINLAB_ANTIGO.bat.
 if not exist ".venv\Scripts\python.exe" (
   echo Ambiente nao encontrado. Rode SETUP.bat primeiro.
   pause & exit /b 1
@@ -45,5 +46,6 @@ if "%PORTA%"=="" set "PORTA=8770"
 echo.
 echo Abrindo o Campanario no navegador (http://127.0.0.1:%PORTA%).
 echo Feche esta janela para encerrar.
-.venv\Scripts\python.exe -m campanario_nucleo --abrir --porta %PORTA%
+set "PYTHONPATH=%~dp0..\src;%~dp0;%PYTHONPATH%"
+.venv\Scripts\python.exe -m campanario.app.iniciar --porta %PORTA%
 pause

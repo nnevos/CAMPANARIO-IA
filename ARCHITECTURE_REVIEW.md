@@ -528,6 +528,42 @@ bloquear (princípio 4).
 (`tests/test_pesquisa.py`), mais a interface num Chromium real. **Não testado:** a internet real (o ambiente de
 desenvolvimento não tem rede pública) e o gpt-oss real. A validação é o uso normal.
 
+## 15. Decisão (sessão 10b): reintegração no produto original
+
+**Problema:** a sessão 9 criou o núcleo e também uma interface independente. Na prática eram dois Campanários: o
+original, com mapa, ferramentas, voz e celular, e o novo, com a inteligência nova.
+
+**Decisão:** o produto oficial volta a ser `src/campanario`; o núcleo **substitui só a inteligência**.
+
+| Peça | Decisão |
+|---|---|
+| Inteligência | `campanario_nucleo` sem mudanças de arquitetura. `create_router(camp)` expõe as rotas `/api/*`. O produto monta o router por um proxy preguiçoso (`nucleo_integracao.LazyCore`). Se o núcleo falhar, o produto abre e mostra o erro. |
+| Interface | Nova, em `src/campanario/web/app/`, sobre um design system Dark Matter próprio. Reaproveita a identidade (sigilo, pulso, anéis, telemetria), o mapa e as utilidades. Sem framework e sem dependências remotas. |
+| Independência | Inteligência, interface e personas separadas: a interface funciona sem Morgana/Todd. As cores das personas só existem como tokens condicionais (`[data-persona]`). |
+| Dados | Núcleo em `brainlab/campanario_dados` (sem migração para quem já usava a sessão 9). O histórico do legado é **importado sob pedido**: leitura somente, idempotente, origem marcada. Nada é apagado. |
+| Reversão | `/classico` mantém a interface anterior intacta. O banco anterior não é alterado. `campanario.app.desktop` continua. |
+| Interface da sessão 9 | Diagnóstico técnico (porta 8771). Não é distribuída como produto. |
+| Celular | O gateway e o Field continuam usando o mecanismo antigo **por enquanto** (roadmap). Documentado na interface. |
+| Funções sem efeito real | Os níveis da Patrulha, Cérebros e Forja não aparecem como funcionais. Ficam no roadmap e na central completa, com aviso. |
+
+**Títulos automáticos:**
+- rodam em segundo plano, numa fila que só processa quando não há resposta em andamento (`cancels` vazio), sob o
+  mesmo `gpu_lock`, com raciocínio "baixo";
+- é uma chamada simples ao modelo, não uma camada em volta do laço;
+- a limpeza do título é só de formato (princípio 3).
+- Nos testes e no modo de serviço nada roda em segundo plano, a menos que `start_background()` seja chamado
+  explicitamente.
+
+**Alternativas não adotadas:**
+- evoluir a interface da sessão 9 como produto, porque perderia o mapa, as ferramentas, a voz e o celular, e
+  repetiria o problema;
+- reescrever o legado em um framework SPA (React/Vue), porque traria build, dependências e risco sem ganho para um
+  app local;
+- portar todas as utilidades para componentes novos agora, porque teria custo alto. Foram embutidas com tokens novos,
+  e a reescrita fica para quando o uso pedir.
+
+**Testes:** determinísticos e simulados, mais Chromium real com modelo falso. O modelo real não foi executado.
+
 ## Fontes consultadas nesta sessão [P]
 
 Sessão 10: documentação do `ddgs` (github.com/deedy5/ddgs), do `trafilatura` (trafilatura.readthedocs.io) e da API JSON do SearXNG (docs.searxng.org).

@@ -14,9 +14,9 @@ from campanario.app.kiwix_autostart import DesktopKiwix
 from campanario.app.paths import project_root
 
 SPLASH = """<!doctype html><html lang="pt-BR"><meta charset="utf-8"><style>
-body{margin:0;background:#0e0f12;color:#c7b894;font:16px system-ui;display:grid;place-items:center;height:100vh;text-align:center}
-.circle{border:1px solid #786344;border-radius:50%;width:84px;height:84px;margin:0 auto 24px;animation:breathe 2s ease-in-out infinite}
-h1{font:28px Georgia;letter-spacing:.18em}p{color:#a6a8b3;max-width:560px;padding:0 24px}@keyframes breathe{50%{opacity:.25}}@media(prefers-reduced-motion:reduce){.circle{animation:none}}
+body{margin:0;background:#060708;color:#d9dde1;font:16px system-ui;display:grid;place-items:center;height:100vh;text-align:center}
+.circle{border:1px solid #7fc3c6;border-radius:50%;width:84px;height:84px;margin:0 auto 24px;animation:breathe 2s ease-in-out infinite}
+h1{font:600 24px system-ui;letter-spacing:.3em}p{color:#a6a8b3;max-width:560px;padding:0 24px}@keyframes breathe{50%{opacity:.25}}@media(prefers-reduced-motion:reduce){.circle{animation:none}}
 </style><main><div class="circle"></div><h1>CAMPANARIO</h1><p>Iniciando ambiente local...</p></main></html>"""
 
 
@@ -97,7 +97,7 @@ def main():
         except ImportError:
             native_error("Ambiente desktop nao preparado. Execute PREPARAR_PC.bat uma vez. Seus dados nao foram alterados.")
             return 1
-        window = webview.create_window("Campanario", html=SPLASH, width=1280, height=850, min_size=(800, 600), background_color="#0e0f12", confirm_close=True, text_select=True)
+        window = webview.create_window("Campanario", html=SPLASH, width=1280, height=850, min_size=(800, 600), background_color="#060708", confirm_close=True, text_select=True)
         def boot():
             try:
                 try:

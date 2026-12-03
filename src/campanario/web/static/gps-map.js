@@ -7,19 +7,18 @@ function mount(){
  const ctx=canvas.getContext('2d');let lat=0,lon=0,z=2,marker=null,track=[],route=[],offline=false,alive=true,down=null,locationWatch=null,manualOrigin=false,firstAutoFix=true;
  const cache=new Map();let width=1,height=1,redrawQueued=false,requested=0,loaded=0;
  let cartoKey=localStorage.getItem('campanario.map.cartoKey')||'';
- let mapStyle=localStorage.getItem('campanario.map.style')||'dark';
- if(mapStyle==='carto'&&!cartoKey)mapStyle='dark';
- const tileUrl=(zz,xx,yy)=>mapStyle==='carto'&&cartoKey?`https://basemaps.cartocdn.com/rastertiles/dark_all/${zz}/${xx}/${yy}.png?key=${encodeURIComponent(cartoKey)}`:`https://tile.openstreetmap.org/${zz}/${xx}/${yy}.png`;
+ let mapStyle=localStorage.getItem('campanario.map.style')||'carto'; // CARTO Dark Matter e o padrao (sem chave: basemap publico)
+ const tileUrl=(zz,xx,yy)=>mapStyle==='carto'?(cartoKey?`https://basemaps.cartocdn.com/rastertiles/dark_all/${zz}/${xx}/${yy}.png?key=${encodeURIComponent(cartoKey)}`:`https://basemaps.cartocdn.com/dark_all/${zz}/${xx}/${yy}.png`):`https://tile.openstreetmap.org/${zz}/${xx}/${yy}.png`;
  const mapAttribution=document.getElementById('mapAttribution');
  const mapStyleSelect=document.getElementById('mapStyleSelect');
  const onlineCheckbox=document.getElementById('mapsOnlineTiles');
- let allowOnline=localStorage.getItem('campanario.maps.onlineTiles')!=='false';
+ let allowOnline=localStorage.getItem('campanario.maps.onlineTiles')==='true'; // opt-in: nada sai da máquina sem pedido
  if(onlineCheckbox){onlineCheckbox.checked=allowOnline;onlineCheckbox.onchange=()=>{allowOnline=onlineCheckbox.checked;localStorage.setItem('campanario.maps.onlineTiles',String(allowOnline));cache.clear();requestDraw();}};
  const mapCartoKey=document.getElementById('mapCartoKey');
  const mapSource=document.getElementById('mapSource');
- function refreshMapStyle(){if(mapStyleSelect)mapStyleSelect.value=mapStyle;if(mapCartoKey)mapCartoKey.value=cartoKey;if(mapAttribution)mapAttribution.textContent='© OpenStreetMap contributors'+(!offline&&mapStyle==='carto'?' · © CARTO':'');if(mapSource&&!offline)mapSource.textContent=!allowOnline?'Mapa online desligado. Ative os tiles online ou instale MBTiles.':mapStyle==='carto'?'Mapa online: CARTO Dark Matter (chave configurada)':'Mapa online: OpenStreetMap em modo escuro (sem chave).';cache.clear();requestDraw()}
- if(mapStyleSelect)mapStyleSelect.onchange=()=>{mapStyle=mapStyleSelect.value;if(mapStyle==='carto'&&!cartoKey){mapStyle='dark';mapSource.textContent='Informe uma chave CARTO e clique em Aplicar para usar o Dark Matter original.';}localStorage.setItem('campanario.map.style',mapStyle);refreshMapStyle()};
- const applyKey=document.getElementById('mapApplyKey');if(applyKey)applyKey.onclick=()=>{cartoKey=(mapCartoKey?.value||'').trim();localStorage.setItem('campanario.map.cartoKey',cartoKey);mapStyle=cartoKey?'carto':'dark';localStorage.setItem('campanario.map.style',mapStyle);refreshMapStyle()};
+ function refreshMapStyle(){if(mapStyleSelect)mapStyleSelect.value=mapStyle;if(mapCartoKey)mapCartoKey.value=cartoKey;if(mapAttribution)mapAttribution.textContent='© OpenStreetMap contributors'+(!offline&&mapStyle==='carto'?' · © CARTO':'');if(mapSource&&!offline)mapSource.textContent=!allowOnline?'Mapa online desligado. Ative os tiles online ou instale MBTiles.':mapStyle==='carto'?(cartoKey?'Mapa online: CARTO Dark Matter (chave configurada)':'Mapa online: CARTO Dark Matter (basemap público, sem chave)'):'Mapa online: OpenStreetMap em modo escuro (sem chave).';cache.clear();requestDraw()}
+ if(mapStyleSelect)mapStyleSelect.onchange=()=>{mapStyle=mapStyleSelect.value;localStorage.setItem('campanario.map.style',mapStyle);refreshMapStyle()};
+ const applyKey=document.getElementById('mapApplyKey');if(applyKey)applyKey.onclick=()=>{cartoKey=(mapCartoKey?.value||'').trim();localStorage.setItem('campanario.map.cartoKey',cartoKey);mapStyle='carto';localStorage.setItem('campanario.map.style',mapStyle);refreshMapStyle()};
  const rad=Math.PI/180;
  const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
  const world=(la,lo)=>{const n=256*2**z;return [(lo+180)/360*n,(1-Math.log(Math.tan(clamp(la,-85,85)*rad)+1/Math.cos(clamp(la,-85,85)*rad))/Math.PI)/2*n]};

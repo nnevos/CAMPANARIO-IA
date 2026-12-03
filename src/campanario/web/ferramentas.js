@@ -1,3 +1,5 @@
+// Produto unificado: com ?embed=1 a central abre como painel dentro do shell (sem a navegacao propria).
+if(new URLSearchParams(location.search).has('embed'))document.documentElement.classList.add('embed');
 /* Campanario - local tools, no LLM dependency. All UI action results originate from API. */
 (() => {
 'use strict';

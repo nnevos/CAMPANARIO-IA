@@ -1,0 +1,50 @@
+/* Central de utilidades do Campanário anterior, alinhada ao design system Dark Matter.
+   Carregada depois de /ferramentas.css: troca a identidade dourada por tokens neutros, sem mudar o funcionamento.
+   No modo embutido (html.embed), a página vira um painel dentro do shell do produto (sem a navegação própria). */
+:root{--bg:var(--bg-1);--panel:var(--bg-2);--inner:var(--bg-3);--line:var(--line-2);--gold:var(--accent);--muted:var(--text-3);--green:var(--ok);--red:var(--danger);
+  font:var(--fs-md)/var(--lh-body) var(--font-body);background:var(--bg-1);color:var(--text-1)}
+body{background:var(--bg-1);color:var(--text-1)}
+body>a[href="/"]{background:var(--bg-0)!important;color:var(--text-2)!important;font-size:var(--fs-sm);border-bottom:1px solid var(--line-1)}
+.sidebar{background:var(--bg-2);border-right-color:var(--line-1)}
+.brand{color:var(--text-1);font-family:var(--font-display);letter-spacing:.16em}
+.side-label,.eyebrow{color:var(--text-3);font-family:var(--font-mono);font-weight:500}
+.nav-item{color:var(--text-3);border-radius:var(--r-2)}
+.nav-item:hover{background:var(--bg-3);color:var(--text-1)}
+.nav-item.active{color:var(--text-1);background:var(--bg-4);border-color:var(--line-2)}
+.top h1{color:var(--text-1);font-family:var(--font-display);letter-spacing:.03em}
+.secondary,.quiet{background:var(--bg-3);border-color:var(--line-2);color:var(--text-1);border-radius:var(--r-2)}
+.secondary:hover,.quiet:hover{border-color:var(--line-3);background:var(--bg-4)}
+.primary{background:var(--accent);border-color:var(--accent);color:var(--text-on-accent);border-radius:var(--r-2)}
+.primary:hover{background:var(--accent-strong)}
+.danger{background:transparent;color:var(--danger);border-color:var(--line-2);border-radius:var(--r-2)}
+.danger:hover{background:var(--danger-soft);border-color:var(--danger)}
+.card{background:var(--bg-2);border-color:var(--line-1);border-radius:var(--r-3)}
+.card:focus-within{border-color:var(--line-3)}
+.tile:hover{border-color:var(--line-3);background:var(--bg-3)}
+.field label{color:var(--text-2);font-weight:500}
+.field input,.field textarea,.field select,.searchbox{background:var(--bg-1);border-color:var(--line-2);color:var(--text-1);border-radius:var(--r-2)}
+.field input:focus,.field textarea:focus,.field select:focus,.searchbox:focus{outline:none;border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-soft)}
+.pill{background:var(--ok-soft);color:var(--ok)}
+.badge{color:var(--text-2);background:var(--bg-3);border-color:var(--line-2)}
+.entry{background:var(--bg-3);border-color:var(--line-1)}
+.entry .preview{color:var(--text-2)}
+.notice,.notice:not(.error):not(.info){background:var(--ok-soft);border-color:rgba(115,185,143,.35);color:var(--text-1)}
+.notice.error{background:var(--danger-soft);border-color:rgba(210,118,115,.4);color:var(--text-1)}
+.notice.info{background:var(--bg-3);border-color:var(--line-2);color:var(--text-2)}
+.empty{border-color:var(--line-2);color:var(--text-3)}
+.result{background:var(--bg-0);border-color:var(--line-2);font-family:var(--font-mono)}
+.metric{color:var(--text-1);font-family:var(--font-mono);font-weight:500}
+.hero{background:var(--bg-2);border-color:var(--line-1)}
+.hero.emergency{background:var(--bg-2);border-color:rgba(210,118,115,.3)}
+.hero p{color:var(--text-2)}
+.upload-label{border-color:var(--line-3);color:var(--text-2)}
+.breadcrumbs{background:var(--bg-2);border-color:var(--line-1)}
+.path-label{color:var(--text-2);font-family:var(--font-mono)}
+footer{color:var(--text-4);border-top-color:var(--line-1)}
+.secondary:focus-visible,.primary:focus-visible,.danger:focus-visible,.nav-item:focus-visible,.tile:focus-visible{outline:2px solid var(--accent-line)}
+
+/* modo embutido no shell do produto */
+html.embed body>a[href="/"],html.embed .sidebar,html.embed .top-actions a[href="/"]{display:none!important}
+html.embed .shell{display:block}
+html.embed .content{padding:24px clamp(16px,3vw,40px) 32px}
+html.embed footer{display:none}

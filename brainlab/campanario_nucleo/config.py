@@ -34,6 +34,7 @@ class Settings:
     searxng_url: str = ""
     search_region: str = "br-pt"
     web_allow_private: bool = False         # so para testes: permite acessar enderecos locais
+    auto_titles: bool = True                # titulos das conversas gerados pelo modelo, em segundo plano
 
     @classmethod
     def load(cls, path: Path) -> Settings:
@@ -61,7 +62,7 @@ class Settings:
             self.backend = "ollama"
         if self.search_provider not in ("duckduckgo", "searxng"):
             self.search_provider = "duckduckgo"
-        for name in ("internet_default", "web_allow_private"):
+        for name in ("internet_default", "web_allow_private", "auto_titles"):
             v = getattr(self, name)
             setattr(self, name, v if isinstance(v, bool) else str(v).lower() in ("1", "true", "sim", "on"))
         if self.temperature in ("", None):

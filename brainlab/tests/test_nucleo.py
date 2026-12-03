@@ -215,8 +215,11 @@ def test_arquivo_gerado_no_sandbox_e_memoria(camp):
     conv = camp.db.create_conversation()
     events, emit = _collect()
     out = camp.send(conv["id"], "gere um arquivo csv", emit)
-    assert out["meta"]["files"] == [{"name": "dados.csv", "bytes": 8}]
-    assert (camp.files_root / str(conv["id"]) / "dados.csv").read_text(encoding="utf-8") == "a,b\n1,2\n"
+    expected = b"a,b\n1,2\n"            # bytes exatos em qualquer sistema (sem conversao para CRLF no Windows)
+    saved = camp.files_root / str(conv["id"]) / "dados.csv"
+    assert saved.read_bytes() == expected
+    assert out["meta"]["files"] == [{"name": "dados.csv", "bytes": len(expected)}]
+    assert saved.stat().st_size == len(expected)
     tb = camp.toolbox(conv["id"])
     assert "guardado" in tb.call("lembrar", {"informacao": "O usuario se chama Ana."})
     camp.send(conv["id"], "Oi", emit)

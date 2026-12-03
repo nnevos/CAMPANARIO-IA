@@ -1,24 +1,34 @@
 # CLAUDE.md — diretrizes permanentes do Campanário
 
-## Estado (sessão 10)
-O ponto de decisão da sessão 8 foi resolvido (`ARCHITECTURE_REVIEW.md`, seção 13). O produto agora é o **núcleo mínimo**
-em `brainlab/campanario_nucleo/`, aberto pelo `START.bat`, com o gpt-oss:20b como modelo inicial. O Brain Lab
-(`brainlab/campanario_lab/`) é **referência**: não evolua, não o torne dependência do núcleo e não reconstrua as
-camadas dele (plano obrigatório, monitor, portão de verificação, ledger, resposta em código).
-A validação agora é o **uso normal** pelo usuário. Sessão 10: pesquisa na internet como ferramentas opcionais e
-base de conhecimento com procedência (`ARCHITECTURE_REVIEW.md`, seção 14). Não crie novos kits de benchmark sem pedido explícito.
+## Estado (sessão 10b)
+O produto oficial é o **Campanário original** (`src/campanario`, versão 3.0) com a inteligência substituída pelo
+**núcleo** (`brainlab/campanario_nucleo`), montado como `APIRouter`, e uma **interface unificada Dark Matter**
+(`src/campanario/web/app/`). Abre pelo `START.bat`/`CAMPANARIO.bat` (`python -m campanario.app.iniciar`, porta 8770),
+com o gpt-oss:20b como modelo inicial. Não existem dois produtos: a interface da sessão 9 é só diagnóstico
+(`DIAGNOSTICO_NUCLEO.bat`, 8771) e a interface anterior fica em `/classico` só para reversão.
+O Brain Lab (`brainlab/campanario_lab/`) é **referência**: não evolua, não o torne dependência do núcleo e não
+reconstrua as camadas dele. A validação é o **uso normal**. Não crie novos kits de benchmark sem pedido explícito.
+Decisões: `ARCHITECTURE_REVIEW.md` §13–15; interface e design system: `docs/INTERFACE_E_DESIGN_SYSTEM.md`.
 
 ## Antes de começar
-Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.md` (seção 13) e, conforme o trabalho, `ARCHITECTURE.md` (Brain Lab),
+Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.md` (seções 13–15) e, conforme o trabalho, `ARCHITECTURE.md` (Brain Lab),
 `VALIDATION_PROTOCOL.md`, `DEVELOPMENT_ROADMAP.md`, `TECHNOLOGY_MAP.md`. Atualize o PROGRESS ao final de cada sessão.
 
 ## Onde está o quê
-- `brainlab/campanario_nucleo/` — **sistema atual**: laço (`agent.py`), backends (`llm.py`), ferramentas (`tools.py`),
-  serviço e contexto (`service.py`), internet opcional (`web_acesso.py`: busca ddgs/SearXNG, leitura trafilatura, bloqueio
-  de endereços privados), base de conhecimento com tipo/URL/data (`conhecimento/store.py`), web e interface (`web.py`, `static/`), documentos (`conhecimento/`), sandbox (`sandbox/`).
+- `src/campanario/` — **produto**: servidor FastAPI (`main.py`), integração com o núcleo (`nucleo_integracao.py`,
+  `produto_api.py`), mapa, utilidades, voz, celular, lançadores (`app/iniciar.py`, `app/desktop.py`).
+  - `web/app/` — **interface oficial**: `ds/tokens.css` + `ds/components.css` (design system; use os tokens, nunca
+    cores soltas), `app.css` (layout), `js/ui.js` (ícones, sigilo, toasts, menus, folhas), `js/chat.js`
+    (Conversas), `js/views.js` (Biblioteca, Memória, Ferramentas, Ajustes), `js/main.js` (navegação).
+    Sem CDN, fontes remotas ou build. `web/index.html` + `static/` = interface anterior (`/classico`), não evoluir.
+  - O mecanismo de chat antigo (`chat/`, gateway) ainda atende o celular; a migração está no roadmap.
+- `brainlab/campanario_nucleo/` — **inteligência**: laço (`agent.py`), backends (`llm.py`), ferramentas
+  (`tools.py`), serviço, contexto e títulos automáticos (`service.py`), rotas (`web.py`: `create_router`), internet
+  opcional (`web_acesso.py`), base de conhecimento (`conhecimento/store.py`), sandbox (`sandbox/`, processos
+  `spawn`: todo lançador precisa da guarda `if __name__ == "__main__"`).
 - `brainlab/campanario_lab/` — Brain Lab (referência). `brainlab/viability/` — kit da sessão 8.
-  `src/campanario/` — legado R3.23: **referência, não alterar**.
-- Testes: `cd brainlab && python -m pytest -q` (devem passar sempre; não remova testes existentes).
+- Testes: `cd brainlab && python -m pytest -q` (núcleo) e, na raiz, `python -m pytest -q tests` (produto; há falhas
+  antigas registradas no PROGRESS: não aumente a lista). Não remova testes existentes.
 
 ## Princípios (não negociáveis)
 1. **Primeiro a competência, depois a integração, por último a personalidade.** Não avance de fase sem o critério

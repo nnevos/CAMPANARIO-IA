@@ -387,6 +387,9 @@
         <span class="hint">Tom, formato e contexto sobre você. Isto não é uma persona: o Campanário continua o mesmo.</span></div></div>
       <div class="set-group"><h3>Conversas</h3>
         ${sw("auto_titles", "Títulos automáticos", "Depois da primeira resposta, o modelo dá um título curto à conversa, em segundo plano e só quando estiver livre. Títulos que você define nunca são trocados.")}
+      </div>
+      <div class="set-group"><h3>Data e hora</h3>
+        ${row("Fuso horário", `Nome IANA, ex.: America/Sao_Paulo. Vazio = fuso do sistema. Este navegador está em: ${esc(Intl.DateTimeFormat().resolvedOptions().timeZone || "?")}. Define o “hoje” das notícias, as saudações e as rotinas.`, `<input class="input" data-k="fuso" value="${esc(C.cfg.fuso || "")}" placeholder="America/Sao_Paulo">`)}
       </div>${saveBar()}`;
     bindSave(body);
   }
@@ -575,6 +578,10 @@
         ${row("Serviço de busca", "Sem chave e sem custo. Se falhar, o Campanário tenta a Wikipedia.", `<select class="select" data-k="search_provider"><option value="duckduckgo" ${C.cfg.search_provider === "duckduckgo" ? "selected" : ""}>DuckDuckGo e outros (ddgs)</option><option value="searxng" ${C.cfg.search_provider === "searxng" ? "selected" : ""}>SearXNG próprio</option></select>`)}
         ${row("Endereço do SearXNG", "Só se você mantém uma instância própria (com formato JSON ativado).", `<input class="input" data-k="searxng_url" value="${esc(C.cfg.searxng_url || "")}" placeholder="http://127.0.0.1:8080">`)}
         ${row("Região dos resultados", "Ex.: br-pt, us-en, wt-wt (sem região).", `<input class="input" data-k="search_region" value="${esc(C.cfg.search_region || "br-pt")}">`)}
+      </div>
+      <div class="set-group"><h3>Notícias e clima</h3>
+        ${row("Feeds de notícias (RSS/Atom)", "Um endereço por linha. Somados ao Google Notícias e ao buscador de notícias. Cada item mostra veículo, link e data de publicação.", `<textarea class="textarea" data-k="fontes_rss" rows="3" placeholder="https://exemplo.com/feed.xml">${esc((C.cfg.fontes_rss || []).join("\n"))}</textarea>`)}
+        ${row("Local padrão do clima", "Cidade usada quando ninguém informa o local (Open-Meteo, gratuito).", `<input class="input" data-k="local_clima" value="${esc(C.cfg.local_clima || "")}" placeholder="Curitiba, PR">`)}
       </div>${saveBar()}`;
     bindSave(body);
   }

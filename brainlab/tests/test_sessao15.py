@@ -100,3 +100,85 @@ def test_api_sobre_voce(camp):
     assert s["perfil"]["tratamento"] == "Lu" and camp.usuarios.tratamento(uid) == "Lu"
     mid = s["memorias"][0]["id"]
     assert cl.delete(f"/api/memorias/{mid}").json()["ok"] and not cl.get("/api/sobre").json()["memorias"]
+
+
+# ---------------------------------------------------------------- atualidades (dados FALSOS, deterministico)
+def _rss(itens):
+    body = "".join(f"<item><title>{t} - {v}</title><link>{u}</link><pubDate>{d}</pubDate><source url='x'>{v}</source>"
+                   f"<description>&lt;b&gt;{r}&lt;/b&gt;</description></item>" for t, v, u, d, r in itens)
+    return f"<?xml version='1.0'?><rss><channel>{body}</channel></rss>".encode()
+
+
+AGORA = dt.datetime(2026, 12, 3, 15, 0, tzinfo=dt.timezone.utc).timestamp()
+
+
+def test_noticias_separam_hoje_anteriores_e_sem_data_e_agrupam_o_mesmo_fato():
+    from campanario_nucleo import atualidades
+    feed = _rss([
+        ("Banco Central mantem a taxa Selic em 10 por cento", "Folha", "https://f.example/1", "Thu, 03 Dec 2026 12:10:00 GMT", "Copom decide"),
+        ("Copom: Banco Central mantem taxa Selic em 10 por cento", "G1", "https://g.example/2", "Thu, 03 Dec 2026 12:40:00 GMT", ""),
+        ("Chuva forte atinge o litoral", "Estadao", "https://e.example/3", "Mon, 30 Nov 2026 09:00:00 GMT", ""),
+    ])
+    ddgs = lambda q, p, r, n: [{"titulo": "Lancamento de satelite brasileiro adiado", "url": "https://u.example/4",
+                                "veiculo": "UOL", "publicado": None, "resumo": "", "origem": "buscador"}]
+    texto, sep = atualidades.noticias("economia", "hoje", "UTC", get=lambda u: feed, ddgs=ddgs, agora_ts=AGORA)
+    assert len(sep["periodo"]) == 1 and len(sep["periodo"][0]["fontes"]) == 2       # mesmo fato, 2 veiculos
+    assert [g["titulo"] for g in sep["anteriores"]] == ["Chuva forte atinge o litoral"]
+    assert sep["sem_data"][0]["titulo"].startswith("Lancamento")
+    assert "[Folha](https://f.example/1)" in texto and "[G1](https://g.example/2)" in texto
+    assert "03/12/2026 12:40" in texto and "ANTERIORES ao periodo" in texto and "Sem data informada" in texto
+    assert texto.index("ANTERIORES") > texto.index("Publicadas no periodo")
+
+
+def test_noticias_sem_item_de_hoje_dizem_isso_e_falha_total_e_erro():
+    from campanario_nucleo import atualidades
+    feed = _rss([("Algo antigo", "X", "https://x.example/1", "Mon, 30 Nov 2026 09:00:00 GMT", "")])
+    texto, sep = atualidades.noticias("", "hoje", "UTC", get=lambda u: feed, ddgs=lambda *a: [], agora_ts=AGORA)
+    assert not sep["periodo"] and "Nenhuma noticia de hoje (03/12/2026)" in texto
+    import pytest
+
+    def falha(*a):
+        raise OSError("sem rede")
+    with pytest.raises(RuntimeError):
+        atualidades.noticias("x", "hoje", "UTC", get=falha, ddgs=falha, agora_ts=AGORA)
+
+
+def test_hoje_respeita_o_fuso():
+    from campanario_nucleo import atualidades
+    if tempo.zona("America/Sao_Paulo") is None:
+        return
+    # 02:30 UTC de 04/12 = 23:30 de 03/12 em Sao Paulo: ainda e "hoje" (03/12) la
+    feed = _rss([("Noticia tarde da noite", "X", "https://x.example/1", "Fri, 04 Dec 2026 02:30:00 GMT", "")])
+    agora_sp = dt.datetime(2026, 12, 4, 2, 50, tzinfo=dt.timezone.utc).timestamp()
+    _t, sep = atualidades.noticias("", "hoje", "America/Sao_Paulo", get=lambda u: feed, ddgs=lambda *a: [], agora_ts=agora_sp)
+    assert len(sep["periodo"]) == 1
+    _t, sep = atualidades.noticias("", "hoje", "Asia/Tokyo", get=lambda u: feed, ddgs=lambda *a: [],
+                                   agora_ts=dt.datetime(2026, 12, 4, 20, 0, tzinfo=dt.timezone.utc).timestamp())
+    assert not sep["periodo"]                   # em Toquio ja e dia 05: a noticia e de ontem
+
+
+def test_clima_open_meteo_formata_com_fonte():
+    from campanario_nucleo import atualidades
+
+    def gj(u):
+        if "geocoding" in u:
+            return {"results": [{"name": "Curitiba", "admin1": "Parana", "country": "Brasil", "latitude": -25.43, "longitude": -49.27}]}
+        return {"current": {"time": "2026-12-03T12:00", "temperature_2m": 21.5, "apparent_temperature": 21.0,
+                            "relative_humidity_2m": 70, "precipitation": 0.0, "weather_code": 3, "wind_speed_10m": 9.4},
+                "daily": {"time": ["2026-12-03"], "weather_code": [61], "temperature_2m_max": [24.0],
+                          "temperature_2m_min": [15.2], "precipitation_probability_max": [80], "precipitation_sum": [6.1]}}
+    t = atualidades.clima("Curitiba", get_json=gj, agora_ts=AGORA)
+    assert "Curitiba, Parana, Brasil" in t and "21.5°C" in t and "nublado" in t and "chuva fraca" in t
+    assert "Open-Meteo" in t and "80%" in t
+
+
+def test_ferramentas_de_atualidade_so_com_internet(camp):
+    tb = camp.toolbox(camp.db.create_conversation()["id"])
+    nomes = [s["function"]["name"] for s in tb.schemas(False, web=False)]
+    assert "buscar_noticias" not in nomes and "consultar_clima" not in nomes
+    assert {"buscar_noticias", "consultar_clima"} <= {s["function"]["name"] for s in tb.schemas(False, web=True)}
+    import pytest
+
+    from campanario_nucleo.tools import ToolError
+    with pytest.raises(ToolError):
+        tb.call("buscar_noticias", {"consulta": "x"})

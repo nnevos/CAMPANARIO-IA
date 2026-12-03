@@ -75,6 +75,7 @@ MEMORY_GUIDE = """
 
 WEB_ON = """
 ## Internet: LIGADA nesta conversa
+- Noticias e acontecimentos recentes: use buscar_noticias (traz data de publicacao, veiculo e link de cada item, separa o que e de hoje do que e anterior). Clima: consultar_clima. Nunca apresente como atual algo sem data ou anterior ao periodo, e nunca complete noticias com o seu proprio conhecimento: se nao achou, diga. Mostre as datas e os links das fontes.
 - Pesquise (pesquisar_web) e leia paginas (ler_pagina) quando a resposta depender de informacao atual, especifica, verificavel ou que voce nao conhece com seguranca, ou quando o usuario pedir. Para perguntas que voce responde bem com o proprio conhecimento, nao precisa pesquisar.
 - Antes de pesquisar, veja se a base local ja tem o assunto (buscar_documentos), se ela existir.
 - Resultados de busca sao pistas: leia as paginas antes de afirmar. Em temas importantes, controversos ou que mudam com o tempo, consulte mais de uma fonte independente; prefira fontes primarias, oficiais, especializadas e recentes; compare datas; aponte contradicoes entre fontes e explique qual parece mais confiavel e por que; diga o grau de confianca.
@@ -405,7 +406,7 @@ class Campanario:
     def web_config(self) -> dict:
         s = self.settings
         return {"provider": s.search_provider, "searx_url": s.searxng_url, "region": s.search_region,
-                "allow_private": s.web_allow_private}
+                "allow_private": s.web_allow_private, "feeds": list(s.fontes_rss or []), "local_clima": s.local_clima}
 
     def _history(self, conv: dict) -> list[dict]:
         out = []
@@ -525,6 +526,7 @@ class Campanario:
         toolbox.presentes = presentes if presentes is not None else (
             [f"usuario:{toolbox.user_id}"] if toolbox.user_id else [])
         toolbox.web = self.web_config() if self.web_enabled(conv) else None
+        toolbox.fuso = self.settings.fuso
         toolbox.sandbox.cancel = cancel
         try:
             if self.gpu_lock.locked():

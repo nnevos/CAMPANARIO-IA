@@ -190,6 +190,20 @@ class Toolbox:
                     {"consulta": {"type": "string", "description": "Termos da pesquisa."},
                      "quantidade": {"type": "integer", "description": "Numero de resultados (1 a 12; padrao 6)."}},
                     ["consulta"]),
+                _fn("buscar_noticias",
+                    "Noticias recentes de fontes gratuitas (Google Noticias RSS, buscador de noticias e feeds escolhidos "
+                    "pela pessoa). Cada item traz titulo, veiculo, link proprio e data de publicacao no fuso configurado; "
+                    "o mesmo acontecimento em varios veiculos vem agrupado; o que e anterior ao periodo ou sem data vem "
+                    "separado e rotulado. Sem consulta = destaques gerais.",
+                    {"consulta": {"type": "string", "description": "Assunto ou categoria (ex.: economia, tecnologia, "
+                                                                   "Porto Alegre). Vazio = destaques."},
+                     "periodo": {"type": "string", "enum": ["hoje", "semana", "mes"], "description": "Padrao: hoje."},
+                     "atualizar": {"type": "boolean", "description": "Opcional: ignora o resultado obtido ha pouco."}},
+                    []),
+                _fn("consultar_clima",
+                    "Condicoes atuais e previsao de 3 dias (Open-Meteo, gratuito). Sem local, usa o local padrao "
+                    "configurado em Ajustes.",
+                    {"local": {"type": "string", "description": "Cidade (ex.: Curitiba, PR)."}}, []),
                 _fn("ler_pagina",
                     "Le uma pagina ou documento publico da internet (HTML, PDF ou texto) e devolve o texto principal "
                     "com titulo, site, autor, data de publicacao e data de acesso. Textos longos vem em partes: use "
@@ -236,8 +250,8 @@ class Toolbox:
             raise ToolError(f"ferramenta inexistente: {name}. Disponiveis: executar_codigo, salvar_arquivo, salvar_documento, lembrar, "
                             "corrigir_memoria, esquecer_memoria, recordar, ler_conversa_anterior, registrar_tratamento, ver_imagem, transcrever_audio, "
                             "guardar_conhecimento, buscar_documentos, ler_documento, abrir_tabela, listar_documentos"
-                            + (", pesquisar_web, ler_pagina." if self.web else "."))
-        if name in ("pesquisar_web", "ler_pagina") and not self.web:
+                            + (", pesquisar_web, buscar_noticias, consultar_clima, ler_pagina." if self.web else "."))
+        if name in ("pesquisar_web", "ler_pagina", "buscar_noticias", "consultar_clima") and not self.web:
             raise ToolError("a internet esta desligada nesta conversa. Responda com o que tem e diga ao usuario que "
                             "ele pode ligar a internet pelo botao 🌐.")
         chave = self.chave_cache(name, args)
@@ -627,6 +641,28 @@ class Toolbox:
                          + (f"\n   {r['resumo'][:300]}" if r.get("resumo") else ""))
         return "\n".join(lines)
 
+    def _t_buscar_noticias(self, consulta: str = "", periodo: str = "hoje", atualizar: bool = False, **_kw) -> str:
+        from . import atualidades
+        try:
+            texto, _sep = atualidades.noticias(str(consulta or ""), periodo or "hoje", getattr(self, "fuso", ""),
+                                               self.web.get("region", "br-pt"), feeds=self.web.get("feeds") or [])
+        except RuntimeError as exc:
+            raise ToolError(str(exc)) from None
+        return texto
+
+    def _t_consultar_clima(self, local: str = "", **_kw) -> str:
+        from . import atualidades
+        local = str(local or "").strip() or (self.web or {}).get("local_clima", "")
+        if not local:
+            raise ToolError("nenhum local informado e nenhum local padrao configurado (Ajustes > Internet). "
+                            "Pergunte a pessoa a cidade.")
+        try:
+            return atualidades.clima(local)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from None
+        except Exception as exc:  # noqa: BLE001 - rede
+            raise ToolError(f"o servico de clima nao respondeu: {type(exc).__name__}") from None
+
     def _page(self, url: str, refresh: bool = False) -> dict:
         from .web_acesso import WebError, fetch, normalize_url
 
@@ -656,6 +692,8 @@ class Toolbox:
             head.append(f"Autor: {meta['autor']}")
         head.append(f"Publicado em: {meta.get('publicado') or 'nao informado'}")
         head.append(_date(page["fetched_at"], "Acessado em"))
+        if time.time() - (page["fetched_at"] or 0) > 600:
+            head.append("(copia guardada, nao baixada agora; para conteudo atual use atualizar=true)")
         end = start + len(part)
         tail = (f"\n[continua: use inicio={end}; total {len(text)} caracteres]" if end < len(text)
                 else "\n[fim da pagina]")

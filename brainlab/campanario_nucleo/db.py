@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS memories(id INTEGER PRIMARY KEY AUTOINCREMENT, text T
 CREATE TABLE IF NOT EXISTS web_cache(url TEXT PRIMARY KEY, final_url TEXT, title TEXT, text TEXT, meta TEXT,
   fetched_at REAL);
 """
-CACHE_SECONDS = 3 * 24 * 3600      # pagina lida ha menos de 3 dias e reaproveitada (menos acessos, funciona offline)
+CACHE_SECONDS = 2 * 3600          # sessao 15: era 3 dias (fazia 'hoje' valer ate 3 dias); a copia mostra a data
 
 
 class Database:

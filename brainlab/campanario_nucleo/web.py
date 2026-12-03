@@ -33,6 +33,8 @@ class TitleIn(BaseModel):
 
 class MemoryIn(BaseModel):
     text: str
+    kind: str | None = None
+    persona: str | None = None
 
 
 class PullIn(BaseModel):
@@ -382,17 +384,28 @@ def create_router(camp: Campanario) -> APIRouter:
     # ------------------------------------------------------------ memoria
     @r.get("/api/memorias")
     def memorias():
-        return camp.db.memories()
+        return camp.memory.active()
 
     @r.post("/api/memorias")
     def nova_memoria(body: MemoryIn):
         if not body.text.strip():
             raise HTTPException(400, "texto vazio")
-        return {"id": camp.db.add_memory(body.text)}
+        return camp.memory.add(body.text, body.kind or "usuario", body.persona or "")
+
+    @r.put("/api/memorias/{mid}")
+    def corrigir_memoria(mid: int, body: MemoryIn):
+        try:
+            return camp.memory.correct(mid, body.text)
+        except ValueError as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+    @r.get("/api/memorias/{mid}/historico")
+    def historico_memoria(mid: int):
+        return camp.memory.history(mid)
 
     @r.delete("/api/memorias/{mid}")
     def apagar_memoria(mid: int):
-        camp.db.delete_memory(mid)
+        camp.memory.delete(mid)
         return {"ok": True}
 
     return r

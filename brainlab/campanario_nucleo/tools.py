@@ -46,6 +46,8 @@ class Toolbox:
         self.conv_id: int | None = None
         self.files: list[dict] = []          # arquivos gravados no turno atual
         self.opened_tables: set[str] = set()
+        self.memory = None                   # Memoria (definida pelo servico)
+        self.persona: str = ""               # persona ativa na conversa ('' = Campanario neutro)
 
     def close(self) -> None:
         self.sandbox.close()
@@ -68,10 +70,32 @@ class Toolbox:
                  "conteudo": {"type": "string", "description": "Conteudo completo do arquivo."}},
                 ["nome", "conteudo"]),
             _fn("lembrar",
-                "Guarda uma informacao duradoura sobre o usuario ou suas preferencias para conversas futuras "
-                "(ex.: nome, area de trabalho, formato preferido). Use so quando o usuario pedir ou quando for "
-                "claramente util no futuro. Nao guarde dados sensiveis sem pedido.",
-                {"informacao": {"type": "string", "description": "Fato curto e autocontido."}}, ["informacao"]),
+                "Guarda na memoria duradoura algo util para conversas futuras. Tipos: usuario (preferencias, "
+                "projetos, objetivos, dados pessoais autorizados), fato (conhecimento curto e duradouro), "
+                "procedimento (metodo/estrategia que funcionou ou licao de uma correcao), episodio (algo marcante "
+                "que aconteceu)" + (", persona (lembranca, gosto ou opiniao propria da persona ativa)" if self.persona
+                                    else "") + ". Nao guarde trivialidades nem dados sensiveis sem pedido.",
+                {"informacao": {"type": "string", "description": "Texto curto, autocontido e especifico."},
+                 "tipo": {"type": "string", "enum": ["usuario", "fato", "procedimento", "episodio"]
+                          + (["persona"] if self.persona else []),
+                          "description": "Tipo da memoria (padrao: usuario)."}}, ["informacao"]),
+            _fn("corrigir_memoria",
+                "Atualiza uma memoria que ficou errada ou desatualizada (ids [mN] do contexto ou de recordar). "
+                "A versao antiga fica no historico, fora do contexto.",
+                {"memoria_id": {"type": "integer", "description": "Numero N de [mN]."},
+                 "nova_informacao": {"type": "string", "description": "Texto correto e completo."}},
+                ["memoria_id", "nova_informacao"]),
+            _fn("esquecer_memoria", "Apaga uma memoria (quando o usuario pedir ou quando ela nao fizer mais sentido).",
+                {"memoria_id": {"type": "integer", "description": "Numero N de [mN]."}}, ["memoria_id"]),
+            _fn("recordar",
+                "Busca nas memorias guardadas e nas conversas anteriores (o que foi dito, decidido ou feito antes). "
+                "Use quando o assunto se referir ao passado ou quando lembrancas puderem ajudar.",
+                {"consulta": {"type": "string", "description": "Assunto, nomes ou termos a procurar."}}, ["consulta"]),
+            _fn("ler_conversa_anterior",
+                "Le mensagens de uma conversa anterior (ids vindos de recordar), em partes.",
+                {"conversa_id": {"type": "integer", "description": "Id da conversa."},
+                 "inicio": {"type": "integer", "description": "Opcional: indice da mensagem para continuar."}},
+                ["conversa_id"]),
         ]
         tools.append(_fn(
             "guardar_conhecimento",
@@ -139,6 +163,7 @@ class Toolbox:
         fn = getattr(self, f"_t_{name}", None)
         if fn is None:
             raise ToolError(f"ferramenta inexistente: {name}. Disponiveis: executar_codigo, salvar_arquivo, lembrar, "
+                            "corrigir_memoria, esquecer_memoria, recordar, ler_conversa_anterior, "
                             "guardar_conhecimento, buscar_documentos, ler_documento, abrir_tabela, listar_documentos"
                             + (", pesquisar_web, ler_pagina." if self.web else "."))
         if name in ("pesquisar_web", "ler_pagina") and not self.web:
@@ -176,11 +201,76 @@ class Toolbox:
     def _t_salvar_arquivo(self, nome: str, conteudo: str) -> str:
         return self._save_file(nome, conteudo)
 
-    def _t_lembrar(self, informacao: str) -> str:
-        if not informacao.strip():
+    def _t_lembrar(self, informacao: str, tipo: str = "usuario", **_kw) -> str:
+        if not str(informacao).strip():
             raise ToolError("informacao vazia")
-        self.db.add_memory(informacao)
-        return "guardado na memoria (o usuario pode ver e apagar em Memoria)."
+        if tipo == "persona" and not self.persona:
+            tipo = "usuario"
+        if self.memory is None:                       # uso isolado do Toolbox (sem servico)
+            self.db.add_memory(informacao)
+            return "guardado na memoria (o usuario pode ver e apagar em Memoria)."
+        r = self.memory.add(informacao, tipo, self.persona, self.conv_id)
+        if r["status"] == "ja_existia":
+            return f"ja estava guardado como [m{r['id']}]; nada a fazer."
+        out = f"guardado na memoria como [m{r['id']}] ({tipo}). O usuario pode ver, corrigir e apagar em Memoria."
+        if r["similares"]:
+            out += ("\nMemorias parecidas ja existentes (se a nova substitui alguma, use corrigir_memoria nela e "
+                    "esquecer_memoria na duplicada):\n" + "\n".join(f"- [m{m['id']}] {m['text']}" for m in r["similares"]))
+        return out
+
+    def _need_memory(self):
+        if self.memory is None:
+            raise ToolError("memoria indisponivel")
+        return self.memory
+
+    def _t_corrigir_memoria(self, memoria_id, nova_informacao: str) -> str:
+        mid = int(str(memoria_id).lstrip("[m").rstrip("]"))
+        try:
+            r = self._need_memory().correct(mid, nova_informacao, self.conv_id)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from None
+        return f"memoria [m{mid}] atualizada; nova versao [m{r['id']}] (a anterior fica no historico)."
+
+    def _t_esquecer_memoria(self, memoria_id) -> str:
+        mid = int(str(memoria_id).lstrip("[m").rstrip("]"))
+        if not self._need_memory().delete(mid):
+            raise ToolError(f"memoria {mid} nao existe")
+        return f"memoria [m{mid}] apagada."
+
+    def _t_recordar(self, consulta: str) -> str:
+        mem = self._need_memory()
+        found = mem.search(consulta, 10, persona=self.persona)
+        convs = mem.search_conversations(consulta, exclude_conv=self.conv_id)
+        out = []
+        if found:
+            out.append("Memorias:")
+            out += [f"- [m{m['id']} {m['kind']}{' ' + m['persona'] if m['persona'] else ''}, "
+                    f"{_date(m['updated'])}] {m['text']}" for m in found]
+        if convs:
+            out.append("Conversas anteriores (use ler_conversa_anterior para detalhes):")
+            out += [f"- conversa {c['conversa']} \"{c['titulo']}\" ({_date(c['data'])}, {c['papel']}): {c['trecho']}"
+                    for c in convs]
+        return "\n".join(out) if out else "nada encontrado nas memorias nem nas conversas anteriores."
+
+    def _t_ler_conversa_anterior(self, conversa_id: int, inicio: int = 0) -> str:
+        conv = self.db.conversation(int(conversa_id))
+        if not conv:
+            raise ToolError(f"conversa {conversa_id} nao existe")
+        msgs = self.db.messages(int(conversa_id))
+        start, out, size = max(0, int(inicio or 0)), [], 0
+        i = start
+        for i in range(start, len(msgs)):
+            m = msgs[i]
+            line = f"[{i}] {'USUARIO' if m['role'] == 'user' else 'ASSISTENTE'} ({_date(m['created'])}): {m['content']}"
+            if size + len(line) > MAX_RESULT_CHARS * 0.8 and out:
+                break
+            out.append(line[:6000])
+            size += len(line)
+        else:
+            i = len(msgs)
+        head = f"Conversa {conversa_id} \"{conv['title']}\" ({len(msgs)} mensagens)."
+        tail = f"\n(continua: inicio={i})" if i < len(msgs) else "\n(fim da conversa)"
+        return head + "\n" + "\n\n".join(out) + tail
 
     def _t_listar_documentos(self) -> str:
         docs = self.store.documents()

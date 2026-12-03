@@ -4,6 +4,33 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
+## Sessão 11 (em andamento) — desenvolvimento contínuo dos quatro cérebros
+
+Diretrizes permanentes: `CLAUDE.md` › "Desenvolvimento contínuo".
+
+### Próxima tarefa (retomada)
+Etapa 2 (Percepção): imagens anexadas na conversa → ferramenta `ver_imagem` (modelo de visão local via Ollama);
+áudio → `transcrever_audio` (faster-whisper, se instalado).
+
+### Etapas concluídas
+1. **Memória** (`campanario_nucleo/memoria.py`, no mesmo SQLite):
+   - **Tipos:** `usuario`, `fato`, `procedimento`, `episodio` e `persona`. A memória da persona fica separada e
+     nunca entra sem a persona ativa.
+   - **Duplicatas:** o mesmo texto normalizado não é gravado de novo. Memórias parecidas são devolvidas ao modelo,
+     que decide se é uma atualização.
+   - **Correção com histórico:** a versão antiga fica fora do contexto, e o histórico pode ser consultado. Apagar
+     remove de verdade, inclusive as versões anteriores.
+   - **Recuperação por contexto:** em vez de injetar a lista inteira, o prompt recebe as memórias do usuário (até 40,
+     as mais usadas) e as 8 mais relevantes para a última mensagem. A relevância vem de FTS5/BM25 e de embeddings,
+     se houver. O uso de cada memória é registrado.
+   - **Memória episódica:** índice FTS5 das mensagens; `recordar` busca memórias e conversas anteriores;
+     `ler_conversa_anterior` lê em partes.
+   - **Ferramentas novas:** `lembrar(informacao, tipo)`, `corrigir_memoria`, `esquecer_memoria`, `recordar`,
+     `ler_conversa_anterior`. Um guia no prompt orienta a aprender com correções e reutilizar procedimentos.
+   - **API:** `PUT /api/memorias/{id}` (corrigir) e `GET /api/memorias/{id}/historico`.
+   - **Tela Memória:** tipo ao guardar, filtro por tipo, busca, corrigir, histórico e apagar.
+   - **Testes:** `tests/test_memoria.py`, 8 determinísticos. O modelo real não foi testado.
+
 ## Estado atual (sessão 10b — 03/12/2026): reintegração, redesign UI/UX e consolidação do produto
 
 **Decisão (ARCHITECTURE_REVIEW §15):**

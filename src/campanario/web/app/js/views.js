@@ -131,18 +131,51 @@
   }
 
   // ================================================================== MEMÓRIA
+  const MEM_KIND = { usuario: ["Sobre você", "memory"], fato: ["Conhecimento", "library"], procedimento: ["Procedimento", "task"],
+    episodio: ["Acontecimento", "history"], persona: ["Persona", "spark"] };
+  const M = { list: [], filter: "todos", query: "" };
   async function loadMemory() {
     const box = $("#memList");
-    let mems;
-    try { mems = await api("/api/memorias"); } catch (e) { box.innerHTML = `<div class="notice notice--danger">${esc(e.message)}</div>`; return; }
-    if (!mems.length) { box.innerHTML = `<div class="empty">${icon("memory", "ic--lg")}<h3>Nada guardado ainda</h3><p>Diga “lembre que…” numa conversa ou acrescente acima. Memórias do Campanário anterior podem ser trazidas em Ajustes › Dados.</p></div>`; return; }
-    box.innerHTML = `<div class="list">${mems.slice().reverse().map((m) => `<div class="row"><div class="row-icon">${icon("memory", "ic--sm")}</div>
-      <div class="row-main"><span class="row-title" style="white-space:normal">${esc(m.text)}</span><span class="row-sub">${fmt.datetime(m.created)}</span></div>
-      <div class="row-actions"><button class="icon-btn" data-del="${m.id}" aria-label="Apagar">${icon("trash")}</button></div></div>`).join("")}</div>`;
-    $$("[data-del]", box).forEach((b) => (b.onclick = async () => {
-      if (!(await dialog({ title: "Apagar esta memória?", confirm: "Apagar", danger: true }))) return;
-      await api(`/api/memorias/${b.dataset.del}`, { method: "DELETE" }); loadMemory();
-    }));
+    try { M.list = await api("/api/memorias"); } catch (e) { box.innerHTML = `<div class="notice notice--danger">${esc(e.message)}</div>`; return; }
+    renderMemory();
+  }
+  function renderMemory() {
+    const box = $("#memList");
+    const counts = { todos: M.list.length };
+    for (const m of M.list) counts[m.kind] = (counts[m.kind] || 0) + 1;
+    const tabs = [["todos", "Tudo"], ...Object.entries(MEM_KIND).filter(([k]) => counts[k]).map(([k, v]) => [k, v[0]])];
+    $("#memFilter").innerHTML = tabs.map(([k, t]) => `<button type="button" data-f="${k}" aria-pressed="${M.filter === k}">${t}<span class="count">${counts[k] || 0}</span></button>`).join("");
+    $$("#memFilter [data-f]").forEach((b) => (b.onclick = () => { M.filter = b.dataset.f; renderMemory(); }));
+    if (!M.list.length) { box.innerHTML = `<div class="empty">${icon("memory", "ic--lg")}<h3>Nada guardado ainda</h3><p>Diga “lembre que…” numa conversa ou acrescente acima. O Campanário também guarda sozinho o que for útil no futuro: preferências, métodos que funcionaram e lições de correções. Memórias do Campanário anterior podem ser trazidas em Ajustes › Dados.</p></div>`; return; }
+    const q = M.query.toLowerCase();
+    const list = M.list.filter((m) => (M.filter === "todos" || m.kind === M.filter) && (!q || m.text.toLowerCase().includes(q)))
+      .sort((a, b) => (b.updated || b.created) - (a.updated || a.created));
+    if (!list.length) { box.innerHTML = `<div class="empty"><h3>Nada encontrado</h3><p>Ajuste o filtro ou a busca.</p></div>`; return; }
+    box.innerHTML = `<div class="list">${list.map((m) => {
+      const [label, ic] = MEM_KIND[m.kind] || MEM_KIND.usuario;
+      const sub = [label + (m.persona ? " · " + esc(m.persona) : ""), fmt.datetime(m.updated || m.created), m.supersedes ? "corrigida" : "", m.uses ? `usada ${m.uses}×` : ""].filter(Boolean).join(" · ");
+      return `<div class="row" data-mem="${m.id}"><div class="row-icon">${icon(ic, "ic--sm")}</div>
+      <div class="row-main"><span class="row-title" style="white-space:normal">${esc(m.text)}</span><span class="row-sub">${sub}</span></div>
+      <div class="row-actions"><button class="icon-btn" data-edit aria-label="Corrigir">${icon("edit")}</button>${m.supersedes ? `<button class="icon-btn" data-hist aria-label="Histórico">${icon("history")}</button>` : ""}<button class="icon-btn" data-del aria-label="Apagar">${icon("trash")}</button></div></div>`;
+    }).join("")}</div>`;
+    $$(".row[data-mem]", box).forEach((row) => {
+      const m = M.list.find((x) => x.id === +row.dataset.mem);
+      $("[data-del]", row).onclick = async () => {
+        if (!(await dialog({ title: "Apagar esta memória?", text: "Ela e as versões anteriores são apagadas de verdade.", confirm: "Apagar", danger: true }))) return;
+        await api(`/api/memorias/${m.id}`, { method: "DELETE" }); loadMemory();
+      };
+      $("[data-edit]", row).onclick = async () => {
+        const t = await dialog({ title: "Corrigir memória", text: "A versão anterior fica no histórico e deixa de ser usada.", input: m.text, confirm: "Salvar" });
+        if (!t || t.trim() === m.text) return;
+        try { await api(`/api/memorias/${m.id}`, { method: "PUT", json: { text: t } }); toast("Memória corrigida.", "ok"); loadMemory(); } catch (e) { toast(e.message, "error"); }
+      };
+      const h = $("[data-hist]", row);
+      if (h) h.onclick = async () => {
+        const hist = await api(`/api/memorias/${m.id}/historico`);
+        const sh = sheet("Histórico da memória");
+        sh.body.innerHTML = `<div class="list">${hist.map((x, i) => `<div class="row"><div class="row-main"><span class="row-title" style="white-space:normal">${esc(x.text)}</span><span class="row-sub">${i ? "versão anterior" : "atual"} · ${fmt.datetime(x.created)}</span></div></div>`).join("")}</div>`;
+      };
+    });
   }
 
   // ================================================================== FERRAMENTAS
@@ -432,8 +465,14 @@
     $("#memForm").onsubmit = async (e) => {
       e.preventDefault();
       const t = $("#memInput").value.trim(); if (!t) return;
-      try { await api("/api/memorias", { json: { text: t } }); $("#memInput").value = ""; loadMemory(); toast("Guardado na memória.", "ok"); } catch (err) { toast(err.message, "error"); }
+      try {
+        const r = await api("/api/memorias", { json: { text: t, kind: $("#memKind").value } });
+        $("#memInput").value = ""; loadMemory();
+        toast(r.status === "ja_existia" ? "Isso já estava guardado." : "Guardado na memória.", "ok");
+      } catch (err) { toast(err.message, "error"); }
     };
+    let mq = null;
+    $("#memSearch").addEventListener("input", (e) => { clearTimeout(mq); mq = setTimeout(() => { M.query = e.target.value.trim(); renderMemory(); }, 150); });
     $("#toolBack").onclick = () => { history.replaceState(null, "", "#ferramentas"); renderToolsHome(); };
   }
 

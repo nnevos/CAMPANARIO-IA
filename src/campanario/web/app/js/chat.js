@@ -6,12 +6,12 @@
 
   const TOOL_LABEL = {
     executar_codigo: "Cálculo / código", buscar_documentos: "Busca nos documentos", ler_documento: "Leitura de documento",
-    abrir_tabela: "Tabela", listar_documentos: "Lista de documentos", salvar_arquivo: "Arquivo gerado", lembrar: "Memória",
+    abrir_tabela: "Tabela", listar_documentos: "Lista de documentos", salvar_arquivo: "Arquivo gerado", lembrar: "Memória", corrigir_memoria: "Memória corrigida", esquecer_memoria: "Memória apagada", recordar: "Lembranças", ler_conversa_anterior: "Conversa anterior",
     pesquisar_web: "Pesquisa na internet", ler_pagina: "Leitura de página", guardar_conhecimento: "Conhecimento guardado",
   };
   const TOOL_ICON = {
     executar_codigo: "calc", buscar_documentos: "search", ler_documento: "file", abrir_tabela: "file", listar_documentos: "library",
-    salvar_arquivo: "download", lembrar: "memory", pesquisar_web: "globe", ler_pagina: "link", guardar_conhecimento: "note",
+    salvar_arquivo: "download", lembrar: "memory", corrigir_memoria: "memory", esquecer_memoria: "trash", recordar: "history", ler_conversa_anterior: "history", pesquisar_web: "globe", ler_pagina: "link", guardar_conhecimento: "note",
   };
   const SUGGESTIONS = [
     ["Cálculo", "Quanto rende R$ 10.000 a 1% ao mês por 3 anos, com aportes mensais de R$ 500?"],

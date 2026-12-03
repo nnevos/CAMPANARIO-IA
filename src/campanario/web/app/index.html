@@ -107,9 +107,13 @@
     <div class="page page--narrow">
       <header class="page-head">
         <div><div class="eyebrow eyebrow--accent">Memória</div><h1 class="title-display">O que o Campanário lembra</h1>
-          <p class="muted">Fatos e preferências que valem para todas as conversas. O Campanário pode guardar algo quando você pede; você pode revisar, acrescentar ou apagar aqui.</p></div>
+          <p class="muted">O que vale para todas as conversas: o que o Campanário sabe sobre você, conhecimentos curtos, métodos que funcionaram e acontecimentos marcantes. A cada mensagem ele busca aqui o que for relevante — e você pode revisar, corrigir ou apagar tudo.</p></div>
       </header>
-      <form class="mem-add" id="memForm"><input class="input" id="memInput" placeholder="Acrescentar algo para lembrar (ex.: Prefiro respostas objetivas)"><button class="btn btn--primary">Guardar</button></form>
+      <form class="mem-add" id="memForm"><input class="input" id="memInput" placeholder="Acrescentar algo para lembrar (ex.: Prefiro respostas objetivas)" aria-label="Nova memória">
+        <select class="select" id="memKind" aria-label="Tipo" style="width:auto"><option value="usuario">Sobre você</option><option value="fato">Conhecimento</option><option value="procedimento">Procedimento</option><option value="episodio">Acontecimento</option></select>
+        <button class="btn btn--primary">Guardar</button></form>
+      <div class="toolbar"><label class="search grow"><span data-ic="search"></span><input class="input" id="memSearch" type="search" placeholder="Filtrar memórias"></label>
+        <div class="seg" id="memFilter" role="group" aria-label="Tipo"></div></div>
       <div id="memList"></div>
     </div>
   </section>

@@ -10,6 +10,27 @@ O Brain Lab (`brainlab/campanario_lab/`) é **referência**: não evolua, não o
 reconstrua as camadas dele. A validação é o **uso normal**. Não crie novos kits de benchmark sem pedido explícito.
 Decisões: `ARCHITECTURE_REVIEW.md` §13–15; interface e design system: `docs/INTERFACE_E_DESIGN_SYSTEM.md`.
 
+## Desenvolvimento contínuo (desde a sessão 11)
+Missão: uma IA generalista que compreende, aprende, raciocina, percebe, age e se comunica. Os **quatro cérebros**
+(Cognitivo, Execução, Percepção, Comunicação) são **conjuntos de competências** do mesmo sistema, não modelos,
+agentes ou processos separados. Por cima deles: integração, Auto Forge e personas.
+- **Ordem:** competência → integração → personalidade. As personas são opcionais, removíveis e não mudam fatos,
+  cálculos nem permissões. O Campanário funciona inteiro sem elas.
+- **Como evoluir:** capacidades novas entram como ferramentas ou como contexto do mesmo laço, nunca como orquestrador
+  ou camada em volta dele. Reaproveite a infraestrutura existente (mesmo SQLite, base de conhecimento, sandbox,
+  eventos SSE) e o open source maduro.
+- **Interface:** sem abas por competência; tudo acessível pela interface principal.
+- **Proibido:** funções simuladas, dependências externas obrigatórias, regras para perguntas ou benchmarks
+  específicos.
+- **Autonomia:** decisões técnicas seguras e reversíveis não pedem aprovação. Ações destrutivas, externas,
+  financeiras ou de permissão exigem autorização do usuário. O Auto Forge nunca altera as próprias permissões nem as
+  proteções.
+- **Sem hardware, internet ou modelo:** valide o possível, documente o limite e siga outra frente.
+- **Entrega:** um commit por etapa funcional, com push. Testes direcionados a cada etapa e a suíte completa nos
+  marcos. Ao final, um relatório consolidado.
+- **Retomada:** a **próxima tarefa** fica sempre no topo do `DEVELOPMENT_PROGRESS.md`, sem precisar repetir o
+  pedido original.
+
 ## Antes de começar
 Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.md` (seções 13–15) e, conforme o trabalho, `ARCHITECTURE.md` (Brain Lab),
 `VALIDATION_PROTOCOL.md`, `DEVELOPMENT_ROADMAP.md`, `TECHNOLOGY_MAP.md`. Atualize o PROGRESS ao final de cada sessão.

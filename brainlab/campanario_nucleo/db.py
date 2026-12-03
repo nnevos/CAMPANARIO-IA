@@ -38,6 +38,8 @@ class Database:
         if "origin" not in cols:                                # reintegracao: conversa importada do legado
             self.db.execute("ALTER TABLE conversations ADD COLUMN origin TEXT DEFAULT ''")
         self.db.commit()
+        from .memoria import migrate                            # sessao 11: memoria com tipos e busca (FTS5)
+        migrate(self.db)
 
     @property
     def db(self) -> sqlite3.Connection:
@@ -185,14 +187,18 @@ class Database:
         self.db.commit()
 
     # ---------------------------------------------------------------- memorias
-    def add_memory(self, text: str) -> int:
-        cur = self.db.execute("INSERT INTO memories(text, created) VALUES(?,?)", (text.strip()[:1000], time.time()))
+    def add_memory(self, text: str, kind: str = "usuario") -> int:
+        now = time.time()
+        cur = self.db.execute("INSERT INTO memories(text, created, updated, kind) VALUES(?,?,?,?)",
+                              (" ".join(text.split())[:1000], now, now, kind))
         self.db.commit()
         return cur.lastrowid
 
     def memories(self) -> list[dict]:
-        return [dict(r) for r in self.db.execute("SELECT * FROM memories ORDER BY id")]
+        """Memorias ativas (as substituidas ficam so no historico)."""
+        rows = self.db.execute("SELECT * FROM memories WHERE status='ativa' ORDER BY id")
+        return [{k: r[k] for k in r.keys() if k != "vec"} for r in rows]
 
     def delete_memory(self, mem_id: int) -> None:
-        self.db.execute("DELETE FROM memories WHERE id=?", (mem_id,))
-        self.db.commit()
+        from .memoria import Memoria
+        Memoria(self).delete(mem_id)

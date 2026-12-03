@@ -136,6 +136,21 @@ interlocutor conversacional.
   entrega cognitiva. Arquitetura e pesquisa: `docs/ARQUITETURA_COGNITIVA.md`. Decisões: `ARCHITECTURE_REVIEW.md`
   §22.
 
+## Confiabilidade do conhecimento (desde a M16.2)
+- **Proveniência no histórico:** cada resposta de assistente recente leva, no histórico enviado ao modelo, um
+  "registro do sistema" (`service.registro_de_fontes`) com o que foi realmente consultado e o que foi citado sem
+  leitura. É gerado pelo sistema, nunca gravado no texto da resposta. Não remova: é a base da contestação.
+- **Citação sem leitura:** `[dN:cM]` que nenhuma ferramenta mostrou volta **uma vez** ao modelo para consultar e
+  reescrever (`agent.citacoes_sem_leitura`). Não é portão: se persistir, a interface só avisa. Não crie validador
+  rígido nem segunda revisão.
+- **Falha de ferramenta:** o erro volta ao modelo com orientação de recuperação (`agent.RECUPERACAO`), nunca com
+  "peça para repetir". O limite de etapas segue sendo a única proteção contra laço.
+- **Documentos:** o nome de uma tabela ou capítulo não diz o conteúdo; documento sem paginação responde isso
+  explicitamente; numeração impressa do PDF (PageLabels) é informada ao ler uma página. Aplicar regras = localizar a
+  estrutura e as regras de cada parte, aplicar, calcular com `executar_codigo`, marcar pendências.
+- Nada disso usa regex de conteúdo: os únicos padrões são os ids que o próprio sistema gera. Decisões:
+  `ARCHITECTURE_REVIEW.md` §23.
+
 ## Eficiência de trabalho (tokens) — sem reduzir a qualidade
 - **Contexto:**
   - recupere só o contexto relevante (grep e trechos, não arquivos inteiros);
@@ -153,7 +168,7 @@ interlocutor conversacional.
 - Economia de tokens não justifica reduzir a qualidade.
 
 ## Antes de começar
-Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.md` (seções 13–22) e, conforme o trabalho, `ARCHITECTURE.md` (Brain Lab),
+Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.md` (seções 13–23) e, conforme o trabalho, `ARCHITECTURE.md` (Brain Lab),
 `VALIDATION_PROTOCOL.md`, `DEVELOPMENT_ROADMAP.md`, `TECHNOLOGY_MAP.md`. Atualize o PROGRESS ao final de cada sessão.
 
 ## Onde está o quê

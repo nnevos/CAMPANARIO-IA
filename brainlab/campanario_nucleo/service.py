@@ -23,6 +23,7 @@ from .config import Settings, data_dir
 from .conhecimento.ingest import df_to_markdown
 from .conhecimento.store import KnowledgeStore
 from .memoria import Memoria
+from .personas import Personas
 from .percepcao import Percepcao, media_kind
 from .db import Database
 from .llm import is_gpt_oss, make_backend
@@ -88,6 +89,7 @@ class Campanario:
         self.store = KnowledgeStore(self.root / "conhecimento" / "knowledge.sqlite3")
         self.store.mark_interrupted_imports()
         self.memory = Memoria(self.db)
+        self.personas = Personas(self.db)
         self.perception = Percepcao(lambda: self.settings)
         self._configure_embeddings()
         self.files_root = self.root / "arquivos"
@@ -257,6 +259,7 @@ class Campanario:
     def system_prompt(self, conv: dict, toolbox: Toolbox) -> str:
         s = self.settings
         parts = [SYSTEM.format(today=_today())]
+        parts.append(self.personas.prompt_block(conv.get("persona") or ""))     # opcional; '' = Campanario neutro
         last_user = next((m["content"] for m in reversed(self.db.messages(conv["id"])) if m["role"] == "user"), "")
         block, _ids = self.memory.context_block(last_user, persona=conv.get("persona") or "")
         if block:
@@ -404,6 +407,9 @@ class Campanario:
                 "model": self.settings.model, "citations": cites["citations"], "unverified": cites["unverified"],
                 "links": cites["links"], "unverified_links": cites["unverified_links"],
                 "web": toolbox.web is not None}
+        persona = self.personas.get(toolbox.persona)
+        if persona:
+            meta["persona"] = {"slug": persona["slug"], "nome": persona["nome"], "acento": persona["acento"]}
         content = res.answer
         msg_id = self.db.add_message(conv_id, "assistant", content, meta)
         out = {"id": msg_id, "content": content, "meta": meta}

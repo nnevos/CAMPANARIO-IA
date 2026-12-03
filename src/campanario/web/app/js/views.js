@@ -203,7 +203,7 @@
     grid.style.display = "block";
     grid.innerHTML = TOOLS.map((g) => `<div class="eyebrow tool-section">${esc(g.group)}</div><div class="tool-grid">${g.items.map((t) => `
       <button class="card card--interactive tool-card" data-tool="${t.id}"><span class="tool-ic">${icon(t.icon)}</span><div><h3>${esc(t.title)}</h3><p>${esc(t.text)}</p></div></button>`).join("")}</div>`).join("") +
-      `<div class="notice" style="margin-top:28px">${icon("info", "ic--sm")}<div>Pesquisa na internet, documentos, cálculos com código e memória não ficam aqui: são competências que o Campanário usa sozinho durante a conversa. Recursos ligados às personas (Central de Cérebros, Forja de Agentes) aguardam a fase de personalidade e estão em Ajustes › Sistema.</div></div>`;
+      `<div class="notice" style="margin-top:28px">${icon("info", "ic--sm")}<div>Pesquisa na internet, documentos, cálculos com código e memória não ficam aqui: são competências que o Campanário usa sozinho durante a conversa. Personas opcionais ficam no botão ao lado de Internet/Offline e em Ajustes › Personas. A Central de Cérebros e a Forja de Agentes antigas continuam em Ajustes › Sistema.</div></div>`;
     $$("[data-tool]", grid).forEach((b) => (b.onclick = () => openTool(b.dataset.tool)));
   }
 
@@ -265,7 +265,7 @@
   // ================================================================== CONFIGURAÇÕES
   const SECTIONS = [
     ["geral", "Geral", "settings"], ["modelo", "Modelo de IA", "spark"], ["internet", "Internet", "globe"], ["documentos", "Documentos", "library"],
-    ["voz", "Voz", "mic"], ["dados", "Dados e histórico", "folder"], "-", ["sistema", "Sistema (avançado)", "pulse"],
+    ["voz", "Voz", "mic"], ["personas", "Personas", "spark"], ["dados", "Dados e histórico", "folder"], "-", ["sistema", "Sistema (avançado)", "pulse"],
   ];
   const C = { section: "geral", cfg: null, status: null, product: null };
 
@@ -280,7 +280,7 @@
       [C.cfg, C.product] = await Promise.all([api("/api/config"), api("/api/produto")]);
       C.status = window.App.status;
     } catch (e) { body.innerHTML = `<div class="notice notice--danger">${icon("alert")}<div>Configurações indisponíveis: ${esc(e.message)}</div></div>`; return; }
-    ({ geral: secGeral, modelo: secModelo, internet: secInternet, documentos: secDocs, voz: secVoz, dados: secDados, sistema: secSistema }[C.section] || secGeral)(body);
+    ({ geral: secGeral, modelo: secModelo, internet: secInternet, documentos: secDocs, voz: secVoz, personas: secPersonas, dados: secDados, sistema: secSistema }[C.section] || secGeral)(body);
   }
 
   const row = (label, hint, ctl) => `<div class="set-row"><div class="lbl"><span>${label}</span>${hint ? `<small>${hint}</small>` : ""}</div><div class="ctl">${ctl}</div></div>`;
@@ -360,6 +360,49 @@
         };
         poll();
       } catch (e) { toast(e.message, "error"); }
+    };
+  }
+
+  const ACCENTS = [["ciano", "Ciano (padrão)"], ["ambar", "Âmbar"], ["rubi", "Rubi"], ["violeta", "Violeta"], ["verde", "Verde"]];
+  async function secPersonas(body) {
+    let list = [];
+    try { list = await api("/api/personas"); } catch (e) { body.innerHTML = `<div class="notice notice--danger">${esc(e.message)}</div>`; return; }
+    body.innerHTML = `<h2>Personas</h2><p class="muted">Opcionais. Uma persona muda o jeito de falar, os gostos e as opiniões do Campanário numa conversa — nunca os fatos, os cálculos, as fontes ou as permissões. Ela sabe que é artificial, tem memória própria e evolui com o uso. Escolha a persona de cada conversa pelo botão ao lado de Internet/Offline; sem persona, o Campanário é neutro e completo.</p>
+      <div class="set-group"><h3>Suas personas</h3><div class="list" id="personaList">${list.length ? list.map((p) => `<div class="row" data-slug="${esc(p.slug)}">
+        <div class="row-icon"><span class="persona-dot" data-accent="${esc(p.acento)}"></span></div>
+        <div class="row-main"><span class="row-title">${esc(p.nome)}</span><span class="row-sub" style="white-space:normal">${esc(p.resumo || "Sem descrição")}</span></div>
+        <div class="row-actions"><button class="icon-btn" data-edit aria-label="Editar ${esc(p.nome)}">${icon("edit")}</button><button class="icon-btn" data-del aria-label="Remover ${esc(p.nome)}">${icon("trash")}</button></div></div>`).join("")
+        : `<div class="empty"><h3>Nenhuma persona</h3><p>O Campanário funciona inteiro sem elas.</p></div>`}</div>
+        <div style="margin-top:12px"><button class="btn" id="personaNew">${icon("plus", "ic--sm")}Nova persona</button></div></div>`;
+    $("#personaNew").onclick = () => personaSheet(null);
+    $$("#personaList .row[data-slug]").forEach((row) => {
+      const p = list.find((x) => x.slug === row.dataset.slug);
+      $("[data-edit]", row).onclick = () => personaSheet(p);
+      $("[data-del]", row).onclick = async () => {
+        if (!(await dialog({ title: `Remover ${p.nome}?`, text: "A persona e as memórias dela são apagadas. As conversas continuam, com o Campanário neutro.", confirm: "Remover", danger: true }))) return;
+        await api(`/api/personas/${encodeURIComponent(p.slug)}`, { method: "DELETE" });
+        toast(`${p.nome} removida.`, "ok"); window.Chat && window.Chat.loadPersonas(); secPersonas(body);
+      };
+    });
+  }
+  function personaSheet(p) {
+    const sh = sheet(p ? `Editar ${p.nome}` : "Nova persona");
+    const v = p || { nome: "", resumo: "", identidade: "", fala: "", acento: "ciano" };
+    sh.body.innerHTML = `<form id="personaForm">
+      <div class="field"><label for="pNome">Nome</label><input class="input" id="pNome" required maxlength="60" value="${esc(v.nome)}"></div>
+      <div class="field"><label for="pResumo">Em uma frase</label><input class="input" id="pResumo" maxlength="300" value="${esc(v.resumo)}" placeholder="Ex.: Paciente e didática; adora explicar com analogias."></div>
+      <div class="field"><label for="pIdent">Identidade</label><textarea class="textarea" id="pIdent" rows="6" placeholder="História, personalidade, gostos, opiniões, o que valoriza.">${esc(v.identidade)}</textarea><span class="hint">Lembranças e opiniões que surgirem nas conversas ficam na memória dela (Memória › Persona).</span></div>
+      <div class="field"><label for="pFala">Jeito de falar</label><textarea class="textarea" id="pFala" rows="3" placeholder="Tom, ritmo, vocabulário, humor.">${esc(v.fala)}</textarea></div>
+      <div class="field"><label for="pAcento">Cor de acento</label><select class="select" id="pAcento">${ACCENTS.map(([k, t]) => `<option value="${k}" ${v.acento === k ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+      <button class="btn btn--primary">${p ? "Salvar" : "Criar persona"}</button></form>`;
+    $("#personaForm", sh.body).onsubmit = async (e) => {
+      e.preventDefault();
+      const json = { nome: $("#pNome").value, resumo: $("#pResumo").value, identidade: $("#pIdent").value, fala: $("#pFala").value, acento: $("#pAcento").value };
+      try {
+        await api(p ? `/api/personas/${encodeURIComponent(p.slug)}` : "/api/personas", { method: p ? "PUT" : "POST", json });
+        sh.close(); toast(p ? "Persona atualizada." : "Persona criada.", "ok");
+        window.Chat && window.Chat.loadPersonas(); secPersonas($("#settingsBody"));
+      } catch (err) { toast(err.message, "error"); }
     };
   }
 

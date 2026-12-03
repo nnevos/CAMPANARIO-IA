@@ -3,7 +3,7 @@
    Todas as interfaces do Campanário (atuais e futuras) importam este arquivo e usam só estas variáveis.
    - Preto e grafite em camadas de profundidade, paleta neutra e dessaturada, contraste controlado.
    - Um acento do sistema (ciano frio dessaturado, herdado do Dark Matter V7). Personas trocam só o acento,
-     por contexto ([data-persona]); a identidade do Campanário continua neutra.
+     por contexto ([data-accent] no documento, vindo da persona da conversa); a identidade do Campanário continua neutra.
    - Fontes empacotadas localmente (OFL): nada é carregado da internet.
    ===================================================================================================== */
 
@@ -55,8 +55,10 @@
   --info:var(--accent);
 
   /* ---- personas (acentos contextuais; nunca a identidade principal) */
-  --persona-morgana:#c9a75f;
-  --persona-todd:#c9605f;
+  --persona-ambar:#c9a75f;
+  --persona-rubi:#c9605f;
+  --persona-violeta:#a99bdc;
+  --persona-verde:#8fc79a;
 
   /* ---- tipografia */
   --font-display:"Chakra Petch","Segoe UI",system-ui,sans-serif;   /* marca, títulos, rótulos técnicos */
@@ -89,7 +91,9 @@
 }
 
 /* Persona presente: só o acento muda (o restante da identidade permanece) */
-[data-persona="morgana"]{--accent:var(--persona-morgana);--accent-strong:#e0c483;--accent-dim:#4d4026;--accent-soft:rgba(201,167,95,.09);--accent-line:rgba(201,167,95,.32);--accent-glow:rgba(201,167,95,.18)}
-[data-persona="todd"]{--accent:var(--persona-todd);--accent-strong:#e08a89;--accent-dim:#4d2928;--accent-soft:rgba(201,96,95,.09);--accent-line:rgba(201,96,95,.32);--accent-glow:rgba(201,96,95,.18)}
+[data-accent="ambar"]{--accent:var(--persona-ambar);--accent-strong:#e0c483;--accent-dim:#4d4026;--accent-soft:rgba(201,167,95,.09);--accent-line:rgba(201,167,95,.32);--accent-glow:rgba(201,167,95,.18)}
+[data-accent="rubi"]{--accent:var(--persona-rubi);--accent-strong:#e08a89;--accent-dim:#4d2928;--accent-soft:rgba(201,96,95,.09);--accent-line:rgba(201,96,95,.32);--accent-glow:rgba(201,96,95,.18)}
+[data-accent="violeta"]{--accent:var(--persona-violeta);--accent-strong:#c7bdf0;--accent-dim:#3a3452;--accent-soft:rgba(169,155,220,.09);--accent-line:rgba(169,155,220,.32);--accent-glow:rgba(169,155,220,.18)}
+[data-accent="verde"]{--accent:var(--persona-verde);--accent-strong:#b5e0bd;--accent-dim:#2c4a33;--accent-soft:rgba(143,199,154,.09);--accent-line:rgba(143,199,154,.32);--accent-glow:rgba(143,199,154,.18)}
 
 @media (prefers-reduced-motion:reduce){:root{--dur-1:0ms;--dur-2:0ms;--dur-3:0ms;--dur-4:0ms}}

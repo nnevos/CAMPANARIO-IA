@@ -42,6 +42,18 @@ class PullIn(BaseModel):
     model: str
 
 
+class PersonaIn(BaseModel):
+    nome: str | None = None
+    resumo: str | None = None
+    identidade: str | None = None
+    fala: str | None = None
+    acento: str | None = None
+
+
+class PersonaSel(BaseModel):
+    persona: str = ""
+
+
 class WebIn(BaseModel):
     on: bool
 
@@ -274,6 +286,42 @@ def create_router(camp: Campanario) -> APIRouter:
             raise HTTPException(404, "conversa inexistente")
         camp.db.set_web(cid, body.on)
         return {"web": body.on}
+
+    @r.put("/api/conversas/{cid}/persona")
+    def escolher_persona(cid: int, body: PersonaSel):
+        if not camp.db.conversation(cid):
+            raise HTTPException(404, "conversa inexistente")
+        if body.persona and not camp.personas.get(body.persona):
+            raise HTTPException(404, "persona inexistente")
+        camp.db.set_persona(cid, body.persona)
+        return {"persona": body.persona}
+
+    # ------------------------------------------------------------ personas (opcionais)
+    @r.get("/api/personas")
+    def personas():
+        return camp.personas.list()
+
+    @r.post("/api/personas")
+    def criar_persona(body: PersonaIn):
+        try:
+            return camp.personas.create(body.model_dump(exclude_none=True))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+
+    @r.put("/api/personas/{slug}")
+    def editar_persona(slug: str, body: PersonaIn):
+        try:
+            return camp.personas.update(slug, body.model_dump(exclude_none=True))
+        except KeyError:
+            raise HTTPException(404, "persona inexistente") from None
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+
+    @r.delete("/api/personas/{slug}")
+    def remover_persona(slug: str, esquecer: bool = True):
+        if not camp.personas.delete(slug, forget=esquecer):
+            raise HTTPException(404, "persona inexistente")
+        return {"ok": True}
 
     @r.post("/api/conversas/{cid}/parar")
     def parar(cid: int):

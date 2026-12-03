@@ -131,14 +131,47 @@
     </div>`;
   }
 
+  // ================================================================== personas (opcionais)
+  S.personas = []; S.persona = "";
+  const personaOf = (slug) => S.personas.find((p) => p.slug === slug) || null;
+  async function loadPersonas() { try { S.personas = await api("/api/personas"); } catch (_) { S.personas = []; } renderPersona(); }
+  function renderPersona() {
+    const p = personaOf(S.conv ? S.conv.persona || "" : S.persona);
+    $("#personaLabel").textContent = p ? p.nome : "Campanário";
+    $("#personaBtn").setAttribute("aria-pressed", String(!!p));
+    if (p && p.acento && p.acento !== "ciano") document.documentElement.dataset.accent = p.acento;
+    else delete document.documentElement.dataset.accent;
+  }
+  async function choosePersona(slug) {
+    if (S.busy) { toast("Aguarde a resposta atual terminar."); return; }
+    if (S.conv) {
+      try { await api(`/api/conversas/${S.conv.id}/persona`, { method: "PUT", json: { persona: slug } }); S.conv.persona = slug; }
+      catch (e) { toast(e.message, "error"); return; }
+    } else S.persona = slug;
+    renderPersona();
+    const p = personaOf(slug);
+    toast(p ? `${p.nome} conversa a partir de agora. Fatos, cálculos e permissões continuam os mesmos.` : "Sem persona: Campanário neutro.", "", 2600);
+  }
+  async function personaMenu() {
+    await loadPersonas();
+    const cur = S.conv ? S.conv.persona || "" : S.persona;
+    menu($("#personaBtn"), [
+      { label: (cur ? "" : "✓ ") + "Campanário (sem persona)", icon: "chat", action: () => choosePersona("") },
+      ...S.personas.map((p) => ({ label: (cur === p.slug ? "✓ " : "") + p.nome, icon: "spark", action: () => choosePersona(p.slug) })),
+      "-",
+      { label: "Criar e editar personas…", icon: "edit", action: () => window.App.go("settings", "personas") },
+    ]);
+  }
+
   function newChat() {
     stopTitleWatch();
     S.conv = null;
+    S.persona = "";
     S.web = S.webDefault;
     S.uploads = [];
     $("#messages").innerHTML = welcomeHTML();
     bindWelcome();
-    renderHeader(); renderAttachments(); renderWeb(); renderContext();
+    renderHeader(); renderAttachments(); renderWeb(); renderContext(); renderPersona();
     $$(".conv[aria-current=true]").forEach((e) => e.setAttribute("aria-current", "false"));
     closeHistory();
     $("#input").focus();
@@ -159,7 +192,7 @@
     box.innerHTML = "";
     for (const m of c.messages) box.appendChild(m.role === "user" ? userEl(m.content, m.created) : storedAI(m));
     if (!c.messages.length) { box.innerHTML = welcomeHTML(); bindWelcome(); }
-    renderHeader(); renderAttachments(); renderWeb(); renderContext();
+    renderHeader(); renderAttachments(); renderWeb(); renderContext(); renderPersona();
     $$(".conv").forEach((e) => e.setAttribute("aria-current", String(+e.dataset.id === id)));
     closeHistory();
     scrollEnd(true);
@@ -172,7 +205,8 @@
     if (S.conv) return S.conv;
     const c = await api("/api/conversas", { method: "POST" });
     if (S.web) await api(`/api/conversas/${c.id}/internet`, { method: "PUT", json: { on: true } });
-    S.conv = { ...c, messages: [], attached: [], media: [], web: S.web };
+    S.conv = { ...c, messages: [], attached: [], media: [], web: S.web, persona: "" };
+    if (S.persona) { await api(`/api/conversas/${c.id}/persona`, { method: "PUT", json: { persona: S.persona } }); S.conv.persona = S.persona; }
     for (const u of S.uploads) if (u.doc_id) await api(`/api/conversas/${c.id}/anexos/${u.doc_id}`, { method: "POST" });
     return S.conv;
   }
@@ -319,7 +353,7 @@
 
   function storedAI(m) {
     const meta = m.meta || {};
-    const el = aiShell(meta.agente);
+    const el = aiShell(meta.agente || (meta.persona && meta.persona.nome));
     const log = $(".act-log", el);
     for (const s of meta.steps || []) {
       if (s.type === "think") {
@@ -378,7 +412,7 @@
   }
 
   async function stream(url, body) {
-    const el = aiShell();
+    const el = aiShell((personaOf(S.conv && S.conv.persona) || {}).nome);
     $("#messages").appendChild(el);
     S.stickBottom = true; scrollEnd(true);
     setBusy(true);
@@ -646,6 +680,8 @@
     $("#attachBtn").onclick = () => $("#fileInput").click();
     $("#fileInput").onchange = (e) => { uploadFiles([...e.target.files]); e.target.value = ""; };
     $("#webBtn").onclick = toggleWeb;
+    $("#personaBtn").onclick = (e) => { e.stopPropagation(); personaMenu(); };
+    loadPersonas();
     $("#micBtn").onclick = toggleMic;
     $("#contextBtn").onclick = () => toggleContext();
     $("#contextClose").onclick = () => toggleContext(false);
@@ -682,7 +718,7 @@
   }
 
   window.Chat = {
-    init, loadConvs, newChat, openConv, renderWeb, renderHeader, welcomeHTML, bindWelcome, S, uploadFiles,
+    init, loadConvs, newChat, openConv, loadPersonas, renderWeb, renderHeader, welcomeHTML, bindWelcome, S, uploadFiles,
     setStatus(st) { S.status = st; if (!S.conv && $(".welcome")) { $("#messages").innerHTML = welcomeHTML(); bindWelcome(); } },
     setVoice(v) { $("#micBtn").hidden = !(v && v.stt && window.MediaRecorder); },
     attachDoc: async (id, name) => {

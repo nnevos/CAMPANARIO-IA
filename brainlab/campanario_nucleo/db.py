@@ -42,6 +42,8 @@ class Database:
         self.db.commit()
         from .memoria import migrate                            # sessao 11: memoria com tipos e busca (FTS5)
         migrate(self.db)
+        from .personas import migrate as migrate_personas       # sessao 11: personas opcionais
+        migrate_personas(self.db)
 
     @property
     def db(self) -> sqlite3.Connection:
@@ -107,6 +109,10 @@ class Database:
 
     def set_archived(self, conv_id: int, archived: bool) -> None:
         self.db.execute("UPDATE conversations SET archived=? WHERE id=?", (1 if archived else 0, conv_id))
+        self.db.commit()
+
+    def set_persona(self, conv_id: int, slug: str) -> None:
+        self.db.execute("UPDATE conversations SET persona=? WHERE id=?", (slug or "", conv_id))
         self.db.commit()
 
     def set_web(self, conv_id: int, on: bool) -> None:

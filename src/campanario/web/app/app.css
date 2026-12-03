@@ -323,3 +323,6 @@ pre.diag{margin:0;padding:12px;border-radius:var(--r-2);background:var(--bg-1);b
 .fig{margin:0;max-width:min(100%,560px);border:1px solid var(--line-2);border-radius:var(--r-2);overflow:hidden}
 .fig img{display:block;max-width:100%;height:auto}
 .fig figcaption{padding:6px 10px;background:var(--bg-2);color:var(--text-3);font-size:12px}
+/* personas (sessao 11) */
+.persona-dot{display:inline-block;width:12px;height:12px;border-radius:var(--r-pill);background:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+#personaBtn[aria-pressed="true"]{color:var(--accent);border-color:var(--accent-line);background:var(--accent-soft)}

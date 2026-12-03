@@ -9,9 +9,10 @@
 Diretrizes permanentes: `CLAUDE.md` › "Desenvolvimento contínuo".
 
 ### Próxima tarefa (retomada)
-Etapa 4 (Personas opcionais): registro de personas (Morgana e Todd de exemplo; criar, editar, remover), persona por
-conversa (`conversations.persona`), bloco de identidade no prompt, memória própria da persona (já suportada em
-`memoria.py`) e acento visual. Sem persona o Campanário continua neutro e completo.
+Etapa 5 (Conversa por voz contínua): modo de voz na interface principal com VAD no navegador (detecção de fala,
+fim de turno), transcrição local (`POST /api/voz/transcrever`, faster-whisper), resposta falada progressiva (frase a
+frase, enquanto o texto chega), interrupção pelo usuário (barge-in), cancelamento de eco (`echoCancellation` do
+getUserMedia + pausa da escuta enquanto fala) e estados visíveis (ouvindo, pensando, falando).
 
 ### Etapas concluídas
 1. **Memória** (`campanario_nucleo/memoria.py`, no mesmo SQLite):
@@ -73,6 +74,26 @@ conversa (`conversations.persona`), bloco de identidade no prompt, memória pró
        (isolamento forte = container/VM).
      - Pendentes da execução: aprovação de ações externas, tarefas agendadas e em segundo plano, e conectores de
        sistema/apps.
+4. **Personas opcionais** (`campanario_nucleo/personas.py`):
+   - **Dados, sem código:** nome, resumo, identidade, jeito de falar e cor de acento, na tabela `personas` do mesmo
+     SQLite. Morgana e Todd são criados uma única vez como exemplos; se o usuário apagar, não voltam.
+   - **Por conversa:** coluna `conversations.persona`. Escolha pelo botão ao lado de Internet/Offline. Nova conversa
+     começa sem persona.
+   - **Prompt:** um bloco de identidade com regras fixas. Não muda fatos, cálculos, citações, ferramentas nem
+     permissões; a persona se reconhece artificial e separa opinião de fato. O restante do prompt é idêntico ao
+     neutro (há teste para isso).
+   - **Evolução:** `lembrar(tipo="persona")` guarda lembranças, gostos e opiniões da persona ativa. Elas só entram
+     no contexto com ela ativa.
+   - **Remoção:** apaga a persona e as memórias dela, e as conversas voltam ao neutro.
+   - **API:** `GET/POST/PUT/DELETE /api/personas` e `PUT /api/conversas/{id}/persona`. A resposta guarda
+     `meta.persona`.
+   - **Interface:**
+     - acento do documento por `data-accent` (paleta ciano, âmbar, rubi, violeta e verde nos tokens);
+     - rótulo "Campanário · Morgana" nas respostas;
+     - Ajustes › Personas para criar, editar e remover.
+   - **Testes:** `tests/test_personas.py`, 4 determinísticos. Navegador validado com o modelo falso. O estilo real
+     depende do modelo e não foi medido.
+   - **Pendentes:** voz própria por persona (depende da etapa 5) e expressividade adaptativa.
 
 ## Estado atual (sessão 10b — 03/12/2026): reintegração, redesign UI/UX e consolidação do produto
 

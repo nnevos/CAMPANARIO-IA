@@ -10,11 +10,11 @@ if /i not "%~1"=="--from-temp" (
 set "HERE=%~2"
 set "ARGZIP=%~3"
 cd /d "%HERE%"
-title Campanario Brain Lab - Atualizacao
+title Campanario - Atualizacao
 echo ============================================================
-echo  Atualizacao do Campanario Brain Lab
-echo  Preserva: .venv (ambiente), lab_data (documentos, registros,
-echo  avaliacoes) e brainlab.env (configuracoes locais).
+echo  Atualizacao do Campanario
+echo  Preserva: .venv (ambiente), campanario_dados (conversas, documentos,
+echo  memoria), lab_data (Brain Lab) e brainlab.env (configuracoes locais).
 echo ============================================================
 set "ROOT=%HERE%.."
 
@@ -44,9 +44,12 @@ if exist "%TMPX%\brainlab\pyproject.toml" set "SRC=%TMPX%"
 if not defined SRC for /d %%D in ("%TMPX%\*") do if exist "%%D\brainlab\pyproject.toml" set "SRC=%%D"
 if not defined SRC (echo O ZIP nao contem a pasta brainlab. & rmdir /s /q "%TMPX%" & pause & exit /b 1)
 echo Copiando arquivos novos (sem apagar .venv, lab_data e configuracoes)...
-robocopy "%SRC%\brainlab" "%HERE%." /E /XD .venv lab_data __pycache__ .pytest_cache /XF brainlab.env /NFL /NDL /NJH /NJS /NP
+robocopy "%SRC%\brainlab" "%HERE%." /E /XD .venv lab_data campanario_dados __pycache__ .pytest_cache /XF brainlab.env /NFL /NDL /NJH /NJS /NP
 if errorlevel 8 (echo ERRO na copia & pause & exit /b 1)
-robocopy "%SRC%" "%ROOT%" *.md /NFL /NDL /NJH /NJS /NP >nul
+robocopy "%SRC%" "%ROOT%" *.md *.json *.bat *.toml /NFL /NDL /NJH /NJS /NP >nul
+rem Produto oficial (sessao 10b): interface e servidor em src\ (sem apagar arquivos locais do usuario)
+if exist "%SRC%\src" robocopy "%SRC%\src" "%ROOT%\src" /E /XD __pycache__ .pytest_cache /NFL /NDL /NJH /NJS /NP >nul
+if exist "%SRC%\tests" robocopy "%SRC%\tests" "%ROOT%\tests" /E /XD __pycache__ .pytest_cache /NFL /NDL /NJH /NJS /NP >nul
 rmdir /s /q "%TMPX%"
 
 :deps

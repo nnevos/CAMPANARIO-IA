@@ -43,6 +43,8 @@ def main() -> int:
     ap.add_argument("--base", action="store_true", help="usar os documentos ja importados (lab_data)")
     ap.add_argument("--critic", help="modelo revisor opcional")
     ap.add_argument("--repeat", type=int, default=1, help="repeticoes de cada caso por modelo (consistencia)")
+    ap.add_argument("--variants", default="completo",
+                    help="completo,simples = experimento controlado (com e sem plano/requisitos/secoes)")
     a = ap.parse_args()
     cfg = LabConfig()
     models = a.models.split(",") if a.models else [cfg.model]
@@ -64,7 +66,8 @@ def main() -> int:
         return 2
     try:
         rep = evaluation.run(cfg, models, cases, a.docs, a.critic, on_progress=_print_progress,
-                             use_current_base=a.base, repeat=a.repeat, suite=a.suite)
+                             use_current_base=a.base, repeat=a.repeat, suite=a.suite,
+                             variants=[v.strip() for v in a.variants.split(",") if v.strip()])
     except KeyboardInterrupt:
         print("\nInterrompido: os resultados parciais ja foram salvos em lab_data/evals/<data>/")
         return 130

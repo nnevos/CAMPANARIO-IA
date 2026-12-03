@@ -6,6 +6,7 @@ obedece-las, e nenhuma ferramenta aqui tem efeito externo, o que limita o dano d
 """
 from __future__ import annotations
 
+from ..shared.numbers import numeric_columns
 from ..core.contracts import Risk, ToolSpec
 from ..core.evidence import EvidenceLedger
 from .ingest import df_to_markdown
@@ -42,6 +43,9 @@ def _see(ledger: EvidenceLedger, h: Hit, seen: _Seen | None = None, docs_many: b
             out["text"] = (f"[tabela {h.table_id}: {table_summary.get('title') or ''} | colunas "
                            f"{table_summary.get('columns')} | {table_summary.get('n_rows')} linhas — use "
                            f"load_table('{h.table_id}')]")
+            # sessao 7b: o resumo e o que o modelo VIU; fica citavel junto com o trecho original (quotes do resumo
+            # eram rejeitadas no experimento real porque o registro so tinha o texto do trecho)
+            ledger.record(h.chunk_id, h.text + "\n" + out["text"], **meta)
             seen.shown.add(h.chunk_id)
             return out
     if h.chunk_id in seen.shown:
@@ -127,15 +131,18 @@ def build_tools(store: KnowledgeStore, ledger: EvidenceLedger,
         ledger.record(table_id, df_to_markdown(df, max_rows=10_000) + "\n" + df.to_csv(index=False),
                       doc=info["doc"], page=info["page"], section=info["section"], kind="table", table_id=table_id)
         ledger.log("load_table", {"table_id": table_id}, len(df))
-        return df
+        # sessao 7: colunas inteiramente numericas ja chegam como numero ("1,0" -> 1.0); o texto original fica no
+        # registro de evidencias (citacoes e referencias tN:rK usam o original). Colunas mistas ficam como texto.
+        return numeric_columns(df)
 
     opt = {"nullable": True}
     return [
         ToolSpec("list_documents", "Lista os documentos disponiveis: id, nome, paginas, numero de trechos e de "
                  "tabelas.", {}, "array", list_documents),
         ToolSpec("outline", "Sumario: secoes/titulos na ordem do documento, com pagina inicial e first_chunk "
-                 "(use read_context(first_chunk, after=N) para ler a secao). query filtra titulos por termos. Bom "
-                 "para perguntas sobre listas, capitulos, categorias e para achar onde um assunto e definido.",
+                 "(use read_context(first_chunk, after=N) para ler a secao). query: devolve as secoes cujo titulo, "
+                 "tabelas ou texto contem os termos, das mais relevantes para as menos (match='titulo'|'conteudo'). "
+                 "Bom para listas, capitulos, categorias e para achar onde um assunto e definido.",
                  {"doc_id": {"type": "integer", "description": "documento (opcional)", "nullable": True},
                   "query": {"type": "string", "description": "termos para filtrar titulos (opcional)",
                             "nullable": True}}, "array", outline),
@@ -154,14 +161,16 @@ def build_tools(store: KnowledgeStore, ledger: EvidenceLedger,
                   "before": {"type": "integer", "description": "trechos anteriores (padrao 1)", **opt},
                   "after": {"type": "integer", "description": "trechos posteriores (padrao 2)", **opt}},
                  "array", read_context),
-        ToolSpec("read_page", "Le todos os trechos de uma pagina (doc_id, page).",
+        ToolSpec("read_page", "Le todos os trechos de uma pagina (doc_id, page). Documentos sem paginas (DOCX, MD, "
+                 "planilhas): page=1 devolve o inicio do documento; para o resto use search_documents/read_context.",
                  {"doc_id": {"type": "integer", "description": "id do documento"},
                   "page": {"type": "integer", "description": "numero da pagina"}}, "array", read_page),
         ToolSpec("list_tables", "Lista tabelas estruturadas: id, doc, page, title, columns, n_rows.",
                  {"doc_id": {"type": "integer", "description": "filtra por documento (opcional)", **opt}},
                  "array", list_tables),
-        ToolSpec("load_table", "Carrega uma tabela como pandas.DataFrame (celulas como texto, exatamente como no "
-                 "documento). Converta e interprete os valores com codigo antes de comparar ou calcular.",
+        ToolSpec("load_table", "Carrega uma tabela como pandas.DataFrame. Colunas inteiramente numericas ja vem como "
+                 "numero; as demais como texto (use to_number). Para citar uma linha: sources=['tN:rK'], K = indice "
+                 "do DataFrame (comeca em 0).",
                  {"table_id": {"type": "string", "description": "id da tabela, ex. 't3'"}},
                  "object", load_table, Risk.READ),
     ]

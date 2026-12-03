@@ -1,0 +1,84 @@
+"""Configuracao do Campanario: pasta de dados (variavel de ambiente) + preferencias editaveis pela interface
+(gravadas em `configuracoes.json` dentro da pasta de dados). Tudo local."""
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import asdict, dataclass, fields
+from pathlib import Path
+
+DEFAULT_MODEL = "gpt-oss:20b"
+
+
+def data_dir() -> Path:
+    d = Path(os.environ.get("CAMPANARIO_DATA_DIR", "").strip() or "./campanario_dados").resolve()
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+@dataclass
+class Settings:
+    backend: str = "ollama"                 # ollama | openai (llama.cpp, LM Studio, vLLM)
+    url: str = ""                           # vazio = padrao do backend
+    model: str = DEFAULT_MODEL
+    num_ctx: int = 32768                    # janela de contexto enviada ao servidor (o Ollama trunca em silencio)
+    reasoning: str = "medio"                # baixo | medio | alto | desligado (o gpt-oss nao desliga)
+    temperature: float | None = None        # None = padrao do modelo (o gpt-oss recomenda 1.0, ja no Modelfile)
+    max_steps: int = 24                     # chamadas ao modelo por resposta (protecao contra laco infinito)
+    user_instructions: str = ""             # preferencias do usuario (tom, formato); nao e persona
+    embed_model: str = "auto"               # auto (usa um modelo *embed* instalado, se houver) | off | nome
+    pdf_engine: str = "auto"                # auto | docling | pdfplumber
+    # Internet (opcional, sessao 10). Desligada por padrao: cada conversa liga/desliga pelo botao no chat.
+    internet_default: bool = False          # novas conversas comecam com internet ligada?
+    search_provider: str = "duckduckgo"     # duckduckgo (ddgs, sem chave) | searxng (instancia propria)
+    searxng_url: str = ""
+    search_region: str = "br-pt"
+    web_allow_private: bool = False         # so para testes: permite acessar enderecos locais
+    auto_titles: bool = True                # titulos das conversas gerados pelo modelo, em segundo plano
+    vision_model: str = "auto"              # percepcao: auto (modelo instalado com capacidade de visao) | off | nome
+    stt_model: str = "small"                # percepcao/voz: modelo do faster-whisper (tiny, base, small, medium, turbo)
+
+    @classmethod
+    def load(cls, path: Path) -> Settings:
+        s = cls()
+        if path.exists():
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8"))
+                known = {f.name for f in fields(cls)}
+                s = cls(**{k: v for k, v in raw.items() if k in known})
+            except (ValueError, TypeError):
+                pass
+        for f in fields(cls):                # variaveis de ambiente CAMPANARIO_<CAMPO> tem prioridade
+            env = os.environ.get(f"CAMPANARIO_{f.name.upper()}")
+            if env:
+                cur = getattr(s, f.name)
+                setattr(s, f.name, type(cur)(env) if cur is not None and not isinstance(cur, bool) else env)
+        return s.normalized()
+
+    def normalized(self) -> Settings:
+        self.num_ctx = max(4096, min(int(self.num_ctx or 32768), 262144))
+        self.max_steps = max(2, min(int(self.max_steps or 24), 60))
+        if self.reasoning not in ("baixo", "medio", "alto", "desligado"):
+            self.reasoning = "medio"
+        if self.backend not in ("ollama", "openai"):
+            self.backend = "ollama"
+        if self.search_provider not in ("duckduckgo", "searxng"):
+            self.search_provider = "duckduckgo"
+        for name in ("internet_default", "web_allow_private", "auto_titles"):
+            v = getattr(self, name)
+            setattr(self, name, v if isinstance(v, bool) else str(v).lower() in ("1", "true", "sim", "on"))
+        if self.temperature in ("", None):
+            self.temperature = None
+        else:
+            self.temperature = max(0.0, min(float(self.temperature), 2.0))
+        return self
+
+    def save(self, path: Path) -> None:
+        path.write_text(json.dumps(asdict(self), ensure_ascii=False, indent=2), encoding="utf-8")
+
+    def update(self, values: dict) -> Settings:
+        known = {f.name for f in fields(self)}
+        for k, v in values.items():
+            if k in known:
+                setattr(self, k, v)
+        return self.normalized()

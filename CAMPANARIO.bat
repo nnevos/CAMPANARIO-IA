@@ -1,14 +1,19 @@
 @echo off
 setlocal
+rem Campanario (sessao 10b): o produto unificado abre pelo brainlab\START.bat (navegador).
+rem Sem o ambiente do brainlab, cai na janela nativa antiga com o Python externo (CAMPANARIO-PYTHON).
 set "ROOT=%~dp0"
+if exist "%ROOT%brainlab\.venv\Scripts\python.exe" (
+ call "%ROOT%brainlab\START.bat"
+ exit /b %errorlevel%
+)
 set "PYTHON=%ROOT%..\CAMPANARIO-PYTHON\.venv\Scripts\python.exe"
 if not exist "%PYTHON%" (
- echo ERRO: Python externo ausente: "%PYTHON%"
- echo O Campanario usa CAMPANARIO-PYTHON como pasta irma de CAMPANARIO-IA.
+ echo Ambiente nao encontrado. Rode brainlab\SETUP.bat uma vez e depois este arquivo.
  pause
  exit /b 2
 )
-set "PYTHONPATH=%ROOT%src;%PYTHONPATH%"
+set "PYTHONPATH=%ROOT%src;%ROOT%brainlab;%PYTHONPATH%"
 cd /d "%ROOT%"
 echo CAMPANARIO - inicializando pelo Python externo existente.
 "%PYTHON%" -m campanario.app.desktop

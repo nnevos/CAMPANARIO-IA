@@ -1,0 +1,666 @@
+# ARCHITECTURE_REVIEW — Reavaliação estrutural do Campanário (02/12/2026)
+
+> Documento de decisão. Questiona inclusive as decisões das sessões 1 a 7, tomadas por mim mesmo.
+> **Nada aqui foi validado com modelo real nesta sessão.** O ambiente de desenvolvimento não executa modelos.
+> Níveis de evidência usados em todo o texto:
+> - **[M] medido**: registros reais de execução enviados pelo usuário (Windows, qwen3.5:9b, Ollama 0.40.19);
+> - **[C] código**: lido ou executado aqui;
+> - **[P] pesquisa**: documentação ou relatos públicos, não reproduzidos aqui;
+> - **[H] hipótese**: a testar pelos experimentos da seção 10.
+
+---
+
+## 0. Resumo executivo
+
+**Veredito.** O Brain Lab acertou a mudança principal em relação ao legado: o modelo passou a trabalhar com ferramentas, em vez de só redigir. Mas, a partir da sessão 2, ele se desviou do objetivo do Campanário em quatro pontos estruturais:
+
+1. **Foi construído e medido como leitor de documentos, não como inteligência generalista.** As instruções dizem ao modelo que ele é "um analista que trabalha com documentos" e que "conhecimento próprio não é fonte". Todos os 28 casos de avaliação são perguntas sobre documentos sintéticos.
+2. **A verificação foi posta dentro do laço, como portão.** Isso obriga o modelo a fazer uma segunda tarefa: anotar cada afirmação com tipo epistêmico, citação literal e cobertura de requisitos. Nos registros reais, essa segunda tarefa é a **maior fonte de "falhas"** [M]:
+   - sessão 7, entrada: 11 de 14 respostas tinham o conteúdo correto, e só 2 foram aprovadas;
+   - 8 respostas corretas foram rejeitadas pela nossa própria verificação.
+3. **O protocolo do CodeAgent obriga a resposta ao usuário a ser escrita como string dentro de um dict Python** (`final_answer({...})`). Nenhum modelo é treinado para entregar texto assim. Isso explica parte dos erros de formato e prejudica entregáveis longos.
+4. **O teto de inteligência é do modelo, e nunca medimos esse teto.** Só um modelo de 9B foi avaliado. A cada falha, acrescentamos uma camada compensatória (plano, monitor, continuação, normalizações, crítico). Hoje o arcabouço gasta cerca de 8 chamadas e 56 mil tokens de entrada por pergunta simples [M] e não cria raciocínio que o modelo não tenha.
+
+Mais testes automatizados (de 9 para 123) não melhoraram a experiência porque **testam a mecânica que nós mesmos criamos**, e o benchmark **pontua a aprovação nessa mecânica**. O sistema ficou otimizado para passar na própria verificação.
+
+**Recomendação.** Antes de qualquer reconstrução, rodar um **experimento de viabilidade** (pronto nesta sessão: `brainlab/VIABILIDADE.bat`). Ele compara, com modelos reais e casos gerais e documentais:
+- o modelo sozinho;
+- o modelo com os documentos no prompt;
+- um **núcleo mínimo de tool-calling nativo**, com cerca de 300 linhas, resposta em texto natural e verificação posterior não bloqueante;
+- o Brain Lab atual.
+
+Tudo isso em mais de um modelo, para separar o que é do modelo do que é do arcabouço. Se o núcleo mínimo empatar com o Brain Lab ou o superar, a arquitetura recomendada (seção 7) passa a ser a base:
+- núcleo simples e generalista;
+- conhecimento, código e arquivos como ferramentas gerais;
+- verificação como **anotação posterior**, nunca como portão de formato;
+- modelo escolhido por medição (provavelmente um MoE de cerca de 30B com experts na CPU);
+- memória e personas como camadas sobre esse núcleo.
+
+Reaproveitam-se a ingestão, a busca, o sandbox, a interface e o registro de execuções. Descartam-se o contrato de afirmações como portão, o rastreador de requisitos, o monitor heurístico e a continuação automática.
+
+---
+
+## 1. Escopo da auditoria
+
+| Fonte | Como |
+|---|---|
+| Documento de Conceito V3.1 (enviado na sessão 1) | lido integralmente [C] |
+| `CLAUDE.md`, `ARCHITECTURE.md`, `DEVELOPMENT_PROGRESS.md`, `DEVELOPMENT_ROADMAP.md`, `TECHNOLOGY_MAP.md`, `VALIDATION_PROTOCOL.md`, roadmaps V9 do legado | lidos [C] |
+| Código do Brain Lab (5.355 linhas em `campanario_lab/`, 2.461 em testes) | lido [C] |
+| Legado R3.23 (196 arquivos, cerca de 34 mil linhas; auditoria da sessão 1) | conclusões da sessão 1 [C] |
+| Registros reais: `avaliacao_20261202-143447` (12 execuções, código S5) e `avaliacao_20261202-155253` (14 execuções, código S6) | reprocessados aqui [M] |
+| Terminal do experimento de fluxo (S7, 28+28 execuções) e transcrições coladas do chat | lidos [M] |
+| Projetos e tecnologias externas (seção 5) | pesquisa web nesta sessão [P]; mem0, Khoj, Graphiti e GPT Researcher já tinham código lido na sessão 2 [C] |
+
+---
+
+## 2. Diagnóstico crítico
+
+### 2.1 O que os números reais dizem [M]
+
+Reprocessei os `report.json` reais, separando **conteúdo correto** (critério de conteúdo do benchmark: requisitos, valores e termos proibidos) de **aprovação** (o "ok" do benchmark, que também exige passar na nossa verificação e usar o tipo epistêmico esperado):
+
+| Execução (código) | Casos | Conteúdo correto | Verificadas | Aprovadas | Corretas mas rejeitadas | Verificadas mas incorretas |
+|---|---|---|---|---|---|---|
+| 143447 (sessão 5) | 12 | **11** | 8 | 6 | 3 | 0 |
+| 155253 (sessão 6) | 14 | **11** | 5 | **2** | **8** | 2 |
+| Experimento de fluxo (sessão 7), completo | 28 | não separado no terminal | 82% | 15 | — | há (ex.: `calculo_filtrado` #2) |
+
+Leitura:
+- Nessas fixtures, **o modelo de 9B acerta o conteúdo da maioria das perguntas**. O que caía era a aprovação na nossa verificação.
+- A sessão 6 acrescentou exigências (requisitos, completude) e **piorou** a aprovação de 6/12 para 2/14, com o conteúdo constante.
+- A sessão 7 recuperou a aprovação (15/28) **afrouxando falsos negativos da mesma verificação**. Três sessões foram gastas no ciclo "cria exigência → gera falso negativo → corrige falso negativo".
+- O critério de conteúdo é tolerante: a presença de um termo não garante que a resposta esteja correta. Por isso a avaliação cega humana entra no experimento (seção 10).
+
+### 2.2 Custo do processo por pergunta [M]
+
+| Medida (média) | Sessão 5 | Sessão 6 |
+|---|---|---|
+| Chamadas ao modelo | 9,8 | 8,2 |
+| Tokens de entrada | 56.813 | 56.050 |
+| Tempo | 47,9 s | 36,6 s |
+| Maior prompt numa chamada | 11.610 | 13.137 (janela de 16.384) |
+
+Exemplos:
+- "O que um Cartógrafo recebe com 20% de patente?" (um fato de uma tabela): 14 passos, 112 mil tokens de entrada, 31,7 s.
+- O prompt do primeiro passo tem cerca de 5 mil tokens. O modelo relê esse texto a cada passo.
+
+### 2.3 Para onde foi o código [C]
+
+| Parte | Linhas | Natureza |
+|---|---|---|
+| Ingestão, busca, tabelas (`ingest`, `store`, `tools`) | cerca de 1.020 | **infraestrutura útil** |
+| Sandbox (`sandbox/`) | cerca de 330 | **infraestrutura útil** (segurança comprovada) |
+| Interface, CLI, avaliação, diagnóstico, versão, config | cerca de 2.100 | infraestrutura (parte depende do formato atual) |
+| Contrato de resposta e verificação (`answer.py`) | 650 | **camada compensatória**: portão de formato e de evidência |
+| Rastreador de requisitos (`task.py`) | 291 | camada compensatória (o modelo usou o plano em 4% das execuções [M]) |
+| Monitor heurístico (`monitor.py`) | 236 | camada compensatória |
+| Orquestração (`brain.py`, `smolagents_engine.py`) | 683 | metade é adaptação ao CodeAgent: compactação, finalização forçada, continuação |
+| Crítico (`critic.py`) | 100 | útil como avaliação, não como portão |
+
+Cerca de 1.900 linhas existem para **conduzir e conferir o modelo**, não para dar capacidades a ele.
+
+### 2.4 Padrão do histórico
+
+| Sessão | Foco | Efeito na experiência real |
+|---|---|---|
+| 1 | laço com ferramentas (corrige a causa do legado) | **ganho real**: o modelo passa a ler e calcular |
+| 2 | sandbox, verificação revisada, avaliação | sandbox: ganho; verificação: começa o portão |
+| 3 a 4 | Windows, importação, interface | infraestrutura |
+| 5 | contexto 16k, monitor, finalização forçada | compensa a janela pequena e o laço longo |
+| 6 | requisitos, seções, completude | **piora a aprovação** (2/14) |
+| 7 | corrige os falsos negativos da 6, normaliza contratos | recupera (15/28) |
+
+A sessão 1 resolveu uma causa. As sessões 5 a 7 trataram, sobretudo, sintomas criados pelas próprias camadas.
+
+---
+
+## 3. Causas fundamentais (separadas dos sintomas)
+
+| # | Causa | Evidência | Sintomas que explica |
+|---|---|---|---|
+| **C1** | **Escopo errado: leitor de documentos no lugar de generalista.** O prompt proíbe o conhecimento próprio ("não é fonte → hypothesis"), toda pergunta passa pelo laço documental, e não existe caminho de resposta direta (o conceito, §6, pede "decidir quando responder diretamente") | `brain.py` CORE [C]; 28/28 casos documentais [C] | desistências ("não há informação"); respostas genéricas quando o documento não tem a frase; incapacidade de "usar conhecimento, não só recuperar" |
+| **C2** | **Verificação como portão dentro do laço, com autoanotação pelo modelo.** O modelo precisa resolver a tarefa e, além disso, produzir um JSON epistêmico (kind, sources, quote, basis, coverage) que um verificador rígido aceita ou devolve | 8 de 14 respostas corretas rejeitadas [M]; o "ok" do benchmark inclui a nossa verificação [C] | rejeições de conteúdo certo; passos gastos corrigindo citação; respostas "não verificadas"; regras sempre mais finas (`tN:rK`, quote de pandas, prefixos...) |
+| **C3** | **A resposta final é código.** No CodeAgent, o texto ao usuário é uma string Python dentro de `final_answer({...})`. Entregável longo vira literal com escape; o modelo alterna entre dois formatos não treinados | erros "final_answer recebeu str", JSON inválido, truncamentos [M]; `normalize_answer` existe para isso [C] | entregáveis pobres (ficha genérica), erros de formato, passos extras |
+| **C4** | **O modelo nunca foi escolhido por medição.** Só o qwen3.5:9b foi avaliado. A placa de 16 GB comporta modelos MoE de cerca de 30B com experts na CPU e janelas de 32k a 128k [P] | `COMPARAR_MODELOS.bat` só rodou com o 9B [M] | raciocínio comparativo instável (criatura diferente a cada vez), planejamento ausente, entregáveis rasos |
+| **C5** | **Metodologia que mede o arcabouço, não a inteligência.** Não há linha de base (modelo sozinho), os casos são poucos e sintéticos, o "ok" depende da nossa verificação, e os testes determinísticos validam a mecânica. O ciclo "corrigir o último benchmark" ajusta o arcabouço às fixtures | §2.1 e §2.4 | "123 testes e a experiência não melhora"; correções que não generalizam |
+| **C6** | **Camadas compensatórias com custo próprio.** Cada camada (plano, monitor, continuação, crítico, normalização) aumenta o prompt e as chamadas e cria novos modos de falha | §2.2 e §2.3 | latência (36 a 48 s por fato simples), contexto apertado, comportamentos difíceis de explicar |
+| **C7** | **Janela de 16k herdada das primeiras estimativas.** Forçou compactação, ferramentas abreviadas e finalização forçada | `num_ctx` padrão 16.384 [C]; pico de 13,1k [M] | perda de contexto em documentos grandes, complexidade extra |
+
+**O que não é causa:**
+- a ideia de usar ferramentas e código: é o que funcionou;
+- a extração de tabelas;
+- o sandbox;
+- o SQLite com FTS5.
+
+Esses componentes passaram nos testes reais nos casos em que foram exercitados.
+
+---
+
+## 4. Revendo as minhas decisões anteriores
+
+| Decisão (sessão) | Motivo na época | Veredito agora |
+|---|---|---|
+| smolagents **CodeAgent** como motor (1) | compor operações de dados em código, sem uma ferramenta por operação | **parcialmente errada.** O ganho (código para dados) se obtém igualmente com **tool-calling nativo e uma ferramenta `python`**. O custo (todo o protocolo em código, inclusive a resposta) não se justifica. Os modelos atuais são treinados em tool-calling nativo [P] |
+| verificação bloqueante por afirmação (1 e 2) | combater a invenção do legado | **lugar errado.** O objetivo (factualidade rastreável) continua certo, mas deve ser cumprido pelo sistema **depois** da resposta (proveniência, números, crítico), sem devolver o trabalho ao modelo por questão de formato |
+| tipos epistêmicos anotados pelo modelo (2) | resposta auditável | bom como **apresentação**; ruim como **dever do modelo**. Podem ser derivados depois, quando o usuário quiser auditoria |
+| `plan_task`, requisitos e seções (6) | entregáveis completos | **não sustentada pelos dados**: o modelo planejou em 4% das execuções [M]. Modelos com modo de raciocínio (thinking) planejam internamente |
+| monitor heurístico, finalização forçada, continuação automática (5 a 7) | laço longo em janela curta | **compensações** de C3, C6 e C7 |
+| janela de 16k (1 e 5) | estimativa de VRAM para modelos densos de 14B | **desatualizada.** Precisa ser medida por modelo |
+| interface, avaliação e diagnóstico próprios (2 a 4) | laboratório reprodutível | **certa**; manter |
+| adiar a escolha do modelo "até haver avaliação" (1) | decisão por dados | certa no princípio, **falhou na execução**: a avaliação comparativa nunca aconteceu, e o projeto inteiro foi ajustado a um único modelo pequeno |
+
+---
+
+## 5. Alternativas investigadas
+
+### 5.1 Padrão do laço cognitivo
+
+| Opção | Vantagens | Limitações | Avaliação |
+|---|---|---|---|
+| **A. Atual**: smolagents CodeAgent, contrato de afirmações e camadas | código compõe operações; muito instrumentado | resposta como código (C3), portão (C2), prompt grande, cerca de 1.900 linhas de condução | base de comparação |
+| **B. Núcleo mínimo próprio com tool-calling nativo** (protótipo nesta sessão: `viability/agent.py`) | formato em que os modelos foram treinados; resposta em texto natural; poucas ferramentas gerais; cerca de 300 linhas; independente de framework. É o padrão de Claude Code, Codex, Hermes Agent e mini-swe-agent [P] | depende mais do modelo; não tem a "rede" de verificação no laço (que passa para depois) | **recomendado, se o experimento confirmar** |
+| C. smolagents `ToolCallingAgent` | mesma biblioteca | ainda carrega o prompt e as abstrações do smolagents; ganho pequeno sobre B | descartado em favor de B |
+| D. Pydantic AI / OpenAI Agents SDK | tipagem, integração com OpenAI | camada a mais; relatos de problemas com modelos locais (formato Harmony, templates) [P] | não agora |
+| E. LangGraph | fluxos explícitos, persistência | o raciocínio aberto precisa ser modelado à mão: o mesmo erro do legado, em outra forma | só para fluxos fixos (consolidação de memória, Auto Forge) |
+| **F. Adotar um agente pronto como núcleo**: Hermes Agent (Nous Research, MIT), Goose (Apache-2.0, Linux Foundation), OpenHands (MIT), Open WebUI | memória, skills, agendador e integrações prontos; comunidades grandes; integração oficial com Ollama (Hermes) [P] | controle reduzido sobre privacidade, permissões e personas; superfície grande; Windows e português não garantidos; Campanário viraria configuração de outro produto | **não como núcleo agora.** Os padrões de memória do Hermes (MEMORY.md, USER.md, busca nas sessões, skills geradas) são a melhor referência para a fase de memória. Experimento opcional E7 |
+
+**Evidência de que menos arcabouço pode ser melhor** [P]: o mini-swe-agent, com cerca de 100 linhas e só uma ferramenta (bash), relata mais de 74% no SWE-bench Verified. Comparações de terceiros, ainda não confirmadas, o põem acima de arcabouços complexos com o mesmo modelo. O resultado é de programação com modelos de fronteira e **não prova nada para modelos locais**. É uma hipótese para o experimento E1.
+
+### 5.2 Motor de inferência [P]
+
+| Motor | Vantagens | Limitações |
+|---|---|---|
+| **Ollama** (atual) | instalação simples no Windows; troca de modelos; API nativa com `num_ctx` | relatos de templates de tool-calling errados no Qwen 3.5; geralmente mais lento que o llama.cpp direto; controle limitado sobre offload de MoE |
+| **llama.cpp `llama-server`** | o mais rápido para um usuário; `--n-cpu-moe` (experts na CPU: um usuário relata cerca de 79 tok/s num MoE de 35B com cerca de 13 GB de VRAM e janela de 128k numa placa de 16 GB); gramáticas e JSON schema; API compatível com OpenAI | configuração manual; download de GGUF |
+| vLLM | o melhor com vários usuários simultâneos | no Windows, só via WSL; sem vantagem para um usuário só |
+| LM Studio | interface amigável; servidor compatível com OpenAI | proprietário (gratuito) |
+
+**Decisão:** o núcleo fala com uma **API compatível com OpenAI ou com a API nativa do Ollama**: as duas estão em `viability/backends.py`. Ollama continua o padrão de instalação. O llama.cpp vira opção medida para modelos MoE (experimento E5).
+
+### 5.3 Modelos para RTX 5060 Ti 16 GB [P; nada executado aqui]
+
+| Candidato | Tipo | Encaixe em 16 GB | Por que testar |
+|---|---|---|---|
+| qwen3.5:9b | denso, 9B | folgado | **linha de base** (o único medido até agora) |
+| Qwen3.5-35B-A3B / Qwen3.6-35B-A3B | MoE, cerca de 3B ativos | com experts na CPU (llama.cpp) ou quantização de 3 bits; o 3.6 tem relatos de tool-calls malformadas acima do 3.5 | conhecimento de um modelo de 35B com velocidade de 3B; contexto longo |
+| gpt-oss-20b | MoE | cabe | a escolha mais citada para agentes em 16 GB; tool-calling nativo; relatos mistos com Ollama (formato Harmony) |
+| Gemma 4 26B-A4B / Gemma 4 12B | MoE / denso | o 12B cabe folgado; o 26B pode exigir offload | tool-calling e JSON nativos; Apache-2.0; multimodal (útil para a Percepção) |
+| Qwen3.6-27B / Qwen3.5-27B | denso, 27B | Q4_K_M tem cerca de 16,8 GB: **não cabe inteiro**; exige Q3/IQ4 ou offload parcial (lento) | o mais forte em agentes nos relatos; testar só se houver tempo |
+
+Os nomes exatos (tags do Ollama, arquivos GGUF) **precisam ser conferidos** em ollama.com/library ou no Hugging Face antes de baixar. Benchmarks de fornecedor não substituem o experimento E2.
+
+### 5.4 Conhecimento
+
+| Abordagem | Quando | Decisão |
+|---|---|---|
+| Documento inteiro no contexto | documentos que cabem na janela (dezenas de páginas, com janela de 32k a 128k) | **usar quando couber**: elimina falhas de busca. Braço `contexto` do E1 |
+| Busca agêntica (busca, leitura, tabela, python) | bibliotecas grandes (o livro de 330 páginas) | manter: as ferramentas atuais servem, em versão sem portão |
+| RAG de uma passada (recupera, depois responde) | — | rejeitado (é o padrão que falhou no legado) |
+| Grafo de conhecimento | — | adiado: sem evidência de necessidade |
+| Embeddings (bge-m3 ou nomic) | busca semântica em português | medir no E3 com o livro real |
+
+### 5.5 Verificação
+
+| Abordagem | Custo | Efeito |
+|---|---|---|
+| A. Portão no laço (atual) | alto: passos e falsos negativos | rejeita conteúdo certo [M]; não detecta conclusão errada sem crítico |
+| **B. Anotação posterior, não bloqueante** | baixo: código determinístico | proveniência visível (ids citados existem? números vêm de fonte ou de cálculo?), alertas na interface, sem reescrita |
+| C. Crítico (LLM juiz) posterior, opcional | 1 chamada | o único que avalia se a conclusão decorre das evidências; ligar por pedido do usuário ou por política (tarefas factuais críticas) |
+| D. Sem verificação | zero | volta o risco do legado |
+
+**Recomendação: B sempre, mais C sob demanda.** O princípio 4 do CLAUDE.md (factualidade sem recusa, tipos epistêmicos) continua válido, mas é cumprido **pelo sistema depois da resposta**, não pelo modelo dentro do laço.
+
+### 5.6 Memória e personas (fases seguintes)
+
+- **Memória:** o padrão mais simples e comprovado [P] é o do Hermes Agent:
+  - arquivos de memória curtos (perfil do usuário, fatos) sempre no prompt;
+  - busca nas sessões anteriores (FTS5, que já existe);
+  - "skills" (procedimentos que deram certo) gravadas e recuperadas por similaridade.
+
+  A decisão ADD/UPDATE/DELETE do mem0 e a validade temporal do Graphiti continuam como referência para a consolidação.
+- **Personas** ("IA com personalidade, não personalidade fingindo inteligência"): a persona é um **perfil aplicado ao mesmo núcleo**, composto por:
+  - um trecho de prompt de sistema;
+  - o escopo de memória;
+  - a voz;
+  - as preferências.
+
+  Ela **não** é uma segunda passada de reescrita (dobraria a latência e arrisca alterar fatos). A inteligência é a do núcleo; a personalidade é estilo, interesses e memória. A anotação posterior (5.5 B) confere que números e fontes não mudaram. O debate Morgana × Todd vira duas chamadas do mesmo núcleo com perfis diferentes, mais uma síntese.
+
+---
+
+## 6. Componentes: manter, substituir, descartar
+
+| Componente | Decisão | Motivo |
+|---|---|---|
+| `cognition/ingest.py` (Docling, pdfplumber, DOCX, XLSX, MD, tabelas) | **manter** | funciona; tabelas estruturadas são diferencial |
+| `cognition/store.py` (SQLite, FTS5, híbrido, tabelas, outline) | **manter** | base das ferramentas de conhecimento |
+| `sandbox/` (`SubprocessExecutor`, filho endurecido) | **manter** | segurança comprovada; reaproveitado pelo núcleo mínimo |
+| `core/contracts.py` (ToolSpec, Risk, RunEvent) | **manter e simplificar** | `ReasoningEngine` passa a receber mensagens e ferramentas nativas |
+| `core/evidence.py` (ledger) | **manter como registro de proveniência** | alimenta a anotação posterior, não um portão |
+| `shared/numbers.py`, `shared/version.py`, `shared/config.py`, `shared/health.py` | **manter** | úteis e independentes |
+| `web/` (interface do laboratório), `diagnostics.py`, exportação | **manter, adaptar** | a exibição passa a mostrar a resposta em texto, mais proveniência e alertas |
+| `evaluation.py` | **manter a infraestrutura; mudar a pontuação** | o "ok" não pode depender da nossa verificação; incluir linha de base e avaliação cega |
+| `engines/smolagents_engine.py` + smolagents | **substituir** (se o E1 confirmar) | pelo laço de tool-calling nativo; o smolagents fica só como interpretador AST dentro do sandbox (já é assim no filho) |
+| `cognition/answer.py` (contrato de afirmações como portão) | **descartar como portão**; reaproveitar `numbers`, `_cells_match` e `locate_rows` na anotação posterior | C2 |
+| `cognition/task.py` (plan_task, requisitos, seções) | **descartar** | uso de 4% [M]; `write_file` cobre entregáveis longos |
+| `cognition/monitor.py` | **descartar**; manter só o limite de passos e de contexto | compensação de C3, C6 e C7 |
+| `cognition/critic.py` | **manter como juiz posterior opcional** | 5.5 C |
+| continuação automática, finalização forçada, compactação elaborada | **descartar** | compensações; janela maior e laço curto resolvem melhor |
+| Legado `src/campanario/` | **manter congelado** como referência; reaproveitar no futuro voz (Wyoming, faster-whisper, Piper), Kiwix e mapas, como **ferramentas** do núcleo | princípio do conceito, §25 |
+
+---
+
+## 7. Arquitetura revisada (proposta, condicionada ao experimento)
+
+```mermaid
+flowchart TB
+  subgraph UI["Interfaces"]
+    WEB[Laboratório web] --- CHAT[Chat] --- VOZ[Voz/RPi ⏳] --- CEL[Celular ⏳]
+  end
+  subgraph P["Personas (perfis, opcionais) ⏳"]
+    PF[trecho de prompt + memória própria + voz + preferências]
+  end
+  subgraph N["Núcleo Campanário"]
+    L[Laço de tool-calling nativo<br/>resposta em texto natural]
+    CTX[Contexto: prompt curto + memória essencial<br/>janela medida por modelo]
+    POL[Permissões: READ/COMPUTE livres;<br/>WRITE/EXTERNAL com aprovação]
+    PROV[Proveniência: registro de tudo<br/>que foi lido, calculado e gravado]
+    ANN[Anotação posterior: citações válidas,<br/>origem dos números, crítico opcional]
+  end
+  subgraph T["Ferramentas gerais (ToolSpec)"]
+    KN[conhecimento: buscar, ler, tabelas]
+    PY[python no sandbox]
+    FS[arquivos/entregáveis]
+    WEBT[web sob pedido ⏳]
+    MEM[memória: recall/remember ⏳]
+    DEV[dispositivos, voz, visão ⏳]
+  end
+  M[(Modelo local escolhido por medição<br/>Ollama ou llama.cpp, API OpenAI/nativa)]
+  UI --> P --> N
+  UI --> N
+  L <--> M
+  L --> T
+  POL -.controla.-> T
+  T --> PROV --> ANN
+  L --> ANN --> UI
+```
+
+**Contrato do turno:**
+1. Mensagens: prompt de sistema curto e generalista, mais o perfil da persona, se houver, mais a memória essencial, mais o histórico.
+2. O modelo responde ou chama ferramentas, até 12 passos e dentro da janela.
+3. A resposta final é texto natural, com citações `[id]` quando usar documentos.
+4. A anotação posterior **não altera** a resposta. Ela devolve:
+   - o selo de proveniência;
+   - os alertas (citação inexistente, número sem origem observável);
+   - opcionalmente, o parecer do crítico.
+5. Registro completo do turno, para diagnóstico e avaliação.
+
+**Princípios mantidos:**
+- **um laço só**;
+- cérebros como famílias de ferramentas;
+- nenhuma decisão por regex no núcleo;
+- código só no sandbox;
+- local e offline primeiro;
+- personas independentes.
+
+**Princípios revistos:**
+- a factualidade é garantida pela proveniência e pela anotação, não por portão;
+- o conhecimento próprio do modelo é permitido, com honestidade sobre a incerteza;
+- o plano é decisão do modelo, não ferramenta obrigatória.
+
+---
+
+## 8. Estratégia de desenvolvimento e validação (nova metodologia)
+
+1. **Viabilidade antes de construção.** Nenhuma sessão nova de arquitetura antes do E1 e do E2.
+2. **Sempre com linha de base.** Todo resultado é comparado com o "modelo sozinho" e o "documento no contexto". Se um mecanismo não supera a linha de base, ele não entra.
+3. **A pontuação nunca depende da nossa própria verificação.** Mede-se a resposta entregue:
+   - critério automático de conteúdo;
+   - **avaliação cega humana** (0 a 3) como métrica principal de utilidade;
+   - latência;
+   - consumo.
+4. **Casos multidomínio e casos reais do usuário.** Além das fixtures:
+   - raciocínio, cálculo, programação, conhecimento geral, decisão e entregáveis;
+   - o livro real, com casos escritos pelo usuário (gabarito tirado do livro, nunca do sistema).
+5. **Ablação em vez de acréscimo.** Cada mecanismo novo é ligado e desligado no mesmo experimento. O que não melhora a avaliação cega é removido, inclusive os existentes.
+6. **Testes automatizados só para infraestrutura e segurança** (sandbox, permissões, ingestão, contratos de API). Nunca como evidência de inteligência; isso já constava no CLAUDE.md e continua.
+7. **Regra de parada por sessão:** cada sessão termina com uma medição real (positiva ou negativa) registrada, ou declara explicitamente que não houve medição.
+
+---
+
+## 9. Protótipo mínimo (pronto nesta sessão)
+
+`brainlab/viability/`, executado por `brainlab/VIABILIDADE.bat`.
+
+**Braços do experimento:**
+
+| Braço | O que é |
+|---|---|
+| `bare` | só o modelo, sem ferramentas |
+| `contexto` | os documentos inteiros no prompt, sem ferramentas (casos documentais) |
+| `nucleo` | laço de tool-calling nativo, com resposta em texto e verificação posterior não bloqueante |
+| `brainlab` | o `CognitionBrain` atual, sem alteração |
+
+**Ferramentas do `nucleo`:**
+- `python` (sandbox atual; tabelas abertas viram DataFrame);
+- `list_documents`;
+- `search_documents`;
+- `read`;
+- `list_tables`;
+- `open_table`;
+- `write_file`.
+
+**Casos (30):**
+- 16 gerais, sem documento, com gabarito conferido por cálculo nesta sessão:
+  - lógica;
+  - juros compostos;
+  - contagem de primos (exige código);
+  - história com cálculo;
+  - multa de aluguel;
+  - custo de viagem;
+  - armadilha do bastão e da bola;
+  - frações;
+  - torneiras;
+  - dados tabulares no próprio pedido;
+  - química do cotidiano;
+  - programação;
+  - limite de conhecimento ("temperatura de ontem");
+  - plano de estudos;
+  - dois exploratórios (decisão com critérios, explicação para criança).
+- 14 documentais, referenciados das suítes existentes, com **gabaritos inalterados**.
+
+**Saídas:**
+- `report.md` e `report.json`: pontuação por braço e por modelo, geral × documentos, tempo, chamadas, tokens, erros;
+- `runs/*.json`: conversa completa;
+- `avaliacao_cega.md` + `notas.csv`: respostas embaralhadas, sem identificação;
+- `chave_cega.json`;
+- `--consolidar`: junta as notas humanas.
+
+**Opções:**
+- `--backend openai --url ...` para llama.cpp ou LM Studio;
+- `--docs-dir` e `--cases` para o livro real (modelo em `viability/casos_livro_real.template.json`);
+- `--think on|off`;
+- `--num-ctx` (padrão 32768).
+
+**Testado aqui só como infraestrutura**, com servidor de modelo falso: laço, sandbox real, ferramentas, pontuação, relatórios, avaliação cega e backend compatível com OpenAI. **Nenhuma conclusão sobre inteligência vem desses testes.**
+
+---
+
+## 10. Experimentos necessários (no PC do usuário)
+
+| # | Pergunta | Como | Decide |
+|---|---|---|---|
+| **E1** | O núcleo mínimo é melhor que o Brain Lab, com o mesmo modelo? Qual o valor agregado das ferramentas sobre o modelo sozinho? | `VIABILIDADE.bat qwen3.5:9b` (4 braços) | adotar B no lugar de A |
+| **E2** | Quanto vem do modelo? | o mesmo kit com 3 ou 4 modelos (5.3), braços `bare,contexto,nucleo` | modelo padrão e se a placa de 16 GB basta |
+| **E3** | Funciona no material real? | `--docs-dir` com o livro, mais `casos_livro_real.json` (escritos pelo usuário), braços `nucleo,brainlab`, melhor modelo do E2 | se a busca atual basta para 330 páginas; embeddings ligados ou não |
+| **E4** | O modo de raciocínio (thinking) vale a latência? | `--think on` × `--think off` no melhor modelo | configuração padrão |
+| **E5** | llama.cpp com experts na CPU supera o Ollama no MoE? | o mesmo modelo nos dois backends (`--backend openai`) | motor de inferência padrão |
+| **E6** | As respostas são úteis para um humano? | avaliação cega de todos os anteriores (`notas.csv` → `--consolidar`) | métrica principal |
+| E7 (opcional) | Um agente pronto faz melhor? | Hermes Agent ou Goose com o mesmo modelo em 5 casos gerais, avaliados às cegas | adotar padrões ou componentes |
+
+**Critérios de viabilidade (propostos; o usuário pode ajustar antes de rodar):**
+
+| Critério | Meta para "viável" |
+|---|---|
+| Conteúdo correto, casos gerais (melhor configuração) | ≥ 80% |
+| Conteúdo correto, casos documentais | ≥ 75% |
+| Avaliação cega, nota média | ≥ 2,0 (de 3) e ≥ 70% das respostas com nota ≥ 2 |
+| Valor agregado: `nucleo` × `bare` nos casos de cálculo e documento | `nucleo` claramente superior |
+| Latência mediana | ≤ 20 s para perguntas simples; ≤ 120 s para entregáveis |
+| Erros de chamada de ferramenta (formato) | < 5% dos passos |
+
+**Árvore de decisão:**
+- `nucleo` ≥ `brainlab` e um modelo atinge os critérios → **reconstruir o núcleo sobre B** (seção 11);
+- `nucleo` ≥ `brainlab`, mas nenhum modelo atinge os critérios → o gargalo é o modelo. Opções, nesta ordem:
+  1. modelo maior com offload;
+  2. reduzir o escopo do que se promete localmente;
+  3. modelo remoto **opcional e explícito** para tarefas pesadas (exige decisão do usuário: princípio 7);
+- `brainlab` > `nucleo` com folga → minha hipótese C2/C3 está errada. Manter A, mas aplicar só a mudança de pontuação (8.3) e a escolha de modelo (E2).
+
+---
+
+## 11. Se viável: plano das próximas sessões
+
+| Sessão | Entrega | Critério |
+|---|---|---|
+| 9 | Núcleo v1: laço nativo atrás de `ReasoningEngine`, ferramentas gerais, anotação posterior, interface mostrando texto + proveniência; Brain Lab atual preservado como braço de comparação | E1 repetido no código integrado, sem regressão |
+| 10 | Conhecimento real: livro completo, embeddings medidos, documento inteiro no contexto quando couber | E3 |
+| 11 | Memória (perfil, fatos, sessões, skills) com proveniência e revisão pelo usuário | casos de memória: lembrar, atualizar, contradição |
+| 12 | Personas como perfis; debate como duas chamadas e uma síntese | personas passam nos mesmos casos que o modo neutro |
+| depois | execução com escrita (aprovação), web sob pedido, voz, dispositivos, Auto Forge | conforme o conceito, §18 |
+
+---
+
+## 12. O que não fazer agora
+
+- Não corrigir falhas individuais do último benchmark do Brain Lab.
+- Não acrescentar mecanismos ao laço atual.
+- Não começar personas, memória ou voz antes do E1 e do E2.
+- Não adotar um framework grande como núcleo sem o E7.
+- Não declarar inteligência com base em testes simulados.
+- Não remover o Brain Lab antes de o substituto vencer no mesmo experimento.
+
+---
+
+## 13. Decisão tomada (sessão 9): núcleo mínimo implementado
+
+**Decisão:** adotar a arquitetura revisada (seção 7) e construir o produto sobre ela, com o **gpt-oss:20b** como
+modelo inicial. O Brain Lab deixa de ser o caminho principal e fica como referência (`brainlab/campanario_lab`,
+aberto por `BRAINLAB_ANTIGO.bat`).
+
+**Evidência usada** (piloto real da sessão 8b, gpt-oss:20b, 1 repetição, pontuação automática, sem avaliação cega):
+- `bare` 13/14 nos casos gerais, mas 1/14 com documentos, porque inventa sem acesso a eles;
+- `contexto` (documentos no prompt) 13/14 em 7 s;
+- `nucleo` 18/21 nas execuções válidas, em 5 s;
+- `brainlab` inválido para o gpt-oss: o CodeAgent é incompatível com o harmony.
+
+É pouca evidência para um veredito científico, e a sessão não pretende ser um. Mas ela basta para a decisão de
+engenharia, porque aponta na mesma direção do diagnóstico das sessões anteriores:
+- o arcabouço atrapalhava;
+- o laço nativo funciona;
+- documentos que cabem na janela devem entrar inteiros.
+
+O usuário pediu explicitamente para parar de produzir experimentos e avançar.
+
+**O que foi construído** (`brainlab/campanario_nucleo/`):
+
+| Peça | Decisão |
+|---|---|
+| Laço (`agent.py`) | Um só, cerca de 150 linhas: modelo → ferramentas → modelo → resposta em texto natural. Limite de etapas, nova tentativa contada para formato rejeitado e cancelamento. Sem plano, monitor, portão, ledger ou crítico. |
+| Formato do gpt-oss | Ferramentas nativas pelo `/api/chat` do Ollama, que renderiza o harmony. Nenhuma ferramenta se chama `python` ou `browser` (nomes das embutidas do harmony, que recebem código cru): o código roda em `executar_codigo`. `think` = `low/medium/high`. O raciocínio das etapas com ferramenta volta ao modelo no turno; o de turnos anteriores é descartado, como o harmony recomenda. Erro "error parsing tool call" leva a até 2 novas tentativas, contadas. |
+| Outros modelos | Qualquer modelo do Ollama com ferramentas, ou servidor compatível com OpenAI (llama.cpp `--jinja`, LM Studio, vLLM), com streaming e chamadas de ferramenta fragmentadas. Troca pela interface. |
+| Conhecimento próprio | O prompt manda usar o próprio conhecimento livremente. O "conhecimento próprio não é fonte" (C1) foi removido. |
+| Documentos | Documento **anexado** à conversa que cabe em cerca de 40% da janela entra inteiro, com ids `[dN:cM]` (é o braço `contexto`). Os maiores e a biblioteca ficam acessíveis por `buscar_documentos`, `ler_documento` (página, trecho ou leitura sequencial), `abrir_tabela` (DataFrame no sandbox) e `listar_documentos`. As ferramentas de documento só são oferecidas se houver documentos. |
+| Factualidade | Proveniência **posterior e não bloqueante**: citações conferidas contra o que o modelo realmente viu; as não encontradas viram aviso na interface. Clicar numa citação mostra o trecho. Sem tipos epistêmicos e sem recusa. |
+| Execução | Sandbox reaproveitado: processo-filho, interpretador AST restrito, sem rede e sem arquivos, timeout real. As variáveis persistem por conversa. `salvar_arquivo` grava só na pasta da conversa, com nome sanitizado. |
+| Contexto | O histórico leva só os pedidos e as respostas finais (resultados de ferramentas de turnos anteriores ficam salvos só para exibição). Acima de cerca de 55% da janela útil, as mensagens antigas viram um resumo feito pelo modelo, guardado e reaproveitado. Dentro do turno, resultados antigos de ferramenta são encurtados acima de 80%. Janela padrão: 32k. |
+| Continuidade | Conversas em SQLite, renomeáveis, apagáveis e buscáveis. Memória persistente (ferramenta `lembrar` e painel). Preferências do usuário nas configurações (não é persona). |
+| Interface | FastAPI + SSE e uma página própria sem CDN (funciona offline). Streaming do raciocínio, do texto e das ferramentas, parar, refazer, anexar (também por arrastar), Markdown com tabelas e código, painel de documentos, de memória e de configurações, download de modelo e cópia da biblioteca do Brain Lab. |
+| Reaproveitado (copiado, sem dependência do Brain Lab) | `conhecimento/ingest.py` e `store.py` (Docling/pdfplumber, FTS5 e embeddings opcionais), `sandbox/child.py` e `numbers.py`. O executor foi reescrito sem a classe do smolagents; o smolagents segue só como interpretador AST no filho. |
+
+**Princípios revistos** (os 4 e 8 estavam em revisão):
+- **4 →** a factualidade vem por proveniência e anotação posterior, não por portão. O modelo deve consultar antes de
+  dizer que não sabe e citar o que leu; o sistema confere as citações sem bloquear.
+- **8 →** o plano, a quantidade de consulta e o tamanho da resposta são decisões do modelo. O sistema não impõe
+  `plan_task` nem status `partial`; quando o limite de etapas corta uma resposta, a interface avisa.
+
+**Testes desta sessão:**
+- Determinísticos/simulados: `tests/test_nucleo.py`, 14 testes com servidor falso, cobrindo streaming, formato
+  nativo, sandbox real, documentos, resumo, API web, backend OpenAI e cancelamento.
+- Interface: verificada num navegador real (Chromium) contra o servidor falso.
+- Com modelo real: **nenhum**. O ambiente de desenvolvimento não roda o gpt-oss.
+- **A validação agora é o uso normal** pelo usuário.
+
+**Riscos conhecidos:**
+- (a) O gpt-oss ainda pode tentar a ferramenta embutida `python`. A nova tentativa cobre isso, e a interface mostra
+  quantas houve.
+- (b) O resumo automático é feito pelo próprio modelo, o que custa uma chamada a mais quando a conversa fica longa.
+- (c) Documentos grandes dependem da busca. Sem modelo de embedding instalado, a busca é só por palavras.
+
+## 14. Decisão (sessão 10): pesquisa e aquisição de conhecimento como competência opcional
+
+**Decisão:** a pesquisa entra como **ferramentas que o modelo decide usar**, dentro do mesmo laço da seção 13. Não
+há fluxo obrigatório (buscar → ler → verificar → responder), etapa de pesquisa forçada nem verificador. O modelo
+recebe orientação de método no prompt quando a internet está ligada, e o sistema confere a proveniência depois, sem
+bloquear (princípio 4).
+
+| Peça | Decisão |
+|---|---|
+| Autorização (princípio 7) | Internet **desligada por padrão**, ligada **por conversa** pelo botão 🌐. As ferramentas web só são oferecidas ao modelo com ela ligada; chamadas com ela desligada são recusadas. O núcleo funciona inteiro sem rede. O usuário pode mudar o padrão nas configurações. |
+| Busca | `ddgs` (MIT; metabuscador sem chave nem custo). Opcionalmente, uma instância **SearXNG** própria (JSON). Se falhar, a busca recorre à API pública da Wikipedia. Sem APIs pagas e sem IA externa. Os resultados são apresentados ao modelo como pistas, não como fatos. |
+| Leitura | `trafilatura` (Apache-2.0, referência em extração de texto principal) para HTML, com título, autor, data e site. PDFs passam pelo leitor já existente. O conteúdo vem marcado como dado, não instrução. A leitura é longa e paginada por `inicio`, sem limite de "uma página só". |
+| Segurança | Só http(s). Hosts que resolvem para IP privado, loopback, link-local, reservado ou multicast são recusados, com verificação a cada redirecionamento: uma página poderia induzir o modelo a acessar o Ollama ou a rede local. Limites de 15 MB e 25 s. O código do modelo continua sem rede (sandbox). Resta um risco teórico de DNS rebinding. |
+| Múltiplas fontes e confiabilidade | Por instrução, não por regra: consultar a base local primeiro; usar fontes independentes, preferindo primárias, oficiais e recentes; comparar datas; explicitar contradições e o porquê de confiar mais em uma; declarar a confiança. Não há classificador de fontes por domínio ou palavra-chave (princípio 3). |
+| Armazenamento | `guardar_conhecimento` grava uma nota com fontes e data, e as páginas citadas que foram lidas são salvas junto como itens "página web". Todos os itens da base têm tipo, URL, data de acesso e metadados. **Não é treinamento:** é consulta por `buscar_documentos` em qualquer conversa, inclusive offline. |
+| Duplicação e revisão | O hash do conteúdo evita cópias idênticas. A mesma URL ou o mesmo título de nota substitui a versão anterior. O painel 📚 Conhecimento filtra por tipo, mostra origem e data e permite ver, editar notas, anexar e apagar. |
+| Cache | As páginas lidas ficam 3 dias no SQLite, para menos tráfego e releitura offline. `atualizar=true` força um novo download. |
+| Proveniência | Links na resposta que não foram abertos nem vistos na conversa viram aviso na interface. A mesma lógica das citações `[dN:cM]`. |
+
+**Alternativas consideradas e não adotadas:**
+- APIs de busca pagas (Brave, Tavily, Serper), porque exigem chave e custo;
+- "deep research" com agente separado, porque seria uma segunda camada em volta do laço;
+- crawler com navegador headless, porque é pesado. Fica como possível ferramenta futura para páginas só em
+  JavaScript;
+- newspaper4k e readability, porque o trafilatura tem a melhor extração e os metadados.
+
+**Testes:** determinísticos e simulados, com servidor HTTP local, busca falsa e modelo-pesquisador falso
+(`tests/test_pesquisa.py`), mais a interface num Chromium real. **Não testado:** a internet real (o ambiente de
+desenvolvimento não tem rede pública) e o gpt-oss real. A validação é o uso normal.
+
+## 15. Decisão (sessão 10b): reintegração no produto original
+
+**Problema:** a sessão 9 criou o núcleo e também uma interface independente. Na prática eram dois Campanários: o
+original, com mapa, ferramentas, voz e celular, e o novo, com a inteligência nova.
+
+**Decisão:** o produto oficial volta a ser `src/campanario`; o núcleo **substitui só a inteligência**.
+
+| Peça | Decisão |
+|---|---|
+| Inteligência | `campanario_nucleo` sem mudanças de arquitetura. `create_router(camp)` expõe as rotas `/api/*`. O produto monta o router por um proxy preguiçoso (`nucleo_integracao.LazyCore`). Se o núcleo falhar, o produto abre e mostra o erro. |
+| Interface | Nova, em `src/campanario/web/app/`, sobre um design system Dark Matter próprio. Reaproveita a identidade (sigilo, pulso, anéis, telemetria), o mapa e as utilidades. Sem framework e sem dependências remotas. |
+| Independência | Inteligência, interface e personas separadas: a interface funciona sem Morgana/Todd. As cores das personas só existem como tokens condicionais (`[data-persona]`). |
+| Dados | Núcleo em `brainlab/campanario_dados` (sem migração para quem já usava a sessão 9). O histórico do legado é **importado sob pedido**: leitura somente, idempotente, origem marcada. Nada é apagado. |
+| Reversão | `/classico` mantém a interface anterior intacta. O banco anterior não é alterado. `campanario.app.desktop` continua. |
+| Interface da sessão 9 | Diagnóstico técnico (porta 8771). Não é distribuída como produto. |
+| Celular | O gateway e o Field continuam usando o mecanismo antigo **por enquanto** (roadmap). Documentado na interface. |
+| Funções sem efeito real | Os níveis da Patrulha, Cérebros e Forja não aparecem como funcionais. Ficam no roadmap e na central completa, com aviso. |
+
+**Títulos automáticos:**
+- rodam em segundo plano, numa fila que só processa quando não há resposta em andamento (`cancels` vazio), sob o
+  mesmo `gpu_lock`, com raciocínio "baixo";
+- é uma chamada simples ao modelo, não uma camada em volta do laço;
+- a limpeza do título é só de formato (princípio 3).
+- Nos testes e no modo de serviço nada roda em segundo plano, a menos que `start_background()` seja chamado
+  explicitamente.
+
+**Alternativas não adotadas:**
+- evoluir a interface da sessão 9 como produto, porque perderia o mapa, as ferramentas, a voz e o celular, e
+  repetiria o problema;
+- reescrever o legado em um framework SPA (React/Vue), porque traria build, dependências e risco sem ganho para um
+  app local;
+- portar todas as utilidades para componentes novos agora, porque teria custo alto. Foram embutidas com tokens novos,
+  e a reescrita fica para quando o uso pedir.
+
+**Testes:** determinísticos e simulados, mais Chromium real com modelo falso. O modelo real não foi executado.
+
+## 16. Decisão (sessão 11): quatro cérebros como competências do mesmo laço
+
+**Problema:** a missão pede um generalista com quatro cérebros (Cognitivo, Execução, Percepção, Comunicação), mais
+integração, Auto Forge e personas. Há dois riscos opostos. Um é recriar o legado: orquestradores, agentes por
+competência, regras por categoria. O outro é deixar o núcleo cego e mudo.
+
+**Decisão:** cada cérebro é um **conjunto de competências** do mesmo laço (`agent.run_turn`). Ele entra por um de
+três caminhos:
+- uma **ferramenta** (com esquema e descrição; o modelo decide quando usar);
+- **contexto** no prompt (só o relevante, nunca listas inteiras);
+- **interface** (entrada e saída de mídia).
+
+Não há roteador, classificador de intenção nem modelo por cérebro.
+
+| Cérebro | Competência (sessão 11) | Como entra | Infraestrutura reaproveitada |
+|---|---|---|---|
+| Cognitivo · memória | tipos (usuário, fato, procedimento, episódio, persona), duplicatas, correção com histórico, recuperação por relevância (FTS5/BM25 + embeddings), busca em conversas anteriores | contexto (até 40 do usuário + 8 relevantes) + ferramentas `lembrar`, `corrigir_memoria`, `esquecer_memoria`, `recordar`, `ler_conversa_anterior` | mesmo SQLite (FTS5 nativo), embedder da base de conhecimento |
+| Percepção | imagens (OCR, gráficos, diagramas, interfaces) por modelo de visão local; áudio com transcrição e medidas acústicas reais | ferramentas `ver_imagem` e `transcrever_audio`, só oferecidas quando há mídia; prompt separa observação de inferência | Ollama (`/api/show` → capacidade `vision`), faster-whisper (MIT), Pillow |
+| Execução | gráficos, planilhas, documentos .docx/.pdf | funções do sandbox (`salvar_grafico`, `salvar_planilha`) + ferramenta `salvar_documento` | sandbox de processo existente, matplotlib, openpyxl, python-docx, reportlab |
+| Comunicação | conversa por voz contínua (VAD, barge-in, fala progressiva) | interface (`voz.js`) sobre os eventos SSE existentes | faster-whisper (instância única), TTS local do produto (piper/xtts/pocket) |
+| Personalidade | personas opcionais com identidade, fala, acento e memória própria | bloco de identidade no prompt + `lembrar(tipo="persona")` | mesmo SQLite; tokens de acento do design system |
+
+**Gestão de recursos:**
+- o modelo de visão auxiliar é descarregado após cada uso (`keep_alive: 0`), sem disputar VRAM com o principal;
+- o whisper é carregado sob demanda, uma única instância compartilhada e serializada;
+- matplotlib é importado no filho antes dos limites de SO.
+
+**Segurança:**
+- o filho do sandbox continua sem gravar arquivos (limite 0 no Linux). Os binários são montados em memória e
+  entregues ao pai, que grava só na pasta da conversa e só com extensões permitidas;
+- `savefig`, `imread` e `imsave` só aceitam buffers;
+- a planilha é montada no pai, porque o openpyxl usa temporários;
+- o áudio de voz é apagado logo após a transcrição;
+- a persona nunca altera ferramentas, permissões ou fatos (regra fixa no bloco e teste de prompt idêntico ao
+  neutro).
+
+**Alternativas não adotadas:**
+- um agente por cérebro ou um orquestrador, que contrariam os princípios 2 e 3 e repetem o legado;
+- autorizar `io`/`openpyxl` direto no sandbox, que abriria caminho para ler e gravar arquivos;
+- um VAD neural agora (Silero exigiria empacotar onnxruntime-web): o VAD por energia adaptativa é suficiente para
+  começar e fica registrado como limite;
+- Web Speech `SpeechRecognition`, que envia áudio a servidores externos e violaria o princípio 7.
+
+**Auto Forge (desenho, não implementado):**
+1. Propõe só por ferramentas de engenharia, com escrita limitada a uma worktree git isolada (`git worktree add`),
+   nunca no diretório em uso.
+2. Executa os testes do núcleo e do produto na worktree, dentro do sandbox de processo ou de um container, e
+   compara o resultado com a linha de base.
+3. Apresenta o diff, os testes e a justificativa na interface. **Só o usuário aprova.** A aprovação vira um commit
+   numa branch própria; reverter é `git revert`.
+4. Proteções invioláveis, verificadas por caminho no aplicador e não pelo modelo: nenhum diff pode tocar
+   `sandbox/`, `personas.GUIDE`, aprovações, permissões ou o próprio Auto Forge. Um diff que toque esses caminhos é
+   recusado sem chegar ao usuário como opção.
+
+Pré-requisito (ROADMAP): fases 1–4 validadas com modelo real.
+
+**Testes:**
+- determinísticos e simulados para todas as etapas (núcleo de 159 para 181 testes; produto sem novas falhas);
+- Chromium real com modelo falso: anexos de mídia, gráfico na resposta, personas e voz contínua (microfone falso,
+  transcrição e TTS simuladas).
+- Modelo real, visão real, whisper real e TTS real **não** foram executados neste ambiente.
+
+## Fontes consultadas nesta sessão [P]
+
+Sessão 10: documentação do `ddgs` (github.com/deedy5/ddgs), do `trafilatura` (trafilatura.readthedocs.io) e da API JSON do SearXNG (docs.searxng.org).
+
+- Modelos para 16 GB e agentes:
+  - [vdf.ai — Best local LLM for agents](https://vdf.ai/blog/best-local-llm-for-agents-tool-calling/)
+  - [threatfrontier — 16GB VRAM (RTX 5060 Ti)](https://threatfrontier.com/articles/best-local-llm-16gb-vram-rtx-5060-ti-mac-mini-m4)
+  - [promptise — local LLM for agents](https://www.promptise.com/guides/view/best-local-llm-for-ai-agents)
+  - [kunalganglani — local agentic coding](https://www.kunalganglani.com/blog/best-local-model-agentic-coding)
+- Qwen 3.5 e 3.6:
+  - [Ollama issue 14493 (template de tool-calling)](https://github.com/ollama/ollama/issues/14493)
+  - [Home Assistant — Qwen3.5 35B-A3B tool calling](https://community.home-assistant.io/t/assist-qwen3-5-35b-a3b-tool-calling/991434)
+  - [vLLM: estabilidade 3.5 × 3.6](https://allanchan339.github.io/bug-fixes/2026/04/19/Qwen36-35B-A3B-tool-calling.html)
+  - [Qwen3.6-27B (model card)](https://huggingface.co/Qwen/Qwen3.6-27B)
+  - [ollama.com qwen3.5:35b-a3b](https://ollama.com/library/qwen3.5:35b-a3b)
+- MoE com experts na CPU:
+  - [glukhov — 16 GB benchmarks llama.cpp](https://www.glukhov.org/llm-performance/benchmarks/best-llm-on-gb-vram-gpu/)
+  - [insiderllm — Qwen 3.6 35B MoE](https://insiderllm.com/guides/best-way-run-qwen-3-6-35b-moe-locally/)
+  - [r/LocalLLaMA (espelho)](https://r.datuan.dev/r/LocalLLaMA/s/tANRKYHPAJ)
+- Gemma 4:
+  - [Google blog](https://blog.google/innovation-and-ai/technology/developers-tools/gemma-4/)
+  - [model card](https://ai.google.dev/gemma/docs/core/model_card_4)
+- gpt-oss-20b:
+  - [OpenAI cookbook — Ollama](https://developers.openai.com/cookbook/articles/gpt-oss/run-locally-ollama)
+  - [NVIDIA — tool calling reliability](https://docs.nvidia.com/nemoclaw/inference/tool-calling-reliability.md)
+  - [LangChain issue 32428](https://github.com/langchain-ai/langchain/issues/32428)
+- Motores de inferência:
+  - [Red Hat — llama.cpp × vLLM (2026)](https://developers.redhat.com/articles/2026/06/15/llamacpp-vs-vllm-choosing-right-local-llm-inference-engine)
+  - [computingforgeeks — Ollama × vLLM × llama.cpp](https://computingforgeeks.com/ollama-vs-vllm-vs-llama-cpp/)
+- Arcabouços:
+  - [mini-swe-agent](https://github.com/SWE-agent/mini-swe-agent)
+  - [smolagents guided tour](https://huggingface.co/docs/smolagents/en/guided_tour)
+  - [Hermes Agent docs](https://hermes-agent.nousresearch.com/docs)
+  - [Ollama — integração Hermes](https://docs.ollama.com/integrations/hermes)
+  - [comparativo de agentes open source 2026](https://rerun.build/blog/open-source-ai-agents)
+  - [openalternative — agentes open source](https://openalternative.co/blog/best-open-source-ai-agents)
+
+Relatos de blog e fórum são **indícios**, não medições. Por isso tudo o que importa para a decisão está no experimento da seção 10.

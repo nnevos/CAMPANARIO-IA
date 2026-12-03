@@ -1,0 +1,297 @@
+"""Memoria do Campanario (sessao 11): tipos, recuperacao por contexto, correcao com historico e memoria episodica.
+
+Tudo no mesmo SQLite das conversas (sem banco paralelo). Recuperar = BUSCA (FTS5/BM25 e, se houver, embeddings):
+nada aqui decide por palavras-chave o que o modelo deve fazer; o modelo decide o que guardar, corrigir ou esquecer.
+
+Tipos (o modelo escolhe):
+- usuario      preferencias, projetos, objetivos e dados pessoais autorizados (sempre no contexto, com limite)
+- fato         conhecimento curto e duradouro (conceitos, relacoes); textos longos vao para a base de conhecimento
+- procedimento metodos e estrategias que funcionaram, licoes de correcoes do usuario
+- episodio     acontecimentos e experiencias marcantes (resumo de algo que aconteceu)
+- persona      memoria individual de uma persona (coluna `persona`); nunca vira fato geral
+Memoria de trabalho = contexto da conversa (historico + resumo); memoria episodica tambem inclui as conversas
+anteriores, pesquisaveis por `recordar` e legiveis por `ler_conversa_anterior`.
+"""
+from __future__ import annotations
+
+import json
+import math
+import re
+import time
+import unicodedata
+
+KINDS = ("usuario", "fato", "procedimento", "episodio", "persona")
+USER_ALWAYS = 40          # memorias do usuario sempre presentes (as mais usadas/recentes)
+RELEVANT = 8              # demais memorias, recuperadas pela mensagem atual
+
+_MIGRATIONS = {
+    "kind": "ALTER TABLE memories ADD COLUMN kind TEXT DEFAULT 'usuario'",
+    "persona": "ALTER TABLE memories ADD COLUMN persona TEXT DEFAULT ''",
+    "status": "ALTER TABLE memories ADD COLUMN status TEXT DEFAULT 'ativa'",
+    "supersedes": "ALTER TABLE memories ADD COLUMN supersedes INTEGER",
+    "updated": "ALTER TABLE memories ADD COLUMN updated REAL",
+    "source_conv": "ALTER TABLE memories ADD COLUMN source_conv INTEGER",
+    "uses": "ALTER TABLE memories ADD COLUMN uses INTEGER DEFAULT 0",
+    "last_used": "ALTER TABLE memories ADD COLUMN last_used REAL",
+    "vec": "ALTER TABLE memories ADD COLUMN vec TEXT",
+}
+_FTS = """
+CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(text, content='memories', content_rowid='id',
+  tokenize='unicode61 remove_diacritics 2');
+CREATE TRIGGER IF NOT EXISTS memories_ai AFTER INSERT ON memories BEGIN
+  INSERT INTO memories_fts(rowid, text) VALUES (new.id, new.text); END;
+CREATE TRIGGER IF NOT EXISTS memories_ad AFTER DELETE ON memories BEGIN
+  INSERT INTO memories_fts(memories_fts, rowid, text) VALUES('delete', old.id, old.text); END;
+CREATE TRIGGER IF NOT EXISTS memories_au AFTER UPDATE OF text ON memories BEGIN
+  INSERT INTO memories_fts(memories_fts, rowid, text) VALUES('delete', old.id, old.text);
+  INSERT INTO memories_fts(rowid, text) VALUES (new.id, new.text); END;
+CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(content, content='messages', content_rowid='id',
+  tokenize='unicode61 remove_diacritics 2');
+CREATE TRIGGER IF NOT EXISTS messages_ai AFTER INSERT ON messages BEGIN
+  INSERT INTO messages_fts(rowid, content) VALUES (new.id, new.content); END;
+CREATE TRIGGER IF NOT EXISTS messages_ad AFTER DELETE ON messages BEGIN
+  INSERT INTO messages_fts(messages_fts, rowid, content) VALUES('delete', old.id, old.content); END;
+CREATE TRIGGER IF NOT EXISTS messages_au AFTER UPDATE OF content ON messages BEGIN
+  INSERT INTO messages_fts(messages_fts, rowid, content) VALUES('delete', old.id, old.content);
+  INSERT INTO messages_fts(rowid, content) VALUES (new.id, new.content); END;
+"""
+_WORD = re.compile(r"\w+", re.UNICODE)
+
+
+def _fold(text: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
+
+
+def _tokens(text: str) -> list[str]:
+    return [t for t in _WORD.findall(_fold(text)) if len(t) > 2]
+
+
+def fts_query(text: str) -> str:
+    """Consulta FTS5 segura (OR entre termos, cada termo entre aspas). Busca, nao decisao."""
+    seen, out = set(), []
+    for t in _tokens(text):
+        if t not in seen:
+            seen.add(t)
+            out.append('"' + t.replace('"', "") + '"')
+    return " OR ".join(out[:24])
+
+
+def _overlap(a: str, b: str) -> float:
+    ta, tb = set(_tokens(a)), set(_tokens(b))
+    if not ta or not tb:
+        return 0.0
+    return len(ta & tb) / min(len(ta), len(tb))
+
+
+def _cos(a, b) -> float:
+    num = sum(x * y for x, y in zip(a, b))
+    den = math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b))
+    return num / den if den else 0.0
+
+
+def migrate(c) -> None:
+    """Colunas novas da memoria e indices FTS5 (memorias e mensagens). Idempotente; chamado ao abrir o banco."""
+    cols = {r[1] for r in c.execute("PRAGMA table_info(memories)")}
+    for col, sql in _MIGRATIONS.items():
+        if col not in cols:
+            c.execute(sql)
+    c.execute("UPDATE memories SET updated=created WHERE updated IS NULL")
+    new_fts = not c.execute("SELECT 1 FROM sqlite_master WHERE name='memories_fts'").fetchone()
+    c.executescript(_FTS)
+    if new_fts:                                # bases antigas: indexa o que ja existia
+        c.execute("INSERT INTO memories_fts(memories_fts) VALUES('rebuild')")
+        c.execute("INSERT INTO messages_fts(messages_fts) VALUES('rebuild')")
+    c.commit()
+
+
+class Memoria:
+    def __init__(self, db, embedder=None):
+        self.dbo = db
+        self.embedder = embedder              # funcao(lista de textos) -> vetores, ou None (so FTS)
+
+    @property
+    def db(self):
+        return self.dbo.db
+
+    # ---------------------------------------------------------------- escrita
+    def add(self, text: str, kind: str = "usuario", persona: str = "", source_conv: int | None = None,
+            supersedes: int | None = None) -> dict:
+        """Guarda. Duplicata exata (mesmo texto normalizado, mesmo tipo/persona) nao e repetida.
+        Devolve {id, status: novo|ja_existia, similares: [...]} - o modelo decide se algo similar deve ser corrigido."""
+        text = " ".join(str(text).split())[:1000]
+        if not text:
+            raise ValueError("informacao vazia")
+        kind = kind if kind in KINDS else "usuario"
+        if kind != "persona":
+            persona = ""
+        norm = _fold(text)
+        similar = []
+        for m in self.search(text, limit=6, kinds=None, persona=persona or None, touch=False):
+            if _fold(m["text"]) == norm and m["kind"] == kind:
+                return {"id": m["id"], "status": "ja_existia", "similares": []}
+            if _overlap(text, m["text"]) >= 0.5 and m["id"] != supersedes:
+                similar.append(m)
+        now = time.time()
+        cur = self.db.execute(
+            "INSERT INTO memories(text, created, updated, kind, persona, status, supersedes, source_conv) "
+            "VALUES(?,?,?,?,?,'ativa',?,?)", (text, now, now, kind, persona, supersedes, source_conv))
+        mid = cur.lastrowid
+        if supersedes:
+            self.db.execute("UPDATE memories SET status='substituida', updated=? WHERE id=?", (now, supersedes))
+        self.db.commit()
+        self._embed([(mid, text)])
+        return {"id": mid, "status": "novo", "similares": similar[:4]}
+
+    def correct(self, mem_id: int, new_text: str, source_conv: int | None = None) -> dict:
+        old = self.get(mem_id)
+        if not old or old["status"] != "ativa":
+            raise ValueError(f"memoria {mem_id} nao existe ou ja foi substituida")
+        return self.add(new_text, old["kind"], old["persona"], source_conv, supersedes=mem_id)
+
+    def delete(self, mem_id: int) -> bool:
+        """Apaga de verdade (privacidade), inclusive versoes anteriores dessa memoria."""
+        ids, cur = [], mem_id
+        while cur:
+            r = self.db.execute("SELECT id, supersedes FROM memories WHERE id=?", (cur,)).fetchone()
+            if not r:
+                break
+            ids.append(r["id"])
+            cur = r["supersedes"]
+        for i in ids:
+            self.db.execute("DELETE FROM memories WHERE id=?", (i,))
+        self.db.commit()
+        return bool(ids)
+
+    # ---------------------------------------------------------------- leitura
+    def get(self, mem_id: int) -> dict | None:
+        r = self.db.execute("SELECT * FROM memories WHERE id=?", (mem_id,)).fetchone()
+        return self._row(r) if r else None
+
+    @staticmethod
+    def _row(r) -> dict:
+        d = dict(r)
+        d.pop("vec", None)
+        return d
+
+    def active(self, kind: str | None = None, persona: str | None = None) -> list[dict]:
+        sql, args = "SELECT * FROM memories WHERE status='ativa'", []
+        if kind:
+            sql += " AND kind=?"
+            args.append(kind)
+        if persona is not None:
+            sql += " AND persona=?"
+            args.append(persona)
+        return [self._row(r) for r in self.db.execute(sql + " ORDER BY id", args)]
+
+    def history(self, mem_id: int) -> list[dict]:
+        out, cur = [], mem_id
+        while cur:
+            m = self.get(cur)
+            if not m:
+                break
+            out.append(m)
+            cur = m["supersedes"]
+        return out
+
+    def search(self, query: str, limit: int = 8, kinds=None, persona: str | None = None,
+               touch: bool = True) -> list[dict]:
+        """Memorias ativas mais relevantes para `query` (BM25 + similaridade de embeddings, se disponivel)."""
+        q = fts_query(query)
+        scores: dict[int, float] = {}
+        if q:
+            for rank, r in enumerate(self.db.execute(
+                    "SELECT rowid FROM memories_fts WHERE memories_fts MATCH ? ORDER BY bm25(memories_fts) LIMIT 60",
+                    (q,))):
+                scores[r[0]] = scores.get(r[0], 0) + 1.0 / (rank + 1)
+        if self.embedder:
+            try:
+                qv = self.embedder([query])[0]
+                rows = self.db.execute("SELECT id, vec FROM memories WHERE status='ativa' AND vec IS NOT NULL")
+                sims = sorted(((_cos(qv, json.loads(v)), i) for i, v in rows), reverse=True)[:30]
+                for rank, (sim, i) in enumerate(sims):
+                    if sim > 0.3:
+                        scores[i] = scores.get(i, 0) + 1.0 / (rank + 1)
+            except Exception:  # noqa: BLE001 - embeddings sao opcionais
+                pass
+        out = []
+        for i, _s in sorted(scores.items(), key=lambda x: -x[1]):
+            m = self.get(i)
+            if not m or m["status"] != "ativa":
+                continue
+            if kinds and m["kind"] not in kinds:
+                continue
+            if persona is not None and m["kind"] == "persona" and m["persona"] != persona:
+                continue
+            out.append(m)
+            if len(out) >= limit:
+                break
+        if touch:
+            self._touch([m["id"] for m in out])
+        return out
+
+    def _touch(self, ids: list[int]) -> None:
+        if ids:
+            now = time.time()
+            self.db.executemany("UPDATE memories SET uses=uses+1, last_used=? WHERE id=?", [(now, i) for i in ids])
+            self.db.commit()
+
+    def _embed(self, items: list[tuple[int, str]]) -> None:
+        if not self.embedder or not items:
+            return
+        try:
+            vecs = self.embedder([t for _, t in items])
+            self.db.executemany("UPDATE memories SET vec=? WHERE id=?",
+                                [(json.dumps(v), i) for (i, _), v in zip(items, vecs)])
+            self.db.commit()
+        except Exception:  # noqa: BLE001
+            pass
+
+    # ---------------------------------------------------------------- contexto
+    def context_block(self, query: str, persona: str = "") -> tuple[str, list[int]]:
+        """Bloco para o prompt: memorias do usuario (limitadas) + as relevantes para a mensagem atual."""
+        users = self.active("usuario")
+        users.sort(key=lambda m: (m["uses"] or 0, m["updated"] or 0), reverse=True)
+        shown_users = users[:USER_ALWAYS]
+        if len(users) > USER_ALWAYS:          # muitas: completa com as relevantes para a mensagem
+            extra = [m for m in self.search(query, 10, kinds=("usuario",), touch=False) if m not in shown_users]
+            shown_users = shown_users[: USER_ALWAYS - len(extra)] + extra
+        kinds = ("fato", "procedimento", "episodio") + (("persona",) if persona else ())
+        relevant = self.search(query, RELEVANT, kinds=kinds, persona=persona) if query.strip() else []
+        total = self.db.execute("SELECT COUNT(*) FROM memories WHERE status='ativa'").fetchone()[0]
+        lines = []
+        if shown_users:
+            lines.append("Sobre o usuario:")
+            lines += [f"- [m{m['id']}] {m['text']}" for m in sorted(shown_users, key=lambda m: m["id"])]
+        if relevant:
+            lines.append("Lembrancas relacionadas a esta mensagem:")
+            lines += [f"- [m{m['id']} {m['kind']}] {m['text']}" for m in relevant]
+        shown = [m["id"] for m in shown_users] + [m["id"] for m in relevant]
+        if not lines and not total:
+            return "", []
+        rest = total - len(shown)
+        lines.append(f"(Ha {total} memorias guardadas{'; ' + str(rest) + ' nao mostradas' if rest > 0 else ''}. "
+                     "Use recordar para buscar memorias e conversas anteriores quando o assunto pedir.)")
+        return "\n".join(lines), shown
+
+    # ---------------------------------------------------------------- memoria episodica: conversas anteriores
+    def search_conversations(self, query: str, exclude_conv: int | None = None, limit: int = 6) -> list[dict]:
+        q = fts_query(query)
+        if not q:
+            return []
+        rows = self.db.execute(
+            "SELECT m.id, m.conv_id, m.role, m.created, snippet(messages_fts, 0, '«', '»', ' … ', 18) AS snip "
+            "FROM messages_fts JOIN messages m ON m.id = messages_fts.rowid "
+            "WHERE messages_fts MATCH ? ORDER BY bm25(messages_fts) LIMIT 80", (q,)).fetchall()
+        out, seen = [], set()
+        for r in rows:
+            if r["conv_id"] == exclude_conv or r["conv_id"] in seen:
+                continue
+            conv = self.dbo.conversation(r["conv_id"])
+            if not conv:
+                continue
+            seen.add(r["conv_id"])
+            out.append({"conversa": r["conv_id"], "titulo": conv["title"], "data": r["created"],
+                        "papel": r["role"], "trecho": r["snip"]})
+            if len(out) >= limit:
+                break
+        return out

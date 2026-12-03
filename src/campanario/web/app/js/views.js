@@ -1,0 +1,533 @@
+// Campanário · ambientes secundários: Biblioteca, Memória, Ferramentas (com mapa) e Configurações.
+"use strict";
+(function () {
+  const { $, $$, esc, api, icon, toast, menu, sheet, dialog, fmt } = UI;
+
+  // ================================================================== BIBLIOTECA
+  const KIND = { arquivo: ["Arquivo", "file"], web: ["Página web", "globe"], nota: ["Nota", "note"], gerado: ["Gerado", "download"] };
+  const L = { filter: "todos", query: "", docs: [], files: [], imports: [], open: false };
+
+  async function loadLibrary() {
+    L.open = true;
+    $("#libList").innerHTML = '<div class="skeleton" style="height:240px"></div>';
+    try {
+      const [d, f] = await Promise.all([api("/api/documentos"), api("/api/arquivos").catch(() => [])]);
+      L.docs = d.documents; L.imports = d.imports || []; L.files = f;
+    } catch (e) { $("#libList").innerHTML = `<div class="notice notice--danger">${icon("alert")}<div>Não foi possível carregar a biblioteca: ${esc(e.message)}</div></div>`; return; }
+    renderLibrary();
+  }
+
+  function renderLibrary() {
+    const counts = { todos: L.docs.length, arquivo: 0, web: 0, nota: 0, gerado: L.files.length };
+    for (const d of L.docs) counts[d.kind] = (counts[d.kind] || 0) + 1;
+    const tabs = [["todos", "Tudo"], ["arquivo", "Arquivos"], ["web", "Páginas web"], ["nota", "Notas"], ["gerado", "Gerados nas conversas"]];
+    $("#libFilter").innerHTML = tabs.map(([k, t]) => `<button type="button" data-f="${k}" aria-pressed="${L.filter === k}">${t}<span class="count">${counts[k] || 0}</span></button>`).join("");
+    $$("#libFilter [data-f]").forEach((b) => (b.onclick = () => { L.filter = b.dataset.f; renderLibrary(); }));
+    const running = L.imports.filter((i) => i.status === "processing");
+    $("#libImports").innerHTML = running.map((i) => `<div class="import-row"><div class="top"><span>${esc(i.name)}</span><span class="muted">${esc(i.stage || "")}${i.fraction ? " · " + Math.round(i.fraction * 100) + "%" : ""}</span></div>
+      <div class="progress ${i.fraction ? "" : "progress--indeterminate"}"><i style="width:${Math.round((i.fraction || 0) * 100)}%"></i></div></div>`).join("");
+    if (running.length) setTimeout(() => L.open && $("#shell").dataset.view === "library" && loadLibrary(), 1500);
+    const q = L.query.toLowerCase();
+    const box = $("#libList");
+    if (L.filter === "gerado") {
+      const files = L.files.filter((f) => !q || f.name.toLowerCase().includes(q) || (f.titulo || "").toLowerCase().includes(q));
+      box.innerHTML = files.length ? `<div class="list">${files.map((f) => `<div class="row"><div class="row-icon">${icon("download")}</div>
+        <div class="row-main"><span class="row-title">${esc(f.name)}</span><span class="row-sub">Conversa: ${esc(f.titulo || "#" + f.conversa)} · ${fmt.datetime(f.modified)} · ${fmt.bytes(f.size)}</span></div>
+        <div class="row-actions"><button class="btn btn--ghost btn--sm" data-openconv="${f.conversa}">Abrir conversa</button><a class="icon-btn" href="${esc(f.url)}" download aria-label="Baixar">${icon("download")}</a></div></div>`).join("")}</div>`
+        : empty("Nenhum arquivo gerado ainda", "Quando o Campanário cria um arquivo numa conversa (planilha, texto, código), ele aparece aqui para baixar.");
+      $$("[data-openconv]", box).forEach((b) => (b.onclick = () => { window.App.go("chat"); window.Chat.openConv(+b.dataset.openconv); }));
+      return;
+    }
+    let docs = L.docs.filter((d) => L.filter === "todos" || d.kind === L.filter);
+    if (q) docs = docs.filter((d) => (d.name || "").toLowerCase().includes(q) || (d.source_url || "").toLowerCase().includes(q));
+    docs.sort((a, b) => (b.retrieved_at || 0) - (a.retrieved_at || 0) || b.id - a.id);
+    if (!docs.length) {
+      box.innerHTML = L.docs.length ? empty("Nada encontrado", "Ajuste o filtro ou a busca.")
+        : empty("A biblioteca está vazia", "Importe PDFs, planilhas e textos, salve páginas da web ou peça ao Campanário para guardar o que aprender numa conversa.", true);
+      const b = $("[data-empty-import]", box); if (b) b.onclick = () => $("#libFileInput").click();
+      return;
+    }
+    box.innerHTML = `<div class="list">${docs.map((d) => {
+      const [label, ic] = KIND[d.kind] || KIND.arquivo;
+      let origin = "";
+      if (d.kind === "web" && d.source_url) { try { origin = new URL(d.source_url).hostname.replace(/^www\./, ""); } catch (_) { origin = d.source_url; } }
+      else if (d.kind === "nota") origin = `${((d.meta || {}).fontes || []).length} fonte(s)`;
+      else origin = [d.pages ? `${d.pages} pág.` : "", d.n_tables ? `${d.n_tables} tabela(s)` : "", `${d.n_chunks} trechos`].filter(Boolean).join(" · ");
+      return `<div class="row" data-doc="${d.id}"><div class="row-icon">${icon(ic)}</div>
+        <div class="row-main"><span class="row-title">${esc(d.name)}</span><span class="row-sub"><span class="lib-kind">${label}</span> · ${esc(origin)}${d.retrieved_at ? " · " + fmt.date(d.retrieved_at) : ""}${(d.warnings || []).length ? " · ⚠ " + esc(d.warnings[0]) : ""}</span></div>
+        <div class="row-actions"><button class="btn btn--ghost btn--sm" data-attach title="Anexar à conversa atual">Usar na conversa</button>
+        <button class="icon-btn" data-more aria-label="Mais opções">${icon("more")}</button></div></div>`;
+    }).join("")}</div>`;
+    $$(".row[data-doc]", box).forEach((row) => {
+      const d = L.docs.find((x) => x.id === +row.dataset.doc);
+      row.onclick = (e) => { if (!e.target.closest("button,a")) openItem(d); };
+      $("[data-attach]", row).onclick = () => window.Chat.attachDoc(d.id, d.name);
+      $("[data-more]", row).onclick = (e) => menu(e.currentTarget, [
+        { label: "Ver conteúdo e origem", icon: "file", action: () => openItem(d) },
+        { label: "Usar na conversa atual", icon: "clip", action: () => window.Chat.attachDoc(d.id, d.name) },
+        ...(d.source_url ? [{ label: "Abrir original", icon: "external", action: () => window.open(d.source_url, "_blank", "noopener") }] : []),
+        "-",
+        { label: "Excluir da biblioteca", icon: "trash", danger: true, action: () => deleteDoc(d) },
+      ]);
+    });
+  }
+
+  function empty(title, text, withImport) {
+    return `<div class="empty">${icon("library", "ic--lg")}<h3>${esc(title)}</h3><p>${esc(text)}</p>${withImport ? '<button class="btn btn--primary" data-empty-import>Importar arquivos</button>' : ""}</div>`;
+  }
+
+  async function openItem(d) {
+    const sh = sheet(d.name, { wide: true });
+    sh.body.innerHTML = '<div class="skeleton" style="height:300px"></div>';
+    let it;
+    try { it = await api(`/api/conhecimento/${d.id}`); } catch (e) { sh.body.innerHTML = `<div class="notice notice--danger">${esc(e.message)}</div>`; return; }
+    const meta = it.meta || {};
+    const rows = [["Tipo", (KIND[it.kind] || KIND.arquivo)[0]]];
+    if (it.source_url) rows.push(["Endereço", `<a href="${esc(it.source_url)}" target="_blank" rel="noopener">${esc(it.source_url)}</a>`]);
+    if (it.retrieved_at) rows.push([it.kind === "web" ? "Acessada em" : "Guardada em", fmt.datetime(it.retrieved_at)]);
+    if (meta.publicado) rows.push(["Publicada em", esc(meta.publicado)]);
+    if (meta.autor) rows.push(["Autor", esc(meta.autor)]);
+    if (meta.site) rows.push(["Site", esc(meta.site)]);
+    if ((meta.fontes || []).length) rows.push(["Fontes", meta.fontes.map((u) => /^https?:/.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>` : esc(u)).join("<br>")]);
+    if (meta.editado_pelo_usuario) rows.push(["Editada por você", fmt.datetime(meta.editado_pelo_usuario)]);
+    if (it.pages) rows.push(["Páginas", it.pages]);
+    rows.push(["Trechos indexados", it.n_chunks]);
+    sh.body.innerHTML = `<dl class="viewer-meta">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl><div class="viewer-text"></div>`;
+    $(".viewer-text", sh.body).textContent = it.text || "(sem texto extraído)";
+    sh.foot.hidden = false;
+    sh.foot.innerHTML = `<button class="btn btn--primary" data-use>${icon("clip", "ic--sm")}Usar na conversa</button>
+      ${it.kind === "nota" ? `<button class="btn" data-edit>${icon("edit", "ic--sm")}Editar nota</button>` : ""}<span class="grow"></span>
+      <button class="btn btn--danger" data-del>${icon("trash", "ic--sm")}Excluir</button>`;
+    $("[data-use]", sh.foot).onclick = () => { sh.close(); window.Chat.attachDoc(it.id, it.name); };
+    $("[data-del]", sh.foot).onclick = async () => { if (await deleteDoc(it)) sh.close(); };
+    const ed = $("[data-edit]", sh.foot);
+    if (ed) ed.onclick = () => {
+      sh.body.innerHTML = `<div class="field"><label>Título</label><input class="input" id="noteTitle"></div><div class="field"><label>Texto (Markdown)</label><textarea class="textarea" id="noteText" style="min-height:52vh"></textarea>
+        <span class="hint">A procedência (fontes e data) é mantida e a edição fica registrada.</span></div>`;
+      $("#noteTitle").value = it.name; $("#noteText").value = it.text;
+      sh.foot.innerHTML = `<button class="btn btn--primary" data-save>Salvar</button><button class="btn btn--ghost" data-cancel>Cancelar</button>`;
+      $("[data-cancel]", sh.foot).onclick = () => { sh.close(); openItem(d); };
+      $("[data-save]", sh.foot).onclick = async () => {
+        try { await api(`/api/conhecimento/${it.id}`, { method: "PUT", json: { title: $("#noteTitle").value, text: $("#noteText").value } }); toast("Nota atualizada.", "ok"); sh.close(); loadLibrary(); }
+        catch (e) { toast(e.message, "error"); }
+      };
+    };
+  }
+
+  async function deleteDoc(d) {
+    if (!(await dialog({ title: "Excluir da biblioteca?", text: `“${d.name}” deixará de ser consultado em todas as conversas. As conversas antigas não são alteradas.`, confirm: "Excluir", danger: true }))) return false;
+    await api(`/api/documentos/${d.id}`, { method: "DELETE" });
+    toast("Item excluído.", "ok");
+    loadLibrary();
+    return true;
+  }
+
+  async function savePage() {
+    const url = await dialog({ title: "Salvar página da internet", text: "O Campanário baixa a página agora (uma única vez), extrai o texto principal e guarda com endereço e data. Depois ela pode ser consultada offline.", input: "https://", confirm: "Salvar" });
+    if (!url || url === "https://") return;
+    toast("Baixando a página…", "", 2000);
+    try { const r = await api("/api/conhecimento/pagina", { json: { url } }); toast(r.status === "ja_existia" ? "Essa página já estava salva, igual." : "Página salva na biblioteca.", "ok"); loadLibrary(); }
+    catch (e) { toast(e.message, "error", 6000); }
+  }
+
+  // ================================================================== MEMÓRIA
+  const MEM_KIND = { usuario: ["Sobre você", "memory"], fato: ["Conhecimento", "library"], procedimento: ["Procedimento", "task"],
+    episodio: ["Acontecimento", "history"], persona: ["Persona", "spark"] };
+  const M = { list: [], filter: "todos", query: "" };
+  async function loadMemory() {
+    const box = $("#memList");
+    try { M.list = await api("/api/memorias"); } catch (e) { box.innerHTML = `<div class="notice notice--danger">${esc(e.message)}</div>`; return; }
+    renderMemory();
+  }
+  function renderMemory() {
+    const box = $("#memList");
+    const counts = { todos: M.list.length };
+    for (const m of M.list) counts[m.kind] = (counts[m.kind] || 0) + 1;
+    const tabs = [["todos", "Tudo"], ...Object.entries(MEM_KIND).filter(([k]) => counts[k]).map(([k, v]) => [k, v[0]])];
+    $("#memFilter").innerHTML = tabs.map(([k, t]) => `<button type="button" data-f="${k}" aria-pressed="${M.filter === k}">${t}<span class="count">${counts[k] || 0}</span></button>`).join("");
+    $$("#memFilter [data-f]").forEach((b) => (b.onclick = () => { M.filter = b.dataset.f; renderMemory(); }));
+    if (!M.list.length) { box.innerHTML = `<div class="empty">${icon("memory", "ic--lg")}<h3>Nada guardado ainda</h3><p>Diga “lembre que…” numa conversa ou acrescente acima. O Campanário também guarda sozinho o que for útil no futuro: preferências, métodos que funcionaram e lições de correções. Memórias do Campanário anterior podem ser trazidas em Ajustes › Dados.</p></div>`; return; }
+    const q = M.query.toLowerCase();
+    const list = M.list.filter((m) => (M.filter === "todos" || m.kind === M.filter) && (!q || m.text.toLowerCase().includes(q)))
+      .sort((a, b) => (b.updated || b.created) - (a.updated || a.created));
+    if (!list.length) { box.innerHTML = `<div class="empty"><h3>Nada encontrado</h3><p>Ajuste o filtro ou a busca.</p></div>`; return; }
+    box.innerHTML = `<div class="list">${list.map((m) => {
+      const [label, ic] = MEM_KIND[m.kind] || MEM_KIND.usuario;
+      const sub = [label + (m.persona ? " · " + esc(m.persona) : ""), fmt.datetime(m.updated || m.created), m.supersedes ? "corrigida" : "", m.uses ? `usada ${m.uses}×` : ""].filter(Boolean).join(" · ");
+      return `<div class="row" data-mem="${m.id}"><div class="row-icon">${icon(ic, "ic--sm")}</div>
+      <div class="row-main"><span class="row-title" style="white-space:normal">${esc(m.text)}</span><span class="row-sub">${sub}</span></div>
+      <div class="row-actions"><button class="icon-btn" data-edit aria-label="Corrigir">${icon("edit")}</button>${m.supersedes ? `<button class="icon-btn" data-hist aria-label="Histórico">${icon("history")}</button>` : ""}<button class="icon-btn" data-del aria-label="Apagar">${icon("trash")}</button></div></div>`;
+    }).join("")}</div>`;
+    $$(".row[data-mem]", box).forEach((row) => {
+      const m = M.list.find((x) => x.id === +row.dataset.mem);
+      $("[data-del]", row).onclick = async () => {
+        if (!(await dialog({ title: "Apagar esta memória?", text: "Ela e as versões anteriores são apagadas de verdade.", confirm: "Apagar", danger: true }))) return;
+        await api(`/api/memorias/${m.id}`, { method: "DELETE" }); loadMemory();
+      };
+      $("[data-edit]", row).onclick = async () => {
+        const t = await dialog({ title: "Corrigir memória", text: "A versão anterior fica no histórico e deixa de ser usada.", input: m.text, confirm: "Salvar" });
+        if (!t || t.trim() === m.text) return;
+        try { await api(`/api/memorias/${m.id}`, { method: "PUT", json: { text: t } }); toast("Memória corrigida.", "ok"); loadMemory(); } catch (e) { toast(e.message, "error"); }
+      };
+      const h = $("[data-hist]", row);
+      if (h) h.onclick = async () => {
+        const hist = await api(`/api/memorias/${m.id}/historico`);
+        const sh = sheet("Histórico da memória");
+        sh.body.innerHTML = `<div class="list">${hist.map((x, i) => `<div class="row"><div class="row-main"><span class="row-title" style="white-space:normal">${esc(x.text)}</span><span class="row-sub">${i ? "versão anterior" : "atual"} · ${fmt.datetime(x.created)}</span></div></div>`).join("")}</div>`;
+      };
+    });
+  }
+
+  // ================================================================== FERRAMENTAS
+  const TOOLS = [
+    { group: "Uso diário", items: [
+      { id: "mapa", icon: "map", title: "Mapa e navegação", text: "Mapa CARTO Dark Matter, localização autorizada, rotas e trilhas recebidas do celular." },
+      { id: "notas", icon: "note", title: "Notas", text: "Anotações pessoais que ficam salvas no computador." },
+      { id: "tarefas", icon: "task", title: "Tarefas", text: "Prioridades, prazos e andamento." },
+      { id: "calculos", icon: "calc", title: "Calculadoras", text: "Cálculos determinísticos, sem suposições da IA." },
+      { id: "arquivos", icon: "folder", title: "Arquivos do computador", text: "Navegue e organize a pasta autorizada com segurança." },
+      { id: "emergencia", icon: "shield", title: "Emergência", text: "Contatos, planos e suprimentos — disponível offline." },
+    ] },
+    { group: "Manutenção", items: [
+      { id: "backups", icon: "backup", title: "Backups", text: "Proteja e recupere os dados das ferramentas." },
+      { id: "diagnostico", icon: "pulse", title: "Diagnóstico da máquina", text: "Informações reais deste computador." },
+      { id: "historico", icon: "history", title: "Histórico de operações", text: "Auditoria das operações realizadas pelas ferramentas." },
+    ] },
+  ];
+
+  function renderToolsHome() {
+    $("#toolFrame").hidden = true; $("#toolsHome").hidden = false;
+    $("#toolBody").innerHTML = "";
+    $("#toolGrid").outerHTML; // mantém a referência
+    const grid = $("#toolGrid");
+    grid.style.display = "block";
+    grid.innerHTML = TOOLS.map((g) => `<div class="eyebrow tool-section">${esc(g.group)}</div><div class="tool-grid">${g.items.map((t) => `
+      <button class="card card--interactive tool-card" data-tool="${t.id}"><span class="tool-ic">${icon(t.icon)}</span><div><h3>${esc(t.title)}</h3><p>${esc(t.text)}</p></div></button>`).join("")}</div>`).join("") +
+      `<div class="notice" style="margin-top:28px">${icon("info", "ic--sm")}<div>Pesquisa na internet, documentos, cálculos com código e memória não ficam aqui: são competências que o Campanário usa sozinho durante a conversa. Personas opcionais ficam no botão ao lado de Internet/Offline e em Ajustes › Personas. A Central de Cérebros e a Forja de Agentes antigas continuam em Ajustes › Sistema.</div></div>`;
+    $$("[data-tool]", grid).forEach((b) => (b.onclick = () => openTool(b.dataset.tool)));
+  }
+
+  function openTool(id) {
+    const t = TOOLS.flatMap((g) => g.items).find((x) => x.id === id);
+    if (!t) return renderToolsHome();
+    $("#toolsHome").hidden = true; $("#toolFrame").hidden = false;
+    $("#toolTitle").textContent = t.title;
+    history.replaceState(null, "", `#ferramentas/${id}`);
+    const body = $("#toolBody");
+    if (id === "mapa") {
+      $("#toolExternal").hidden = true;
+      mountMap(body);
+      return;
+    }
+    $("#toolExternal").hidden = false;
+    $("#toolExternal").href = `/ferramentas#${id}`;
+    body.innerHTML = `<iframe src="/ferramentas/embutido?embed=1#${encodeURIComponent(id)}" title="${esc(t.title)}"></iframe>`;
+  }
+
+  let mapScripts = null;
+  function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.body.appendChild(s); }); }
+  async function mountMap(body) {
+    body.innerHTML = `<div class="map-view"><div class="metric-grid"><div class="metric"><small>Localização</small><strong id="gpsState" style="font-size:14px">Não solicitada</strong></div>
+      <div class="metric"><small>Fonte do mapa</small><strong style="font-size:13px" id="mapSourceShort">CARTO Dark Matter</strong></div><div class="metric"><small>Rota</small><strong style="font-size:13px" id="routeShort">Nenhuma</strong></div></div>
+      <div class="patrol-grid"><div class="workspace-card">
+        <div class="smallcap" style="margin-top:0">Navegação</div>
+        <div class="workspace-toolbar"><input class="workspace-input" id="navDestination" placeholder="Buscar destino ou coordenadas" aria-label="Destino"><button class="ui-btn" id="navSearch">Buscar</button></div>
+        <div id="navResults" class="inline-status" aria-live="polite"></div>
+        <div class="workspace-toolbar"><label>Destino lat.</label><input id="navLat" class="workspace-input" type="number" step="any" placeholder="Latitude"><label>lon.</label><input id="navLon" class="workspace-input" type="number" step="any" placeholder="Longitude"></div>
+        <div class="patrol-actions"><button class="ui-btn gold" id="navCalculate">Calcular rota</button><button class="ui-btn" id="navStart" disabled>Iniciar guia</button><button class="ui-btn" id="navStop" disabled>Parar</button></div>
+        <div class="workspace-toolbar"><label for="mapsV2Mode">Transporte</label><select class="workspace-select" id="mapsV2Mode" style="width:auto"><option value="driving">Carro</option><option value="walking">Caminhada</option></select>
+          <label><input type="checkbox" id="navVoice"> Instruções faladas</label><select class="workspace-select" id="navAgent" hidden><option value="morgana">voz</option></select></div>
+        <div id="navSummary" class="inline-status" role="status">Informe o destino. O roteamento usa OSRM local ou público quando disponível.</div>
+        <div id="navInstruction" class="inline-status" aria-live="polite"></div>
+        <div id="mapsV2Status" class="inline-status" aria-live="polite"></div><div id="mapsV2Trip" class="inline-status" aria-live="polite"></div>
+        <div class="workspace-toolbar" hidden><button class="ui-btn" id="mapsV2Pause" type="button">Pausar</button><button class="ui-btn" id="mapsV2Resume" type="button">Retomar</button><button class="ui-btn" id="mapsV2Repeat" type="button">Repetir</button><input id="mapsV2Volume" type="range" min="0" max="1" step="0.1" value="0.8"></div>
+        <div class="smallcap">Posição</div>
+        <div class="workspace-toolbar"><input class="workspace-input" id="gpsLat" type="number" step="any" min="-85" max="85" placeholder="Latitude" aria-label="Latitude"><input class="workspace-input" id="gpsLon" type="number" step="any" min="-180" max="180" placeholder="Longitude" aria-label="Longitude"></div>
+        <div class="patrol-actions"><button class="ui-btn" id="gpsManual">Ir às coordenadas</button><button class="ui-btn" id="gpsLocate">Minha localização</button><button class="ui-btn" id="gpsTracks">Trilhas recebidas</button></div>
+        <div id="gpsInfo" class="inline-status" role="status">Nenhuma posição adquirida.</div><div id="gpsTrackList" class="inline-status"></div>
+        <div class="notice">Privacidade: com os mapas online ligados, as áreas exibidas são pedidas ao provedor (CARTO/OpenStreetMap). Buscas e rotas usam servidores locais quando instalados; senão, serviços OSM públicos. A localização só é lida com a sua autorização.</div>
+      </div>
+      <div class="workspace-card"><div class="workspace-header"><h2>Mapa</h2>
+        <div class="workspace-toolbar"><label for="mapStyleSelect">Estilo</label><select class="workspace-select" id="mapStyleSelect" style="width:auto"><option value="carto">CARTO Dark Matter</option><option value="dark">OpenStreetMap escurecido</option></select>
+          <input class="workspace-input" id="mapCartoKey" type="password" autocomplete="off" placeholder="Chave CARTO (opcional)" style="max-width:200px"><button class="ui-btn" id="mapApplyKey">Aplicar</button>
+          <label><input id="mapsOnlineTiles" type="checkbox"> Mapas online</label></div><p id="mapSource">Verificando pacote offline…</p></div>
+        <div class="gps-map-frame" id="gpsMap" role="application" aria-label="Mapa interativo"><canvas id="gpsCanvas"></canvas><div class="gps-map-controls"><button id="gpsZoomIn" aria-label="Aproximar">+</button><button id="gpsZoomOut" aria-label="Afastar">−</button></div><div class="gps-attribution" id="mapAttribution">© OpenStreetMap contributors · © CARTO</div></div>
+        <div class="inline-status" id="mapMessage" role="status">Arraste para mover; use + e − para zoom.</div></div></div></div>`;
+    try {
+      mapScripts = mapScripts || Promise.all([loadScript("/static/navigation-v2.js?v=3.20.0")]).then(() => loadScript("/static/gps-map.js?v=3.21.0"));
+      await mapScripts;
+      window.CampanarioMap?.mount();
+      const ms = $("#mapSource"); if (ms) new MutationObserver(() => { $("#mapSourceShort").textContent = ms.textContent.replace(/^Mapa online:\s*/, "").slice(0, 60); }).observe(ms, { childList: true, characterData: true, subtree: true });
+      const sum = $("#navSummary"); if (sum) new MutationObserver(() => { $("#routeShort").textContent = sum.textContent.slice(0, 50); }).observe(sum, { childList: true, subtree: true });
+    } catch (e) { body.insertAdjacentHTML("afterbegin", `<div class="notice notice--danger" style="margin:16px">Não foi possível carregar o mapa: ${esc(String(e))}</div>`); }
+  }
+
+  // ================================================================== CONFIGURAÇÕES
+  const SECTIONS = [
+    ["geral", "Geral", "settings"], ["modelo", "Modelo de IA", "spark"], ["internet", "Internet", "globe"], ["documentos", "Documentos", "library"],
+    ["voz", "Voz", "mic"], ["personas", "Personas", "spark"], ["dados", "Dados e histórico", "folder"], "-", ["sistema", "Sistema (avançado)", "pulse"],
+  ];
+  const C = { section: "geral", cfg: null, status: null, product: null };
+
+  async function loadSettings(section) {
+    if (section) C.section = section;
+    $("#settingsNav").innerHTML = `<div class="eyebrow">Configurações</div>` + SECTIONS.map((s) => s === "-" ? '<div class="sep"></div>'
+      : `<button data-sec="${s[0]}" aria-current="${C.section === s[0]}">${icon(s[2], "ic--sm")}${esc(s[1])}</button>`).join("");
+    $$("#settingsNav [data-sec]").forEach((b) => (b.onclick = () => { C.section = b.dataset.sec; history.replaceState(null, "", `#ajustes/${C.section}`); loadSettings(); }));
+    const body = $("#settingsBody");
+    body.innerHTML = '<div class="skeleton" style="height:260px"></div>';
+    try {
+      [C.cfg, C.product] = await Promise.all([api("/api/config"), api("/api/produto")]);
+      C.status = window.App.status;
+    } catch (e) { body.innerHTML = `<div class="notice notice--danger">${icon("alert")}<div>Configurações indisponíveis: ${esc(e.message)}</div></div>`; return; }
+    ({ geral: secGeral, modelo: secModelo, internet: secInternet, documentos: secDocs, voz: secVoz, personas: secPersonas, dados: secDados, sistema: secSistema }[C.section] || secGeral)(body);
+  }
+
+  const row = (label, hint, ctl) => `<div class="set-row"><div class="lbl"><span>${label}</span>${hint ? `<small>${hint}</small>` : ""}</div><div class="ctl">${ctl}</div></div>`;
+  const sw = (key, label, hint) => `<label class="set-row switch"><div class="lbl"><span>${label}</span>${hint ? `<small>${hint}</small>` : ""}</div><input type="checkbox" data-k="${key}" ${C.cfg[key] ? "checked" : ""}></label>`;
+  const info = (label, value) => `<div class="set-row"><div class="lbl"><span>${label}</span></div><div class="val">${value}</div></div>`;
+  const saveBar = () => `<div class="save-bar"><button class="btn btn--primary" data-save>Salvar alterações</button></div>`;
+
+  function bindSave(body, extra) {
+    const btn = $("[data-save]", body);
+    // interruptores salvam na hora; campos salvam pelo botão
+    $$('input[type=checkbox][data-k]', body).forEach((c) => (c.onchange = async () => {
+      await save({ [c.dataset.k]: c.checked }, true);
+    }));
+    if (btn) btn.onclick = async () => {
+      const vals = {};
+      $$("[data-k]", body).forEach((el) => { if (el.type !== "checkbox") vals[el.dataset.k] = el.dataset.num ? (el.value === "" ? null : Number(el.value)) : el.value; });
+      Object.assign(vals, extra ? extra() : {});
+      await save(vals);
+    };
+  }
+  async function save(vals, quiet) {
+    try { C.cfg = await api("/api/config", { method: "PUT", json: vals }); if (!quiet) toast("Configurações salvas.", "ok"); else toast("Salvo.", "ok", 1400); window.App.refreshStatus(); }
+    catch (e) { toast(e.message, "error"); }
+  }
+
+  function secGeral(body) {
+    body.innerHTML = `<h2>Geral</h2><p class="muted">Como o Campanário conversa com você.</p>
+      <div class="set-group"><h3>Preferências pessoais</h3>
+        <div class="field" style="margin-top:12px"><label for="ui_instr">Instruções para todas as conversas</label>
+        <textarea class="textarea" id="ui_instr" data-k="user_instructions" placeholder="Ex.: Responda em português, de forma objetiva. Sou engenheiro civil. Prefiro tabelas para comparações.">${esc(C.cfg.user_instructions || "")}</textarea>
+        <span class="hint">Tom, formato e contexto sobre você. Isto não é uma persona: o Campanário continua o mesmo.</span></div></div>
+      <div class="set-group"><h3>Conversas</h3>
+        ${sw("auto_titles", "Títulos automáticos", "Depois da primeira resposta, o modelo dá um título curto à conversa, em segundo plano e só quando estiver livre. Títulos que você define nunca são trocados.")}
+      </div>${saveBar()}`;
+    bindSave(body);
+  }
+
+  function secModelo(body) {
+    const st = C.status || {};
+    const models = st.models || [];
+    const ok = st.server_ok;
+    body.innerHTML = `<h2>Modelo de IA</h2><p class="muted">O modelo local que pensa e responde. Recomendado: gpt-oss:20b.</p>
+      <div class="set-group"><h3>Estado</h3>
+        ${info("Servidor de modelos", ok ? `<span class="badge badge--ok">conectado</span> ${esc(st.server || "")}` : `<span class="badge badge--danger">não encontrado</span>`)}
+        ${info("Modelo em uso", `${esc(st.model || C.cfg.model)} ${st.model_ok ? '<span class="badge badge--ok">instalado</span>' : '<span class="badge badge--warn">não instalado</span>'}`)}
+        ${info("Busca semântica", st.embeddings ? esc(st.embeddings) : '<span class="muted">só por palavras (instale um modelo de embedding, ex.: embeddinggemma)</span>')}
+      </div>
+      <div class="set-group"><h3>Escolha</h3>
+        ${row("Modelo", "Instalados no servidor; ou digite o nome de outro.", `<input class="input" list="modelList" data-k="model" value="${esc(C.cfg.model)}"><datalist id="modelList">${models.map((m) => `<option value="${esc(m)}">`).join("")}</datalist>`)}
+        ${row("Esforço de raciocínio", "Mais esforço: respostas mais cuidadosas, porém mais lentas.", `<select class="select" data-k="reasoning">${[["baixo", "Baixo"], ["medio", "Médio"], ["alto", "Alto"], ["desligado", "Desligado (modelos que permitem)"]].map(([v, t]) => `<option value="${v}" ${C.cfg.reasoning === v ? "selected" : ""}>${t}</option>`).join("")}</select>`)}
+        ${row("Baixar modelo", "Usa o Ollama. Pode levar bastante tempo (o gpt-oss:20b tem ~13 GB).", `<div style="display:flex;gap:8px"><input class="input" id="pullName" value="${esc(C.cfg.model)}"><button class="btn" id="pullBtn">Baixar</button></div><div id="pullState" class="small muted" style="margin-top:6px"></div>`)}
+      </div>
+      <div class="set-group"><h3>Visão e audição</h3>
+        ${info("Ver imagens", st.vision_model ? `<span class="badge badge--ok">${esc(st.vision_model)}</span>` : '<span class="muted">nenhum modelo de visão instalado (ex.: qwen2.5vl:7b ou gemma3:12b; baixe acima)</span>')}
+        ${info("Ouvir áudios", st.stt ? '<span class="badge badge--ok">faster-whisper</span>' : '<span class="muted">reconhecimento de fala não instalado (pip install faster-whisper)</span>')}
+        ${row("Modelo de visão", "Automático: o modelo principal, se ele enxerga; senão, o primeiro modelo de visão instalado. É carregado só quando uma imagem é vista e liberado em seguida.", `<input class="input" list="visionList" data-k="vision_model" value="${esc(C.cfg.vision_model || "auto")}" placeholder="auto | off | nome"><datalist id="visionList"><option value="auto"><option value="off">${(st.vision_models || []).map((m) => `<option value="${esc(m)}">`).join("")}</datalist>`)}
+        ${row("Modelo de fala", "Tamanho do Whisper local: tiny, base, small (padrão), medium, large-v3. Maior: mais preciso e mais lento.", `<select class="select" data-k="stt_model">${["tiny", "base", "small", "medium", "large-v3"].map((v) => `<option value="${v}" ${(C.cfg.stt_model || "small") === v ? "selected" : ""}>${v}</option>`).join("")}</select>`)}
+      </div>
+      <details class="adv"><summary>${icon("down", "ic--sm")}Avançado: servidor, contexto e limites</summary>
+      <div class="set-group">
+        ${row("Tipo de servidor", "Ollama, ou compatível com OpenAI (llama.cpp, LM Studio, vLLM).", `<select class="select" data-k="backend"><option value="ollama" ${C.cfg.backend === "ollama" ? "selected" : ""}>Ollama</option><option value="openai" ${C.cfg.backend === "openai" ? "selected" : ""}>Compatível com OpenAI</option></select>`)}
+        ${row("Endereço do servidor", "Vazio: padrão (http://127.0.0.1:11434 no Ollama).", `<input class="input" data-k="url" value="${esc(C.cfg.url || "")}" placeholder="padrão">`)}
+        ${row("Janela de contexto (tokens)", "Quanto o modelo enxerga de uma vez. Maior exige mais memória de vídeo.", `<input class="input" type="number" data-num="1" data-k="num_ctx" min="4096" step="1024" value="${C.cfg.num_ctx}">`)}
+        ${row("Etapas por resposta", "Limite de chamadas ao modelo numa resposta (proteção contra laços).", `<input class="input" type="number" data-num="1" data-k="max_steps" min="2" max="60" value="${C.cfg.max_steps}">`)}
+        ${row("Temperatura", "Vazio: padrão do modelo.", `<input class="input" type="number" data-num="1" data-k="temperature" min="0" max="2" step="0.1" value="${C.cfg.temperature ?? ""}" placeholder="padrão">`)}
+      </div></details>${saveBar()}`;
+    bindSave(body);
+    $("#pullBtn").onclick = async () => {
+      const model = $("#pullName").value.trim(); if (!model) return;
+      try {
+        const j = await api("/api/modelos/baixar", { json: { model } });
+        const poll = async () => {
+          const s = await api(`/api/modelos/baixar/${j.job}`).catch(() => null);
+          if (!s) return;
+          $("#pullState").textContent = s.error ? `Erro: ${s.error}` : `${s.status}${s.fraction ? " · " + Math.round(s.fraction * 100) + "%" : ""}`;
+          if (!s.done) setTimeout(poll, 1500); else if (!s.error) { toast(`${model} instalado.`, "ok"); window.App.refreshStatus(); }
+        };
+        poll();
+      } catch (e) { toast(e.message, "error"); }
+    };
+  }
+
+  const ACCENTS = [["ciano", "Ciano (padrão)"], ["ambar", "Âmbar"], ["rubi", "Rubi"], ["violeta", "Violeta"], ["verde", "Verde"]];
+  async function secPersonas(body) {
+    let list = [];
+    try { list = await api("/api/personas"); } catch (e) { body.innerHTML = `<div class="notice notice--danger">${esc(e.message)}</div>`; return; }
+    body.innerHTML = `<h2>Personas</h2><p class="muted">Opcionais. Uma persona muda o jeito de falar, os gostos e as opiniões do Campanário numa conversa — nunca os fatos, os cálculos, as fontes ou as permissões. Ela sabe que é artificial, tem memória própria e evolui com o uso. Escolha a persona de cada conversa pelo botão ao lado de Internet/Offline; sem persona, o Campanário é neutro e completo.</p>
+      <div class="set-group"><h3>Suas personas</h3><div class="list" id="personaList">${list.length ? list.map((p) => `<div class="row" data-slug="${esc(p.slug)}">
+        <div class="row-icon"><span class="persona-dot" data-accent="${esc(p.acento)}"></span></div>
+        <div class="row-main"><span class="row-title">${esc(p.nome)}</span><span class="row-sub" style="white-space:normal">${esc(p.resumo || "Sem descrição")}</span></div>
+        <div class="row-actions"><button class="icon-btn" data-edit aria-label="Editar ${esc(p.nome)}">${icon("edit")}</button><button class="icon-btn" data-del aria-label="Remover ${esc(p.nome)}">${icon("trash")}</button></div></div>`).join("")
+        : `<div class="empty"><h3>Nenhuma persona</h3><p>O Campanário funciona inteiro sem elas.</p></div>`}</div>
+        <div style="margin-top:12px"><button class="btn" id="personaNew">${icon("plus", "ic--sm")}Nova persona</button></div></div>`;
+    $("#personaNew").onclick = () => personaSheet(null);
+    $$("#personaList .row[data-slug]").forEach((row) => {
+      const p = list.find((x) => x.slug === row.dataset.slug);
+      $("[data-edit]", row).onclick = () => personaSheet(p);
+      $("[data-del]", row).onclick = async () => {
+        if (!(await dialog({ title: `Remover ${p.nome}?`, text: "A persona e as memórias dela são apagadas. As conversas continuam, com o Campanário neutro.", confirm: "Remover", danger: true }))) return;
+        await api(`/api/personas/${encodeURIComponent(p.slug)}`, { method: "DELETE" });
+        toast(`${p.nome} removida.`, "ok"); window.Chat && window.Chat.loadPersonas(); secPersonas(body);
+      };
+    });
+  }
+  function personaSheet(p) {
+    const sh = sheet(p ? `Editar ${p.nome}` : "Nova persona");
+    const v = p || { nome: "", resumo: "", identidade: "", fala: "", acento: "ciano" };
+    sh.body.innerHTML = `<form id="personaForm">
+      <div class="field"><label for="pNome">Nome</label><input class="input" id="pNome" required maxlength="60" value="${esc(v.nome)}"></div>
+      <div class="field"><label for="pResumo">Em uma frase</label><input class="input" id="pResumo" maxlength="300" value="${esc(v.resumo)}" placeholder="Ex.: Paciente e didática; adora explicar com analogias."></div>
+      <div class="field"><label for="pIdent">Identidade</label><textarea class="textarea" id="pIdent" rows="6" placeholder="História, personalidade, gostos, opiniões, o que valoriza.">${esc(v.identidade)}</textarea><span class="hint">Lembranças e opiniões que surgirem nas conversas ficam na memória dela (Memória › Persona).</span></div>
+      <div class="field"><label for="pFala">Jeito de falar</label><textarea class="textarea" id="pFala" rows="3" placeholder="Tom, ritmo, vocabulário, humor.">${esc(v.fala)}</textarea></div>
+      <div class="field"><label for="pAcento">Cor de acento</label><select class="select" id="pAcento">${ACCENTS.map(([k, t]) => `<option value="${k}" ${v.acento === k ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+      <button class="btn btn--primary">${p ? "Salvar" : "Criar persona"}</button></form>`;
+    $("#personaForm", sh.body).onsubmit = async (e) => {
+      e.preventDefault();
+      const json = { nome: $("#pNome").value, resumo: $("#pResumo").value, identidade: $("#pIdent").value, fala: $("#pFala").value, acento: $("#pAcento").value };
+      try {
+        await api(p ? `/api/personas/${encodeURIComponent(p.slug)}` : "/api/personas", { method: p ? "PUT" : "POST", json });
+        sh.close(); toast(p ? "Persona atualizada." : "Persona criada.", "ok");
+        window.Chat && window.Chat.loadPersonas(); secPersonas($("#settingsBody"));
+      } catch (err) { toast(err.message, "error"); }
+    };
+  }
+
+  function secInternet(body) {
+    body.innerHTML = `<h2>Internet</h2><p class="muted">A internet é opcional e controlada em cada conversa pelo botão <strong>Internet/Offline</strong> ao lado do campo de mensagem. Com ela desligada, nada sai do computador.</p>
+      <div class="set-group"><h3>Padrão</h3>${sw("internet_default", "Novas conversas começam com internet", "Recomendado: desligado.")}</div>
+      <div class="set-group"><h3>Buscador</h3>
+        ${row("Serviço de busca", "Sem chave e sem custo. Se falhar, o Campanário tenta a Wikipedia.", `<select class="select" data-k="search_provider"><option value="duckduckgo" ${C.cfg.search_provider === "duckduckgo" ? "selected" : ""}>DuckDuckGo e outros (ddgs)</option><option value="searxng" ${C.cfg.search_provider === "searxng" ? "selected" : ""}>SearXNG próprio</option></select>`)}
+        ${row("Endereço do SearXNG", "Só se você mantém uma instância própria (com formato JSON ativado).", `<input class="input" data-k="searxng_url" value="${esc(C.cfg.searxng_url || "")}" placeholder="http://127.0.0.1:8080">`)}
+        ${row("Região dos resultados", "Ex.: br-pt, us-en, wt-wt (sem região).", `<input class="input" data-k="search_region" value="${esc(C.cfg.search_region || "br-pt")}">`)}
+      </div>${saveBar()}`;
+    bindSave(body);
+  }
+
+  function secDocs(body) {
+    const st = C.status || {};
+    body.innerHTML = `<h2>Documentos</h2><p class="muted">Como os arquivos importados são lidos e pesquisados.</p>
+      <div class="set-group">
+        ${row("Leitura de PDF", "Docling lê tabelas complexas e faz OCR (se instalado); pdfplumber é mais leve.", `<select class="select" data-k="pdf_engine">${[["auto", "Automático"], ["docling", "Docling"], ["pdfplumber", "pdfplumber"]].map(([v, t]) => `<option value="${v}" ${C.cfg.pdf_engine === v ? "selected" : ""}>${t}</option>`).join("")}</select>`)}
+        ${row("Busca semântica", "Automático: usa um modelo de embedding já instalado no Ollama (nada é baixado). Desligado: só palavras.", `<input class="input" data-k="embed_model" value="${esc(C.cfg.embed_model)}" placeholder="auto | off | nome">`)}
+        ${info("Em uso agora", st.embeddings ? esc(st.embeddings) : "busca por palavras")}
+      </div>${saveBar()}`;
+    bindSave(body);
+  }
+
+  function secVoz(body) {
+    const v = (C.product && C.product.voz) || {};
+    const tts = "speechSynthesis" in window;
+    body.innerHTML = `<h2>Voz</h2><p class="muted">Tudo local: o áudio não sai do computador.</p>
+      <div class="set-group">
+        ${info("Ditado (voz → texto)", v.stt ? '<span class="badge badge--ok">disponível</span> botão de microfone na conversa' : '<span class="badge">não instalado</span>')}
+        ${info("Ouvir respostas", tts ? '<span class="badge badge--ok">voz do sistema</span> botão de alto-falante em cada resposta' : '<span class="badge">indisponível neste navegador</span>')}
+        ${info("Vozes neurais locais", v.tts ? '<span class="badge badge--ok">instaladas</span>' : '<span class="badge">não instaladas</span>')}
+      </div>
+      ${v.stt ? "" : `<div class="notice">${icon("info", "ic--sm")}<div>Para ditar mensagens, instale o reconhecimento de fala local no ambiente do Campanário:<br><code>.venv\\Scripts\\python.exe -m pip install faster-whisper</code><br>O microfone aparece sozinho na conversa depois de reiniciar.</div></div>`}`;
+  }
+
+  async function secDados(body) {
+    const p = C.product || {};
+    body.innerHTML = `<h2>Dados e histórico</h2><p class="muted">Onde ficam os seus dados e como trazer o que existia antes. Nada é enviado para fora.</p>
+      <div class="set-group"><h3>Pastas</h3>${info("Conversas, biblioteca e memória", esc((p.nucleo || {}).dados || ""))}${info("Banco do Campanário anterior", p.legado && p.legado.banco ? esc(p.legado.banco) : '<span class="muted">não encontrado</span>')}</div>
+      <div class="set-group" id="legacyBox"><h3>Campanário anterior</h3><div class="set-row"><div class="lbl"><span>Verificando…</span></div></div></div>
+      <div class="set-group" id="brainlabBox"><h3>Brain Lab</h3>${row("Biblioteca do Brain Lab", "Copia os documentos já processados no Brain Lab (sem reprocessar os PDFs).", `<button class="btn" id="blImport">Copiar biblioteca</button>`)}</div>`;
+    $("#blImport").onclick = async () => {
+      try { const r = await api("/api/documentos/importar-brainlab", { method: "POST" }); toast(`${r.documents} documento(s) copiados.`, "ok"); }
+      catch (e) { toast(e.message, "error"); }
+    };
+    const box = $("#legacyBox");
+    let s;
+    try { s = await api("/api/produto/legado"); } catch (e) { box.innerHTML = `<h3>Campanário anterior</h3><div class="set-row"><div class="lbl"><small>${esc(e.message)}</small></div></div>`; return; }
+    if (!s.available) { box.innerHTML = `<h3>Campanário anterior</h3>${info("Situação", "Nenhum histórico anterior encontrado nesta instalação.")}`; return; }
+    box.innerHTML = `<h3>Campanário anterior</h3>
+      ${info("Conversas encontradas", `${s.conversations} (${s.pending_conversations} ainda não trazidas)`)}
+      ${info("Memórias ativas", `${s.memories} (${s.pending_memories} ainda não trazidas)`)}
+      ${row("Trazer para o Campanário atual", "Copia conversas e memórias. O banco antigo é lido sem alterações (reversível) e a cópia pode ser repetida sem duplicar.", `<button class="btn btn--primary" id="legacyImport" ${s.pending_conversations + s.pending_memories ? "" : "disabled"}>Importar</button>`)}`;
+    $("#legacyImport").onclick = async (e) => {
+      e.currentTarget.disabled = true; e.currentTarget.innerHTML = '<span class="spinner"></span> Importando…';
+      try { const r = await api("/api/produto/legado/importar", { method: "POST" }); toast(`${r.conversations} conversa(s), ${r.messages} mensagem(ns) e ${r.memories} memória(s) importadas.`, "ok", 6000); window.Chat.loadConvs(); }
+      catch (err) { toast(err.message, "error"); }
+      secDados(body);
+    };
+  }
+
+  async function secSistema(body) {
+    const p = C.product || {};
+    const st = C.status || {};
+    body.innerHTML = `<h2>Sistema</h2><p class="muted">Informações técnicas e administração. Nada aqui é necessário no uso diário.</p>
+      <div class="set-group"><h3>Versões</h3>${info("Campanário", esc(((p.produto || {}).version || "") + " · " + ((p.produto || {}).feature || "")))}${info("Núcleo cognitivo", esc((p.nucleo || {}).versao || "") + ((p.nucleo || {}).ok ? ' <span class="badge badge--ok">ativo</span>' : ` <span class="badge badge--danger">erro</span> ${esc((p.nucleo || {}).erro || "")}`))}
+        ${info("Servidor de modelos", st.server_ok ? esc(st.server) : "não encontrado")}</div>
+      <div class="set-group" id="devBox"><h3>Celular (aplicativo Field)</h3><div class="set-row"><div class="lbl"><small>Carregando…</small></div></div></div>
+      <div class="set-group"><h3>Recursos do Campanário anterior</h3>
+        ${row("Central completa de utilidades", "Inclui Central de Cérebros e Forja de Agentes (personas, fase futura), Rotinas e o modo avançado.", `<a class="btn" href="/ferramentas" target="_blank" rel="noopener">${icon("external", "ic--sm")}Abrir</a>`)}
+        ${row("Interface anterior", "Mantida temporariamente para reversão. Não recebe novas funções.", `<a class="btn" href="/classico" target="_blank" rel="noopener">${icon("external", "ic--sm")}Abrir</a>`)}
+        ${row("Ambiente de diagnóstico do núcleo", "Interface técnica da sessão 9 (só para desenvolvimento): rode brainlab\\DIAGNOSTICO_NUCLEO.bat.", `<span class="muted small">porta 8771</span>`)}
+      </div>
+      <div class="set-group"><h3>Diagnóstico</h3><details class="adv"><summary>${icon("down", "ic--sm")}Estado bruto (JSON)</summary><pre class="diag" id="diagPre">…</pre></details></div>`;
+    Promise.all([api("/api/estado").catch((e) => ({ erro: e.message })), api("/api/app/status").catch((e) => ({ erro: e.message }))])
+      .then(([a, b]) => { $("#diagPre").textContent = JSON.stringify({ nucleo: a, plataforma: b, produto: p }, null, 2); });
+    const dev = $("#devBox");
+    try {
+      const list = await api("/api/app/devices");
+      dev.innerHTML = `<h3>Celular (aplicativo Field)</h3>
+        ${list.length ? list.map((d) => info(esc(d.name || d.id), `${esc(d.connection_state || "")} ${d.revoked_at ? '<span class="badge">revogado</span>' : `<button class="btn btn--danger btn--sm" data-revoke="${esc(d.id)}">Revogar</button>`}`)).join("") : info("Dispositivos pareados", "nenhum")}
+        ${row("Parear um celular", "Gera um código para o aplicativo Field. A conversa pelo celular ainda usa o mecanismo anterior (migração prevista no roadmap).", `<button class="btn" id="pairBtn">Gerar código</button>`)}`;
+      $$("[data-revoke]", dev).forEach((b) => (b.onclick = async () => {
+        if (!(await dialog({ title: "Revogar este dispositivo?", text: "Ele deixa de acessar o Campanário. Cópias offline já feitas no celular não são apagadas.", confirm: "Revogar", danger: true }))) return;
+        try { await api(`/api/app/devices/${b.dataset.revoke}/revoke`, { json: { confirmation: "REVOGAR" } }); toast("Dispositivo revogado.", "ok"); secSistema(body); } catch (e) { toast(e.message, "error"); }
+      }));
+      $("#pairBtn").onclick = async () => {
+        const name = await dialog({ title: "Parear celular", text: "Nome do aparelho:", input: "Meu celular", confirm: "Gerar código" });
+        if (!name) return;
+        try { const r = await api("/api/app/pairing", { json: { name, allow_chat: false } }); await dialog({ title: "Código de pareamento", text: JSON.stringify(r, null, 1), confirm: "Fechar", cancel: "OK" }); }
+        catch (e) { toast(e.message, "error"); }
+      };
+    } catch (e) { dev.innerHTML = `<h3>Celular</h3>${info("Situação", "indisponível: " + esc(e.message))}`; }
+  }
+
+  // ================================================================== inicialização
+  function init() {
+    $("#libImport").onclick = () => $("#libFileInput").click();
+    const fi = document.createElement("input");
+    fi.type = "file"; fi.multiple = true; fi.hidden = true; fi.id = "libFileInput";
+    fi.accept = ".pdf,.docx,.xlsx,.xlsm,.xls,.csv,.md,.txt,.markdown";
+    fi.onchange = async (e) => { await window.Chat.uploadFiles([...e.target.files], false); e.target.value = ""; toast("Importação iniciada.", "", 2000); setTimeout(loadLibrary, 600); };
+    document.body.appendChild(fi);
+    $("#libSavePage").onclick = savePage;
+    let qt = null;
+    $("#libSearch").addEventListener("input", (e) => { clearTimeout(qt); qt = setTimeout(() => { L.query = e.target.value.trim(); renderLibrary(); }, 150); });
+    $("#memForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const t = $("#memInput").value.trim(); if (!t) return;
+      try {
+        const r = await api("/api/memorias", { json: { text: t, kind: $("#memKind").value } });
+        $("#memInput").value = ""; loadMemory();
+        toast(r.status === "ja_existia" ? "Isso já estava guardado." : "Guardado na memória.", "ok");
+      } catch (err) { toast(err.message, "error"); }
+    };
+    let mq = null;
+    $("#memSearch").addEventListener("input", (e) => { clearTimeout(mq); mq = setTimeout(() => { M.query = e.target.value.trim(); renderMemory(); }, 150); });
+    $("#toolBack").onclick = () => { history.replaceState(null, "", "#ferramentas"); renderToolsHome(); };
+  }
+
+  window.Views = {
+    init, loadLibrary, loadMemory, renderToolsHome, openTool, loadSettings,
+    refreshLibraryIfOpen() { if ($("#shell").dataset.view === "library") loadLibrary(); },
+    leaveLibrary() { L.open = false; },
+  };
+})();

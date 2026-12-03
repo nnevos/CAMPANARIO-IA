@@ -1,10 +1,752 @@
-# DEVELOPMENT_PROGRESS — Campanário Brain Lab
+# DEVELOPMENT_PROGRESS — Campanário
 
 > Arquivo de continuidade. Nova sessão: leia **Estado atual** e **Próxima tarefa prioritária**.
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
-> Implementação anterior (R3.23, `src/campanario/`) preservada intacta como referência/legado.
+> Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
-## Estado atual (sessão 5 — 02/12/2026)
+## Sessão 11 (03/12/2026) — desenvolvimento contínuo dos quatro cérebros: etapas 1–5 concluídas
+
+Diretrizes permanentes: `CLAUDE.md` › "Desenvolvimento contínuo". Decisões: `ARCHITECTURE_REVIEW.md` §16.
+
+**Testes no marco:**
+- núcleo: 181 passaram (eram 159 antes da sessão);
+- produto: 1398 passaram, com as mesmas 25 falhas antigas de antes e nenhuma nova.
+- Validação com modelo, visão, whisper e TTS reais: **não executada** (sem GPU/Ollama no ambiente).
+
+### Próxima tarefa (retomada)
+**Execução · aprovação de ações externas.**
+- **Fluxo:** a ferramenta com efeito fora dos dados do app (abrir arquivo ou programa, comando no terminal, API
+  externa) não executa; ela registra um pedido (tabela `approvals`: ação, argumentos, motivo, conversa, estado).
+- **SSE e interface:** um evento `approval` mostra o pedido na conversa com Aprovar ou Recusar. Só a confirmação
+  real executa, e o resultado volta ao modelo como observação. Nada é afirmado sem confirmação.
+- **Registro:** todo pedido fica auditável.
+- **Depois:** tarefas agendadas e em segundo plano (fila genérica, interromper e retomar, logs) e o Auto Forge,
+  conforme o desenho do §16.
+- **Validar no uso normal (Windows):** memória, visão (ex.: `ollama pull qwen2.5vl:7b`), áudio e voz
+  (`pip install faster-whisper`), personas.
+
+### Etapas concluídas
+1. **Memória** (`campanario_nucleo/memoria.py`, no mesmo SQLite):
+   - **Tipos:** `usuario`, `fato`, `procedimento`, `episodio` e `persona`. A memória da persona fica separada e
+     nunca entra sem a persona ativa.
+   - **Duplicatas:** o mesmo texto normalizado não é gravado de novo. Memórias parecidas são devolvidas ao modelo,
+     que decide se é uma atualização.
+   - **Correção com histórico:** a versão antiga fica fora do contexto, e o histórico pode ser consultado. Apagar
+     remove de verdade, inclusive as versões anteriores.
+   - **Recuperação por contexto:** em vez de injetar a lista inteira, o prompt recebe as memórias do usuário (até 40,
+     as mais usadas) e as 8 mais relevantes para a última mensagem. A relevância vem de FTS5/BM25 e de embeddings,
+     se houver. O uso de cada memória é registrado.
+   - **Memória episódica:** índice FTS5 das mensagens; `recordar` busca memórias e conversas anteriores;
+     `ler_conversa_anterior` lê em partes.
+   - **Ferramentas novas:** `lembrar(informacao, tipo)`, `corrigir_memoria`, `esquecer_memoria`, `recordar`,
+     `ler_conversa_anterior`. Um guia no prompt orienta a aprender com correções e reutilizar procedimentos.
+   - **API:** `PUT /api/memorias/{id}` (corrigir) e `GET /api/memorias/{id}/historico`.
+   - **Tela Memória:** tipo ao guardar, filtro por tipo, busca, corrigir, histórico e apagar.
+   - **Testes:** `tests/test_memoria.py`, 8 determinísticos. O modelo real não foi testado.
+2. **Percepção** (`campanario_nucleo/percepcao.py`):
+   - **Anexos de mídia:** imagens e áudios enviados pelo clipe ou arrastados viram anexos da conversa (tabela
+     `conv_media`, arquivos em `arquivos/<conversa>/anexos/`). Não passam pela biblioteca de documentos.
+   - **`ver_imagem(imagem, pergunta)`:** usa um modelo de visão local do Ollama, detectado pela capacidade `vision`
+     que o próprio servidor informa. Pode ser o modelo principal, se ele enxerga, ou um auxiliar. O auxiliar é
+     descarregado logo após o uso (`keep_alive: 0`) para não disputar VRAM. O prompt pede que observação e inferência
+     sejam separadas, além de OCR, gráficos, diagramas e interfaces. A imagem é reduzida a no máximo 1600 px.
+   - **`transcrever_audio(audio, idioma?)`:** usa faster-whisper local (extra `voz` do pyproject), com VAD, marcas de
+     tempo e idioma. Mede também a acústica de verdade: duração, volume por segundo, silêncios e picos.
+   - **Ferramentas condicionais:** só são oferecidas quando há mídia daquele tipo na conversa. O prompt lista a mídia
+     anexada. Sem modelo de visão ou sem whisper, a ferramenta diz isso em vez de inventar.
+   - **API:** o upload em `/api/documentos?conversa=` aceita mídia; há `GET`/`DELETE /api/midia/{id}`; a conversa
+     traz `media`; `/api/estado` traz `vision_model`, `vision_models` e `stt`.
+   - **Interface:** chips com miniatura (imagem) ou onda (áudio), remoção, mídia listada no painel de contexto, e
+     Ajustes › Modelo de IA › "Visão e audição" para escolher os modelos de visão e de fala.
+   - **Testes:** `tests/test_percepcao.py`, 5 determinísticos com Ollama falso (que agora responde `/api/show`).
+     Navegador validado com o modelo falso. Visão e transcrição reais não foram testadas: o ambiente não tem
+     modelo de visão nem faster-whisper.
+   - **Limites (roadmap):** classificação de eventos sonoros (música, ruídos) exige outro modelo; vídeo, GPS e
+     sensores ainda não começaram.
+3. **Execução: gráficos e arquivos**
+   - **No sandbox:** `matplotlib.pyplot` é um import autorizado. A figura é gerada em memória, e
+     `salvar_grafico('nome.png'|.svg|.pdf)` envia os bytes ao processo pai, que grava só na pasta da conversa e só com
+     extensões permitidas.
+   - **Planilhas:** `salvar_planilha('x.xlsx', df ou {'Aba': df})` envia as tabelas em JSON (`orient=table`, que
+     preserva tipos). O pai monta o .xlsx com cabeçalho congelado e larguras de coluna. Motivo: o openpyxl usa
+     arquivos temporários, e o sandbox mantém o limite de gravação em 0.
+   - **Documentos:** `salvar_documento('x.docx'|'x.pdf', markdown)` é ferramenta e também função do sandbox.
+     Converte títulos, listas, tabelas, código, negrito/itálico e imagens de gráficos já salvos (`![](grafico.png)`)
+     com python-docx/reportlab, em `documentos_saida.py`.
+   - **Proteções novas no filho:** `savefig`/`imread`/`imsave` só aceitam buffers, nunca caminhos. `SIGXFSZ` é
+     ignorado, então gravar vira erro em vez de matar o processo.
+   - **Interface:** gráficos aparecem como figura na própria resposta, além do cartão de download.
+   - **Correção de UI:** um quadro pendente do rascunho podia repintar o cursor depois da resposta final.
+   - **Dependências:** `matplotlib` e `reportlab` entram nas obrigatórias, ambas open source e locais.
+   - **Testes:** `tests/test_execucao.py`, 4 determinísticos (gráfico, planilha, bloqueio de caminho, docx/pdf).
+     Navegador validado com o modelo falso.
+   - **Limites:**
+     - No Windows não há limite de SO para gravação; vale o mesmo risco residual que o pandas já tinha
+       (isolamento forte = container/VM).
+     - Pendentes da execução: aprovação de ações externas, tarefas agendadas e em segundo plano, e conectores de
+       sistema/apps.
+4. **Personas opcionais** (`campanario_nucleo/personas.py`):
+   - **Dados, sem código:** nome, resumo, identidade, jeito de falar e cor de acento, na tabela `personas` do mesmo
+     SQLite. Morgana e Todd são criados uma única vez como exemplos; se o usuário apagar, não voltam.
+   - **Por conversa:** coluna `conversations.persona`. Escolha pelo botão ao lado de Internet/Offline. Nova conversa
+     começa sem persona.
+   - **Prompt:** um bloco de identidade com regras fixas. Não muda fatos, cálculos, citações, ferramentas nem
+     permissões; a persona se reconhece artificial e separa opinião de fato. O restante do prompt é idêntico ao
+     neutro (há teste para isso).
+   - **Evolução:** `lembrar(tipo="persona")` guarda lembranças, gostos e opiniões da persona ativa. Elas só entram
+     no contexto com ela ativa.
+   - **Remoção:** apaga a persona e as memórias dela, e as conversas voltam ao neutro.
+   - **API:** `GET/POST/PUT/DELETE /api/personas` e `PUT /api/conversas/{id}/persona`. A resposta guarda
+     `meta.persona`.
+   - **Interface:**
+     - acento do documento por `data-accent` (paleta ciano, âmbar, rubi, violeta e verde nos tokens);
+     - rótulo "Campanário · Morgana" nas respostas;
+     - Ajustes › Personas para criar, editar e remover.
+   - **Testes:** `tests/test_personas.py`, 4 determinísticos. Navegador validado com o modelo falso. O estilo real
+     depende do modelo e não foi medido.
+   - **Pendentes:** expressividade adaptativa e uma interface para escolher a voz de cada persona. A voz por
+     persona já funciona pela API de voz.
+5. **Conversa por voz contínua** (`src/campanario/web/app/js/voz.js`, botão de onda no compositor):
+   - **Escuta contínua com VAD:** energia com piso de ruído adaptativo, início após 140 ms de fala (300 ms enquanto o
+     Campanário fala) e fim de turno após 800 ms de silêncio.
+   - **Áudio:** captura PCM com 350 ms de pré-gravação, depois WAV 16 kHz mono enviado a `POST /api/voz/transcrever`
+     do núcleo. Usa a mesma instância do faster-whisper que `transcrever_audio`, em uso serializado. O áudio é apagado
+     logo após a transcrição. O ditado do microfone também passou a usar essa rota.
+   - **Resposta falada progressiva:** frase a frase enquanto o texto chega (`Chat.S.onEvent`). Usa a TTS local do
+     produto (`/api/v1/voice/speak`), agora com voz neutra `campanario` e qualquer persona. Sem TTS local, usa só
+     vozes locais do sistema (`localService`). Markdown, código, links e citações não são lidos.
+   - **Barge-in:** falar durante a resposta para a voz e a geração e abre um novo turno.
+   - **Eco:** `echoCancellation`/`noiseSuppression` do navegador, mais limiar e início mais exigentes durante a fala.
+   - **Estados visíveis:** ouvindo, ouvindo você, entendendo, pensando, falando e pausado, com nível do microfone e
+     sigilo animado. Botões Pausar e Encerrar; Esc encerra. O estado é emitido como evento `voz:estado`.
+   - **Testes:**
+     - nucleus: 1 determinístico (rota, 415/503, áudio apagado);
+     - Chromium com microfone falso (arquivo WAV), transcrição SIMULADA e TTS simulada: VAD → WAV de 2,41 s → envio →
+       fala em 2 frases → interrupção pela fala seguinte em 9,6 s → novo turno. Sem erros no console.
+     - Reconhecimento e síntese reais não foram testados (sem faster-whisper/piper e sem modelo no ambiente).
+   - **Limites:**
+     - O VAD é por energia: ruído forte e constante pode disparar turnos. Um VAD neural (Silero via onnxruntime-web
+       empacotado) fica no roadmap.
+     - Usa `ScriptProcessorNode` (obsoleto, mas suportado); migrar para AudioWorklet.
+     - O cancelamento de eco depende do navegador e do hardware.
+
+## Estado atual (sessão 10b — 03/12/2026): reintegração, redesign UI/UX e consolidação do produto
+
+**Decisão (ARCHITECTURE_REVIEW §15):**
+- O Campanário original (`src/campanario`) volta a ser **o produto**, versão **3.0.0**.
+- A inteligência antiga da conversa foi substituída pelo **núcleo** da sessão 9 (`brainlab/campanario_nucleo`).
+- O núcleo é montado no app do produto como `APIRouter`; ele **não** foi reconstruído e o laço não mudou.
+- A interface da sessão 9 deixou de ser produto e virou diagnóstico técnico (`brainlab/DIAGNOSTICO_NUCLEO.bat`, porta
+  8771).
+- **Um só Campanário:** `START.bat` (ou `CAMPANARIO.bat` na raiz) abre `http://127.0.0.1:8770`.
+
+**Implementado:**
+- **Integração** (`src/campanario/nucleo_integracao.py`, `produto_api.py`, `main.py`):
+  - proxy preguiçoso do núcleo e dados em `brainlab/campanario_dados` (os mesmos de antes);
+  - `/api/produto` informa as versões e o estado do núcleo e da voz.
+  - **Importação do histórico anterior**: conversas e memórias ativas. O banco antigo é lido sem alteração e a
+    importação é idempotente.
+  - `/` serve a nova interface; `/classico` serve a antiga (reversão); `/ferramentas/embutido` é a central de
+    utilidades embutível.
+- **Interface nova** em `src/campanario/web/app/`:
+  - design system Dark Matter: tokens e componentes, fontes locais OFL, ícones próprios, sigilo com anéis e pulso;
+  - cinco ambientes (Conversas, Biblioteca, Memória, Ferramentas, Ajustes);
+  - painel "Nesta conversa";
+  - mapa nativo com CARTO Dark Matter;
+  - utilidades do legado embutidas;
+  - celular com barra inferior e gavetas.
+  - Detalhes, auditoria, inventário de funcionalidades e limitações: **`docs/INTERFACE_E_DESIGN_SYSTEM.md`**;
+    capturas em `docs/capturas/`.
+- **Organização das conversas** (núcleo: `db.py`, `service.py`, `web.py`):
+  - título provisório e depois **título automático em segundo plano**, em fila que espera a GPU ficar livre;
+  - o título dado pelo usuário é preservado;
+  - arquivar e restaurar; busca em títulos e conteúdo com trecho;
+  - paginação e contagem;
+  - `/api/arquivos` (arquivos gerados em todas as conversas);
+  - preferência `auto_titles`.
+- **Correção Windows:** `salvar_arquivo` grava bytes exatos (sem `\n`→`\r\n`). O teste
+  `test_arquivo_gerado_no_sandbox_e_memoria` ficou mais forte: compara os bytes do arquivo.
+- **Privacidade:** os mapas online passaram a ser opt-in. A interface não carrega nada da internet (testado).
+- **Lançador:** `python -m campanario.app.iniciar` (navegador). A janela nativa `campanario.app.desktop` continua.
+  - Guarda `__main__` obrigatória: o sandbox usa `spawn`. Achado ao testar: um script sem guarda derruba o sandbox.
+  - As dependências do produto entraram em `brainlab/pyproject.toml` (ambiente único).
+  - `UPDATE.bat` também copia `src/` e `tests/`.
+
+**Testes:**
+- **Determinísticos:**
+  - `brainlab`: **159 passaram**, com 7 novos em `tests/test_organizacao.py`;
+  - produto (`tests/`): **1 398 passaram e 25 falharam**. As 25 são exatamente as que já falhavam antes da sessão
+    (linha de base medida no início), por isso nenhuma é nova. `test_v08_platform::test_frontend_is_local_and_modular`
+    foi atualizado para `/classico`, onde a interface antiga continua.
+  - Novos: `tests/test_reintegracao.py` (6).
+- **Simulados:** a interface foi percorrida no **Chromium real** com servidor de modelo **falso**, em 1440×900,
+  1024×768 e celular 390×844. Fluxos percorridos:
+  - importação do legado;
+  - conversa com arquivo gerado;
+  - título automático;
+  - anexo com citação e trecho;
+  - cálculo;
+  - busca e arquivamento;
+  - Biblioteca, Memória, Ferramentas (calculadoras embutidas, mapa) e Ajustes;
+  - persistência após recarregar.
+  - **0 erros de console.**
+- **Modelo real: não executado** nesta sessão (sem GPU/Ollama). A qualidade dos títulos e respostas será vista no
+  uso normal.
+
+### Próxima tarefa (sessão 11)
+1. Uso normal pelo usuário no Windows com gpt-oss:20b. Observar:
+   - a qualidade dos títulos automáticos;
+   - o tempo da fila de títulos com respostas longas;
+   - a importação do histórico real.
+2. Migrar a conversa do celular (gateway/Field) para o núcleo, para ter um mecanismo só.
+3. Reescrever as utilidades embutidas com os componentes novos, se o uso mostrar atrito.
+
+## Sessão 10 — 03/12/2026: competência de pesquisa e base de conhecimento
+
+**Decisão:** a pesquisa na internet passa a ser uma **competência opcional do modelo** (ferramentas), não um fluxo
+obrigatório. O registro está em `ARCHITECTURE_REVIEW.md`, seção 14. O laço (`agent.py`) não mudou.
+
+**O que foi implementado:**
+- `campanario_nucleo/web_acesso.py`:
+  - busca sem chave e sem custo com `ddgs` (MIT, metabuscador);
+  - opcionalmente, uma instância SearXNG do próprio usuário;
+  - se a busca falhar, recorre à API pública da Wikipedia;
+  - leitura de páginas com `trafilatura` (Apache-2.0): texto principal, título, autor, data e site. PDFs públicos
+    passam pelo leitor de documentos.
+  - **Segurança:**
+    - só http(s);
+    - endereços privados, locais e de loopback são bloqueados, com verificação a cada redirecionamento;
+    - limites de 15 MB e 25 s.
+- **Ferramentas novas**, oferecidas só com a internet ligada na conversa:
+  - `pesquisar_web(consulta, quantidade)`: os resultados são pistas, não conteúdo verificado;
+  - `ler_pagina(url, inicio, atualizar)`: cabeçalho de procedência, conteúdo marcado como dado e não instrução, e
+    continuação por `inicio`.
+- **Ferramenta sempre disponível:** `guardar_conhecimento(titulo, conteudo, fontes)`.
+  - Grava uma nota na base local com as fontes e a data de acesso.
+  - As páginas citadas que foram lidas são salvas junto, como itens "página web".
+- **Base de conhecimento** (`conhecimento/store.py`):
+  - cada item tem tipo (arquivo, página web ou nota), URL de origem, data de acesso e metadados;
+  - **deduplicação:** conteúdo idêntico não entra duas vezes ("já existia"); a mesma URL ou o mesmo título de nota
+    substitui a versão anterior ("atualizado").
+  - As buscas em documentos mostram a origem de cada trecho, com URL e datas de acesso e de publicação.
+  - Funciona offline, em qualquer conversa.
+- **Cache de páginas** (3 dias) no SQLite: evita baixar de novo e permite reler offline.
+- **Instruções:** com a internet ligada, o modelo recebe orientações de pesquisa:
+  - consultar a base local primeiro;
+  - usar várias fontes independentes, preferindo primárias, oficiais e recentes;
+  - comparar datas;
+  - apontar contradições e explicar a confiabilidade;
+  - declarar a confiança;
+  - citar como links;
+  - guardar o que for útil.
+
+  Com a internet desligada, o modelo é avisado de que pode sugerir ligá-la.
+- **Proveniência pós-resposta:** links da resposta que não foram abertos nem encontrados na conversa geram um aviso
+  na interface. Esse aviso não bloqueia nada (princípio 4).
+- **Interface:**
+  - botão 🌐 por conversa. Vem desligado por padrão; o padrão é configurável.
+  - Painel **📚 Conhecimento**:
+    - abas Tudo / Arquivos / Páginas web / Notas;
+    - tipo, origem e data de cada item;
+    - "Salvar página" por URL;
+    - ver, anexar e apagar itens;
+    - editar notas.
+  - Configurações ganharam a seção "Internet (opcional)": padrão, buscador, URL do SearXNG e região.
+- **Novas dependências:** `trafilatura` e `ddgs`. Ambas são locais e sem API paga. O `UPDATE.bat` as instala.
+
+**Testes:**
+- Determinísticos/simulados: 152 no total, dos quais 9 são novos em `tests/test_pesquisa.py`. Cobrem:
+  - extração e metadados;
+  - bloqueio de SSRF e de esquemas;
+  - busca e fallback;
+  - SearXNG;
+  - fluxo completo com um modelo-pesquisador falso (busca → 2 páginas → guardar → aviso de link);
+  - reuso offline sem duplicar;
+  - atualização por título;
+  - a API (internet, notas, páginas);
+  - migração de banco antigo.
+- Interface: verificada num Chromium real com o modelo falso e páginas locais:
+  - botão 🌐;
+  - processo de pesquisa;
+  - aviso de link;
+  - painel Conhecimento;
+  - ver e editar nota;
+  - configurações.
+
+  Não houve erros de console.
+- **Não executado:**
+  - busca e leitura na internet real, porque o ambiente não tem rede pública;
+  - qualquer teste com o gpt-oss real.
+
+  A validação é o uso normal.
+
+**Riscos conhecidos:**
+- O DuckDuckGo e outros buscadores podem limitar requisições. Nesse caso, a busca recorre à Wikipedia. O SearXNG
+  próprio é a alternativa robusta.
+- Páginas que só existem via JavaScript vêm vazias ou incompletas.
+- O bloqueio de endereços privados verifica o DNS antes de conectar, então resta um risco teórico de "DNS rebinding".
+- O modelo pode citar links de memória: o sistema avisa, mas não impede.
+- O gpt-oss pode pesquisar demais ou de menos. Isso é calibrado pelas instruções, conforme o relato de uso.
+
+### Próxima tarefa (sessão 10)
+1. O usuário usa o Campanário com 🌐 ligado em perguntas reais e relata:
+   - a pergunta;
+   - o que esperava;
+   - o print do painel "Raciocínio e ferramentas".
+2. As correções vêm pelo relato, em instruções, ferramentas ou extração, sem regras por pergunta.
+3. Pendentes da sessão 9: busca semântica padrão, arquivos binários (xlsx/docx) e personalidade.
+
+## Estado anterior (sessão 9 — 03/12/2026): núcleo do Campanário implementado e utilizável
+
+**Decisão:** a arquitetura revisada foi adotada; o registro completo está em `ARCHITECTURE_REVIEW.md`, seção 13.
+- O produto passa a ser o **núcleo mínimo** `brainlab/campanario_nucleo/`, com o gpt-oss:20b como modelo inicial e
+  troca de modelo pela interface.
+- O Brain Lab (`campanario_lab/`) fica como referência e abre pelo `BRAINLAB_ANTIGO.bat`.
+- O `START.bat` agora abre o Campanário.
+
+**Base da decisão:** o piloto real da sessão 8b (detalhes na seção abaixo), em que o laço nativo e o "documentos no
+prompt" funcionaram e o arcabouço do Brain Lab atrapalhou, somado ao pedido do usuário para avançar no produto em vez
+de mais experimentos.
+
+**O que existe agora:**
+- **Laço único** (`agent.py`): tool-calling nativo e resposta em texto natural. Não tem plano, monitor nem portão.
+- **gpt-oss:**
+  - formato harmony via Ollama, com esforço de raciocínio baixo, médio ou alto;
+  - nenhuma ferramenta se chama `python` ou `browser`;
+  - o raciocínio volta ao modelo dentro do turno;
+  - a rejeição de formato ganha nova tentativa, que é contada.
+- **Outros modelos:** qualquer um do Ollama, ou servidor compatível com OpenAI (llama.cpp, LM Studio).
+- **Ferramentas:**
+  - `executar_codigo` (sandbox com variáveis persistentes por conversa);
+  - `salvar_arquivo`, `lembrar`;
+  - `buscar_documentos`, `ler_documento`, `abrir_tabela` e `listar_documentos`, oferecidas só quando há documentos.
+- **Contexto:**
+  - anexos pequenos entram inteiros;
+  - o histórico leva só as respostas finais;
+  - há resumo automático das mensagens antigas;
+  - os resultados antigos de ferramenta são encurtados dentro do turno.
+- **Continuidade:** conversas persistentes, memória e preferências pessoais.
+- **Interface:**
+  - chat com streaming do raciocínio, das ferramentas e do texto;
+  - parar e refazer;
+  - anexar ou arrastar arquivos;
+  - citações clicáveis e aviso de citação não encontrada;
+  - arquivos para baixar;
+  - painéis de documentos, memória e configurações;
+  - download de modelo;
+  - cópia da biblioteca do Brain Lab.
+
+**Testes:**
+- Determinísticos/simulados: 143/143 no total, dos quais 14 são novos em `tests/test_nucleo.py`, com servidor de
+  modelo falso.
+- Interface: verificada num Chromium real contra o servidor falso:
+  - envio;
+  - streaming;
+  - ferramenta com sandbox real;
+  - anexo;
+  - citação e trecho;
+  - painéis;
+  - conversa reaberta do banco.
+- Com modelo real: **nada executado nesta sessão**, porque o ambiente não roda o gpt-oss.
+- A validação é o uso normal no PC do usuário.
+
+**Riscos conhecidos:**
+- O gpt-oss ainda pode tentar a ferramenta embutida `python`. A nova tentativa cobre isso, e a interface mostra
+  quantas houve.
+- O resumo automático custa uma chamada a mais em conversas longas.
+- Sem modelo de embedding instalado, a busca em documentos grandes é só por palavras. Instalar um opcionalmente
+  ajuda; ele é detectado sozinho.
+
+### Próxima tarefa (sessão 9)
+1. O usuário usa o Campanário normalmente (`UPDATE.bat` e depois `START.bat`) e relata o que falhar ou incomodar.
+   Para isso, ajudam:
+   - a pergunta;
+   - o que esperava;
+   - um print do painel "Raciocínio e ferramentas".
+2. A próxima sessão corrige pelo relato:
+   - instruções, ferramentas, contexto ou interface;
+   - **nunca** com regra específica da pergunta;
+   - sem recriar camadas do Brain Lab.
+3. Depois, nesta ordem: busca semântica padrão (embedding local), geração de arquivos binários (xlsx/docx) e
+   personalidade como camada sobre o núcleo (princípio 9).
+
+## Estado anterior (sessão 8b — 02/12/2026): primeiro piloto real do experimento de viabilidade
+
+**Origem:** pasta `20261202-200943` enviada pelo usuário: gpt-oss:20b, Ollama, num_ctx 32768, 1 repetição, 4 braços,
+Windows 11, código `531fa80eaf`. A pasta `20261202-200644` (qwen3.5:9b) tem só 1 caso: foi interrompida.
+
+**Tipo de evidência:** execução **com modelo real**, uma repetição, pontuação **automática** (presença de termos e valores).
+A avaliação cega (`notas.csv`) ainda não foi preenchida. É um **piloto**, não o E1/E2 completo.
+
+**Repontuado com o kit 8b, sem rerodar e com as mesmas respostas:**
+
+| braço | geral | documentos | total | válidas | tempo médio | falhas de infra |
+|---|---|---|---|---|---|---|
+| bare | 13/14 | 1/14 | 14/28 | 14/28 | 19,1 s | 0 |
+| contexto | — | 13/14 | 13/14 | 13/14 | 7,1 s | 0 |
+| nucleo | 10/14 | 8/14 | 18/28 | **18/21** | 5,0 s | 7 (HTTP 500) |
+| brainlab | 7/14 | 1/14 | 8/28 | 6/12 | 25,1 s | 16 (formato; **braço inválido**) |
+
+**Leitura honesta:**
+- **Sem documentos, o modelo puro é forte** (13/14 no geral, inclusive 1229 primos e juros compostos). Com documentos ele
+  inventa: no `bare` acertou 1 de 14, e esse 1 foi o caso de ausência. Isso confirma C1: o problema era o arcabouço, não o
+  conhecimento do modelo.
+- **`contexto` (documentos inteiros no prompt) acertou 13 de 14 em 7 s.** As fixtures são pequenas e cabem na janela, então
+  esse braço é o teto para elas, não para o livro real (E3).
+- **`nucleo` acertou 18 de 21 execuções válidas.** As 7 falhas de infra são HTTP 500 do Ollama, todas em casos que exigiam
+  cálculo, e houve **zero** chamadas bem-sucedidas à ferramenta `python` no piloto inteiro. A causa provável (não
+  confirmada, porque o corpo do erro não foi gravado) é a colisão do nome `python` com a ferramenta nativa `python` do
+  gpt-oss, que recebe código cru, não JSON.
+- **`brainlab` não mede o gpt-oss:** o CodeAgent escreve `list_documents()` como texto e o renderizador harmony do Ollama
+  tenta interpretá-lo como chamada de ferramenta, o que dá 500. Não comparar.
+- **Erros reais de conteúdo:**
+  - `contradicao_fontes` (contexto e nucleo): deu só 420 e ignorou o conflito com 350;
+  - `nucleo/multiplos_requisitos`: respondeu "não possuo informações" sem consultar os documentos;
+  - `g_plano_estudos`: o plano usa uma tabela com "**1**" em vez de "semana 1", o que é provável falso negativo do
+    pontuador e precisa da nota humana.
+- **Mudaram na repontuação (3):** o modelo escreveu "S‑04" com hífen não separável (U+2011). Isso é falso negativo do
+  pontuador, não do modelo.
+
+**Correções do kit (infraestrutura do experimento, não do Brain Lab):**
+- A ferramenta `python` do núcleo passou a se chamar `executar_python`, para não colidir com a nativa do gpt-oss.
+- Erros HTTP agora guardam a mensagem do servidor.
+- Quando o servidor rejeita o formato da chamada de ferramenta, o núcleo tenta de novo até 2 vezes, com um aviso genérico.
+  Cada rejeição é **contada** (`format_errors`), não escondida.
+- A pontuação normaliza traços Unicode e espaços especiais na resposta. Os gabaritos não mudaram.
+- O relatório separa "total ok" de "válidas ok", conta falhas de infra (formato/outro), marca ⚡ por caso e marca o braço
+  como **incompatível** quando metade ou mais das execuções cai por formato.
+- `--repontuar PASTA` recalcula a pontuação a partir de `runs/*.json` e guarda o original em `report.orig.json`.
+- Testes:
+  - `test_viability.py` ganhou 2 testes de infraestrutura com servidor falso (500 de formato com nova tentativa;
+    traços, classificação e repontuação);
+  - total 129/129.
+- Risco registrado: renomear a ferramenta muda o braço `nucleo` entre o piloto e a próxima rodada. As duas não são
+  diretamente comparáveis no braço `nucleo`.
+
+**Não feito, de propósito:** não mexi no prompt do núcleo por causa de `multiplos_requisitos`. Um caso só é pouca evidência
+e correr atrás dele seria sobreajuste. Fica para a análise do E1/E2 completo.
+
+### Próxima tarefa prioritária (sessão 8b)
+1. Atualizar e rerodar o gpt-oss **sem o braço brainlab**:
+   ```bash
+   VIABILIDADE.bat gpt-oss:20b bare,contexto,nucleo
+   ```
+   Confira no relatório "rejeições de formato" e "erros infra".
+2. Rodar o qwen3.5:9b **completo**, com os 4 braços (o piloto foi interrompido no 1º caso):
+   ```bash
+   VIABILIDADE.bat qwen3.5:9b
+   ```
+3. Preencher `notas.csv` nas duas pastas e enviá-las em ZIP.
+4. Depois disso seguem o E2 com um MoE maior e o E3 com o livro real, como na sessão 8.
+
+## Estado anterior (sessão 8 — 02/12/2026): reavaliação estrutural
+
+**Leia `ARCHITECTURE_REVIEW.md` antes de qualquer trabalho.** O projeto está num **ponto de decisão**. Até o experimento de
+viabilidade rodar com modelos reais, não se acrescentam mecanismos ao Brain Lab.
+
+**Diagnóstico (resumo; detalhes e evidências na revisão):**
+- Reprocessei os registros reais. Na execução `155253` (código S6), **11 de 14 respostas tinham o conteúdo correto, mas só 2
+  foram aprovadas**: 8 respostas corretas foram rejeitadas pela nossa própria verificação. Na `143447` (S5): 11 de 12
+  corretas, 6 aprovadas. O "ok" do benchmark exige passar na nossa verificação, então mede o arcabouço, não a inteligência.
+- Custo por pergunta: cerca de 8 a 10 chamadas, cerca de 56 mil tokens de entrada e 37 a 48 s, até para um fato de tabela.
+- Causas fundamentais:
+  - **C1:** o sistema foi construído como leitor de documentos, não como generalista ("conhecimento próprio não é fonte";
+    28 de 28 casos documentais).
+  - **C2:** verificação como portão dentro do laço, com autoanotação epistêmica feita pelo modelo.
+  - **C3:** a resposta final é um dict Python escrito em código (CodeAgent).
+  - **C4:** só um modelo de 9B foi medido.
+  - **C5:** a metodologia não tem linha de base e pontua a própria verificação.
+  - **C6:** camadas compensatórias.
+  - **C7:** janela de 16k.
+- Também revi as minhas decisões das sessões 1 a 7 (seção 4 da revisão). O CodeAgent, o portão de verificação, o
+  `plan_task` e o monitor foram decisões erradas ou mal posicionadas. Ingestão, busca, sandbox, interface e registro
+  estão certos e serão reaproveitados.
+
+**Recomendação (condicionada ao experimento):**
+- núcleo mínimo de **tool-calling nativo**, com resposta em texto natural e poucas ferramentas gerais (python no sandbox,
+  conhecimento, arquivos);
+- **verificação posterior e não bloqueante** (proveniência, origem dos números, crítico opcional);
+- modelo escolhido por medição: provavelmente um MoE de cerca de 30B com experts na CPU, ou gpt-oss-20b;
+- memória e personas como camadas sobre o núcleo.
+
+**Entregue nesta sessão:**
+- `ARCHITECTURE_REVIEW.md`;
+- o kit de experimento `brainlab/viability/` com `brainlab/VIABILIDADE.bat`:
+  - braços `bare`, `contexto`, `nucleo` e `brainlab`;
+  - 30 casos: 16 gerais novos, com gabarito conferido por cálculo, e 14 documentais com gabaritos herdados e inalterados;
+  - avaliação cega humana (`notas.csv` → `--consolidar`);
+  - backends Ollama e compatível com OpenAI (llama.cpp/LM Studio);
+  - `--docs-dir` e `--cases` para o livro real (modelo em `viability/casos_livro_real.template.json`).
+- Nenhum código do Brain Lab foi alterado.
+
+**Por nível de teste:**
+- `tests/test_viability.py` (4 testes) valida **só a infraestrutura** do kit, com servidor de modelo **falso**: laço,
+  sandbox real, ferramentas, pontuação, relatórios, avaliação cega e backend OpenAI.
+- Nenhuma conclusão sobre inteligência foi tirada deles.
+- Total: 127/127.
+- Com modelo real: nada executado nesta sessão (o ambiente não roda modelos).
+
+### Próxima tarefa prioritária (sessão 8)
+No Windows, depois de atualizar:
+1. **E1:** rodar `VIABILIDADE.bat qwen3.5:9b`, com os quatro braços (cerca de 1 h).
+2. **E2:** repetir com 2 ou 3 modelos maiores já baixados, nos braços `bare,contexto,nucleo` (candidatos e cuidados na
+   seção 5.3 da revisão; confira as tags em ollama.com antes de baixar):
+   ```bash
+   VIABILIDADE.bat modeloA,modeloB bare,contexto,nucleo
+   ```
+3. **E3:** com o livro real, escrever `casos_livro_real.json` a partir do modelo e rodar com `--docs-dir`.
+4. Preencher `notas.csv` (avaliação cega) e rodar `--consolidar`.
+5. Enviar as pastas de `lab_data\viabilidade\`.
+
+A sessão seguinte **decide pela árvore da seção 10 da revisão**: reconstruir o núcleo sobre o laço nativo, ou manter o
+atual, ou concluir que o gargalo é o modelo.
+
+## Estado anterior (sessão 7b — 02/12/2026): primeiro experimento real de fluxo
+
+**Entrada:** terminal de `EXPERIMENTO_FLUXO.bat` com **modelo real** (qwen3.5:9b, Ollama, Windows), 2 repetições,
+sem crítico, código `d400f8b23c` (sessão 7). Só chegou a suíte **controlada**: a suíte geral ainda estava rodando
+quando o terminal foi colado (parou em `[3/56]`). Conversas do chat: ainda não recebidas.
+
+| Variante | Aprovados | Pontuação média | Verificadas | Com plano | Tempo médio |
+|---|---|---|---|---|---|
+| completo (plano, requisitos, seções) | 15/28 | 0,82 | 82% | 4% | 40,3 s |
+| simples (sem acompanhamento) | 14/28 | 0,80 | 89% | 0% | 34,8 s |
+
+Antes (sessão 6, mesmo modelo, gabaritos iguais): 8/28, pontuação 0,74, 32% verificadas, 55,8 s.
+
+**Leitura honesta:**
+- A melhora de 8/28 para cerca de 15/28 veio da correção dos falsos negativos e dos contratos (sessão 7). Não veio de mais
+  inteligência. Com 14 casos × 2 repetições, a diferença de 1 caso entre as variantes **não é significativa**.
+- O modelo planejou em 4% das execuções da variante completa. **O experimento quase não testou o mecanismo de
+  planejamento**: na prática, as duas variantes rodaram quase o mesmo fluxo (a simples tem instruções menores e foi
+  cerca de 14% mais rápida). Não dá para concluir, com estes dados, que o acompanhamento ajuda ou atrapalha. Para tarefas
+  de uma pergunta, a variante simples basta.
+- **Verificada ≠ correta:** houve respostas verificadas e erradas, e respostas certas rejeitadas. Exemplos:
+  - `calculo_filtrado` na repetição 2 com valor errado;
+  - `contradicao` respondida só com 420;
+  - `comparacao_abrangente` só com o vencedor;
+  - `ausencia_real` respondida com uma presunção.
+  Sem crítico, isso passa como "ok" mecânico, e o rótulo de verificação já declara isso.
+
+### Causas confirmadas no terminal (rejeições de conteúdo correto) → corrigidas (determinístico)
+| Rejeição registrada | Causa | Correção (genérica; sem afrouxar a checagem de valores) |
+|---|---|---|
+| "fato documentado exige sources e quote literal" com fonte = tabela | o modelo cita a tabela sem quote nem linha | a linha é **localizada pelo conteúdo**: uma célula de texto única na coluna nomeia o item, todas as células nomeadas apontam para a mesma linha e todo token com dígitos da afirmação está nela. Aceita com alerta. Ambíguo ou valor de outra linha continua bloqueado |
+| "a referencia t2:r5 aponta para linha inexistente"; t2:r3 usado para o índice 2 | contagem de linhas a partir de 1 | a mesma localização corrige a referência ("corrigida para t2:r2"), com alerta. Instruções e descrição de `load_table` dizem "índice a partir de 0" |
+| "a quote 'Arco longo   1d8+2   Longo   1.0   45' nao aparece" | linha copiada do `print(df)`: colunas separadas por espaços, número convertido ("1.0" × "1,0"), índice no início | `_cells_match` separa colunas por 2+ espaços, compara números pelo valor e ignora o índice inicial. "5.5" na linha do Arco continua rejeitado |
+| "fontes ['d1:t2:r3'] nao foram lidas" | id com prefixo do documento | `canon_source` corrige só a forma (`d1:t2` → `t2`, `T2` → `t2`); um id nunca lido continua não lido |
+| "a quote '[tabela t2: ... \| colunas [...]' nao aparece" | o registro guardava o trecho original, mas o modelo **viu** o resumo | o resumo mostrado também fica no registro. Uma quote encontrada literalmente em outra evidência lida é aceita, com a fonte corrigida e um alerta |
+| `final_answer` com repr de dict do Python | contrato | `ast.literal_eval` depois do JSON (só a forma) |
+
+Ainda frequentes e **não** corrigidos por regra (exigem modelo, instruções ou crítico):
+- `final_answer("texto")`;
+- `web_search` inventado (a dica fez o modelo se recuperar);
+- `import numpy`/`sklearn`;
+- desistências ("não há informação");
+- respostas incompletas classificadas como ok sem crítico.
+
+### Por nível de teste
+- **Determinístico:** `tests/test_session7b.py` (7 testes), que reproduzem as rejeições reais acima. Inclui uma
+  tabela de outro domínio (vendas) e salvaguardas para ambiguidade, valor de outra linha e linha inexistente.
+- **Total:** 123/123.
+- **Com modelo real:** apenas a medição acima, **anterior** a estas correções. O efeito delas ainda não foi medido.
+
+### Próxima tarefa prioritária (7b)
+1. Atualizar e rodar de novo `EXPERIMENTO_FLUXO.bat qwen3.5:9b 2`, deixando a suíte **geral** terminar.
+2. Rodar também com crítico: `EXPERIMENTO_FLUXO.bat qwen3.5:9b 1 qwen3.5:9b`. É o que mede "verificada ≠ correta".
+3. Enviar o ZIP da avaliação e o **"Exportar diagnóstico completo"** (conversas do chat).
+4. Decisão de arquitetura só depois da suíte geral. Ela tem tarefas de várias partes, onde o plano pode fazer
+   diferença. Se o plano continuar abaixo de 20% de uso nessas tarefas, a recomendação é tirar o acompanhamento
+   das instruções padrão e deixá-lo como ferramenta opcional.
+
+## Estado anterior (sessão 7 — 02/12/2026): estabilização do núcleo
+
+Entradas: o terminal de `COMPARAR_MODELOS.bat` (qwen3.5:9b, 2 repetições; controlada 8/28, pontuação média 0,74,
+32% verificadas, 75% com plano, 55,8 s), o ZIP `avaliacao_20261202-155253` (14 execuções, 1 repetição; 2/14) e as
+transcrições coladas do chat. **Os números da sessão 6 não são comparáveis com os anteriores** (gabaritos mais
+exigentes) nem com os próximos (correção dos falsos negativos abaixo).
+
+**Versão:** o commit `c0fcdf5` continuou aparecendo porque a pasta é um clone git e a atualização foi feita pelo ZIP
+(o `UPDATE.bat` copia os arquivos, mas o HEAD continua no commit antigo). As execuções usaram o código da sessão 6:
+os registros têm `plan`, `delivery` e status `partial`, que só existem a partir de `eb351d9`. Correção:
+`shared/version.py` grava em cada registro, relatório e diagnóstico (e mostra na interface) o rótulo da entrega e
+uma **impressão digital do código carregado** (`code_hash`, sha1 dos .py/.html/.json, igual em CRLF e LF), além
+do commit git e se há alterações locais.
+
+**O ZIP enviado é o da avaliação, não o "Exportar diagnóstico":** as conversas livres não estavam nele (os registros
+do chat ficam em `lab_data/runs`). O diagnóstico agora inclui até 300 conversas e um `conversas.md` legível.
+
+### Causas confirmadas (registros e terminal da sessão 6)
+| Falha | Evidência | Causa | Correção |
+|---|---|---|---|
+| "C1 u; C2 s; C3 a..." | `plan_task(..., constraints="usar apenas informacoes do documento...")` no código do modelo | `TaskTracker.plan` iterava a **string** caractere a caractere (o mesmo com `assumptions`) | `as_text_list`: string → 1 item por linha; lista aninhada, dict e JSON em texto normalizados; prefixo "R1:" removido; itens de 1 caractere e duplicatas descartados; status com sinônimos. Planos corrompidos antigos são limpos ao continuar |
+| Bloqueio por restrições "sem declaração" em cerca de 12 das 28 execuções | mensagens "requisitos do seu plano sem entrega: C1 (U), C2 (s)..." | o item acima + restrições tratadas como entregáveis | restrição não é entregável: só reprova quando declarada como **não atendida**; sem marcação = "não confirmada" (informativo) |
+| "Arco longo, 1,0 kg" e "52.5 moedas" reprovados como parciais | "a resposta omite valores...: R2: [5.5]" (peso da Besta, usado só na comparação) | a completude exigia no texto **todo número das afirmações** ligadas ao requisito | checagem removida. Fundamentação ≠ entrega. Ficou só um **alerta** quando um requisito dado como entregue não tem nenhum dos seus valores no texto. Pedido de comparação completa ou de cálculo é requisito explícito |
+| Citações de tabela rejeitadas (cerca de 8 execuções) | quote = várias linhas da tabela, ou o cabeçalho, ou o resumo "[tabela t1 \| colunas [...]]" | aceitava-se só UMA linha | várias linhas aceitas se cada linha corresponde a uma linha da tabela (o cabeçalho conta); **referência estruturada** `sources: ["t2:r3"]` (linha do DataFrame), sem quote, com os números da afirmação conferidos nessa linha; linhas misturadas continuam rejeitadas |
+| `'140' - '130'`, `sum(['45'])`, "1,0" | erros TypeError no terminal | células como texto | `load_table` devolve colunas inteiramente numéricas já como número (o texto original continua no registro e é o que se cita); `to_number()` e `numeric_columns()` no sandbox; colunas mistas e ambíguas ("1.234") não são adivinhadas |
+| `exp = ...` → "would erase the existing tool" | terminal | o interpretador reserva atalhos matemáticos (exp, log, sqrt...) | os atalhos foram retirados (continuam em `import math`); dica "renomeie" para os builtins |
+| `import numpy`, `visit_webpage(...)`, `resultado.get` em lista | terminal | ergonomia | mensagens de recuperação acionáveis (imports permitidos e alternativas, ferramentas existentes, "a ferramenta devolveu LISTA"). **numpy não foi liberado**: tem leitura e escrita de arquivo próprias, fora do bloqueio do sandbox |
+| `final_answer("Besta pesada")`, sources em string, coverage como dict | terminal | contrato rígido | `normalize_answer` corrige só a **forma** (JSON em texto, listas, ints, status); o conteúdo passa por todas as verificações; erro com exemplo mínimo |
+| Plano no passo 3 a 6 ("Especialista NEX 50%" planejou no passo 6) | linha do tempo colada | lembrete fixo no passo 2 obrigava plano até em pergunta de um fato | plano **proporcional**: um fato vai direto; várias partes → `plan_task` no PRIMEIRO bloco, junto da primeira ferramenta; lembrete só no passo 4. Requisito silencioso é cobrado **uma vez** e depois vira alerta |
+| Continuação repetiu a resposta (Bazuca, 106,5 s) | "Pendente: C1 U; C2 s; ..." | as únicas "pendências" eram as restrições corrompidas | a continuação lista **pendências reais** (requisitos abertos, restrições não atendidas, problemas da entrega), as afirmações já verificadas para reaproveitar e pede a resposta completa |
+
+### Hipóteses (não confirmadas; exigem modelo real)
+- A ficha de Ocultista genérica (176,7 s) e o cálculo da Bazuca não apresentado: sem o registro completo, a causa
+  provável é o mesmo plano corrompido (o requisito real ficou escondido entre as restrições). Pode também ser
+  limite do modelo para entregáveis longos. Os registros do chat são necessários (agora vêm no diagnóstico).
+- Criatura diferente em cada sessão: a conclusão comparativa recebia status "ok" com verificação apenas mecânica
+  (cada característica citada estava correta, mas ninguém avaliava a comparação). Agora o nível de verificação
+  aparece na resposta ("mecânica, sem crítico: a conclusão não foi avaliada"), as instruções exigem critério,
+  candidatas e exclusões, e o crítico avalia conclusões comparativas explicitamente. A estabilidade não foi medida.
+
+### Avaliação da arquitetura (análise, sem experimento real ainda)
+- Prompt do primeiro passo: cerca de 5.000 tokens (medido: 5.017 no caso do Especialista). As instruções do
+  Campanário eram cerca de 1.750 tokens e agora são cerca de 1.000 (‑42%), sem remover regras de verificação.
+- Nos registros da sessão 6, a maior parte das reprovações veio de **defeitos do nosso contrato** (restrições
+  corrompidas, completude por números, citação de tabela, tipos), não de raciocínio errado do modelo: em vários
+  casos o conteúdo estava certo e foi reprovado. Isso ainda não prova que o 9B dá conta de todos os mecanismos.
+- Mecanismos tornados determinísticos ou mais simples: conversão numérica, normalização de contratos, pendências da
+  continuação, referência de linha de tabela, plano opcional para pergunta simples.
+- **Experimento controlado preparado** (não executado): `EXPERIMENTO_FLUXO.bat` /
+  `run_eval.py --variants completo,simples`. Mesmo modelo, mesmas ferramentas e verificação; a variante simples não
+  tem plano, requisitos nem seções. É o que vai dizer, com dados, se os mecanismos de acompanhamento ajudam ou
+  sobrecarregam o 9B. Nenhuma arquitetura nova foi adotada.
+- Continuação autônoma: `BRAINLAB_AUTO_CONTINUE=1` (padrão). Uma rodada extra só quando a resposta ficou parcial,
+  com requisito aberto e ao menos um entregue; só é aceita se melhorar. Não há ciclo.
+
+### O que foi feito, por nível de teste
+| Item | Nível |
+|---|---|
+| Normalização de planos, listas, status, final_answer; completude; restrições; evidência tabular | determinístico |
+| Executor: `exp`, auxiliares numéricos, dicas (numpy, ferramenta inexistente, lista, texto) | determinístico (processo-filho real) |
+| Continuação autônoma (melhora aceita; sem melhora mantém a anterior, uma tentativa só) | **simulado** |
+| Versão, diagnóstico com `conversas.md`, variantes do benchmark | determinístico + simulado |
+| Inteligência com modelo real | **não executado** |
+
+Testes (fim da sessão 7): **116/116** (Linux, sem Docling, sem Ollama). Três testes antigos tiveram assertivas ajustadas a contratos
+alterados de propósito: mensagem da citação tabular, requisitos de 1 caractere ("a", "b" → "parte a") e "correta
+porém incompleta" (agora alerta sem crítico e parcial com o crítico). Nenhum teste foi removido.
+
+### Próxima tarefa prioritária
+No Windows: atualizar (pull no GitHub Desktop **ou** ZIP; a interface mostra a versão e o código). Depois:
+1. `EXPERIMENTO_FLUXO.bat qwen3.5:9b 2` (completo × simples, suítes controlada e geral); se possível, uma rodada
+   com crítico (`EXPERIMENTO_FLUXO.bat qwen3.5:9b 1 qwen3.5:9b`).
+2. Refazer no chat: ficha de Ocultista, arma de maior dano médio com cálculo, criatura mais poderosa, Especialista
+   NEX 50%.
+3. Enviar **"Exportar diagnóstico completo"** (tem as conversas) e os ZIPs das avaliações.
+A próxima sessão decide, pelos números do experimento, se simplifica o fluxo (menos mecanismos para o modelo) ou
+mantém o acompanhamento.
+
+### Limitações (sessão 7)
+- Sem crítico, conclusões comparativas e subjetivas são verificadas só mecanicamente (agora declarado na resposta).
+- A conversão automática não trata colunas com moeda, unidade ou ausentes; isso fica com `to_number`, de propósito.
+- Subtarefas com contexto próprio continuam ⏳: os registros não mostraram janela cheia (pico de 13,3k de 16k, sem
+  truncamento), então não há evidência de que sejam necessárias agora.
+
+## Estado anterior (sessão 6 — 02/12/2026)
+
+Entrada: `avaliacao_20261202-143447.zip`, com benchmark controlado real (12 casos, 6/12, 67% verificadas, 47,9 s,
+8,8 passos, pico de 11.610 tokens, nenhum truncamento, 6 respostas sintetizadas pelo motor), e as transcrições de
+cinco conversas livres coladas pelo usuário (criatura mais poderosa: não verificada, 112,7 s, 60 chamadas e 65
+compactações; ficha de Combatente: genérica, não verificada).
+
+**Versão:** o `status.json` registra o commit `c0fcdf5`, que **não existe no repositório remoto** (a entrega da
+sessão 5 foi `e54633b`). Os campos `config`, `packages`, `repeat` e `exploratory` do `status.json` só existem a partir
+de `e54633b`. Conclusão provável: um commit local por cima de `e54633b` (por exemplo, feito pelo GitHub Desktop ou por
+um merge local). Para confirmar no Windows: `git log -3 --oneline`.
+
+**Limite do diagnóstico:** o ZIP contém apenas as 12 execuções do benchmark. As conversas livres (criatura, ficha,
+Ocultista) **não estão no ZIP**. As causas desses casos abaixo são **inferidas** do mecanismo e das transcrições, não
+lidas nos registros.
+
+### Causas confirmadas (lidas nos registros reais)
+| Sintoma | Evidência | Causa | Correção |
+|---|---|---|---|
+| "Arco longo" sem o peso aprovado; estimativa sem riscos aprovada; Cartógrafo "aprovado" falando de salário; contradição com "420" | os termos esperados estavam só nas **afirmações**, não na resposta | o benchmark pontuava `res.text` (resposta + afirmações + lacunas): **palavra presente ≠ entrega** | pontuação sobre a **resposta entregue** (`answer_text`), por **requisito** independente, valores esperados com tolerância e afirmações contraditórias (`must_not_include`) |
+| Cartógrafo: 13 passos procurando salário | passo 1 interpretou "recebe" como salário; a tabela t1 tinha a coluna "Capacidades recebidas" e a interpretação nunca foi revista | **compreensão do pedido** não explícita nem revisável | `plan_task` (objetivo, entregável, requisitos, restrições, premissas) e instrução de interpretar palavras no sentido das fontes e revisar o plano |
+| `entidade_fora_do_intervalo`: 34 chamadas a `outline` com 0 resultados | `outline(query)` comparava só títulos de seção; pdfplumber não gera seções | ferramenta | `outline` também busca no **conteúdo** dos trechos e nos títulos das tabelas; trechos sem seção são agrupados por página |
+| `superlativo`: "defesa" não achava "Capítulo 4 - Equipamentos"; "documentos vazios" | `read_page` devolvia `[]` em md/docx (sem páginas) | ferramenta | `read_page` em documento sem páginas devolve os primeiros trechos; descrição atualizada |
+| Erros com `row[0]` e citações de várias linhas (Windows/Docling) | cabeçalho da tabela virou linha de dados (colunas '0','1') | extração | `promote_header`: primeira linha completa e textual vira cabeçalho (inclusive em tabelas já importadas) |
+| Agregação "Leste" correta bloqueada | "2025" (da pergunta e do nome do arquivo) tratado como número calculado não impresso | verificação rígida demais | números da pergunta e dos metadados são contexto aceito; autorreferência de `basis` e fonte não lida em `unknown`/`hypothesis` viram **alerta** |
+| `contradicao`: "não tenho acesso à data atual" | o crítico marcou unsupported e o status ficou ok | faltava a data; o crítico não afetava o status | a data de hoje vai na tarefa; o veredito do crítico passa a entrar na avaliação da entrega (status `partial`) |
+| Prorrogação de passos sem progresso real | o monitor contava qualquer id de trecho novo como progresso | progresso medido por evidência, não pela tarefa | progresso por **requisito** (assinatura do plano); evidência nova sem avanço não prorroga. Isso explica o caso da criatura (60 chamadas), mas aquele registro não estava no ZIP |
+
+Também observados: `ambigua_criterio` sem critério declarado e `ausencia_real` com presunção rotulada `inferred`. Ambos ficam
+cobertos pela instrução de comparação (critério, candidatos, mesmos dados) e pela avaliação da entrega. Não foram
+criadas regras específicas.
+
+### Hipóteses NÃO confirmadas (exigem modelo real)
+- Que o modelo local chame `plan_task`, `mark_requirement` e `coverage` com regularidade (o monitor lembra no passo 2).
+- Que o progresso por requisito evite os 60 passos da criatura e produza um critério estável entre execuções.
+- Ficha de Combatente genérica e progressão extra do Ocultista: sem registro, causa não confirmada (hipótese:
+  entregável não explicitado e afirmação sem suporte na resposta, ambos agora tratados pela entrega por seções e pela
+  checagem de números da resposta).
+
+### Limites de geração investigados (por leitura de código e configuração)
+| Camada | Limite real |
+|---|---|
+| Ollama (geração) | sem `num_predict`; a saída é limitada pelo que sobra da janela: o prompt é ajustado a (janela − 2048) × 0,92, então sobram cerca de 3 mil tokens com prompt de 13 mil |
+| Executor | `max_output_chars=4000` vale só para **observações** de código, não para a resposta final |
+| Filho do sandbox | `repr` limitado a 20.000 apenas para objetos não JSON |
+| Backend/render | sem corte |
+| Frontend | sem corte da resposta (só prévias de `model_output` com 1.500) |
+
+Conclusão: entregáveis longos não cabem numa única geração com janela de 16k. Por isso foi criada a **geração por
+seções** (`write_section`), guardada fora do contexto e anexada à resposta. Não se aplica um limite uniforme de
+tamanho.
+
+### Sessão 6 — alterações
+- `cognition/task.py` (novo): `TaskTracker` (plano, requisitos e restrições com estado, premissas, porte do
+  entregável, seções, revisões), `budget_for` (orçamento de passos derivado do plano do modelo) e as ferramentas
+  `plan_task`, `mark_requirement` e `write_section` (`Risk.COMPUTE`).
+- `monitor.py`: progresso por requisito; orçamento recalculado quando o plano aparece; notas para plano ausente,
+  requisito parado (lista os pendentes e sugere rever a interpretação) e lote de chamadas sem evidência nova;
+  finalização `no_requirement_progress`; o plano abre a memória de trabalho.
+- `answer.py`: `coverage` no `final_answer`; requisito pendente sem entrega nem declaração bloqueia; `review_delivery`
+  com as dimensões fundamentação, matemática, completude, restrições e incerteza; número na resposta sem suporte →
+  parcial; valores omitidos → parcial.
+- Status novo **`partial`**: verificado, mas incompleto ou com alerta de entrega (não é recusa).
+- `critic.py`: recebe pedido, requisitos e resposta entregue; devolve um veredito da entrega (`complete`, `partial`
+  ou `off_target`).
+- `brain.py`: instruções "ENTENDA O PEDIDO", comparação (critério, candidatos, mesmos dados, contagens), "RESPOSTA E
+  TAMANHO"; data de hoje na tarefa; **continuação controlada** (`resume_from`: retoma plano, seções e evidências sem
+  duplicar).
+- `ingest.py` / `store.py` / `tools.py`: `promote_header`, `outline` por conteúdo, `read_page` sem páginas.
+- Web: botão **"continuar o que falta"** com a lista de pendências; pílula "parcial"; pontuação no benchmark.
+- `evaluation.py`: pontuação por requisito sobre a resposta entregue, `expected_values`, `must_not_include` como
+  contradição, `score` fracionário, taxa de parciais e de planos. `diagnostics.py`: etapa `completude`.
+- Casos: controlada com 14 casos (`multiplos_requisitos`, `comparacao_abrangente`; requisitos adicionados a
+  `planejamento_risco`, `calculo_filtrado` e `conversao_valores`); geral com 14 casos (`multiplos_requisitos_geral`,
+  `comparacao_completa_sensores`, `entregavel_extenso`). **Gabaritos só ficaram mais exigentes** (requisitos a mais),
+  nunca mais fáceis. Os resultados da sessão 5 não são diretamente comparáveis.
+
+### O que foi feito, por nível de teste
+| Item | Nível |
+|---|---|
+| Rastreador, orçamento, monitor por requisito, avaliação da entrega, pontuação | determinístico |
+| Laço completo com plano e seções, parcial → continuação sem duplicação | **simulado** (`ScriptedModel`) |
+| Interface: parcial → "continuar o que falta" → verificada | Chromium com motor roteirizado (simulado) |
+| `outline` por conteúdo, `read_page` sem páginas, promoção de cabeçalho | determinístico (fixtures geradas) |
+| Inteligência com modelo real | **não executado**: nada desta sessão está validado com modelo real |
+
+Testes: **88/88** aprovados (Linux, sem Docling, sem Ollama).
+
+### Próxima tarefa prioritária
+No Windows: `UPDATE.bat` → testes ok → `COMPARAR_MODELOS.bat <modelo> 2` com o crítico ligado (suítes controlada e
+geral) → refazer as seis perguntas do chat (identificação, classes, Ocultista NEX 20%, criatura mais poderosa, ficha
+de Combatente, Cartógrafo) → testar "continuar o que falta" numa resposta parcial → **Exportar diagnóstico** (ZIP com
+as execuções do chat) e enviar. A próxima sessão confere se o modelo planeja de fato e se o progresso por requisito
+contém o número de passos.
+
+### Limitações (sessão 6)
+- O plano depende do modelo. Sem `plan_task`, o sistema funciona como na sessão 5, com uma nota do monitor e um alerta
+  de planejamento no diagnóstico.
+- A checagem de números da resposta é mecânica: ignora inteiros de 0 a 10 e não entende unidades.
+- O veredito de entrega do crítico depende de um segundo modelo e custa uma chamada.
+- Subtarefas com contexto próprio continuam ⏳.
+- Busca na web: apenas preparada no desenho (ARCHITECTURE §4b), **não implementada**.
+
+## Estado anterior (sessão 5 — 02/12/2026)
 
 Entrada: avaliação real no Windows (`avaliacao_20261202-133512`: qwen3.5:9b, num_ctx 16384, Docling 2.156,
 "ORDEM PARANORMAL LIVRO DE REGRAS.pdf" com 330 páginas, 5.908 trechos e 32 tabelas), seis conversas livres e o log do

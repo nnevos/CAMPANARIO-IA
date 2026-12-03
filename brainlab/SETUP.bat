@@ -52,7 +52,7 @@ if errorlevel 1 (
   ollama list
   echo.
   echo Voce pode usar os modelos ja instalados. Instalar outro e opcional
-  echo ^(tambem e possivel pela interface web^). Exemplos: qwen3:14b  qwen3:8b  qwen2.5-coder:14b
+  echo ^(tambem e possivel pela interface web^). Recomendado: gpt-oss:20b  (outros: qwen3:14b  qwen3:8b)
   set "MODEL="
   set /p "MODEL=Nome do modelo para instalar agora (Enter para pular): "
   call :pull

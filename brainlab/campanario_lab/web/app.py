@@ -41,6 +41,7 @@ class AskIn(BaseModel):
     model: str | None = None
     critic: str | None = None
     sources: list[int] | None = None
+    resume: str | None = None            # nome do registro (runs/*.json) de uma resposta parcial a continuar
 
 
 class EvalIn(BaseModel):
@@ -81,15 +82,18 @@ class Job:
                 "elapsed": round((self.finished or time.time()) - self.started, 1)}
 
 
-def ask_with_cancel(brain: Any, question: str, sources, on_event, cancel):
-    """Chama brain.ask repassando o cancelamento quando o cerebro (ou um substituto injetado) o aceita."""
+def ask_with_cancel(brain: Any, question: str, sources, on_event, cancel, resume_from: str | None = None):
+    """Chama brain.ask repassando o cancelamento (e a continuacao) quando o cerebro, ou um substituto, os aceita."""
     try:
-        accepts = "cancel" in inspect.signature(brain.ask).parameters
+        params = inspect.signature(brain.ask).parameters
     except (TypeError, ValueError):
-        accepts = False
-    if accepts:
-        return brain.ask(question, sources, on_event, cancel=cancel)
-    return brain.ask(question, sources, on_event)
+        params = {}
+    kw = {}
+    if "cancel" in params:
+        kw["cancel"] = cancel
+    if resume_from and "resume_from" in params:
+        kw["resume_from"] = resume_from
+    return brain.ask(question, sources, on_event, **kw)
 
 
 def _short(v: Any, n: int = 160) -> Any:
@@ -338,6 +342,11 @@ def create_app(cfg: LabConfig | None = None, brain_factory: Callable[..., Any] |
 
     @app.post("/api/ask")
     def ask(body: AskIn):
+        resume_path = None
+        if body.resume:
+            resume_path = str(find_run(body.resume))     # valida o nome (sem caminhos arbitrarios)
+            prev = json.loads(Path(resume_path).read_text(encoding="utf-8"))
+            body.question = body.question.strip() or prev.get("question", "")
         if not body.question.strip():
             raise HTTPException(400, "pergunta vazia")
         active = store.active_imports()
@@ -362,12 +371,12 @@ def create_app(cfg: LabConfig | None = None, brain_factory: Callable[..., Any] |
                         for k, v in ev.data.items()}
                 job.emit(ev.kind, data)
             res = ask_with_cancel(brain, body.question, set(body.sources) if body.sources else None, relay,
-                                  job.cancel)
+                                  job.cancel, resume_path)
             out = res.to_dict()
             if res.run_file:
                 out["diagnosis"] = diagnose(json.loads(Path(res.run_file).read_text(encoding="utf-8")))
             return out
-        return start("ask", work, title=body.question[:80])
+        return start("ask", work, title=("continuação: " if resume_path else "") + body.question[:80])
 
     @app.post("/api/eval")
     def run_eval(body: EvalIn):
@@ -525,8 +534,10 @@ def create_app(cfg: LabConfig | None = None, brain_factory: Callable[..., Any] |
         summary = []
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr("ambiente.json", json.dumps(env_snapshot(), ensure_ascii=False, indent=2, default=str))
+            convs = []
             if cfg.runs_dir.exists():
-                for f in sorted(cfg.runs_dir.glob("*.json"))[-100:]:
+                # sessao 7: TODAS as conversas livres recentes (antes: 100), com registro completo e um indice legivel
+                for f in sorted(cfg.runs_dir.glob("*.json"))[-300:]:
                     z.write(f, f"runs/{f.name}")
                     try:
                         run = json.loads(f.read_text(encoding="utf-8"))
@@ -534,8 +545,10 @@ def create_app(cfg: LabConfig | None = None, brain_factory: Callable[..., Any] |
                         summary.append({"run": f.name, "question": run.get("question"), "model": run.get("model"),
                                         "status": run.get("status"), "primary_stage": d["primary_stage"],
                                         "findings": d["findings"]})
+                        convs.append(_conversation_md(f.name, run, d))
                     except (OSError, json.JSONDecodeError, KeyError):
                         continue
+            z.writestr("conversas.md", "# Conversas livres (registro completo em runs/)\n\n" + "\n\n".join(convs))
             ev = cfg.data_dir / "evals"
             if ev.exists():
                 for f in ev.rglob("*"):
@@ -543,7 +556,8 @@ def create_app(cfg: LabConfig | None = None, brain_factory: Callable[..., Any] |
                         z.write(f, f"evals/{f.relative_to(ev)}")
             z.writestr("diagnostico_resumo.json", json.dumps(summary, ensure_ascii=False, indent=2))
             z.writestr("LEIA.txt", "Diagnostico do Campanario Brain Lab.\nambiente.json: maquina, dependencias, Ollama, "
-                       "modelos, GPU, documentos.\nruns/: registro completo de cada pergunta (passos, codigo, "
+                       "modelos, GPU, documentos, versao do codigo.\nconversas.md: cada conversa livre com pergunta, resposta, plano, "
+                       "avaliacao da entrega e verificacao.\nruns/: registro completo de cada pergunta (passos, codigo, "
                        "observacoes, ferramentas, evidencias, verificacao).\ndiagnostico_resumo.json: etapa provavel "
                        "de falha por execucao.\nevals/: relatorios de benchmark e registros.\nATENCAO: contem trechos "
                        "dos seus documentos; revise antes de compartilhar.\n")
@@ -551,3 +565,31 @@ def create_app(cfg: LabConfig | None = None, brain_factory: Callable[..., Any] |
                         headers={"Content-Disposition": "attachment; filename=brainlab_diagnostico.zip"})
 
     return app
+
+
+def _conversation_md(name: str, run: dict, diag: dict) -> str:
+    """Resumo legivel de uma conversa livre para o ZIP de diagnostico (o JSON completo vai junto em runs/)."""
+    plan = run.get("plan") or {}
+    dl = run.get("delivery") or {}
+    v = run.get("version") or {}
+    lines = [f"## {run.get('question')}", f"`{name}` · status **{run.get('status')}** · modelo {run.get('model')} · "
+             f"{len(run.get('steps') or [])} passos · {round(run.get('seconds') or 0, 1)} s · "
+             f"variante {run.get('variant', '-')} · codigo {v.get('code_hash', '-')}"
+             + (f" · continuacao de {Path(run['resumed_from']).name}" if run.get("resumed_from") else ""), "",
+             "**Resposta entregue:**", "", str(run.get("answer_text") or run.get("text") or "")[:4000], ""]
+    if plan.get("requirements"):
+        lines += ["**Plano:** " + str(plan.get("deliverable") or "")] + [
+            f"- {r['id']} [{(dl.get('requirements') or {}).get(r['id'], r.get('status'))}] {r['text']}"
+            for r in plan["requirements"]]
+    if dl.get("dimensions"):
+        lines.append("**Entrega:** " + " · ".join(f"{k}: {x}" for k, x in dl["dimensions"].items()))
+    for k in ("issues", "alerts"):
+        if dl.get(k):
+            lines.append(f"**{k}:** " + " | ".join(dl[k]))
+    if run.get("blocks"):
+        lines.append("**Bloqueios da verificacao:** " + " | ".join(run["blocks"]))
+    tools = [c.get("tool") or c.get("name") for c in run.get("tool_calls") or [] if isinstance(c, dict)]
+    lines.append(f"**Ferramentas ({len(tools)}):** " + ", ".join(t for t in tools[:40] if t))
+    lines.append(f"**Etapa provavel:** {diag.get('primary_stage')} · " + "; ".join(
+        f"{f['stage']} ({f['severity']}): {f.get('why', '')[:200]}" for f in diag.get("findings") or [])[:1500])
+    return "\n".join(lines)

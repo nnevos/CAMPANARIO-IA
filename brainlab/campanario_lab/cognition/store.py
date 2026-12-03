@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .ingest import ImportCancelled, ParsedDocument, parse_file
+from .ingest import ImportCancelled, ParsedDocument, parse_file, promote_header
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS documents(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, path TEXT, sha256 TEXT UNIQUE,
@@ -261,13 +261,23 @@ class KnowledgeStore:
         q = "SELECT t.*, d.name doc FROM tables_ t JOIN documents d ON d.id=t.doc_id"
         rows = self.db.execute(q + (" WHERE t.doc_id=?" if doc_id else ""),
                                ((doc_id,) if doc_id else ())).fetchall()
-        return [{**dict(r), "columns": json.loads(r["columns"])} for r in rows]
+        out = []
+        for r in rows:
+            d = {**dict(r), "columns": json.loads(r["columns"])}
+            if d["columns"] and all(str(c).isdigit() for c in d["columns"]):   # base antiga: cabecalho perdido
+                try:
+                    df = self.load_table(d["id"])
+                    d["columns"], d["n_rows"] = list(df.columns), len(df)
+                except (KeyError, OSError, ValueError):
+                    pass
+            out.append(d)
+        return out
 
     def load_table(self, table_id: str) -> pd.DataFrame:
         row = self.db.execute("SELECT csv_path FROM tables_ WHERE id=?", (table_id,)).fetchone()
         if not row:
             raise KeyError(f"tabela inexistente: {table_id}")
-        return pd.read_csv(row["csv_path"], dtype=str, keep_default_na=False)
+        return promote_header(pd.read_csv(row["csv_path"], dtype=str, keep_default_na=False))
 
     def chunk(self, chunk_id: str) -> Hit | None:
         r = self.db.execute("""SELECT c.*, d.name doc FROM chunks c JOIN documents d ON d.id=c.doc_id
@@ -284,10 +294,20 @@ class KnowledgeStore:
                                (int(doc_id), int(seq) - before, int(seq) + after)).fetchall()
         return [_hit(r, 0.0) for r in rows]
 
-    def page(self, doc_id: int, page: int) -> list[Hit]:
+    def page(self, doc_id: int, page: int, limit_unpaged: int = 20) -> list[Hit]:
         rows = self.db.execute("""SELECT c.*, d.name doc FROM chunks c JOIN documents d ON d.id=c.doc_id
             WHERE c.doc_id=? AND c.page=? ORDER BY c.seq""", (doc_id, page)).fetchall()
+        if not rows:   # DOCX/MD/XLSX nao tem paginas: "pagina 1" = inicio do documento (antes devolvia [])
+            has_pages = self.db.execute("SELECT 1 FROM chunks WHERE doc_id=? AND page IS NOT NULL LIMIT 1",
+                                        (doc_id,)).fetchone()
+            if not has_pages and page in (None, 0, 1):
+                rows = self.db.execute("""SELECT c.*, d.name doc FROM chunks c JOIN documents d ON d.id=c.doc_id
+                    WHERE c.doc_id=? ORDER BY c.seq LIMIT ?""", (doc_id, limit_unpaged)).fetchall()
         return [_hit(r, 0.0) for r in rows]
+
+    def has_pages(self, doc_id: int) -> bool:
+        return bool(self.db.execute("SELECT 1 FROM chunks WHERE doc_id=? AND page IS NOT NULL LIMIT 1",
+                                    (doc_id,)).fetchone())
 
     def search(self, query: str, k: int = 8, doc_id: int | None = None) -> list[Hit]:
         lexical = self._bm25(query, k * 3, doc_id)
@@ -383,10 +403,48 @@ class KnowledgeStore:
                                ((doc_id,) if doc_id else ())).fetchall()
         out = [{"doc_id": r["doc_id"], "section": r["section"], "page": r["page"], "chunks": r["n"],
                 "first_chunk": f"d{r['doc_id']}:c{r['seq']}"} for r in rows]
+        # trechos sem secao (ex.: PDF extraido sem Docling): agrupados por pagina, rotulados pela 1a linha
+        loose = self.db.execute("SELECT doc_id, page, MIN(seq) seq, COUNT(*) n FROM chunks WHERE (section IS NULL "
+                                "OR section = '')" + (" AND doc_id=?" if doc_id else "")
+                                + " GROUP BY doc_id, page ORDER BY doc_id, seq", ((doc_id,) if doc_id else ())).fetchall()
+        for r in loose:
+            first = self.db.execute("SELECT text FROM chunks WHERE doc_id=? AND seq=?", (r["doc_id"], r["seq"])).fetchone()
+            label = (first["text"].strip().splitlines() or [""])[0][:80] if first else ""
+            out.append({"doc_id": r["doc_id"], "section": f"(p.{r['page']}) {label}" if r["page"] else label,
+                        "page": r["page"], "chunks": r["n"], "first_chunk": f"d{r['doc_id']}:c{r['seq']}",
+                        "_loose": True})
+        out.sort(key=lambda o: (o["doc_id"], int(o["first_chunk"].split(":c")[1])))
         if query:
+            # sessao 6: antes so o TITULO da secao era comparado ("defesa" nao achava "Capitulo 4 - Equipamentos",
+            # que contem a "Tabela 4.1 - Ferramentas de defesa"). Agora: titulo, titulos de tabela e texto.
             terms = _terms(query)
-            out = [o for o in out if any(t in fold(o["section"]) for t in terms)]
-        return out[:limit]
+            if not terms:
+                return out[:limit]
+            hits: dict[tuple, int] = {}
+            labels = {(o["doc_id"], o["page"]): o["section"] for o in out if o.get("_loose")}
+            q = "SELECT doc_id, section, page, text FROM chunks" + (" WHERE doc_id=?" if doc_id else "")
+            for r in self.db.execute(q, ((doc_id,) if doc_id else ())):
+                t = fold(r["text"])
+                n = sum(1 for term in terms if term in t)
+                if n:
+                    key = (r["doc_id"], r["section"] or labels.get((r["doc_id"], r["page"])))
+                    hits[key] = hits.get(key, 0) + n
+            for tb in self.db.execute("SELECT doc_id, section, title FROM tables_" + (" WHERE doc_id=?" if doc_id
+                                                                                     else ""),
+                                      ((doc_id,) if doc_id else ())):
+                if tb["section"] and any(term in fold(tb["title"] or "") for term in terms):
+                    key = (tb["doc_id"], tb["section"])
+                    hits[key] = hits.get(key, 0) + 5
+            ranked = []
+            for o in out:
+                title_hit = sum(1 for term in terms if term in fold(o["section"]))
+                body = hits.get((o["doc_id"], o["section"]), 0)
+                if title_hit or body:
+                    o2 = {k: v for k, v in o.items() if k != "_loose"}
+                    ranked.append((title_hit * 10 + body, {**o2, "match": "titulo" if title_hit else "conteudo"}))
+            ranked.sort(key=lambda x: -x[0])
+            return [o for _, o in ranked[:limit]]
+        return [{k: v for k, v in o.items() if k != "_loose"} for o in out[:limit]]
 
 
 def _hit(r: sqlite3.Row, score: float) -> Hit:

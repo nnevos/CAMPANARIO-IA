@@ -8,3 +8,4 @@ import os
 
 os.environ.setdefault("BRAINLAB_PDF_ENGINE", "pdfplumber")
 os.environ.setdefault("BRAINLAB_EMBED_MODEL", "off")   # nunca chamar um Ollama real nos testes
+os.environ.setdefault("BRAINLAB_AUTO_CONTINUE", "0")  # roteiros simulados fixos; testada explicitamente

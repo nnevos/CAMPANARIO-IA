@@ -80,7 +80,8 @@ def check(cfg: LabConfig) -> dict:
         problems.append("Ollama nao responde" + ("" if oll["installed_cli"] else " (nao instalado)"))
     elif not [m for m in installed if "embed" not in m["name"]]:
         problems.append("nenhum modelo de linguagem instalado no Ollama")
-    return {"ok": not problems, "problems": problems, "python": platform.python_version(),
+    from .version import version_info
+    return {"ok": not problems, "problems": problems, "version": version_info(), "python": platform.python_version(),
             "os": platform.platform(), "data_dir": str(cfg.data_dir.resolve()), "data_dir_writable": writable,
             "required": req, "optional": opt, "ollama": oll, "models_installed": installed,
             "models_running": mreg.running(cfg) if oll["reachable"] else [], "gpus": gpu_info(),

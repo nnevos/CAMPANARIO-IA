@@ -1,4 +1,36 @@
-# CAMPANÁRIO — Projeto limpo para Windows e Android
+# CAMPANÁRIO 3.0 — assistente pessoal local
+
+Um só aplicativo: conversa com IA local (núcleo cognitivo), documentos, memória, mapa e ferramentas.
+O design system é Dark Matter. Tudo roda no seu computador; a internet é opcional e ligada por conversa.
+
+## Instalar (Windows, uma vez)
+1. Instale o [Ollama](https://ollama.com). O `SETUP.bat` também oferece instalar.
+2. Abra a pasta `brainlab` e dê dois cliques em **`SETUP.bat`**. Ele cria o ambiente `brainlab\.venv` com tudo o que
+   o produto precisa.
+3. O modelo recomendado é o **gpt-oss:20b** (~13 GB). O `START.bat` oferece baixar na primeira vez; também dá para
+   baixar em Ajustes › Modelo de IA.
+
+## Usar
+- Dê dois cliques em **`CAMPANARIO.bat`** (raiz) ou em `brainlab\START.bat`. O navegador abre em
+  `http://127.0.0.1:8770`. Para encerrar, feche a janela preta.
+- **Conversas:** escreva normalmente. Para anexar documentos, use o clipe ou arraste os arquivos. O botão
+  **Offline/Internet** autoriza pesquisa nesta conversa. Os arquivos gerados aparecem na própria resposta.
+- **Biblioteca:** documentos, páginas salvas e notas, com origem e data. **Memória:** o que vale para todas as
+  conversas. **Ferramentas:** mapa, notas, tarefas, calculadoras, emergência e backups. **Ajustes:** modelo, internet,
+  voz, dados, sistema.
+- **Histórico anterior:** na primeira abertura, o Campanário oferece trazer as conversas e memórias da versão
+  anterior. Também está em Ajustes › Dados. O banco antigo não é alterado.
+- **Reversão:** a interface anterior continua em `http://127.0.0.1:8770/classico`.
+
+## Atualizar
+`brainlab\UPDATE.bat`: pelo Git, ou arrastando o ZIP da nova versão sobre ele. Conversas, documentos, memória,
+`.venv` e configurações são preservados.
+
+Detalhes técnicos: `docs/INTERFACE_E_DESIGN_SYSTEM.md`, `DEVELOPMENT_PROGRESS.md`, `brainlab/README.md`.
+
+---
+
+## Projeto (código, Android e operação)
 
 Esta pasta contém **somente o código, o cliente Android, as ferramentas de desenvolvimento e a documentação operacional essencial**. Foi preparada a partir do ZIP enviado pelo proprietário, sem copiar ambientes virtuais, bancos, backups, históricos Git, modelos de voz duplicados ou `.env` privado.
 
@@ -20,7 +52,7 @@ Coloque `CAMPANARIO-IA`, `CAMPANARIO-PYTHON` e `CAMPANARIO-DATABASE` **lado a la
 
 ## Maps
 
-O mapa com internet começa ativo. A busca por endereço não exige GPS; busca pelo **mais próximo** precisa de uma origem informada ou localização autorizada. GPS aproximado pode apoiar a busca e o cálculo de rota, mas não substitui GPS confiável na navegação ao vivo. Roteamento depende de um provedor real disponível; a aplicação não inventa percursos.
+Os mapas online começam **desligados** (3.0): ligue “Mapas online” no mapa para baixar as áreas exibidas. A busca por endereço não exige GPS; busca pelo **mais próximo** precisa de uma origem informada ou localização autorizada. GPS aproximado pode apoiar a busca e o cálculo de rota, mas não substitui GPS confiável na navegação ao vivo. Roteamento depende de um provedor real disponível; a aplicação não inventa percursos.
 
 ## Android
 

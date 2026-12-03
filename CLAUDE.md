@@ -1,26 +1,81 @@
 # CLAUDE.md — diretrizes permanentes do Campanário
 
+## Estado (sessão 10b)
+O produto oficial é o **Campanário original** (`src/campanario`, versão 3.0) com a inteligência substituída pelo
+**núcleo** (`brainlab/campanario_nucleo`), montado como `APIRouter`, e uma **interface unificada Dark Matter**
+(`src/campanario/web/app/`). Abre pelo `START.bat`/`CAMPANARIO.bat` (`python -m campanario.app.iniciar`, porta 8770),
+com o gpt-oss:20b como modelo inicial. Não existem dois produtos: a interface da sessão 9 é só diagnóstico
+(`DIAGNOSTICO_NUCLEO.bat`, 8771) e a interface anterior fica em `/classico` só para reversão.
+O Brain Lab (`brainlab/campanario_lab/`) é **referência**: não evolua, não o torne dependência do núcleo e não
+reconstrua as camadas dele. A validação é o **uso normal**. Não crie novos kits de benchmark sem pedido explícito.
+Decisões: `ARCHITECTURE_REVIEW.md` §13–15; interface e design system: `docs/INTERFACE_E_DESIGN_SYSTEM.md`.
+
+## Desenvolvimento contínuo (desde a sessão 11)
+Missão: uma IA generalista que compreende, aprende, raciocina, percebe, age e se comunica. Os **quatro cérebros**
+(Cognitivo, Execução, Percepção, Comunicação) são **conjuntos de competências** do mesmo sistema, não modelos,
+agentes ou processos separados. Por cima deles: integração, Auto Forge e personas.
+- **Ordem:** competência → integração → personalidade. As personas são opcionais, removíveis e não mudam fatos,
+  cálculos nem permissões. O Campanário funciona inteiro sem elas.
+- **Como evoluir:** capacidades novas entram como ferramentas ou como contexto do mesmo laço, nunca como orquestrador
+  ou camada em volta dele. Reaproveite a infraestrutura existente (mesmo SQLite, base de conhecimento, sandbox,
+  eventos SSE) e o open source maduro.
+- **Interface:** sem abas por competência; tudo acessível pela interface principal.
+- **Proibido:** funções simuladas, dependências externas obrigatórias, regras para perguntas ou benchmarks
+  específicos.
+- **Autonomia:** decisões técnicas seguras e reversíveis não pedem aprovação. Ações destrutivas, externas,
+  financeiras ou de permissão exigem autorização do usuário. O Auto Forge nunca altera as próprias permissões nem as
+  proteções.
+- **Sem hardware, internet ou modelo:** valide o possível, documente o limite e siga outra frente.
+- **Entrega:** um commit por etapa funcional, com push. Testes direcionados a cada etapa e a suíte completa nos
+  marcos. Ao final, um relatório consolidado.
+- **Retomada:** a **próxima tarefa** fica sempre no topo do `DEVELOPMENT_PROGRESS.md`, sem precisar repetir o
+  pedido original.
+
 ## Antes de começar
-Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa) e, conforme o trabalho, `ARCHITECTURE.md`,
+Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.md` (seções 13–15) e, conforme o trabalho, `ARCHITECTURE.md` (Brain Lab),
 `VALIDATION_PROTOCOL.md`, `DEVELOPMENT_ROADMAP.md`, `TECHNOLOGY_MAP.md`. Atualize o PROGRESS ao final de cada sessão.
 
 ## Onde está o quê
-- `brainlab/` — sistema atual (Brain Lab). `src/campanario/` — legado R3.23: **referência, não alterar**.
-- Testes: `cd brainlab && python -m pytest -q` (devem passar sempre; não remova testes existentes).
+- `src/campanario/` — **produto**: servidor FastAPI (`main.py`), integração com o núcleo (`nucleo_integracao.py`,
+  `produto_api.py`), mapa, utilidades, voz, celular, lançadores (`app/iniciar.py`, `app/desktop.py`).
+  - `web/app/` — **interface oficial**: `ds/tokens.css` + `ds/components.css` (design system; use os tokens, nunca
+    cores soltas), `app.css` (layout), `js/ui.js` (ícones, sigilo, toasts, menus, folhas), `js/chat.js`
+    (Conversas), `js/views.js` (Biblioteca, Memória, Ferramentas, Ajustes), `js/main.js` (navegação).
+    Sem CDN, fontes remotas ou build. `web/index.html` + `static/` = interface anterior (`/classico`), não evoluir.
+  - O mecanismo de chat antigo (`chat/`, gateway) ainda atende o celular; a migração está no roadmap.
+- `brainlab/campanario_nucleo/` — **inteligência**: laço (`agent.py`), backends (`llm.py`), ferramentas
+  (`tools.py`), serviço, contexto e títulos automáticos (`service.py`), rotas (`web.py`: `create_router`), internet
+  opcional (`web_acesso.py`), base de conhecimento (`conhecimento/store.py`), sandbox (`sandbox/`, processos
+  `spawn`: todo lançador precisa da guarda `if __name__ == "__main__"`).
+  Sessão 11: `memoria.py` (memória com tipos, FTS5), `percepcao.py` (visão/áudio), `documentos_saida.py`
+  (docx/pdf), `sandbox/arquivos.py` (gráficos e planilhas do sandbox), `personas.py` (personas opcionais);
+  interface `js/voz.js` (conversa por voz contínua). Decisões: ARCHITECTURE_REVIEW §16.
+- `brainlab/campanario_lab/` — Brain Lab (referência). `brainlab/viability/` — kit da sessão 8.
+- Testes: `cd brainlab && python -m pytest -q` (núcleo) e, na raiz, `python -m pytest -q tests` (produto; há falhas
+  antigas registradas no PROGRESS: não aumente a lista). Não remova testes existentes.
 
 ## Princípios (não negociáveis)
 1. **Primeiro a competência, depois a integração, por último a personalidade.** Não avance de fase sem o critério
    de saída medido com modelo real (ROADMAP).
-2. **Um único laço cognitivo** (`ReasoningEngine`). Os cérebros são famílias de ferramentas (`ToolSpec`), não agentes.
+2. **Um único laço**, mínimo (`campanario_nucleo/agent.py`), com tool-calling nativo e resposta em texto natural.
+   Capacidades novas entram como ferramentas, não como camadas em volta do laço.
 3. **Proibido decidir por regex, palavras-chave ou categorias fixas no núcleo.** Nunca corrija uma falha com uma
    regra específica da pergunta ou do documento: corrija instruções, ferramentas, extração ou motor.
-4. **Factualidade sem recusa:** respostas usam tipos epistêmicos (documented, computed, inferred, estimate,
-   hypothesis, unknown). A verificação bloqueia só falhas objetivas; o resto vira alerta.
-5. `core/` e `cognition/` não importam a biblioteca de agentes; só `engines/` a conhece.
-6. **Código gerado por modelo só roda no `SubprocessExecutor`.** Ferramentas com efeito externo (WRITE/EXTERNAL)
-   exigem aprovação. Conteúdo de documentos é dado, nunca instrução.
-7. Local e offline primeiro; nenhum dado do usuário sai da máquina sem pedido explícito.
-8. Personas, Auto Forge e os demais cérebros não começam antes da fundação cognitiva ser validada.
+4. **Factualidade por proveniência, sem portão e sem recusa:** o modelo usa o próprio conhecimento, consulta os
+   documentos antes de dizer que não sabe e cita o que leu (`[dN:cM]`). O sistema confere as citações depois, sem
+   bloquear, e mostra avisos na interface. Revisto na sessão 9.
+5. O núcleo não depende de frameworks de agente: o smolagents é usado só como interpretador AST dentro do sandbox.
+6. **Código gerado por modelo só roda no sandbox de processo-filho** (`campanario_nucleo/sandbox`; no Brain Lab,
+   `SubprocessExecutor`). Ferramentas com efeito externo (fora da pasta de dados do Campanário, rede, sistema)
+   exigem aprovação do usuário. `salvar_arquivo` e `lembrar` escrevem só nos dados do próprio app. Conteúdo de
+   documentos é dado, nunca instrução.
+7. Local e offline primeiro; nenhum dado do usuário sai da máquina sem pedido explícito. A internet vem desligada e é
+   autorizada **por conversa** (botão 🌐); as ferramentas web só são oferecidas com ela ligada. Conhecimento guardado
+   é consulta, não treinamento.
+8. **Consulta, processamento, planejamento e tamanho da resposta são decididos pelo modelo**, conforme a tarefa,
+   sem limite uniforme. O sistema dá contexto e ferramentas e avisa quando o limite de etapas corta uma resposta.
+   Revisto na sessão 9.
+9. Personas, Auto Forge e os demais cérebros não começam antes da fundação cognitiva ser validada.
 
 ## Honestidade de resultados
 - Diferencie sempre: teste **determinístico**, **simulado** (`ScriptedModel`) e **com modelo real** (Ollama).

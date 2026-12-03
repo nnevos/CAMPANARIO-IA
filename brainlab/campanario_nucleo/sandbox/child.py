@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import pickle
+import signal
 import sys
 import tempfile
 
@@ -37,6 +38,9 @@ def harden(memory_mb: int, cpu_seconds: int) -> None:
         resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))
     import socket
 
+    if hasattr(signal, "SIGXFSZ"):         # gravar alem do limite vira erro (EFBIG), nao morte do processo
+        signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+    _guard_matplotlib()
     socket.socket.connect = _deny  # type: ignore[method-assign]
     socket.create_connection = _deny  # type: ignore[assignment]
     try:
@@ -55,6 +59,30 @@ def harden(memory_mb: int, cpu_seconds: int) -> None:
                 mod.get_handle = guarded
     except ImportError:
         pass
+
+
+def _buffer_only(fn):
+    """Aceita so objetos de arquivo em memoria (BytesIO), nunca caminhos."""
+    def guarded(target, *a, **k):
+        if isinstance(target, (str, bytes, os.PathLike)):
+            _deny()
+        return fn(target, *a, **k)
+    return guarded
+
+
+def _guard_matplotlib() -> None:
+    try:
+        import matplotlib.figure as mfig
+        import matplotlib.image as mimg
+        import matplotlib.pyplot as plt
+    except ImportError:
+        return
+    mfig.Figure.savefig = _buffer_only(mfig.Figure.savefig)
+    for mod in (plt, mimg):
+        for name in ("imread", "imsave"):
+            if hasattr(mod, name):
+                setattr(mod, name, _buffer_only(getattr(mod, name)))
+    plt.savefig = lambda *a, **k: plt.gcf().savefig(*a, **k)
 
 
 def _jsonable(x):
@@ -81,7 +109,7 @@ def _names(ex, tools) -> list[str]:
 # "would erase the existing tool" (erro real). Continuam disponiveis via `import math`.
 MATH_SHORTCUTS = ("acos", "asin", "atan", "atan2", "ceil", "cos", "degrees", "exp", "floor", "log", "radians", "sin",
                   "sqrt", "tan")
-HELPERS = ("to_number", "numeric_columns")
+HELPERS = ("to_number", "numeric_columns", "salvar_grafico", "salvar_planilha")
 
 
 def hint(message: str, tools, authorized_imports) -> str:
@@ -93,6 +121,8 @@ def hint(message: str, tools, authorized_imports) -> str:
                     f"{', '.join(HELPERS)}. Nao ha acesso a internet.")
     if "Import of" in message and "is not allowed" in message:
         tips.append(f"Imports permitidos: {', '.join(sorted(authorized_imports))}.")
+        if "matplotlib" in message:
+            tips.append("Para graficos: import matplotlib.pyplot as plt e depois salvar_grafico('nome.png').")
         if "numpy" in message:
             tips.append("Sem numpy (le e grava arquivos fora do controle do sandbox): use pandas (df.mean(), "
                         "serie.diff()), statistics.mean / statistics.linear_regression(x, y) ou math.")
@@ -110,6 +140,13 @@ def hint(message: str, tools, authorized_imports) -> str:
 
 def main(conn, authorized_imports: list[str], memory_mb: int, cpu_seconds: int) -> None:
     import pandas  # noqa: F401  (carregado antes do endurecimento para que o patch o alcance)
+    try:                                   # graficos: backend sem janela; cache de fontes criado antes dos limites
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot  # noqa: F401
+    except ImportError:
+        pass
+    from campanario_nucleo.sandbox.arquivos import make_helpers
     from campanario_nucleo.sandbox.numbers import numeric_columns, to_number
     harden(memory_mb, cpu_seconds)
     from smolagents.local_python_executor import LocalPythonExecutor
@@ -134,6 +171,8 @@ def main(conn, authorized_imports: list[str], memory_mb: int, cpu_seconds: int) 
             tools = {n: make_proxy(n) for n in msg["names"] if n != "final_answer"}
             tools["final_answer"] = lambda *a, **k: (a[0] if a else (k.get("answer", k)))
             tools["to_number"], tools["numeric_columns"] = to_number, numeric_columns   # codigo nosso, local
+            if "gravar_binario_interno" in tools:
+                tools.update(make_helpers(tools["gravar_binario_interno"], tools["gravar_planilha_interno"]))
             ex.send_tools(tools)
             for n in MATH_SHORTCUTS:
                 ex.static_tools.pop(n, None)

@@ -5,6 +5,7 @@ DADO: volta ao modelo delimitado e com ids citaveis ([d1:c4], t3), nunca como in
 """
 from __future__ import annotations
 
+import io
 import re
 import time
 from pathlib import Path
@@ -16,6 +17,8 @@ MAX_RESULT_CHARS = 9000
 _SAFE_NAME = re.compile(r"[^0-9A-Za-zÀ-ÿ._ -]+")
 TEXT_EXT = {".txt", ".md", ".csv", ".json", ".py", ".html", ".htm", ".xml", ".yaml", ".yml", ".tsv", ".sql", ".js",
             ".css", ".ini", ".log", ".tex", ".svg"}
+BIN_EXT = {".png", ".svg", ".pdf", ".xlsx", ".docx", ".jpg", ".jpeg"}
+MAX_FILE_BYTES = 40 * 1024 * 1024
 
 
 def _fn(name: str, description: str, props: dict, required: list[str]) -> dict:
@@ -39,7 +42,9 @@ class Toolbox:
         self.store, self.db = store, db
         self.files_dir = Path(files_dir)
         self.sandbox = Sandbox(timeout_seconds=sandbox_timeout)
-        self.sandbox.set_functions({"salvar_arquivo": self._save_file})
+        self.sandbox.set_functions({"salvar_arquivo": self._save_file, "salvar_documento": self._save_document,
+                                    "gravar_binario_interno": self._save_binary,
+                                    "gravar_planilha_interno": self._save_sheets})
         self.seen: set[str] = set()          # ids de trechos/tabelas mostrados ao modelo (proveniencia)
         self.seen_urls: set[str] = set()     # enderecos mostrados ao modelo (busca, paginas, base local)
         self.web: dict | None = None         # config de internet do turno (None = desligada nesta conversa)
@@ -62,14 +67,23 @@ class Toolbox:
                 "impresso. Use para qualquer calculo nao trivial, contagem, estatistica, datas, simulacao ou "
                 "verificacao de codigo. As variaveis continuam existindo nas proximas execucoes desta conversa. "
                 "Bibliotecas: pandas, math, statistics, datetime, decimal, fractions, itertools, collections, re, "
-                "json, random, calendar. Funcoes extras: salvar_arquivo(nome, conteudo) grava um arquivo de texto "
-                "para o usuario baixar; to_number('1.234,50') converte numeros escritos como texto. Use print().",
+                "json, random, calendar, matplotlib.pyplot. Funcoes extras para entregar arquivos ao usuario: "
+                "salvar_grafico('nome.png') (figura atual do matplotlib; tambem .svg/.pdf), "
+                "salvar_planilha('nome.xlsx', df ou {'Aba': df}), salvar_documento('nome.docx' ou '.pdf', markdown), "
+                "salvar_arquivo(nome, texto); to_number('1.234,50') converte numeros escritos como texto. Use print().",
                 {"codigo": {"type": "string", "description": "Codigo Python completo a executar."}}, ["codigo"]),
             _fn("salvar_arquivo",
                 "Grava um arquivo de texto (ex.: .md, .csv, .txt, .py, .html, .json) para o usuario baixar. Use "
                 "quando o usuario pedir um arquivo ou quando o entregavel for longo demais para o chat.",
                 {"nome": {"type": "string", "description": "Nome do arquivo com extensao, ex.: relatorio.md"},
                  "conteudo": {"type": "string", "description": "Conteudo completo do arquivo."}},
+                ["nome", "conteudo"]),
+            _fn("salvar_documento",
+                "Gera um documento formatado .docx (Word) ou .pdf a partir de Markdown: titulos (#), paragrafos, "
+                "listas, tabelas (| a | b |), **negrito**, *italico*, `codigo` e imagens de graficos ja salvos "
+                "nesta conversa com ![legenda](grafico.png). Use para relatorios e entregas formais.",
+                {"nome": {"type": "string", "description": "Nome com extensao .docx ou .pdf"},
+                 "conteudo": {"type": "string", "description": "Conteudo completo em Markdown."}},
                 ["nome", "conteudo"]),
             _fn("lembrar",
                 "Guarda na memoria duradoura algo util para conversas futuras. Tipos: usuario (preferencias, "
@@ -183,7 +197,7 @@ class Toolbox:
             raise ToolError("os argumentos nao eram JSON valido; chame de novo seguindo o esquema.")
         fn = getattr(self, f"_t_{name}", None)
         if fn is None:
-            raise ToolError(f"ferramenta inexistente: {name}. Disponiveis: executar_codigo, salvar_arquivo, lembrar, "
+            raise ToolError(f"ferramenta inexistente: {name}. Disponiveis: executar_codigo, salvar_arquivo, salvar_documento, lembrar, "
                             "corrigir_memoria, esquecer_memoria, recordar, ler_conversa_anterior, ver_imagem, transcrever_audio, "
                             "guardar_conhecimento, buscar_documentos, ler_documento, abrir_tabela, listar_documentos"
                             + (", pesquisar_web, ler_pagina." if self.web else "."))
@@ -215,9 +229,79 @@ class Toolbox:
         text = conteudo if isinstance(conteudo, str) else str(conteudo)
         data = text.encode("utf-8")      # bytes exatos: sem traduzir \n para \r\n no Windows (mesmo arquivo em todo SO)
         path.write_bytes(data)
-        info = {"name": nome, "bytes": len(data)}
+        self._record_file(nome, len(data))
+        return f"arquivo salvo: {nome} ({len(data)} bytes). O usuario recebe um link para baixar."
+
+    def _record_file(self, nome: str, size: int) -> None:
+        info = {"name": nome, "bytes": size}
         self.files = [f for f in self.files if f["name"] != nome] + [info]
-        return f"arquivo salvo: {nome} ({info['bytes']} bytes). O usuario recebe um link para baixar."
+
+    def _clean_name(self, nome, allowed: set[str], default: str) -> str:
+        nome = _SAFE_NAME.sub("_", Path(str(nome)).name).strip(" .") or f"arquivo_{int(time.time())}{default}"
+        return nome if Path(nome).suffix.lower() in allowed else Path(nome).stem + default
+
+    def _save_binary(self, nome, b64) -> str:
+        """Recebe bytes (base64) gerados no sandbox; grava so na pasta da conversa e so com extensoes permitidas."""
+        import base64
+        import binascii
+
+        nome = self._clean_name(nome, BIN_EXT, ".bin")
+        if Path(nome).suffix.lower() not in BIN_EXT:
+            raise ToolError("tipo de arquivo nao permitido")
+        try:
+            data = base64.b64decode(str(b64), validate=True)
+        except (binascii.Error, ValueError):
+            raise ToolError("conteudo invalido") from None
+        if len(data) > MAX_FILE_BYTES:
+            raise ToolError("arquivo grande demais (limite 40 MB)")
+        self.files_dir.mkdir(parents=True, exist_ok=True)
+        (self.files_dir / nome).write_bytes(data)
+        self._record_file(nome, len(data))
+        return f"arquivo salvo: {nome} ({len(data)} bytes). O usuario recebe um link para baixar."
+
+    def _save_sheets(self, nome, abas) -> str:
+        """Monta o .xlsx a partir das tabelas (JSON orient=table) vindas do sandbox."""
+        import pandas as pd
+
+        nome = self._clean_name(nome, {".xlsx"}, ".xlsx")
+        if not isinstance(abas, dict) or not abas:
+            raise ToolError("nenhuma tabela recebida")
+        if sum(len(str(v)) for v in abas.values()) > MAX_FILE_BYTES:
+            raise ToolError("planilha grande demais (limite 40 MB)")
+        buf = io.BytesIO()
+        with pd.ExcelWriter(buf, engine="openpyxl") as w:
+            for sheet, js in abas.items():
+                df = pd.read_json(io.StringIO(str(js)), orient="table")
+                sheet = (_SAFE_NAME.sub("_", str(sheet)).replace("/", "_")[:31]) or "Dados"
+                df.to_excel(w, sheet_name=sheet, index=not isinstance(df.index, pd.RangeIndex))
+                ws = w.sheets[sheet]
+                ws.freeze_panes = "A2"
+                for col in ws.columns:
+                    width = max((len(str(c.value)) for c in col if c.value is not None), default=8)
+                    ws.column_dimensions[col[0].column_letter].width = min(60, width + 2)
+        data = buf.getvalue()
+        self.files_dir.mkdir(parents=True, exist_ok=True)
+        (self.files_dir / nome).write_bytes(data)
+        self._record_file(nome, len(data))
+        return f"planilha salva: {nome} ({len(data)} bytes, abas: {', '.join(map(str, abas))}). O usuario recebe um link."
+
+    def _save_document(self, nome, conteudo) -> str:
+        from .documentos_saida import markdown_to_docx, markdown_to_pdf
+
+        nome = self._clean_name(nome, {".docx", ".pdf"}, ".docx")
+        text = conteudo if isinstance(conteudo, str) else str(conteudo)
+        if not text.strip():
+            raise ToolError("conteudo vazio")
+        build = markdown_to_pdf if nome.lower().endswith(".pdf") else markdown_to_docx
+        data, missing = build(text, self.files_dir)
+        self.files_dir.mkdir(parents=True, exist_ok=True)
+        (self.files_dir / nome).write_bytes(data)
+        self._record_file(nome, len(data))
+        note = f" Imagens nao encontradas (salve-as antes com salvar_grafico): {', '.join(missing)}." if missing else ""
+        return f"documento salvo: {nome} ({len(data)} bytes). O usuario recebe um link para baixar.{note}"
+
+    def _t_salvar_documento(self, nome: str, conteudo: str) -> str:
+        return self._save_document(nome, conteudo)
 
     def _t_salvar_arquivo(self, nome: str, conteudo: str) -> str:
         return self._save_file(nome, conteudo)

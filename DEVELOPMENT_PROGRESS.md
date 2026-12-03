@@ -9,8 +9,9 @@
 Diretrizes permanentes: `CLAUDE.md` › "Desenvolvimento contínuo".
 
 ### Próxima tarefa (retomada)
-Etapa 3 (Execução): gráficos (matplotlib → PNG) e arquivos binários (xlsx, docx, pdf) gerados no sandbox e entregues
-na conversa, com imagens exibidas na própria resposta.
+Etapa 4 (Personas opcionais): registro de personas (Morgana e Todd de exemplo; criar, editar, remover), persona por
+conversa (`conversations.persona`), bloco de identidade no prompt, memória própria da persona (já suportada em
+`memoria.py`) e acento visual. Sem persona o Campanário continua neutro e completo.
 
 ### Etapas concluídas
 1. **Memória** (`campanario_nucleo/memoria.py`, no mesmo SQLite):
@@ -50,6 +51,28 @@ na conversa, com imagens exibidas na própria resposta.
      modelo de visão nem faster-whisper.
    - **Limites (roadmap):** classificação de eventos sonoros (música, ruídos) exige outro modelo; vídeo, GPS e
      sensores ainda não começaram.
+3. **Execução: gráficos e arquivos**
+   - **No sandbox:** `matplotlib.pyplot` é um import autorizado. A figura é gerada em memória, e
+     `salvar_grafico('nome.png'|.svg|.pdf)` envia os bytes ao processo pai, que grava só na pasta da conversa e só com
+     extensões permitidas.
+   - **Planilhas:** `salvar_planilha('x.xlsx', df ou {'Aba': df})` envia as tabelas em JSON (`orient=table`, que
+     preserva tipos). O pai monta o .xlsx com cabeçalho congelado e larguras de coluna. Motivo: o openpyxl usa
+     arquivos temporários, e o sandbox mantém o limite de gravação em 0.
+   - **Documentos:** `salvar_documento('x.docx'|'x.pdf', markdown)` é ferramenta e também função do sandbox.
+     Converte títulos, listas, tabelas, código, negrito/itálico e imagens de gráficos já salvos (`![](grafico.png)`)
+     com python-docx/reportlab, em `documentos_saida.py`.
+   - **Proteções novas no filho:** `savefig`/`imread`/`imsave` só aceitam buffers, nunca caminhos. `SIGXFSZ` é
+     ignorado, então gravar vira erro em vez de matar o processo.
+   - **Interface:** gráficos aparecem como figura na própria resposta, além do cartão de download.
+   - **Correção de UI:** um quadro pendente do rascunho podia repintar o cursor depois da resposta final.
+   - **Dependências:** `matplotlib` e `reportlab` entram nas obrigatórias, ambas open source e locais.
+   - **Testes:** `tests/test_execucao.py`, 4 determinísticos (gráfico, planilha, bloqueio de caminho, docx/pdf).
+     Navegador validado com o modelo falso.
+   - **Limites:**
+     - No Windows não há limite de SO para gravação; vale o mesmo risco residual que o pandas já tinha
+       (isolamento forte = container/VM).
+     - Pendentes da execução: aprovação de ações externas, tarefas agendadas e em segundo plano, e conectores de
+       sistema/apps.
 
 ## Estado atual (sessão 10b — 03/12/2026): reintegração, redesign UI/UX e consolidação do produto
 

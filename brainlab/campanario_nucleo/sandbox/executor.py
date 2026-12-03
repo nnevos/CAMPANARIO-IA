@@ -19,7 +19,7 @@ from . import child
 
 AUTHORIZED_IMPORTS = ["pandas", "re", "math", "statistics", "collections", "itertools", "json", "unicodedata",
                       "fractions", "decimal", "datetime", "random", "string", "textwrap", "calendar", "functools",
-                      "operator", "heapq", "bisect"]
+                      "operator", "heapq", "bisect", "matplotlib.pyplot"]
 
 
 class SandboxError(Exception):

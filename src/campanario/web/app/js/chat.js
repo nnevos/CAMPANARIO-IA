@@ -263,7 +263,10 @@
     const conv = S.conv;
     let html = "";
     if ((meta.files || []).length && conv) {
-      html += `<div class="files">${meta.files.map((f) => `<a class="file-card" href="/api/arquivos/${conv.id}/${encodeURIComponent(f.name)}" download>${icon("file")}<span>${esc(f.name)}</span><small>${fmt.bytes(f.bytes)}</small></a>`).join("")}</div>`;
+      const furl = (f) => `/api/arquivos/${conv.id}/${encodeURIComponent(f.name)}`;
+      const pics = meta.files.filter((f) => /\.(png|jpe?g|svg)$/i.test(f.name));
+      if (pics.length) html += `<div class="figs">${pics.map((f) => `<figure class="fig"><a href="${furl(f)}" target="_blank" rel="noopener"><img src="${furl(f)}" alt="${esc(f.name)}" loading="lazy"></a><figcaption>${esc(f.name)}</figcaption></figure>`).join("")}</div>`;
+      html += `<div class="files">${meta.files.map((f) => `<a class="file-card" href="${furl(f)}" download>${icon(/\.(png|jpe?g|svg)$/i.test(f.name) ? "image" : "file")}<span>${esc(f.name)}</span><small>${fmt.bytes(f.bytes)}</small></a>`).join("")}</div>`;
     }
     const links = (meta.links || []).filter((u) => !(meta.unverified_links || []).includes(u));
     if (links.length) {
@@ -383,11 +386,11 @@
     av.dataset.state = "thinking";
     const det = $(".activity", el), log = $(".act-log", el), label = $(".act-label", el), content = $(".content", el);
     const statusLine = $(".status-line", el), stText = $(".st-text", el);
-    let draft = "", think = null, cards = {}, pending = false, t0 = Date.now(), hadError = false, steps = 0;
+    let draft = "", think = null, cards = {}, pending = false, t0 = Date.now(), hadError = false, steps = 0, finished = false;
     const setLabel = (t) => { det.hidden = false; $(".act-icon", det).innerHTML = '<span class="spinner"></span>'; label.textContent = t; };
     const paint = () => {
       if (pending) return; pending = true;
-      requestAnimationFrame(() => { pending = false; content.innerHTML = md(draft) + '<span class="caret"></span>'; scrollEnd(); });
+      requestAnimationFrame(() => { pending = false; if (finished) return; content.innerHTML = md(draft) + '<span class="caret"></span>'; scrollEnd(); });
     };
     setLabel("Pensando…");
     const timer = setInterval(() => {
@@ -422,6 +425,7 @@
         } else if (ev === "user_saved") {
           loadConvs();
         } else if (ev === "done") {
+          finished = true;                     // um quadro pendente do rascunho nao pode sobrescrever a resposta final
           content.innerHTML = md(d.content);
           activitySummary(el, d.meta, false);
           extras(el, d.meta);
@@ -429,7 +433,7 @@
           statusLine.hidden = true;
           if (S.conv) S.conv.messages = [...(S.conv.messages || []), { role: "assistant", content: d.content, meta: d.meta }];
         } else if (ev === "error") {
-          hadError = true;
+          hadError = true; finished = true;
           content.innerHTML = `<div class="notice notice--danger">${icon("alert", "ic--sm")}<div>${esc(d.message)}</div></div>`;
         }
       });

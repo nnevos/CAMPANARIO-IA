@@ -128,7 +128,13 @@ def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Em
                 # gpt-oss as vezes encerra so com raciocinio (sem canal final): pede a resposta uma vez
                 nudged = True
                 messages.append(backend.assistant_message(Reply(content="", thinking=reply.thinking)))
-                messages.append({"role": "user", "content": "(sistema) Escreva agora a resposta final ao usuario."})
+                # M16.2: antes pedia "a resposta final" e empurrava o modelo a responder sem os dados que ia buscar
+                # (visto com o gpt-oss real: chamada mal formada no canal de raciocinio -> resposta inventada).
+                messages.append({"role": "user", "content": (
+                    "(sistema) Sua ultima etapa terminou sem resposta e sem chamada de ferramenta valida. Se voce ia "
+                    "consultar ou calcular algo, chame a ferramenta agora, no formato do esquema; se ja tem o "
+                    "necessario, escreva a resposta final. Nao preencha com suposicoes o que nao leu: marque como "
+                    "pendente.")})
                 emit("retry", {"reason": "resposta vazia"})
                 continue
             sem_leitura = citacoes_sem_leitura(answer, getattr(toolbox, "seen", None))

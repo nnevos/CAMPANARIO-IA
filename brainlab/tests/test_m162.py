@@ -119,3 +119,37 @@ def test_memoria_parecida_marca_possivel_conflito_e_correcao_resolve(camp):
 def test_reconhecimento_nao_atropela_tarefa(camp):
     from campanario_nucleo.service import RECONHECIMENTO
     assert "atenda primeiro e por completo" in RECONHECIMENTO
+
+
+def test_resposta_vazia_permite_chamar_a_ferramenta_em_vez_de_forcar_resposta(camp):
+    """gpt-oss real (M16.2): chamada mal formada no canal de raciocinio chega como resposta vazia; o aviso nao pode
+    empurrar o modelo a responder sem os dados que ele ia buscar."""
+    from campanario_nucleo.agent import run_turn
+    from campanario_nucleo.llm import Reply, ToolCall
+    tb = camp.toolbox(nova_conversa(camp)["id"])
+    vistos = []
+
+    class B:
+        reasoning = None
+        n = 0
+
+        def chat(self, messages, tools, on_delta=None, cancel=None):
+            B.n += 1
+            vistos.append((messages[-1]["content"], bool(tools)))
+            if B.n == 1:
+                return Reply(content="", thinking="vou buscar")
+            if B.n == 2:
+                return Reply(tool_calls=[ToolCall("1", "listar_documentos", {})])
+            return Reply(content="pronto")
+
+        def assistant_message(self, r):
+            return {"role": "assistant", "content": r.content or ""}
+
+        def tool_message(self, call, out):
+            return {"role": "tool", "content": out}
+
+    msgs = [{"role": "system", "content": "s"}, {"role": "user", "content": "u"}]
+    res = run_turn(B(), msgs, tb, [{"type": "function"}], lambda *_: None)
+    aviso, com_ferramentas = vistos[1]
+    assert "chame a ferramenta agora" in aviso and "pendente" in aviso and com_ferramentas
+    assert res.answer == "pronto" and res.steps[-1]["name"] == "listar_documentos"

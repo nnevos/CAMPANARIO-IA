@@ -10,6 +10,26 @@ if not exist ".venv\Scripts\python.exe" (
   pause & exit /b 1
 )
 
+rem Dependencias: depois de uma atualizacao (git pull / ZIP) o ambiente pode nao ter os pacotes novos.
+rem Confere e, se faltar algo, instala sozinho (mesmo comando do UPDATE.bat). Dados nao sao tocados.
+.venv\Scripts\python.exe -c "import platformdirs, sqlalchemy, alembic, pydantic_settings, psutil, websockets, fastapi, smolagents, trafilatura, ddgs" >nul 2>nul
+if not errorlevel 1 goto deps_ok
+echo Instalando as dependencias novas desta versao (uma vez so)...
+set "PATH=%USERPROFILE%\.local\bin;%PATH%"
+where uv >nul 2>nul
+if errorlevel 1 (
+  echo ERRO: o instalador uv nao foi encontrado. Rode SETUP.bat uma vez e depois START.bat.
+  pause & exit /b 1
+)
+set "EXTRAS=dev"
+.venv\Scripts\python.exe -c "import docling" >nul 2>nul && set "EXTRAS=dev,docling"
+call uv pip install --python .venv\Scripts\python.exe -e ".[%EXTRAS%]"
+if errorlevel 1 (
+  echo ERRO ao instalar dependencias. Rode UPDATE.bat e envie a mensagem acima.
+  pause & exit /b 1
+)
+:deps_ok
+
 rem Inicia o Ollama se estiver instalado mas parado
 powershell -NoProfile -Command "try { Invoke-WebRequest -UseBasicParsing http://127.0.0.1:11434/api/version -TimeoutSec 2 | Out-Null; exit 0 } catch { exit 1 }"
 if errorlevel 1 (

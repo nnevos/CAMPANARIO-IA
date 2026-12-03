@@ -4,13 +4,64 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
+## Sessão 15 (03/12/2026) — convivência, Reconhecimento contínuo, atualidade verificável, rotinas e ambiente reorganizado
+
+Decisões, causas e limites: `ARCHITECTURE_REVIEW.md` §21. Diretrizes: `CLAUDE.md` › "Convivência, atualidade e
+rotinas". Versão do produto: **3.1.0** (`VERSAO.json` = topo do `CHANGELOG.json`).
+
+### Próxima tarefa (retomada)
+**Validar a sessão 15 no uso normal (Windows, gpt-oss:20b), antes de qualquer função nova.**
+1. Feche as janelas antigas e abra pelo START.bat (contrato da API 15).
+2. Cenários:
+   - **Grupo sem botão:** pergunta de fato ("quanto é 15% de 240?") deve ter uma resposta só; tema de opinião pode
+     ter réplica de outro agente sem você apertar nada;
+   - **Bom dia:** diga "bom dia" entre 05:00 e 11:00 → a rotina roda uma vez e os agentes apresentam; repita e ela não
+     roda de novo. Cole um e-mail que comece com "Bom dia" → não deve acionar;
+   - **Internet por rotina:** em Rotinas › Bom dia, ligue "Internet para esta rotina" e execute; clima e notícias
+     devem vir com fonte e data (não validado aqui: o proxy bloqueou os hosts). Desligue e confira o passo "não autorizado";
+   - **Notícias na conversa:** com 🌐 ligado, "quais as notícias de hoje?" → itens datados de hoje, anteriores separados;
+   - **Tarefas:** peça a um agente para criar e depois "concluir" uma tarefa → ela fica "em revisão" até você confirmar;
+   - **Sobre você / Reconhecimento:** o que foi dito aparece como declarado; inferências marcadas;
+   - **Migração:** Tarefas mostra o banner se houver notas/tarefas antigas; as notas vão para Conhecimento.
+3. Depois: pendências da sessão 15 no ROADMAP (Arquivos/Emergência nativos, agendador fora do app, celular), STT com
+   Silero VAD, memórias "não confirmada", motor legado do celular.
+
+### O que foi feito
+- **B — conversa coletiva** (f50b9d5): sem botão "Deixar conversarem"; `coletivo.situacao` com "já respondida",
+  quem falou e o quê; a última fala encerra a rodada sem chamada extra; cache compartilhado de ferramentas (30 min)
+  e `resultados_recentes`; iniciativa por nível.
+- **C — Reconhecimento e tempo** (66319b0): `tempo.py` + `Settings.fuso`; memória com `natureza`
+  (declarada/inferida), `topico`, tipo `pendencia`; `reconhecimento_block`; `/api/sobre` e página "Sobre você";
+  chip do perfil com o tratamento.
+- **D — atualidade** (e61d404): `atualidades.py` (Google News RSS + ddgs.news, hoje no fuso, anteriores e sem data
+  separados, agrupamento do mesmo fato), clima Open-Meteo, ferramentas `buscar_noticias`/`consultar_clima`, cache
+  de páginas 2 h com aviso de idade; ajustes de fuso, feeds e local.
+- **E/F — rotinas, tarefas, sistema e navegação** (8d78054): `rotinas.py` (gatilhos, condições, ações, agentes,
+  internet por rotina, histórico, agendador local; "Bom dia" semeado e editável), `tarefas.py` (revisão humana),
+  `sistema.py` (Central do Sistema real), rotas `/api/rotinas*`, `/api/tarefas*`, `/api/atividade`, `/api/sistema`,
+  `/api/produto/novidades`, `/api/produto/migracao`; interface `js/atividades.js`; trilho Ambiente/Atividades/Sistema;
+  Agentes como página; Conversa nova limpa; Notas/Calculadoras fora da navegação.
+- **H — validação e documentos:** agrupamento de falas seguidas do mesmo agente; CLAUDE.md (inclui a obrigação do
+  CHANGELOG/VERSAO), ARCHITECTURE_REVIEW §21, ROADMAP, interface, CHANGELOG.
+
+### Validação (o que foi executado de verdade)
+- **Determinístico:** núcleo 259/259; produto 1409 passaram e 25 falharam (as mesmas 25 antigas, nenhuma nova);
+  novos: `test_coletivo`, `test_sessao15` (11), `test_rotinas` (13), `test_sessao15_produto` (4).
+- **Simulado (FakeOllama, não prova inteligência):** navegador Chromium no servidor simulado: trilho com 10 itens,
+  Conversa nova sem sugestões/telemetria, Tarefas (criar, concluir, grupos, folha), Rotinas (editor, executar →
+  status "parcial" porque clima e notícias não tinham internet autorizada; passos registrados), Novidades 3.1.0,
+  Central do Sistema com valores reais da máquina e GPU "indisponível (nvidia-smi não encontrado)", Agentes, Arquivos,
+  Navegação, celular 390 px; zero erros de console.
+- **Modelo real (gpt-oss-20b GGUF, llama.cpp, CPU):** pedidos EXATOS capturados do núcleo, 2 sementes cada, raciocínio baixo (como o coordenador). **Coordenador após fato respondido** ("15% de 240"): 2/2 encerraram (um devolveu `"Pessoa"`, outro a string `"null"`; ambos não casam com nenhum agente e o código encerra a rodada — efeito correto, formato ruidoso). **Coordenador após opinião** (morar perto × longe): 2/2 chamaram Todd com foco novo (custo-benefício), sem repetir. **Detecção do Bom dia:** "Bom dia! Dormi mal…" acionou 2/2; e-mail citado "Bom dia a todos…" 0/2; pergunta sobre a origem da expressão 0/2. Amostra pequena (10 chamadas): indica o comportamento, não o mede. Saídas brutas: `docs/validacao/sessao15_modelo_real.jsonl`.
+- **Não executado:** notícias e clima reais (proxy 403 para Google News, DuckDuckGo e Open-Meteo); voz; Windows.
+
 ## Sessão 14 (03/12/2026) — separação definitiva entre sistema e agentes (conversa neutra revogada)
 
 Decisão, causas e validação: `ARCHITECTURE_REVIEW.md` §20. Diretrizes: `CLAUDE.md` › "Sistema sem conversa neutra".
 **A decisão anterior de permitir conversação neutra (sessões 12–13) foi substituída**: sem agentes existe um
 ambiente funcional, mas não existe um interlocutor conversacional.
 
-### Próxima tarefa (retomada)
+### Próxima tarefa (sessão 14 — substituída pela da sessão 15 acima)
 **Validar a sessão 14 no uso normal (Windows, gpt-oss:20b), antes de qualquer função nova.**
 1. Feche as janelas antigas e abra pelo START.bat (contrato da API 14; uma versão antiga aberta é recusada).
 2. Cenários:

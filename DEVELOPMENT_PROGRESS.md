@@ -10,7 +10,12 @@ Decisões e causas: `ARCHITECTURE_REVIEW.md` §23. Diretriz: `CLAUDE.md` › "Co
 Registro das execuções com modelo real: `docs/validacao/m162_modelo_real.jsonl`. Versão: **3.2.1**; contrato da
 API **16** (inalterado: nenhuma rota ou campo da interface mudou).
 
+**Encerrada a pedido da pessoa** (sem novas rodadas). Retrospectiva das sessões 9–16.2 e recomendação de método:
+`docs/RETROSPECTIVA_S9_M16_2.md`. A Cognição **não** está concluída; a M16.3 **não** foi iniciada.
+
 ### Próxima tarefa (retomada) — M16.3, sem avançar para a M17
+Antes de qualquer desenvolvimento, a pessoa decide sobre a recomendação da retrospectiva (§15: congelar
+capacidades, conjunto fixo de casos reais executado no PC de referência, medir extração e hardware primeiro).
 **Confirmar no Windows com o PDF original e o gpt-oss:20b na GPU** (a validação desta sessão foi em CPU, com o
 livro em TXT e janela de 16k):
 1. Pedido explícito: "criar ficha de ocultista 20% de NEX no sistema ordem paranormal". Confira PV/PE/SAN e
@@ -52,7 +57,7 @@ Depois: pendências M16.3 no ROADMAP (vocabulário de compreensão, extração d
 | 1 | inicial | 1 busca; chamada mal formada chegou vazia e o aviso antigo levou a uma ficha inventada → corrigido |
 | 2 | + resposta vazia | 6 consultas reais (inclui página 319 e busca literal), estouro da janela → corrigido (`_fit`) |
 | 3 | + contexto | 11 consultas em ~1,5 h sem convergir (sinônimos de "morte"); cortado pelo limite de 2 h → convergência |
-| 4 | + convergência, pedido explícito (NEX) | RESULTADO_NEX |
+| 4 | 3.2.1 final, pedido explícito (NEX) | 1 chamada própria (~18 min): busca pertinente "ocultista pontos de vida"; interrompida no encerramento da M16.2, sem resposta. Convergência **não observada** |
 
 **A regressão não está resolvida:** nenhuma execução produziu uma ficha correta com modelo real. As correções
 eliminam a invenção por falha técnica e o estouro de contexto; a compreensão ("20% de morte") e a convergência

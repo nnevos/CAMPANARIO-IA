@@ -517,14 +517,21 @@
 
   function secVoz(body) {
     const v = (C.product && C.product.voz) || {};
+    const f = (C.status && C.status.fala) || {};
     const tts = "speechSynthesis" in window;
-    body.innerHTML = `<h2>Voz</h2><p class="muted">Tudo local: o áudio não sai do computador.</p>
+    const motor = f.carregado ? `${esc(f.modelo || "")} · ${esc(f.dispositivo || "")}${f.precisao ? " · " + esc(f.precisao) : ""}` : f.instalado === false ? "" : "carrega na primeira fala (GPU se houver, senão CPU)";
+    body.innerHTML = `<h2>Voz</h2><p class="muted">Tudo local: o áudio não sai do computador e não é guardado.</p>
       <div class="set-group">
-        ${info("Ditado (voz → texto)", v.stt ? '<span class="badge badge--ok">disponível</span> botão de microfone na conversa' : '<span class="badge">não instalado</span>')}
-        ${info("Ouvir respostas", tts ? '<span class="badge badge--ok">voz do sistema</span> botão de alto-falante em cada resposta' : '<span class="badge">indisponível neste navegador</span>')}
-        ${info("Vozes neurais locais", v.tts ? '<span class="badge badge--ok">instaladas</span>' : '<span class="badge">não instaladas</span>')}
+        ${info("Reconhecimento de fala", v.stt ? `<span class="badge badge--ok">faster-whisper</span> ${motor}` : '<span class="badge">não instalado</span>')}
+        ${info("Vozes neurais locais", v.tts ? '<span class="badge badge--ok">Piper</span> cada agente tem uma voz própria (Ajustes › Agentes)' : tts ? '<span class="badge">voz do sistema</span>' : '<span class="badge">indisponível</span>')}
       </div>
-      ${v.stt ? "" : `<div class="notice">${icon("info", "ic--sm")}<div>Para ditar mensagens, instale o reconhecimento de fala local no ambiente do Campanário:<br><code>.venv\\Scripts\\python.exe -m pip install faster-whisper</code><br>O microfone aparece sozinho na conversa depois de reiniciar.</div></div>`}`;
+      <div class="set-group"><h3>Conversa por voz</h3>
+        ${row("Palavra de ativação (opcional)", "Se preenchida, depois de 45 s sem conversa o Campanário só responde quando a fala contém esta palavra (ex.: Campanário). Vazio: responde a qualquer fala.", `<input class="input" id="vozWake" value="${esc(localStorage.getItem("voz.ativacao") || "")}" placeholder="desligada">`)}
+        ${info("Eco e interrupção", "Falar durante uma resposta abaixa o volume; se for você, a resposta para e você é ouvido; se for o eco da própria voz, ela continua.")}
+        ${info("Em grupo", "As falas dos agentes tocam em ordem, cada uma com a voz do agente, sem sobreposição. Pela barra de participantes dá para deixar um agente só no texto.")}
+      </div>
+      ${v.stt ? "" : `<div class="notice">${icon("info", "ic--sm")}<div>O reconhecimento de fala é instalado automaticamente pelo START.bat (e o modelo baixado na primeira vez). Se a instalação falhou, rode o UPDATE.bat; o microfone aparece sozinho depois de reiniciar.</div></div>`}`;
+    $("#vozWake").onchange = (e) => { localStorage.setItem("voz.ativacao", e.target.value.trim()); toast(e.target.value.trim() ? "Palavra de ativação salva." : "Palavra de ativação desligada.", "ok", 1600); };
   }
 
   async function secDados(body) {

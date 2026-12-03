@@ -6,6 +6,10 @@
 // - interrupção (barge-in): falar durante a resposta para a voz e a geração e começa um novo turno;
 // - eco: cancelamento de eco do navegador + limiar mais alto e início mais longo enquanto o Campanário fala.
 // Nenhum áudio é guardado: o servidor apaga a gravação logo após transcrever.
+// Sessão 12 (voz coletiva): cada agente fala com a própria voz (Ajustes › Agentes › Voz); uma única fila toca as
+// falas em ordem, sem sobreposição; o agente que fala é indicado na barra de participantes; uma fala começada
+// enquanto o Campanário fala primeiro ABAIXA o volume e só interrompe se a transcrição for fala de verdade e não o
+// eco da própria voz (filtro de autorreconhecimento); palavra de ativação opcional; voz de cada agente silenciável.
 "use strict";
 (function () {
   const { $, api, toast } = UI;
@@ -15,11 +19,15 @@
     ouvindo: "Ouvindo… fale quando quiser", gravando: "Ouvindo você…", transcrevendo: "Entendendo…",
     pensando: "Pensando…", falando: "Falando — fale para interromper", pausado: "Escuta pausada",
   };
+  const ECHO_WINDOW_MS = 25000, NEAR_SPEECH_MS = 2000, WAKE_WINDOW_MS = 45000;
   const V = {
     on: false, state: "off", ctx: null, stream: null, src: null, proc: null, rate: 48000,
     ring: [], ringLen: 0, rec: null, recLen: 0, floor: 0.004, onsetMs: 0, silenceMs: 0,
     queue: [], audio: null, playing: false, turn: 0, pending: "", inCode: false, streamDone: true, useServerTTS: true, spoke: false,
+    agent: null, group: false, voiceMuted: new Set(), spokenLog: [], lastSpokeEnd: 0, deferred: false, nearSpeech: false,
+    speaker: null, lastExchange: 0,
   };
+  const norm = (t) => (t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter((w) => w.length > 1);
 
   // ---------------------------------------------------------------- estados e painel
   function setState(st) {
@@ -28,7 +36,7 @@
     const p = $("#voicePanel");
     if (!p) return;
     p.dataset.state = st;
-    $("#voiceLabel").textContent = LABEL[st] || "";
+    $("#voiceLabel").textContent = st === "falando" && V.speaker ? `${V.speaker} falando — fale para interromper` : LABEL[st] || "";
     const sig = $("#voicePanel .sigil");
     if (sig) sig.dataset.state = st === "pensando" || st === "transcrevendo" ? "thinking" : st === "falando" ? "speaking" : "idle";
     $("#voicePause").setAttribute("aria-pressed", String(st === "pausado"));
@@ -89,9 +97,38 @@
   }
 
   function beginUtterance() {
-    if (V.state === "falando" || V.state === "pensando") interrupt();     // barge-in
+    // Fala durante a resposta: abaixa o volume e espera a transcrição. Só interrompe (barge-in) se for fala de verdade;
+    // se for o eco da própria voz, o volume volta e a resposta continua.
+    V.nearSpeech = V.state === "falando" || V.playing || Date.now() - V.lastSpokeEnd < NEAR_SPEECH_MS;
+    V.deferred = V.state === "falando" || V.state === "pensando";
+    if (V.deferred) duck(true);
     V.rec = V.ring.slice(); V.recLen = V.ringLen; V.ring = []; V.ringLen = 0; V.silenceMs = 0; V.onsetMs = 0;
     setState("gravando");
+  }
+
+  function duck(on) {
+    V.ducked = on;
+    if (V.audio && "volume" in V.audio) V.audio.volume = on ? 0.2 : 1;
+  }
+  function isEcho(text) {
+    if (!V.nearSpeech) return false;
+    const now = Date.now();
+    V.spokenLog = V.spokenLog.filter((x) => now - x.t < ECHO_WINDOW_MS);
+    const said = new Set(V.spokenLog.flatMap((x) => norm(x.text)));
+    const words = norm(text);
+    if (!words.length || !said.size) return false;
+    return words.filter((w) => said.has(w)).length / words.length >= 0.75;   // a própria voz voltando pelo microfone
+  }
+  function wakeCheck(text) {
+    const w = (localStorage.getItem("voz.ativacao") || "").trim();
+    if (!w || Date.now() - V.lastExchange < WAKE_WINDOW_MS) return text;       // dentro da conversa: sem palavra
+    const ww = norm(w), words = norm(text);
+    const i = words.findIndex((_, k) => ww.every((x, j) => words[k + j] === x));
+    return i < 0 ? null : text;
+  }
+  function resumeAfterDefer() {
+    V.deferred = false; duck(false);
+    setState(V.playing ? "falando" : window.Chat.S.busy ? "pensando" : "ouvindo");
   }
 
   function interrupt() {
@@ -103,21 +140,35 @@
   async function endUtterance() {
     const frames = V.rec; V.rec = null;
     const speechS = V.recLen / V.rate - END_SILENCE_MS / 1000;
-    if (speechS < 0.3) { setState("ouvindo"); return; }                // estalo ou ruído curto
+    if (speechS < 0.3) { if (V.deferred) resumeAfterDefer(); else setState("ouvindo"); return; }   // estalo ou ruído curto
+    const deferred = V.deferred;
     setState("transcrevendo");
-    const turn = ++V.turn;
+    const startTurn = V.turn;
     let text = "";
     try {
       const wav = encodeWav(frames, V.rate, 16000);
-      const r = await fetch("/api/voz/transcrever?idioma=pt", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: wav });
+      const c = window.Chat.S.conv;
+      const r = await fetch("/api/voz/transcrever?idioma=pt" + (c ? `&conversa=${c.id}` : ""), { method: "POST", headers: { "Content-Type": "audio/wav" }, body: wav });
       const j = await UI.readJSON(r);
       if (!r.ok) throw new Error(UI.errorText(j, r));
       text = (j.text || "").trim();
     } catch (e) { toast("Transcrição falhou: " + e.message, "error"); }
-    if (!V.on || turn !== V.turn) return;
-    if (text.replace(/[^\p{L}\p{N}]/gu, "").length < 2) { setState("ouvindo"); return; }
+    if (!V.on) return;
+    const noise = text.replace(/[^\p{L}\p{N}]/gu, "").length < 2;
+    const echo = !noise && isEcho(text);
+    const woke = noise || echo ? null : wakeCheck(text);
+    if (noise || echo || woke === null) {
+      if (echo) console.info("voz: eco da própria fala ignorado:", text);
+      if (deferred && V.turn === startTurn) resumeAfterDefer(); else setState(V.playing ? "falando" : "ouvindo");
+      return;
+    }
+    if (deferred || V.playing || window.Chat.S.busy) interrupt();       // fala de verdade: barge-in
+    V.deferred = false; V.ducked = false;
+    const turn = ++V.turn;
+    V.lastExchange = Date.now();
     for (let i = 0; i < 50 && window.Chat.S.busy; i++) await new Promise((r) => setTimeout(r, 100));   // fim da interrompida
-    V.pending = ""; V.inCode = false; V.streamDone = false; V.queue = []; V.spoke = false;
+    if (turn !== V.turn) return;
+    V.pending = ""; V.inCode = false; V.streamDone = false; V.queue = []; V.spoke = false; V.group = false; V.agent = null;
     setState("pensando");
     window.Chat.send(text);
   }
@@ -145,13 +196,20 @@
 
   // ---------------------------------------------------------------- resposta falada progressiva
   function onChatEvent(ev, d) {
-    if (!V.on || V.state === "gravando" || V.state === "transcrevendo") return;
+    if (!V.on) return;
+    if (ev === "turn_start") {                  // conversa em grupo: cada fala tem o próprio autor e a própria voz
+      flushSentences(true);
+      V.group = true; V.agent = d.agente; V.spoke = false; V.inCode = false; V.pending = ""; V.streamDone = false;
+      return;
+    }
+    if (ev === "user_saved") { V.streamDone = false; return; }
     if (ev === "text") { V.pending += d.delta; flushSentences(false); }
     else if (ev === "step" || ev === "retry") V.pending = "";            // texto antes de uma ferramenta: rascunho
-    else if (ev === "done") { if (!V.spoke) V.pending = d.content || ""; flushSentences(true); finishStream(); }
+    else if (ev === "done") { if (!V.spoke) V.pending = d.content || ""; flushSentences(true); if (!V.group) finishStream(); }
+    else if (ev === "round_end") { flushSentences(true); finishStream(); V.lastExchange = Date.now(); }
     else if (ev === "error") { V.pending = ""; finishStream(); }
   }
-  function finishStream() { V.streamDone = true; if (!V.queue.length && !V.playing && V.on && V.state !== "gravando") setState("ouvindo"); }
+  function finishStream() { V.streamDone = true; V.lastExchange = Date.now(); if (!V.queue.length && !V.playing && V.on && !["gravando", "transcrevendo"].includes(V.state)) setState("ouvindo"); }
 
   function flushSentences(all) {
     const re = /^[\s\S]*?(?:[.!?…]+["')\]»]*(?=\s)|\n{1,})/;
@@ -181,19 +239,53 @@
     const text = speechText(raw);
     if (!text || !/[\p{L}\p{N}]/u.test(text)) return;
     V.spoke = true;
-    const item = { text, turn: V.turn, audio: V.useServerTTS ? synth(text) : null };
+    const agent = currentAgent();
+    if (V.voiceMuted.has(agent)) return;                                  // voz deste agente silenciada: só texto
+    const item = { text, turn: V.turn, agent, audio: V.useServerTTS ? synth(text, agent) : null };
     V.queue.push(item);
     if (!V.playing) playNext();
   }
 
-  function voiceAgent() {
+  function currentAgent() {
+    if (V.agent) return V.agent;
+    const ps = window.Chat.parts ? window.Chat.parts() : [];
     const c = window.Chat.S.conv;
-    return (c && c.persona) || "campanario";
+    return (c && c.persona) || (ps.length === 1 ? ps[0].agente : "campanario");
   }
 
-  async function synth(text) {
+  // Voz automática: estável por agente, mas distinta entre os participantes da mesma conversa (sem duas vozes iguais
+  // enquanto houver vozes instaladas suficientes). A voz escolhida em Ajustes › Agentes sempre tem prioridade.
+  let VOZES = null;
+  async function vozesInstaladas() {
+    if (VOZES === null) { try { VOZES = (await (await fetch("/api/v1/voice/vozes")).json()).vozes || []; } catch (_) { VOZES = []; } }
+    return VOZES;
+  }
+  const hash = (t) => { let h = 2166136261; for (const c of t) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } return h; };
+  async function autoVoice(agent) {
+    const lista = await vozesInstaladas();
+    if (!lista.length) return "";
+    const ps = (window.Chat.parts ? window.Chat.parts() : []).map((x) => x.agente);
+    if (!ps.includes(agent)) ps.push(agent);
+    const persona = (s) => (window.Chat.personaOf && window.Chat.personaOf(s)) || {};
+    const usadas = new Set(ps.map((s) => (persona(s).voz || {}).modelo).filter(Boolean));
+    for (const s of ps) {
+      if ((persona(s).voz || {}).modelo) continue;
+      const livres = lista.filter((v) => !usadas.has(v));
+      const pool = livres.length ? livres : lista;
+      const v = pool[hash(s) % pool.length];
+      if (s === agent) return v;
+      usadas.add(v);
+    }
+    return "";
+  }
+
+  async function synth(text, agent) {
+    const p = (window.Chat.personaOf && window.Chat.personaOf(agent)) || {};
+    const voz = { ...(p.voz || {}) };
+    if (!voz.modelo && agent !== "campanario") voz.modelo = await autoVoice(agent);
     try {
-      const r = await fetch("/api/v1/voice/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ agent: voiceAgent(), text: text.slice(0, 1200) }) });
+      const r = await fetch("/api/v1/voice/speak", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agent, text: text.slice(0, 1200), model: voz.modelo || "", rate: voz.ritmo || 1 }) });
       if (!r.ok) throw new Error(String(r.status));
       return URL.createObjectURL(await r.blob());
     } catch (_) { V.useServerTTS = false; return null; }        // sem TTS local do Campanário: vozes locais do sistema
@@ -201,16 +293,19 @@
 
   async function playNext() {
     const item = V.queue.shift();
-    if (!item) { V.audio = null; V.playing = false; if (V.streamDone && V.on && V.state === "falando") setState("ouvindo"); return; }
+    if (!item) { V.audio = null; V.playing = false; speaking(null); if (V.streamDone && V.on && V.state === "falando") setState("ouvindo"); return; }
     if (item.turn !== V.turn) return playNext();
     V.playing = true;                                  // antes do await: evita dois tocadores ao mesmo tempo
-    setState("falando");
+    speaking(item.agent);
+    if (!["gravando", "transcrevendo"].includes(V.state)) setState("falando");
     const url = item.audio ? await item.audio : null;
     if (item.turn !== V.turn || !V.on) return;
+    V.spokenLog.push({ text: item.text, t: Date.now() });
     if (url) {
       const a = new Audio(url);
       V.audio = a;
-      a.onended = a.onerror = () => { URL.revokeObjectURL(url); if (V.audio === a) playNext(); };
+      if (V.ducked) a.volume = 0.2;
+      a.onended = a.onerror = () => { URL.revokeObjectURL(url); V.lastSpokeEnd = Date.now(); if (V.audio === a) playNext(); };
       a.play().catch((e) => { console.warn("voz: reprodução falhou", e); playNext(); });
     } else systemSpeak(item.text, playNext);
   }
@@ -226,14 +321,31 @@
     let timer = null;
     const handle = { pause() { clearTimeout(timer); synthApi.cancel(); } };
     V.audio = handle;
-    const finish = () => { clearTimeout(timer); if (V.audio === handle) done(); };
+    const finish = () => { clearTimeout(timer); V.lastSpokeEnd = Date.now(); if (V.audio === handle) done(); };
     u.onend = u.onerror = finish;
     timer = setTimeout(finish, 3000 + text.length * 90);     // alguns motores nunca avisam o fim
     synthApi.speak(u);
   }
 
+  // indicador de quem está falando (barra de participantes e painel de voz)
+  function speaking(agent) {
+    const prev = V.speakerSlug;
+    if (prev === agent) return;
+    if (prev && prev !== "campanario") window.dispatchEvent(new CustomEvent("voz:falando", { detail: { agente: prev, on: false } }));
+    V.speakerSlug = agent;
+    const p = agent && window.Chat.personaOf ? window.Chat.personaOf(agent) : null;
+    V.speaker = p ? p.nome : null;
+    if (agent && agent !== "campanario") window.dispatchEvent(new CustomEvent("voz:falando", { detail: { agente: agent, on: true } }));
+    if (V.state === "falando") setState("falando");
+  }
+  function muteAgent(slug, on) {
+    if (on) V.voiceMuted.add(slug); else V.voiceMuted.delete(slug);
+    if (on) { V.queue = V.queue.filter((x) => x.agent !== slug); if (V.speakerSlug === slug && V.audio) { try { V.audio.pause(); } catch (_) { /* */ } playNext(); } }
+  }
+
   function stopSpeaking() {
-    V.queue = []; V.playing = false;
+    speaking(null);
+    V.queue = []; V.playing = false; V.lastSpokeEnd = Date.now();
     if (V.audio) { try { V.audio.pause(); } catch (_) { /* nada */ } V.audio = null; }
     if (window.speechSynthesis) window.speechSynthesis.cancel();
   }
@@ -256,5 +368,6 @@
     if (!ok && V.on) stop();
   }
 
-  window.Voz = { init, start, stop, available, state: () => V.state, _encodeWav: encodeWav, _speechText: speechText };
+  window.Voz = { init, start, stop, available, muteAgent, voiceMuted: (s) => V.voiceMuted.has(s), state: () => V.state,
+    _encodeWav: encodeWav, _speechText: speechText, _isEcho: (t, near = true) => { V.nearSpeech = near; return isEcho(t); }, _said: (text) => V.spokenLog.push({ text, t: Date.now() }), _wake: wakeCheck };
 })();

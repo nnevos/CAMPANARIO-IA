@@ -212,6 +212,10 @@
       if (window.Voz && window.Voz.muteAgent) window.Voz.muteAgent(slug, !muted);
       renderParts();
     } });
+    if (window.Voz && window.Voz.muteAgent) {
+      const vm = window.Voz.voiceMuted(slug);
+      items.push({ label: vm ? "Voltar a falar em voz alta" : "Sem voz (só texto)", icon: "volume", action: () => { window.Voz.muteAgent(slug, !vm); toast(vm ? `${p.nome} volta a falar em voz alta.` : `${p.nome} continua na conversa, só por texto.`, "", 2000); } });
+    }
     items.push({ label: "Remover da conversa", icon: "trash", action: () => toggleAgent(slug) },
       { label: "Editar agente…", icon: "edit", action: () => window.App.go("settings", "personas") });
     menu(anchor, items);

@@ -33,6 +33,7 @@
     <aside class="history" id="history" aria-label="Histórico de conversas">
       <div class="history-head">
         <button class="profile-chip" id="profileChip" title="Quem está usando o Campanário agora" aria-haspopup="menu"><span class="profile-av" id="profileAv">?</span><span id="profileName">Perfil</span></button>
+        <button class="icon-btn icon-btn--sm" id="reconBtn" title="Reconhecimento: conhecer os agentes e ser conhecido(a)" aria-label="Reconhecimento"><span data-ic="spark"></span></button>
         <button class="btn btn--sm" id="newChat" title="Nova conversa (Ctrl+Shift+O)"><span data-ic="plus"></span>Nova</button>
       </div>
       <div class="history-tools">
@@ -75,8 +76,9 @@
           <button type="button" class="btn btn--sm" id="voicePause" aria-pressed="false" title="Pausar a escuta">Pausar</button>
           <button type="button" class="btn btn--sm" id="voiceEnd" title="Encerrar a conversa por voz (Esc)">Encerrar</button>
         </div>
+        <div class="gate-bar" id="gateBar" hidden aria-live="polite"></div>
         <form class="composer" id="composer" autocomplete="off">
-          <textarea id="input" rows="1" placeholder="Mensagem para o Campanário…" aria-label="Mensagem"></textarea>
+          <textarea id="input" rows="1" placeholder="Mensagem…" aria-label="Mensagem"></textarea>
           <div class="composer-bar">
             <button type="button" class="icon-btn" id="attachBtn" title="Anexar documentos (PDF, DOCX, XLSX, CSV, MD, TXT)" aria-label="Anexar documentos"><span data-ic="clip"></span></button>
             <button type="button" class="pill-toggle" id="webBtn" aria-pressed="false" title="Internet nesta conversa"><span data-ic="globe"></span><span id="webLabel">Offline</span></button>

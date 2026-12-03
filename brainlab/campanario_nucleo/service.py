@@ -581,7 +581,8 @@ class Campanario:
                                if m["content"].strip()]
                 with self.gpu_lock:
                     d = coord.proximo(ativos, transcricao, rodada, ultimo, limite - len(falas), pessoa,
-                                      espontaneo=espontaneo and not falas, para=para)
+                                      espontaneo=espontaneo and not falas, para=para,
+                                      abrir=conv.get("modo") == "reconhecimento")
                 if not d:
                     break
                 if somente and para and d["proximo"] not in para:   # a pessoa pediu que so o(s) chamado(s) respondesse(m)

@@ -172,7 +172,9 @@ class Coordenador:
         self.chamadas = 0
 
     def proximo(self, ativos: list[dict], transcricao: list[str], rodada: list[str], ultimo: str | None,
-                restantes: int, pessoa: str, espontaneo: bool = False, para: list[str] | None = None) -> dict | None:
+                restantes: int, pessoa: str, espontaneo: bool = False, para: list[str] | None = None,
+                abrir: bool = False) -> dict | None:
+        """`abrir`: a conversa existe para os agentes a abrirem (Reconhecimento): recem-aberta, ela nao fica muda."""
         ids = [a["agente"] for a in ativos]
         if not ids or restantes <= 0:
             return None
@@ -197,16 +199,19 @@ class Coordenador:
             d = parse_json(self.chat([{"role": "system", "content": COORD}, {"role": "user", "content": pedido}]))
         except Exception:  # noqa: BLE001 - coordenacao indisponivel
             d = None
+        top = max(ativos, key=lambda a: a.get("iniciativa", 50))
         if d is None:
             if rodada or (espontaneo and not abertura):
                 return None
             # sem decisao valida no inicio da rodada: a pessoa nao fica sem resposta (quem tem mais iniciativa)
-            top = max(ativos, key=lambda a: a.get("iniciativa", 50))
             return {"proximo": top["agente"], "funcao": "responder", "motivo": "coordenacao indisponivel"}
         nxt = d.get("proximo")
         if isinstance(nxt, str):
             low = nxt.strip().lower()
             nxt = next((a["agente"] for a in ativos if low in (a["agente"], a["nome"].lower())), None)
+        if not nxt and abrir and abertura and not rodada:
+            # Reconhecimento recem-aberto nao fica mudo: abre quem tem mais iniciativa
+            return {"proximo": top["agente"], "funcao": "abrir a conversa", "motivo": "abertura"}
         if not nxt or nxt == ultimo or rodada.count(nxt) >= 3:
             return None
         return {"proximo": nxt, "funcao": str(d.get("funcao") or "responder")[:20],

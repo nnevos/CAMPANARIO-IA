@@ -119,30 +119,167 @@
     const st = S.status;
     const ready = st && st.server_ok && st.model_ok;
     const offlineNote = !st ? "" : !st.server_ok
-      ? `<div class="notice notice--warn" style="text-align:left;margin-top:14px">${icon("alert")}<div><strong>Servidor de modelos não encontrado.</strong> Abra o Ollama (ou rode o START.bat) para o Campanário responder. Ferramentas, biblioteca e memória continuam disponíveis.</div></div>`
+      ? `<div class="notice notice--warn" style="text-align:left;margin-top:14px">${icon("alert")}<div><strong>Servidor de modelos não encontrado.</strong> Abra o Ollama (ou rode o START.bat) para os agentes responderem. Ferramentas, biblioteca e memória continuam disponíveis.</div></div>`
       : !st.model_ok ? `<div class="notice notice--warn" style="text-align:left;margin-top:14px">${icon("alert")}<div><strong>O modelo ${esc(st.model)} não está instalado.</strong> <a href="#" data-goto-model>Baixar ou escolher outro modelo</a>.</div></div>` : "";
-    return `<div class="welcome">
-      <div class="telemetry"><span>CORE / LOCAL NODE</span><i></i><span>${ready ? "ONLINE" : st ? "PARCIAL" : "…"}</span></div>
+    const tele = `<div class="telemetry"><span>CORE / LOCAL NODE</span><i></i><span>${ready ? "ONLINE" : st ? "PARCIAL" : "…"}</span></div>`;
+    // Sessão 14: sem agentes existe um ambiente funcional, mas não existe interlocutor conversacional.
+    if (S.personasOk && !S.personas.length) {
+      return `<div class="welcome welcome--empty">${tele}
+        <div class="sigil-halo" data-state="idle">${sigil(118, "offline")}</div>
+        <h1>Seu Campanário está vazio</h1>
+        <p>Crie seu primeiro agente para começar a conversar. O Campanário é o sistema — competências, ferramentas, memória e documentos —; quem conversa com você são os agentes que moram nele.</p>
+        <form class="quick-agent" id="quickAgent" autocomplete="off">
+          <input class="input" id="qaNome" maxlength="60" placeholder="Nome do agente" required aria-label="Nome do agente">
+          <input class="input" id="qaResumo" maxlength="300" placeholder="Quem ele é, em poucas palavras (opcional)" aria-label="Resumo do agente">
+          <button class="btn btn--primary" type="submit">${icon("plus", "ic--sm")}Criar agente</button>
+        </form>
+        <div class="welcome-links"><a href="#" data-goto-personas>Criação detalhada ou em branco (orgânico)…</a></div>
+        ${offlineNote}
+        <p class="welcome-note">Biblioteca, Memória, Ferramentas e Ajustes continuam disponíveis sem agentes.</p>
+      </div>`;
+    }
+    return `<div class="welcome">${tele}
       <div class="sigil-halo" data-state="idle">${sigil(118, ready ? "idle" : "offline")}</div>
-      <h1>Como posso ajudar?</h1>
-      <p>Converse normalmente. O Campanário usa o próprio conhecimento, faz cálculos executando código, lê os seus documentos${S.web ? ", pesquisa na internet" : ""} e prepara entregas completas — escolhendo sozinho o que usar.</p>
+      <h1>${S.conv ? "Conversa sem mensagens" : "Nova conversa"}</h1>
+      <p>Os agentes conversam com você; o Campanário fornece as competências — conhecimento, cálculos executando código, os seus documentos${S.web ? ", pesquisa na internet" : ""} e entregas completas.</p>
+      ${S.conv ? "" : pickerHTML()}
       ${offlineNote}
       <div class="suggestions">${SUGGESTIONS.map(([k, t]) => `<button class="suggestion" data-suggest="${esc(t)}"><span class="eyebrow">${esc(k)}</span>${esc(t)}</button>`).join("")}</div>
+      <button class="btn btn--ghost btn--sm" data-reconhecimento>${icon("spark", "ic--sm")}Reconhecimento — conhecer os agentes e ser conhecido(a)</button>
     </div>`;
+  }
+  // Seletor "quem participa" da conversa nova: todos os habilitados vêm marcados; nenhum é obrigado a responder.
+  function pickHTML(p, on) {
+    const off = !habil(p);
+    return `<button type="button" class="pick" data-pick="${esc(p.slug)}" data-accent="${esc(p.acento || "ciano")}" aria-pressed="${on}"${off ? ' data-off="1"' : ""} title="${esc(p.nome)}${p.resumo ? " — " + esc(p.resumo) : ""}${off ? " (desabilitado: não fala)" : ""}">
+      <span class="part-av">${initials(p)}</span><span class="pick-name">${esc(p.nome)}</span>${off ? '<span class="badge">desabilitado</span>' : ""}<span class="pick-check">${icon("check", "ic--sm")}</span></button>`;
+  }
+  function pickerHTML() {
+    if (!S.personasOk) return "";
+    const sel = new Set(S.pendingParts);
+    return `<div class="picker" id="picker" role="group" aria-label="Quem participa desta conversa">
+      <div class="picker-head"><span class="eyebrow">Integrantes · ${sel.size} de ${S.personas.length}</span><span class="grow"></span>
+        <button type="button" class="btn btn--ghost btn--sm" data-pick-all>Todos</button><button type="button" class="btn btn--ghost btn--sm" data-pick-none>Nenhum</button></div>
+      <div class="picker-list">${S.personas.map((p) => pickHTML(p, sel.has(p.slug))).join("")}
+        <button type="button" class="pick pick--new" data-pick-new title="Criar um agente novo"><span class="part-av">${icon("plus", "ic--sm")}</span><span class="pick-name">Criar agente</span></button></div>
+      <div class="picker-foot">Selecionado não quer dizer obrigado a responder: cada agente decide pelo contexto se tem algo a dizer. <a href="#" data-pick-ident>Ver identidades</a></div>
+    </div>`;
+  }
+  function bindPicker(root) {
+    const pk = $("#picker", root || document); if (!pk) return;
+    const set = (list) => { S.pendingParts = list; S.pickTouched = true; renderParts(); };
+    $$("[data-pick]", pk).forEach((b) => (b.onclick = () => {
+      const slug = b.dataset.pick;
+      set(S.pendingParts.includes(slug) ? S.pendingParts.filter((x) => x !== slug) : [...S.pendingParts, slug]);
+    }));
+    $("[data-pick-all]", pk).onclick = () => set(S.personas.map((p) => p.slug));
+    $("[data-pick-none]", pk).onclick = () => set([]);
+    $("[data-pick-new]", pk).onclick = () => quickAgentSheet();
+    $("[data-pick-ident]", pk).onclick = (e) => { e.preventDefault(); window.App.go("settings", "personas"); };
+  }
+  function refreshPicker() {
+    const pk = $("#picker"); if (!pk) return;
+    pk.outerHTML = pickerHTML();
+    bindPicker();
+  }
+  // Criação rápida de agente (nome + resumo): a mesma rota do criador completo (Ajustes › Agentes).
+  async function createAgent(nome, resumo) {
+    const p = await api("/api/personas", { json: { nome, resumo } });
+    toast(`${p.nome} chegou ao Campanário.`, "ok", 2400);
+    await loadPersonas();
+    if (!S.conv && !S.pendingParts.includes(p.slug)) { S.pendingParts = [...S.pendingParts, p.slug]; renderParts(); }
+    if (!S.conv && $(".welcome")) { $("#messages").innerHTML = welcomeHTML(); bindWelcome(); }
+    return p;
+  }
+  function quickAgentSheet() {
+    const sh = sheet("Criar agente");
+    sh.body.innerHTML = `<form class="quick-agent quick-agent--sheet" id="qaSheet" autocomplete="off">
+      <label class="field"><span class="label">Nome</span><input class="input" name="nome" maxlength="60" required></label>
+      <label class="field"><span class="label">Quem ele é, em poucas palavras (opcional)</span><textarea class="input" name="resumo" rows="3" maxlength="300"></textarea></label>
+      <p class="muted">Todos os agentes usam a mesma inteligência, as mesmas ferramentas e o mesmo modelo. A identidade completa (valores, voz, traços) pode ser editada depois em Ajustes › Agentes.</p></form>`;
+    sh.foot.hidden = false;
+    sh.foot.innerHTML = `<button class="btn btn--ghost" data-full>Criação detalhada…</button><span class="grow"></span><button class="btn btn--primary" data-ok>Criar</button>`;
+    const f = $("#qaSheet", sh.body);
+    const go = async () => {
+      const nome = f.nome.value.trim(); if (!nome) { f.nome.focus(); return; }
+      try { await createAgent(nome, f.resumo.value.trim()); sh.close(); } catch (e) { toast(e.message, "error"); }
+    };
+    f.onsubmit = (e) => { e.preventDefault(); go(); };
+    $("[data-ok]", sh.foot).onclick = go;
+    $("[data-full]", sh.foot).onclick = () => { sh.close(); window.App.go("settings", "personas"); };
+    setTimeout(() => f.nome.focus(), 80);
   }
 
   // ================================================================== integrantes (agentes opcionais) e grupo
-  // O Campanário é o sistema, não um agente: sem integrantes, ele responde como interface neutra e completa.
+  // O Campanário é o sistema, não um agente nem um interlocutor (sessão 14: não existe conversa neutra). Sem agente
+  // disponível, o campo de mensagem fica bloqueado e o sistema mostra um aviso operacional com a ação certa.
   // A pessoa escolhe QUEM INTEGRA a conversa (composição persistente, no painel "Integrantes da conversa"), nunca quem
   // precisa responder a cada mensagem. Com dois ou mais integrantes, a vez de falar é decidida pelo modelo (coordenação
   // do núcleo) conforme o contexto. Uma @menção só dá prioridade ao agente; "só ele responde" é opcional e explícito.
-  S.personas = []; S.pendingParts = []; S.para = []; S.somente = false; S.partState = {};
+  S.personas = []; S.personasOk = false; S.pendingParts = []; S.pickTouched = false; S.para = []; S.somente = false; S.partState = {};
+  const habil = (p) => !!p && p.habilitado !== 0 && p.habilitado !== false;
+  const defaultParts = () => S.personas.filter(habil).map((p) => p.slug);
   const personaOf = (slug) => S.personas.find((p) => p.slug === slug) || null;
   const parts = () => (S.conv ? S.conv.participantes || [] : S.pendingParts.map((slug) => {
     const p = personaOf(slug) || { slug, nome: slug, acento: "ciano" };
-    return { agente: p.slug, nome: p.nome, acento: p.acento, simbolo: p.simbolo || "", silenciado: false };
+    return { agente: p.slug, nome: p.nome, acento: p.acento, simbolo: p.simbolo || "", silenciado: false, habilitado: habil(p) };
   }));
-  async function loadPersonas() { try { S.personas = await api("/api/personas"); } catch (_) { S.personas = []; } renderParts(); }
+  async function loadPersonas() {
+    try { S.personas = await api("/api/personas"); S.personasOk = true; } catch (_) { return renderParts(); }
+    const slugs = new Set(S.personas.map((p) => p.slug));
+    if (!S.conv) S.pendingParts = S.pickTouched ? S.pendingParts.filter((s) => slugs.has(s)) : defaultParts();
+    const w = !S.conv && $(".welcome");
+    if (w && (!S.personas.length) !== w.classList.contains("welcome--empty")) { $("#messages").innerHTML = welcomeHTML(); bindWelcome(); }
+    renderParts();
+  }
+  // ------------------------------------------------------------ situação do interlocutor (espelha o núcleo)
+  // Mensagens OPERACIONAIS e determinísticas, sem inferência. O núcleo confere de novo (HTTP 409) em todo envio.
+  const SITU = {
+    sem_agentes: { text: "Seu Campanário está vazio. Crie seu primeiro agente para começar a conversar.", act: "Criar agente", run: () => quickAgentSheet() },
+    sem_selecao: { text: "Nenhum agente selecionado. Escolha quem participa desta conversa.", act: "Selecionar todos", run: () => { S.pendingParts = S.personas.map((p) => p.slug); S.pickTouched = true; renderParts(); } },
+    sem_integrantes: { text: "Nenhum agente nesta conversa. Adicione um integrante para continuar.", act: "Integrantes", run: () => membersPanel() },
+    agentes_indisponiveis: { text: "Os integrantes desta conversa estão desabilitados. Habilite um agente ou adicione outro.", act: "Integrantes", run: () => membersPanel() },
+    todos_silenciados: { text: "Todos os integrantes estão silenciados. Reative um agente para continuar.", act: "Reativar", run: () => {
+      const m = parts().filter((p) => p.silenciado && habil(p));
+      if (m.length === 1) setMuted(m[0].agente, false); else membersPanel();
+    } },
+  };
+  function situacao() {
+    if (!S.personasOk) return "ok";                     // ainda carregando: o núcleo decide (409)
+    if (!S.personas.length) return "sem_agentes";
+    const ps = parts();
+    if (!ps.length) return S.conv ? "sem_integrantes" : "sem_selecao";
+    if (!ps.some(habil)) return "agentes_indisponiveis";
+    if (!ps.some((p) => habil(p) && !p.silenciado)) return "todos_silenciados";
+    return "ok";
+  }
+  function sysHTML(text, act) {
+    return `<div class="sys-notice" role="status"><span class="sys-tag">${icon("info", "ic--sm")}Sistema</span><span class="sys-text">${esc(text)}</span>${act ? `<button type="button" class="btn btn--sm" data-sys-act>${esc(act)}</button>` : ""}</div>`;
+  }
+  // Aviso do sistema dentro da conversa: visualmente distinto, sem personalidade, nunca uma "resposta".
+  function sysMessage(text, codigo) {
+    const d = SITU[codigo];
+    const el = document.createElement("div");
+    el.className = "msg msg-sys";
+    el.innerHTML = sysHTML(d ? d.text : text, d ? d.act : "");
+    const b = $("[data-sys-act]", el); if (b) b.onclick = () => d.run();
+    $("#messages").appendChild(el);
+    scrollEnd(true);
+    return el;
+  }
+  function renderGate() {
+    const code = situacao();
+    S.situ = code;
+    const blocked = code !== "ok";
+    $("#composer").classList.toggle("composer--blocked", blocked);
+    $("#input").disabled = blocked;
+    for (const id of ["sendBtn", "micBtn", "voiceBtn"]) { const b = $("#" + id); if (b) b.disabled = blocked; }
+    const g = $("#gateBar");
+    g.hidden = !blocked;
+    g.innerHTML = blocked ? sysHTML(SITU[code].text, SITU[code].act) : "";
+    const b = $("[data-sys-act]", g); if (b) b.onclick = () => SITU[code].run();
+    if (blocked && window.Voz && window.Voz.ativo && window.Voz.ativo()) window.Voz.parar();
+  }
   function initials(p) { return esc((p.simbolo || p.nome || "?").slice(0, p.simbolo ? 2 : 1).toUpperCase()); }
   const STATE_LABEL = { pensando: "pensando", falando: "falando", ouvindo: "ouvindo", silenciado: "silenciado" };
   function setPartState(slug, st) {
@@ -161,7 +298,7 @@
       $("#membersAvs").innerHTML = ps.slice(0, 4).map((p) => `<span class="part-av" data-accent="${esc(p.acento || "ciano")}" data-part-slug="${esc(p.agente)}" data-muted="${p.silenciado ? 1 : 0}" data-state="${S.partState[p.agente] || (p.silenciado ? "silenciado" : "idle")}" title="${esc(p.nome)}${p.silenciado ? " (silenciado)" : ""}">${initials(p)}</span>`).join("")
         + (ps.length > 4 ? `<span class="part-av part-av--more">+${ps.length - 4}</span>` : "");
       $("#membersLabel").textContent = membersLabel(ps.length);
-      mb.title = ps.length ? `Integrantes da conversa: ${ps.map((p) => p.nome + (p.silenciado ? " (silenciado)" : "")).join(", ")}` : "Integrantes da conversa: nenhum agente (o Campanário responde como interface neutra). Clique para adicionar.";
+      mb.title = ps.length ? `Integrantes da conversa: ${ps.map((p) => p.nome + (p.silenciado ? " (silenciado)" : "")).join(", ")}` : "Integrantes da conversa: nenhum agente — sem integrantes não há conversa. Clique para adicionar.";
     }
     // faixa de estados ao vivo (só quando há integrantes)
     const bar = $("#partBar");
@@ -178,6 +315,8 @@
     S.para = S.para.filter((s) => ps.some((p) => p.agente === s));
     renderPara();
     if (S.membersSheet && S.membersSheet.el.isConnected) fillMembers(S.membersSheet);
+    if (!S.conv) refreshPicker();
+    renderGate();
   }
   function renderPara() {
     const row = $("#paraRow");
@@ -188,8 +327,8 @@
       <label class="chip para-only" title="Opcional: nesta mensagem, só ${esc(names.join(" e "))} responde(m)"><input type="checkbox" id="paraOnly" ${S.somente ? "checked" : ""}> só ${names.length > 1 ? "eles respondem" : "ele(a) responde"}</label>` : "";
     const c = $("#paraClear"); if (c) c.onclick = () => { stripMentions(); S.para = []; S.somente = false; renderPara(); };
     const o = $("#paraOnly"); if (o) o.onchange = () => { S.somente = o.checked; };
-    const n = parts().filter((p) => !p.silenciado).length;
-    $("#input").placeholder = n > 1 ? "Mensagem para a conversa… (@ para mencionar)" : n === 1 ? `Mensagem… (${parts().find((p) => !p.silenciado).nome} está na conversa)` : "Mensagem para o Campanário…";
+    const ativos = parts().filter((p) => !p.silenciado && habil(p));
+    $("#input").placeholder = ativos.length > 1 ? "Mensagem para a conversa… (@ para mencionar)" : ativos.length === 1 ? `Mensagem para ${ativos[0].nome}…` : "Sem agente disponível para conversar";
   }
   function stripMentions() {
     const inp = $("#input");
@@ -213,7 +352,7 @@
           ? await api(`/api/conversas/${S.conv.id}/participantes`, { json: { agente: slug } })
           : await api(`/api/conversas/${S.conv.id}/participantes/${encodeURIComponent(slug)}`, { method: "DELETE" });
       } catch (e) { toast(memberError(e), "error", 6000); return; }
-    } else S.pendingParts = present ? [...S.pendingParts, slug] : S.pendingParts.filter((x) => x !== slug);
+    } else { S.pendingParts = present ? [...S.pendingParts, slug] : S.pendingParts.filter((x) => x !== slug); S.pickTouched = true; }
     if (!present) { S.para = S.para.filter((x) => x !== slug); delete S.partState[slug]; }
     renderParts();
     const p = personaOf(slug);
@@ -250,7 +389,7 @@
       const vm = inConv && window.Voz && window.Voz.voiceMuted ? window.Voz.voiceMuted(slug) : false;
       return `<div class="member" data-part-slug="${esc(slug)}" data-muted="${p.silenciado ? 1 : 0}" data-state="${esc(st || "idle")}" data-accent="${esc(per.acento || "ciano")}">
         <span class="part-av">${initials(per)}</span>
-        <div class="grow member-main"><div class="member-name">${esc(per.nome)}${per.modo === "organico" ? ' <span class="badge">em formação</span>' : ""}${inConv ? ` <span class="part-state">${esc(st)}</span>` : ""}${vm ? ' <span class="badge">sem voz</span>' : ""}</div>
+        <div class="grow member-main"><div class="member-name">${esc(per.nome)}${per.modo === "organico" ? ' <span class="badge">em formação</span>' : ""}${habil(per) ? "" : ' <span class="badge">desabilitado</span>'}${inConv ? ` <span class="part-state">${esc(st)}</span>` : ""}${vm ? ' <span class="badge">sem voz</span>' : ""}</div>
           <div class="member-sub muted">${esc(per.resumo || "")}</div></div>
         <div class="member-actions">${inConv
           ? (S.conv ? `<button class="btn btn--ghost btn--sm" data-act="mute">${p.silenciado ? "Reativar" : "Silenciar"}</button>` : "")
@@ -258,13 +397,13 @@
           : `<button class="btn btn--sm" data-act="add">${icon("plus", "ic--sm")}Adicionar</button>`}</div></div>`;
     };
     sh.body.innerHTML = `
-      <p class="muted" style="margin:0 0 14px">O Campanário é o sistema que hospeda e coordena a conversa — não é um agente e não conta como integrante. Escolha quem participa; você não precisa escolher quem responde a cada mensagem: cada agente decide pelo contexto se tem algo a dizer. Para chamar alguém, escreva o nome naturalmente ou use @.</p>
+      <p class="muted" style="margin:0 0 14px">O Campanário é o sistema que hospeda a conversa e fornece as competências — não é um agente, não conta como integrante e não conversa no lugar deles. Sem integrantes não há conversa. Escolha quem participa; você não precisa escolher quem responde a cada mensagem: cada agente decide pelo contexto se tem algo a dizer. Para chamar alguém, escreva o nome naturalmente ou use @.</p>
       <div class="eyebrow" style="margin-bottom:8px">Nesta conversa · ${esc(membersLabel(ps.length))}</div>
-      <div class="member-list">${ps.length ? ps.map((p) => row(p, true)).join("") : `<div class="muted member-empty">Nenhum agente. O Campanário responde como interface neutra, com todas as competências.</div>`}</div>
+      <div class="member-list">${ps.length ? ps.map((p) => row(p, true)).join("") : `<div class="muted member-empty">Nenhum agente nesta conversa. Adicione um integrante para continuar — o histórico continua legível.</div>`}</div>
       <div class="eyebrow" style="margin:18px 0 8px">Disponíveis</div>
-      <div class="member-list">${avail.length ? avail.map((p) => row(p, false)).join("") : `<div class="muted member-empty">Todos os agentes existentes já estão na conversa.</div>`}</div>`;
+      <div class="member-list">${avail.length ? avail.map((p) => row(p, false)).join("") : (S.personas.length ? `<div class="muted member-empty">Todos os agentes existentes já estão na conversa.</div>` : `<div class="muted member-empty">Seu Campanário ainda não tem agentes.</div>`)}</div>`;
     sh.foot.hidden = false;
-    sh.foot.innerHTML = `<button class="btn btn--ghost" data-act="create">${icon("plus", "ic--sm")}Criar ou editar agentes…</button><span class="grow"></span>${S.conv && ps.some((p) => !p.silenciado) ? `<button class="btn btn--ghost" data-act="go">${icon("spark", "ic--sm")}Deixar conversarem</button>` : ""}`;
+    sh.foot.innerHTML = `<button class="btn btn--ghost" data-act="quick">${icon("plus", "ic--sm")}Criar agente</button><button class="btn btn--ghost" data-act="create">${icon("edit", "ic--sm")}Editar agentes…</button><span class="grow"></span>${S.conv && ps.some((p) => !p.silenciado) ? `<button class="btn btn--ghost" data-act="go">${icon("spark", "ic--sm")}Deixar conversarem</button>` : ""}`;
     $$(".member", sh.body).forEach((el) => {
       const slug = el.dataset.partSlug;
       const b = (a) => $(`[data-act="${a}"]`, el);
@@ -273,6 +412,7 @@
       if (b("more")) b("more").onclick = (e) => { e.stopPropagation(); partMenu(e.currentTarget, slug); };
     });
     $('[data-act="create"]', sh.foot).onclick = () => { sh.close(); window.App.go("settings", "personas"); };
+    $('[data-act="quick"]', sh.foot).onclick = () => quickAgentSheet();
     const go = $('[data-act="go"]', sh.foot); if (go) go.onclick = () => { sh.close(); continueGroup(); };
   }
   function partMenu(anchor, slug) {
@@ -365,18 +505,50 @@
         try { const u = await api("/api/usuarios", { json: { nome } }); await setProfile(u.id); } catch (e) { toast(e.message, "error"); }
       } },
       { label: "Gerenciar perfis…", icon: "edit", action: () => window.App.go("settings", "perfis") },
+      { label: "Reconhecimento…", icon: "spark", action: () => reconhecimento() },
     ]);
   }
   async function continueGroup() {
     if (S.busy || !S.conv) return;
+    if (situacao() !== "ok") { sysMessage("", situacao()); return; }
     const box = $("#messages"); if ($(".welcome", box)) box.innerHTML = "";
     await stream(`/api/conversas/${S.conv.id}/continuar`, null);
+  }
+  // Reconhecimento (sessão 14): conversa em que os AGENTES se apresentam, aprendem como a pessoa prefere ser chamada
+  // e se conhecem entre si. O sistema só abre a conversa no modo certo; nada é roteirizado.
+  async function reconhecimento() {
+    if (S.busy) { toast("Aguarde a resposta atual terminar."); return; }
+    window.App.go("chat");
+    await loadPersonas();
+    if (!S.personas.length) { newChat(); quickAgentSheet(); return; }
+    const sel = new Set(defaultParts().length ? defaultParts() : S.personas.map((p) => p.slug));
+    const sh = sheet("Reconhecimento");
+    const draw = () => {
+      sh.body.innerHTML = `<p class="muted" style="margin:0 0 14px">Uma conversa para vocês se conhecerem: os agentes se apresentam, perguntam como você prefere ser chamado(a) e se conhecem entre si. O que você confirmar vai para o seu perfil e para a memória. A conversa é conduzida pelos próprios agentes — não há roteiro.</p>
+        ${S.profile ? "" : `<div class="notice notice--warn" style="margin-bottom:12px">${icon("alert", "ic--sm")}<div>Sessão anônima: nada pessoal é guardado. Escolha um perfil para o Reconhecimento ficar registrado.</div></div>`}
+        <div class="eyebrow" style="margin-bottom:8px">Quem participa · ${sel.size}</div>
+        <div class="picker-list">${S.personas.map((p) => pickHTML(p, sel.has(p.slug))).join("")}</div>`;
+      $$("[data-pick]", sh.body).forEach((b) => (b.onclick = () => { const s2 = b.dataset.pick; if (sel.has(s2)) sel.delete(s2); else sel.add(s2); draw(); }));
+    };
+    draw();
+    sh.foot.hidden = false;
+    sh.foot.innerHTML = `<span class="grow"></span><button class="btn btn--primary" data-ok>${icon("spark", "ic--sm")}Começar</button>`;
+    $("[data-ok]", sh.foot).onclick = async () => {
+      if (!sel.size) { toast("Escolha ao menos um agente."); return; }
+      let c;
+      try { c = await api("/api/conversas", { json: { reconhecimento: true, participantes: [...sel] } }); }
+      catch (e) { toast(memberError(e), "error", 6000); return; }
+      sh.close();
+      await openConv(c.id);
+      loadConvs();
+      await continueGroup();
+    };
   }
 
   function newChat() {
     stopTitleWatch();
     S.conv = null;
-    S.pendingParts = []; S.para = []; S.somente = false; S.partState = {};
+    S.pendingParts = defaultParts(); S.pickTouched = false; S.para = []; S.somente = false; S.partState = {};
     S.web = S.webDefault;
     S.uploads = [];
     $("#messages").innerHTML = welcomeHTML();
@@ -389,6 +561,15 @@
   function bindWelcome() {
     $$("[data-suggest]").forEach((b) => (b.onclick = () => { $("#input").value = b.dataset.suggest; autosize(); $("#input").focus(); }));
     const gm = $("[data-goto-model]"); if (gm) gm.onclick = (e) => { e.preventDefault(); window.App.go("settings", "modelo"); };
+    const gp = $("[data-goto-personas]"); if (gp) gp.onclick = (e) => { e.preventDefault(); window.App.go("settings", "personas"); };
+    const rc = $("[data-reconhecimento]"); if (rc) rc.onclick = () => reconhecimento();
+    const qa = $("#quickAgent");
+    if (qa) qa.onsubmit = async (e) => {
+      e.preventDefault();
+      const nome = $("#qaNome").value.trim(); if (!nome) return;
+      try { await createAgent(nome, $("#qaResumo").value.trim()); } catch (err) { toast(err.message, "error"); }
+    };
+    bindPicker();
   }
 
   async function openConv(id) {
@@ -413,10 +594,9 @@
 
   async function ensureConv() {
     if (S.conv) return S.conv;
-    const c = await api("/api/conversas", { method: "POST" });
+    const c = await api("/api/conversas", { json: { participantes: S.pendingParts } });
     if (S.web) await api(`/api/conversas/${c.id}/internet`, { method: "PUT", json: { on: true } });
-    S.conv = { ...c, messages: [], attached: [], media: [], web: S.web, persona: "", participantes: [] };
-    for (const slug of S.pendingParts) S.conv.participantes = await api(`/api/conversas/${c.id}/participantes`, { json: { agente: slug } });
+    S.conv = { ...c, messages: [], attached: [], media: [], web: S.web, persona: c.persona || "", participantes: c.participantes || [] };
     S.pendingParts = [];
     for (const u of S.uploads) if (u.doc_id) await api(`/api/conversas/${c.id}/anexos/${u.doc_id}`, { method: "POST" });
     return S.conv;
@@ -459,13 +639,15 @@
     return el;
   }
 
+  // Toda resposta tem um agente responsável. Sem agente, só aparecem registros ANTIGOS do Campanário (anteriores à
+  // sessão 14), mantidos como histórico e nunca reatribuídos a um agente.
   function aiShell(agent, accent, simbolo) {
     const el = document.createElement("div");
-    el.className = "msg msg-ai" + (agent ? " msg-agent" : "");
+    el.className = "msg msg-ai" + (agent ? " msg-agent" : " msg-legacy");
     if (agent && accent) el.dataset.accent = accent;
     const av = agent ? `<span class="agent-av" aria-hidden="true">${esc((simbolo || agent).slice(0, simbolo ? 2 : 1).toUpperCase())}</span>` : sigil(26, "idle");
     el.innerHTML = `<div class="avatar">${av}</div><div class="body">
-      <div class="who"><span class="who-name">${esc(agent || "Campanário")}</span>${agent ? `<span class="who-kind">agente</span>` : ""}</div>
+      <div class="who"><span class="who-name">${esc(agent || "Campanário")}</span><span class="who-kind">${agent ? "agente" : "registro antigo"}</span></div>
       <details class="activity" hidden><summary><span class="act-icon"></span><span class="act-label"></span>${icon("down", "ic--sm chev")}</summary><div class="act-log"></div></details>
       <div class="status-line" hidden><span class="spinner"></span><span class="st-text"></span></div>
       <div class="prose content"></div><div class="msg-extras"></div><div class="msg-foot"></div></div>`;
@@ -527,13 +709,14 @@
     if ((meta.unverified_links || []).length) notes.push(["warn", `Links não verificados (não foram abertos nem encontrados nesta conversa): ${meta.unverified_links.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>`).join(", ")}`]);
     if (meta.status === "limit") notes.push(["warn", "A resposta atingiu o limite de etapas e pode estar incompleta. Peça para continuar."]);
     if (meta.status === "cancelled") notes.push(["", "Resposta interrompida."]);
-    if (meta.status === "error") notes.push(["danger", `Erro: ${esc(meta.error || "")}`]);
+    const falha = meta.status === "error" ? `<div class="sys-notice" role="status"><span class="sys-tag">${icon("alert", "ic--sm")}Sistema</span><span class="sys-text">Falha técnica neste turno: ${esc(meta.error || "erro desconhecido")}</span></div>` : "";
     if (meta.format_errors) notes.push(["", `O servidor rejeitou ${meta.format_errors} chamada(s) de ferramenta mal formatada(s); o Campanário tentou de novo.`]);
-    html += notes.map(([k, t]) => `<div class="notice ${k ? "notice--" + k : ""}">${icon(k === "danger" ? "alert" : "info", "ic--sm")}<div>${t}</div></div>`).join("");
+    html += notes.map(([k, t]) => `<div class="notice ${k ? "notice--" + k : ""}">${icon(k === "danger" ? "alert" : "info", "ic--sm")}<div>${t}</div></div>`).join("") + falha;
     box.innerHTML = html;
   }
 
-  function footer(el, meta, content) {
+  // agent: slug do agente responsável (a fala usa a voz dele); sem agente = registro antigo: só copiar.
+  function footer(el, meta, content, agent) {
     const f = $(".msg-foot", el);
     const parts = [];
     if (meta.seconds != null) parts.push(fmt.secs(meta.seconds));
@@ -543,17 +726,20 @@
     const speak = "speechSynthesis" in window;
     f.innerHTML = `<span class="metrics">${esc(parts.join(" · "))}</span>
       <button class="icon-btn icon-btn--sm" data-copy-msg title="Copiar resposta" aria-label="Copiar resposta">${icon("copy", "ic--sm")}</button>
-      ${speak ? `<button class="icon-btn icon-btn--sm" data-speak title="Ouvir (voz do sistema)" aria-label="Ouvir">${icon("volume", "ic--sm")}</button>` : ""}
-      <button class="icon-btn icon-btn--sm" data-regen title="Gerar outra resposta" aria-label="Refazer">${icon("refresh", "ic--sm")}</button>`;
+      ${speak && agent ? `<button class="icon-btn icon-btn--sm" data-speak title="Ouvir com a voz do agente" aria-label="Ouvir">${icon("volume", "ic--sm")}</button>` : ""}
+      ${agent ? `<button class="icon-btn icon-btn--sm" data-regen title="Gerar outra resposta" aria-label="Refazer">${icon("refresh", "ic--sm")}</button>` : ""}`;
     $("[data-copy-msg]", f).onclick = (e) => copyText(content, e.currentTarget);
-    $("[data-regen]", f).onclick = () => regenerate();
+    const rg = $("[data-regen]", f); if (rg) rg.onclick = () => regenerate();
     const sp = $("[data-speak]", f);
-    if (sp) sp.onclick = () => speakText(content, sp);
+    if (sp) sp.onclick = () => speakText(content, sp, agent);
   }
 
-  function speakText(text, btn) {
+  async function speakText(text, btn, agent) {
     const synth = window.speechSynthesis;
+    if (S.ouvindo) { S.ouvindo.pause(); S.ouvindo = null; btn.setAttribute("aria-pressed", "false"); return; }
     if (synth.speaking) { synth.cancel(); btn.setAttribute("aria-pressed", "false"); return; }
+    const a = agent && window.Voz && window.Voz.ouvir ? await window.Voz.ouvir(agent, text) : null;   // voz própria do agente
+    if (a) { S.ouvindo = a; btn.setAttribute("aria-pressed", "true"); a.onended = () => { S.ouvindo = null; btn.setAttribute("aria-pressed", "false"); }; return; }
     const plain = text.replace(/```[\s\S]*?```/g, " (bloco de código) ").replace(/\[(d\d+:c\d+[^\]]*)\]/g, "").replace(/[#*_`>|]/g, " ").replace(/\]\([^)]*\)/g, "]");
     const u = new SpeechSynthesisUtterance(plain.slice(0, 6000));
     u.lang = "pt-BR";
@@ -567,7 +753,9 @@
   function storedAI(m) {
     const meta = m.meta || {};
     const pm = meta.persona || {};
-    const el = aiShell(meta.agente || pm.nome, pm.acento, pm.simbolo);
+    const slug = (m.author || "").startsWith("agente:") ? m.author.slice(7) : (pm.slug || "");
+    const per = slug ? personaOf(slug) : null;
+    const el = aiShell(meta.agente || pm.nome || (per && per.nome) || (slug || null), pm.acento || (per && per.acento), pm.simbolo || (per && per.simbolo));
     const log = $(".act-log", el);
     for (const s of meta.steps || []) {
       if (s.type === "think") {
@@ -582,7 +770,7 @@
     $(".content", el).innerHTML = md(m.content);
     extras(el, meta);
     if (meta.importado) $(".msg-foot", el).innerHTML = `<span class="badge">importada do Campanário anterior</span>`;
-    else footer(el, meta, m.content);
+    else footer(el, meta, m.content, slug || (per && per.slug) || "");
     return el;
   }
 
@@ -600,6 +788,7 @@
     const input = $("#input");
     const text = (textOverride ?? input.value).trim();
     if (!text || S.busy) return;
+    if (situacao() !== "ok") { renderGate(); toast(SITU[situacao()].text, "", 3200); return; }
     if (S.uploads.some((u) => u.status === "processing")) {
       if (!(await dialog({ title: "Documentos ainda em processamento", text: "Eles ainda não estarão disponíveis para esta mensagem. Enviar assim mesmo?", confirm: "Enviar" }))) return;
     }
@@ -614,11 +803,18 @@
     const para = S.para.filter((s) => { const p = parts().find((x) => x.agente === s); return p && text.includes("@" + p.nome); });
     const somente = S.somente && para.length > 0;
     S.para = []; S.somente = false; renderPara();
-    await stream(`/api/conversas/${conv.id}/mensagens`, para.length ? { content: text, para, somente } : { content: text });
+    const userNode = box.lastElementChild;
+    const r = await stream(`/api/conversas/${conv.id}/mensagens`, para.length ? { content: text, para, somente } : { content: text });
+    if (r.blocked) {                       // o núcleo recusou (nada foi gravado): a mensagem volta para o campo
+      userNode.classList.add("msg-unsent");
+      S.conv.messages = S.conv.messages.slice(0, -1);
+      if (!input.value) { input.value = text; autosize(); }
+    }
   }
 
   async function regenerate() {
     if (S.busy || !S.conv) return;
+    if (situacao() !== "ok") { sysMessage("", situacao()); return; }
     const msgs = $$("#messages .msg");
     while (msgs.length && msgs[msgs.length - 1].classList.contains("msg-ai")) msgs.pop().remove();
     await stream(`/api/conversas/${S.conv.id}/refazer`, null);
@@ -647,13 +843,14 @@
   }
 
   async function stream(url, body) {
-    const ps = parts();
-    const group = ps.length >= 2;
-    let B = null, hadError = false;
+    const ativos = parts().filter((p) => !p.silenciado && habil(p));
+    const rodada = ativos.length >= 2 || !!(body && body.para) || url.endsWith("/continuar");
+    let B = null, hadError = false, blocked = false;
     const all = [];
     const open = (name, accent, simbolo) => { B = bubble(name, accent, simbolo); all.push(B); return B; };
-    if (!group) { const p = ps[0]; open(p && p.nome, p && p.acento, p && p.simbolo); }
-    const cur = () => B || open(null);
+    // conversa individual: a bolha já é do único agente disponível; em rodada, cada turno abre a sua (turn_start)
+    if (!rodada && ativos.length === 1) { const p = ativos[0]; open(p.nome, p.acento, p.simbolo).agente = p.agente; setPartState(p.agente, "pensando"); }
+    const dropEmpty = () => { for (const x of [...all]) if (!x.finished && !x.draft && !x.steps) { x.el.remove(); all.splice(all.indexOf(x), 1); if (x === B) B = null; } };
     S.stickBottom = true;
     setBusy(true);
     const timer = setInterval(() => {
@@ -661,12 +858,17 @@
     }, 1000);
     try {
       const resp = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : "{}" });
-      if (!resp.ok) { throw new Error(UI.errorText(await UI.readJSON(resp), resp)); }
+      if (!resp.ok) {
+        const j = await UI.readJSON(resp);
+        if (j && j.sistema) { blocked = true; dropEmpty(); sysMessage(j.detail, j.codigo); refreshSituation(); return { blocked }; }
+        throw new Error(UI.errorText(j, resp));
+      }
       await readSSE(resp, (ev, d) => {
         if (S.onEvent) S.onEvent(ev, d);                 // conversa por voz: fala a resposta enquanto ela chega
+        if (ev === "sistema") { blocked = true; dropEmpty(); sysMessage(d.message, d.codigo); refreshSituation(); return; }
         if (ev === "turn_start") {
-          if (B && !B.finished && !B.draft && !B.steps && !B.agente) { B.el.remove(); all.pop(); }
-          open(d.nome, d.acento, d.simbolo).agente = d.agente;
+          const reuse = B && !B.finished && !B.draft && !B.steps && B.agente === d.agente;
+          if (!reuse) { if (B && !B.finished && !B.draft && !B.steps) { B.el.remove(); all.pop(); } open(d.nome, d.acento, d.simbolo).agente = d.agente; }
           if (d.funcao && d.funcao !== "responder") B.setLabel(`${d.funcao[0].toUpperCase()}${d.funcao.slice(1)}…`);
           setPartState(d.agente, "pensando");
           return;
@@ -676,7 +878,8 @@
           if (!(d.falas || []).length) toast("Ninguém tinha algo a acrescentar agora.", "", 2200);
           return;
         }
-        const b = cur();
+        const b = B;
+        if (!b) { if (ev === "error") { hadError = true; sysMessage(d.message); } return; }
         if (ev === "thinking") {
           if (!b.think) { b.think = document.createElement("div"); b.think.className = "act-think"; b.log.appendChild(b.think); }
           b.think.textContent += d.delta;
@@ -706,19 +909,22 @@
           b.content.innerHTML = md(d.content);
           activitySummary(b.el, d.meta, false);
           extras(b.el, d.meta);
-          footer(b.el, d.meta, d.content);
+          footer(b.el, d.meta, d.content, b.agente || ((d.author || "").startsWith("agente:") ? d.author.slice(7) : ""));
           b.statusLine.hidden = true;
           if (b.av) b.av.dataset.state = "idle";
           if (b.agente) setPartState(b.agente, null);
           if (S.conv) S.conv.messages = [...(S.conv.messages || []), { role: "assistant", content: d.content, meta: d.meta, author: d.author }];
         } else if (ev === "error") {
-          hadError = true; b.finished = true;
-          b.content.innerHTML = `<div class="notice notice--danger">${icon("alert", "ic--sm")}<div>${esc(d.message)}</div></div>`;
+          // falha técnica (modelo, servidor): aviso do sistema, nunca uma fala do agente
+          hadError = true;
+          if (!b.draft && !b.steps) dropEmpty(); else { b.finished = true; b.content.innerHTML = md(b.draft); }
+          sysMessage(d.message);
         }
       });
     } catch (e) {
       hadError = true;
-      cur().content.insertAdjacentHTML("beforeend", `<div class="notice notice--danger">${icon("alert", "ic--sm")}<div>${esc(e.message)}</div></div>`);
+      dropEmpty();
+      sysMessage(e.message);
     } finally {
       clearInterval(timer);
       for (const x of all) { if (x.av) x.av.dataset.state = "idle"; if (!x.finished && !x.draft && !hadError) x.det.hidden = !x.log.children.length; }
@@ -732,6 +938,12 @@
       loadConvs();
       scrollEnd();
     }
+    return { blocked };
+  }
+  // o núcleo recusou por composição/agentes: atualiza o que a interface sabe (outra janela pode ter mudado algo)
+  async function refreshSituation() {
+    await loadPersonas();
+    if (S.conv) { const c = await api(`/api/conversas/${S.conv.id}`).catch(() => null); if (c) { S.conv.participantes = c.participantes; renderParts(); } }
   }
 
   // ================================================================== anexos e internet
@@ -913,6 +1125,7 @@
   function init() {
     $$("[data-ic]").forEach((e) => { if (!e.innerHTML) e.innerHTML = icon(e.dataset.ic); });
     $("#newChat").onclick = newChat;
+    $("#reconBtn").onclick = () => reconhecimento();
     $("#composer").onsubmit = (e) => { e.preventDefault(); send(); };
     $("#stopBtn").onclick = stop;
     $("#input").addEventListener("input", autosize);
@@ -972,7 +1185,13 @@
   window.Chat = {
     init, loadConvs, newChat, openConv, loadPersonas, renderWeb, renderHeader, welcomeHTML, bindWelcome, S, uploadFiles,
     parts, personaOf, setPartState, continueGroup, loadProfiles, membersPanel, mention, setMember, setMuted,
-    setStatus(st) { S.status = st; if (!S.conv && $(".welcome")) { $("#messages").innerHTML = welcomeHTML(); bindWelcome(); } },
+    situacao, sysMessage, reconhecimento, quickAgentSheet, renderGate,
+    setStatus(st) {
+      const muda = !S.status || S.status.agentes !== st.agentes || S.status.server_ok !== st.server_ok || S.status.model_ok !== st.model_ok;
+      S.status = st;
+      if (st.agentes !== undefined && st.agentes !== S.personas.length) loadPersonas();      // outra janela criou/removeu agentes
+      if (muda && !S.conv && $(".welcome")) { $("#messages").innerHTML = welcomeHTML(); bindWelcome(); }
+    },
     send, stop,
     setVoice(v) { $("#micBtn").hidden = !(v && v.stt && window.MediaRecorder); window.Voz && window.Voz.available(v); },
     attachDoc: async (id, name) => {

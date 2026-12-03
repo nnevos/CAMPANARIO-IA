@@ -46,6 +46,8 @@
   // ---------------------------------------------------------------- microfone e detecção de fala
   async function start() {
     if (V.on) return;
+    const situ = window.Chat.situacao ? window.Chat.situacao() : "ok";
+    if (situ !== "ok") { window.Chat.renderGate(); toast("Sem agente disponível para conversar por voz.", "", 3000); return; }
     try {
       V.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
     } catch (_) { toast("Microfone indisponível ou não autorizado.", "error"); return; }
@@ -240,17 +242,18 @@
     if (!text || !/[\p{L}\p{N}]/u.test(text)) return;
     V.spoke = true;
     const agent = currentAgent();
+    if (!agent) return;                                                   // sessão 14: não existe voz do Campanário
     if (V.voiceMuted.has(agent)) return;                                  // voz deste agente silenciada: só texto
     const item = { text, turn: V.turn, agent, audio: V.useServerTTS ? synth(text, agent) : null };
     V.queue.push(item);
     if (!V.playing) playNext();
   }
 
+  // Toda fala tem um agente responsável, com a própria voz. Sem agente não há fala (avisos do sistema são só visuais).
   function currentAgent() {
     if (V.agent) return V.agent;
-    const ps = window.Chat.parts ? window.Chat.parts() : [];
-    const c = window.Chat.S.conv;
-    return (c && c.persona) || (ps.length === 1 ? ps[0].agente : "campanario");
+    const ps = (window.Chat.parts ? window.Chat.parts() : []).filter((p) => !p.silenciado && p.habilitado !== false);
+    return ps.length === 1 ? ps[0].agente : null;
   }
 
   // Voz automática: estável por agente, mas distinta entre os participantes da mesma conversa (sem duas vozes iguais
@@ -282,7 +285,7 @@
   async function synth(text, agent) {
     const p = (window.Chat.personaOf && window.Chat.personaOf(agent)) || {};
     const voz = { ...(p.voz || {}) };
-    if (!voz.modelo && agent !== "campanario") voz.modelo = await autoVoice(agent);
+    if (!voz.modelo) voz.modelo = await autoVoice(agent);
     try {
       const r = await fetch("/api/v1/voice/speak", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ agent, text: text.slice(0, 1200), model: voz.modelo || "", rate: voz.ritmo || 1 }) });
@@ -331,11 +334,11 @@
   function speaking(agent) {
     const prev = V.speakerSlug;
     if (prev === agent) return;
-    if (prev && prev !== "campanario") window.dispatchEvent(new CustomEvent("voz:falando", { detail: { agente: prev, on: false } }));
+    if (prev) window.dispatchEvent(new CustomEvent("voz:falando", { detail: { agente: prev, on: false } }));
     V.speakerSlug = agent;
     const p = agent && window.Chat.personaOf ? window.Chat.personaOf(agent) : null;
     V.speaker = p ? p.nome : null;
-    if (agent && agent !== "campanario") window.dispatchEvent(new CustomEvent("voz:falando", { detail: { agente: agent, on: true } }));
+    if (agent) window.dispatchEvent(new CustomEvent("voz:falando", { detail: { agente: agent, on: true } }));
     if (V.state === "falando") setState("falando");
   }
   function muteAgent(slug, on) {
@@ -368,6 +371,17 @@
     if (!ok && V.on) stop();
   }
 
-  window.Voz = { init, start, stop, available, muteAgent, voiceMuted: (s) => V.voiceMuted.has(s), state: () => V.state,
+  // "Ouvir" uma resposta guardada: sempre com a voz do agente responsável (sem agente, não há voz).
+  async function ouvir(agent, text) {
+    if (!agent || !V.useServerTTS) return null;
+    const url = await synth(speechText(text), agent);
+    if (!url) return null;
+    const a = new Audio(url);
+    a.addEventListener("ended", () => URL.revokeObjectURL(url));
+    a.play().catch(() => {});
+    return a;
+  }
+
+  window.Voz = { init, start, stop, available, ativo: () => V.on, parar: stop, ouvir, muteAgent, voiceMuted: (s) => V.voiceMuted.has(s), state: () => V.state,
     _encodeWav: encodeWav, _speechText: speechText, _isEcho: (t, near = true) => { V.nearSpeech = near; return isEcho(t); }, _said: (text) => V.spokenLog.push({ text, t: Date.now() }), _wake: wakeCheck };
 })();

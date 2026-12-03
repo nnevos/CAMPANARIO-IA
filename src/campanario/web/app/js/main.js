@@ -33,7 +33,7 @@
     if (dot) dot.classList.toggle("dot--busy", state !== "idle");
   }
 
-  const API_VERSION = 13;          // contrato esperado do núcleo (campanario_nucleo/web.py: API_VERSION)
+  const API_VERSION = 14;          // contrato esperado do núcleo (campanario_nucleo/web.py: API_VERSION)
   async function refreshStatus() {
     let st;
     try { st = await api("/api/estado"); } catch (_) { st = { server_ok: false, model_ok: false, model: "?" }; }

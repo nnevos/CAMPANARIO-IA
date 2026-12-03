@@ -376,12 +376,12 @@
   async function secPersonas(body) {
     let list = [];
     try { list = await api("/api/personas"); } catch (e) { body.innerHTML = `<div class="notice notice--danger">${esc(e.message)}</div>`; return; }
-    body.innerHTML = `<h2>Agentes</h2><p class="muted">O Campanário é o sistema; agentes são habitantes opcionais, com identidade, memória e jeito próprios. Todos usam a mesma inteligência, as mesmas ferramentas e o mesmo modelo: a personalidade muda o jeito de conversar, os gostos e as opiniões — nunca os fatos, os cálculos, as fontes ou as permissões. Eles sabem que são artificiais e evoluem com experiências reais (Memória › De um agente / Relação). Ponha um ou vários numa conversa pelo botão ao lado de Internet/Offline.</p>
+    body.innerHTML = `<h2>Agentes</h2><p class="muted">O Campanário é o sistema; os agentes são quem conversa com você — cada um com identidade, memória e jeito próprios. Sem agentes, o Campanário continua funcional (biblioteca, memória, ferramentas), mas não há interlocutor. Todos usam a mesma inteligência, as mesmas ferramentas e o mesmo modelo: a personalidade muda o jeito de conversar, os gostos e as opiniões — nunca os fatos, os cálculos, as fontes ou as permissões. Eles sabem que são artificiais e evoluem com experiências reais (Memória › De um agente / Relação). Toda conversa nova começa com todos os agentes habilitados; ajuste quem participa no início da conversa ou em Integrantes. Desabilitar um agente o tira do padrão sem apagar nada.</p>
       <div class="set-group"><h3>Agentes</h3><div class="list" id="personaList">${list.length ? list.map((p) => `<div class="row" data-slug="${esc(p.slug)}">
         <div class="row-icon"><span class="agent-av" data-accent="${esc(p.acento)}">${esc((p.simbolo || p.nome).slice(0, p.simbolo ? 2 : 1).toUpperCase())}</span></div>
-        <div class="row-main"><span class="row-title">${esc(p.nome)}${p.modo === "organico" ? ' <span class="badge">em formação</span>' : ""}</span><span class="row-sub">${esc(p.resumo || (p.modo === "organico" ? "Identidade construída pelas experiências." : ""))}</span></div>
-        <div class="row-actions"><button class="btn btn--sm" data-try title="Abrir uma conversa nova só com este agente">${icon("chat", "ic--sm")}Experimentar</button><button class="icon-btn" data-edit aria-label="Editar">${icon("edit")}</button><button class="icon-btn" data-del aria-label="Remover">${icon("trash")}</button></div></div>`).join("")
-        : `<div class="empty"><h3>Nenhum agente</h3><p>O Campanário funciona inteiro sem eles.</p></div>`}</div>
+        <div class="row-main"><span class="row-title">${esc(p.nome)}${p.modo === "organico" ? ' <span class="badge">em formação</span>' : ""}${p.habilitado === 0 || p.habilitado === false ? ' <span class="badge">desabilitado</span>' : ""}</span><span class="row-sub">${esc(p.resumo || (p.modo === "organico" ? "Identidade construída pelas experiências." : ""))}</span></div>
+        <div class="row-actions"><label class="switch" title="Habilitado: entra por padrão nas conversas novas e pode falar"><input type="checkbox" data-hab ${p.habilitado === 0 || p.habilitado === false ? "" : "checked"} aria-label="Habilitar ${esc(p.nome)}"><span></span></label><button class="btn btn--sm" data-try title="Abrir uma conversa nova só com este agente">${icon("chat", "ic--sm")}Experimentar</button><button class="icon-btn" data-edit aria-label="Editar">${icon("edit")}</button><button class="icon-btn" data-del aria-label="Remover">${icon("trash")}</button></div></div>`).join("")
+        : `<div class="empty"><h3>Nenhum agente</h3><p>Seu Campanário está vazio: crie o primeiro agente para começar a conversar.</p></div>`}</div>
         <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn btn--primary" data-new="rapido">${icon("plus", "ic--sm")}Criação rápida</button>
           <button class="btn" data-new="detalhado">${icon("edit", "ic--sm")}Criação detalhada</button>
@@ -391,6 +391,12 @@
       const p = list.find((x) => x.slug === row.dataset.slug);
       $("[data-edit]", row).onclick = () => personaSheet(p, p.modo === "organico" ? "organico" : "detalhado");
       $("[data-try]", row).onclick = () => tryAgent(p);
+      $("[data-hab]", row).onchange = async (e) => {
+        try { await api(`/api/personas/${encodeURIComponent(p.slug)}`, { method: "PUT", json: { habilitado: e.target.checked } }); }
+        catch (err) { toast(err.message, "error"); e.target.checked = !e.target.checked; return; }
+        toast(e.target.checked ? `${p.nome} habilitado.` : `${p.nome} desabilitado: não entra nas conversas novas nem fala (nada foi apagado).`, "", 2600);
+        window.Chat && window.Chat.loadPersonas(); secPersonas(body);
+      };
       $("[data-del]", row).onclick = async () => {
         if (!(await dialog({ title: `Remover ${p.nome}?`, text: "O agente e as memórias dele (individuais e relacionais) são apagados. As conversas continuam; ele sai delas.", confirm: "Remover", danger: true }))) return;
         await api(`/api/personas/${encodeURIComponent(p.slug)}`, { method: "DELETE" });
@@ -401,7 +407,7 @@
   async function tryAgent(p) {
     window.App.go("chat");
     window.Chat.newChat();
-    window.Chat.S.pendingParts = [p.slug];
+    window.Chat.S.pendingParts = [p.slug]; window.Chat.S.pickTouched = true;
     await window.Chat.loadPersonas();
     toast(`Conversa de experimentação com ${p.nome}. Escreva para começar.`, "", 2600);
   }
@@ -474,7 +480,7 @@
     body.innerHTML = `<h2>Pessoas e perfis</h2><p class="muted">Cada pessoa que usa este Campanário pode ter um perfil. Memórias pessoais, relações dos agentes com a pessoa e conversas pertencem ao perfil; a sessão anônima não usa nem guarda nada pessoal. O perfil marcado como criador é quem instalou — isso não faz o Campanário presumir que é ele quem está digitando. Troque de perfil pelo seletor no topo do histórico.</p>
       <div class="set-group"><h3>Perfis</h3><div class="list">${r.perfis.map((u) => `<div class="row" data-uid="${u.id}">
         <div class="row-icon"><span class="profile-av">${esc(u.nome.slice(0, 1).toUpperCase())}</span></div>
-        <div class="row-main"><span class="row-title">${esc(u.nome)}${u.criador ? ' <span class="badge">criador</span>' : ""}${u.atual ? ' <span class="badge">em uso</span>' : ""}</span><span class="row-sub">${u.conversas} conversa(s) · ${u.memorias} memória(s)${u.descricao ? " · " + esc(u.descricao) : ""}</span></div>
+        <div class="row-main"><span class="row-title">${esc(u.nome)}${u.criador ? ' <span class="badge">criador</span>' : ""}${u.atual ? ' <span class="badge">em uso</span>' : ""}</span><span class="row-sub">${u.tratamento ? "Prefere ser chamado(a) de " + esc(u.tratamento) + " · " : ""}${u.conversas} conversa(s) · ${u.memorias} memória(s)${u.descricao ? " · " + esc(u.descricao) : ""}</span></div>
         <div class="row-actions"><button class="icon-btn" data-edit aria-label="Editar">${icon("edit")}</button>${u.criador ? "" : `<button class="icon-btn" data-del aria-label="Remover">${icon("trash")}</button>`}</div></div>`).join("")}</div>
         <div style="margin-top:12px"><button class="btn" id="perfilNovo">${icon("plus", "ic--sm")}Novo perfil</button></div></div>`;
     $("#perfilNovo").onclick = async () => {
@@ -486,8 +492,9 @@
       const u = r.perfis.find((x) => x.id === +row.dataset.uid);
       $("[data-edit]", row).onclick = async () => {
         const nome = await dialog({ title: "Nome do perfil", input: u.nome, confirm: "Salvar" }); if (!nome) return;
+        const tratamento = await dialog({ title: "Como prefere ser chamado(a)", text: "Os agentes usam este tratamento. Em branco: eles perguntam (por exemplo, no Reconhecimento).", input: u.tratamento || "", confirm: "Salvar" });
         const descricao = await dialog({ title: "Descrição (opcional)", text: "O que os agentes podem saber sobre esta pessoa desde já.", input: u.descricao || "", confirm: "Salvar" });
-        try { await api(`/api/usuarios/${u.id}`, { method: "PUT", json: { nome, descricao: descricao ?? u.descricao } }); secPerfis(body); window.Chat.loadProfiles(); } catch (e) { toast(e.message, "error"); }
+        try { await api(`/api/usuarios/${u.id}`, { method: "PUT", json: { nome, tratamento: tratamento ?? u.tratamento ?? "", descricao: descricao ?? u.descricao } }); secPerfis(body); window.Chat.loadProfiles(); } catch (e) { toast(e.message, "error"); }
       };
       const d = $("[data-del]", row);
       if (d) d.onclick = async () => {

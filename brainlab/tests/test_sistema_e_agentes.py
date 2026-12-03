@@ -179,3 +179,13 @@ def test_reconhecimento_individual_o_agente_abre_a_conversa(camp):
     assert [m["author"] for m in camp.db.messages(c["id"])] == ["agente:morgana"]
     # depois de aberta, "deixar conversarem" com um agente so nao o faz falar sozinho de novo
     assert camp.continuar(c["id"], _collect()[1])["falas"] == []
+
+
+def test_reconhecimento_em_grupo_nao_fica_mudo(camp):
+    # o coordenador (simulado) diz que ninguem fala: no Reconhecimento recem-aberto, abre quem tem mais iniciativa;
+    # numa conversa comum, o silencio decidido pelo modelo e respeitado (test_coletivo)
+    c = camp.db.create_conversation(modo="reconhecimento")
+    camp.participantes.preencher_padrao(c["id"], ["morgana", "todd"])
+    FakeOllama.coord = [json.dumps({"proximo": None}), json.dumps({"proximo": None})]
+    fim = camp.continuar(c["id"], _collect()[1])
+    assert [f["agente"] for f in fim["falas"]] == ["morgana"]          # iniciativa 60 x 45

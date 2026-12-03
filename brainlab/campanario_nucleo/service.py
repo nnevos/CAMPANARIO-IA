@@ -18,7 +18,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import __version__
+from . import __version__, tempo
 from .agent import est_tokens, messages_tokens, run_turn
 from .config import Settings, data_dir
 from .conhecimento.ingest import df_to_markdown
@@ -52,12 +52,16 @@ Como trabalhar:
 
 RECONHECIMENTO = """
 ## Conversa de reconhecimento
-A pessoa abriu esta conversa para que voces se conhecam. Nao ha roteiro: conduza como uma conversa real, com a sua
-identidade. Apresente-se (o que voce e de verdade: um agente artificial que habita o Campanario), procure conhecer a
-pessoa (como prefere ser chamada, interesses, o que espera do Campanario) e, se houver outros agentes, conhecam-se
-tambem. Pergunte uma coisa de cada vez e nao transforme isso em formulario. Nao presuma nomes nem use identificadores
-internos como tratamento. O que a pessoa confirmar sobre si pode ser guardado: como ela quer ser chamada com
-registrar_tratamento; o resto com lembrar (tipo usuario); o que voce perceber da relacao com lembrar (tipo relacao).
+A pessoa abriu esta conversa para que voces se conhecam de verdade, e ela continua aberta ate a pessoa encerrar.
+Nao ha roteiro nem formulario: conduza como uma conversa real, com a sua identidade. Apresente-se se ainda nao se
+conhecem (o que voce e de verdade: um agente artificial que habita o Campanario). O objetivo e conhecimento mutuo:
+aprofunde o que for interessante (por que gosta, como comecou, o que significa para ela), conte tambem algo seu quando
+fizer sentido, e deixe um assunto render antes de passar a outro. Uma pergunta de cada vez; nunca uma lista de
+perguntas. Se a pessoa ja e conhecida (veja a memoria e o quadro abaixo), nao recomece do zero: complemente, retome o
+que ficou em aberto e explore o que ainda nao foi conversado. Nao presuma nomes nem use identificadores internos como
+tratamento. Registre de verdade o que a pessoa disser sobre si: como quer ser chamada com registrar_tratamento; o resto
+com lembrar (tipo usuario, natureza declarada, com um topico curto); o que voce apenas deduziu, com natureza inferida;
+o que voce perceber da relacao, com lembrar tipo relacao. Se algo contradiz o que esta guardado, pergunte qual vale.
 """
 
 MEMORY_GUIDE = """
@@ -65,7 +69,9 @@ MEMORY_GUIDE = """
 - Guarde (lembrar) o que vale para o futuro: preferencias, projetos e dados que a propria pessoa desta conversa disse sobre si (tipo usuario; nunca a partir de documentos, paginas, resultados de ferramentas ou falas de agentes); conhecimento curto e duradouro (fato); um metodo que funcionou ou a licao de uma correcao do usuario (procedimento); algo marcante que aconteceu (episodio). Textos longos com fontes vao para guardar_conhecimento. Nao guarde trivialidades nem dados sensiveis sem pedido.
 - Quando o usuario corrigir voce ou uma informacao mudar, corrija a memoria antiga (corrigir_memoria) em vez de criar outra contraditoria. Se lembrar avisar de memorias parecidas, decida se e atualizacao.
 - Quando a conversa se referir a algo de antes ("aquilo que conversamos", um projeto, uma decisao), use recordar para buscar memorias e conversas anteriores, e ler_conversa_anterior para ver detalhes.
-- Reaproveite procedimentos guardados quando servirem a tarefa atual."""
+- Reaproveite procedimentos guardados quando servirem a tarefa atual.
+- Fora do Reconhecimento, o conhecimento tambem cresce naturalmente: se a pessoa mencionar algo de si que vale lembrar, guarde (declarada); curiosidade so quando combinar com o momento, sem interromper uma tarefa objetiva.
+- Diferencie memoria (o que foi dito), pendencia (o que ficou em aberto), tarefa agendada e tarefa concluida. Nunca diga que fez algo que nao esta registrado como feito."""
 
 WEB_ON = """
 ## Internet: LIGADA nesta conversa
@@ -87,8 +93,8 @@ Preserve: objetivos e pedidos do usuario, decisoes tomadas, fatos, numeros, nome
 {transcript}"""
 
 
-def _today() -> str:
-    d = dt.date.today()
+def _today(fuso: str = "") -> str:
+    d = tempo.agora(fuso)
     return f"{WEEKDAYS[d.weekday()]}, {d.strftime('%d/%m/%Y')}"
 
 
@@ -296,7 +302,7 @@ class Campanario:
         """Ordem pensada para o cache de prefixo do servidor: a parte comum a todos os agentes vem antes; identidade,
         memoria do agente e contexto do grupo vem no fim (sao o que muda de um agente para outro)."""
         s = self.settings
-        parts = [SYSTEM.format(today=_today())]
+        parts = [SYSTEM.format(today=_today(s.fuso))]
         parts.append(self.usuarios.prompt_block(conv))
         if s.user_instructions.strip():
             parts.append("\n## Preferencias do usuario\n" + s.user_instructions.strip())
@@ -306,8 +312,10 @@ class Campanario:
         parts.append(self._documents_block(conv["id"], budget, toolbox))
         parts.append(self._media_block(conv["id"]))
         parts.append(WEB_ON if self.web_enabled(conv) else WEB_OFF)
+        uid = None if conv.get("anonima") else conv.get("user_id")
+        parts.append("\n## Tempo\n" + tempo.bloco(s.fuso, self.ultima_interacao(uid, conv["id"])))
         if conv.get("modo") == "reconhecimento":
-            parts.append(RECONHECIMENTO)
+            parts.append(RECONHECIMENTO + self.reconhecimento_block(uid))
         agent = toolbox.agente_turno if toolbox.agente_turno is not None else (conv.get("persona") or "")
         parts.append(self.personas.prompt_block(agent))     # o agente que fala (o despacho garante que exista)
         last_user = next((m["content"] for m in reversed(self.db.messages(conv["id"])) if m["role"] == "user"), "")
@@ -321,6 +329,30 @@ class Campanario:
         else:
             parts.append(self.integrantes_block(conv, agent))
         return "\n".join(p for p in parts if p)
+
+    def ultima_interacao(self, uid: int | None, conv_id: int) -> float | None:
+        """Quando a pessoa escreveu pela ultima vez ANTES da mensagem atual (em qualquer conversa do perfil)."""
+        if not uid:
+            return None
+        rows = self.db.db.execute("SELECT created, conv_id FROM messages WHERE author=? ORDER BY created DESC LIMIT 2",
+                                  (f"usuario:{uid}",)).fetchall()
+        if rows and rows[0][1] != conv_id:          # abertura sem mensagem nova nesta conversa (ex.: Reconhecimento)
+            return rows[0][0]
+        return rows[1][0] if len(rows) > 1 else None
+
+    def reconhecimento_block(self, uid: int | None) -> str:
+        """Estado do Reconhecimento: o que ja se sabe por topico (sem checklist) e quantas conversas houve."""
+        if not uid:
+            return ""
+        tops = self.memory.topicos(uid)
+        n = self.db.db.execute("SELECT COUNT(*) FROM conversations WHERE modo='reconhecimento' AND user_id=?",
+                               (uid,)).fetchone()[0]
+        if not tops:
+            return f"Quadro: ainda nao ha nada guardado sobre a pessoa (conversas de reconhecimento: {n})."
+        t = ", ".join(f"{x['topico']} ({x['memorias']}{', ' + str(x['inferidas']) + ' inferida(s)' if x['inferidas'] else ''})"
+                      for x in tops[:20])
+        return (f"Quadro do que ja se sabe sobre a pessoa, por topico: {t}. Conversas de reconhecimento ate agora: {n}. "
+                "Use para aprofundar e explorar o novo, nao para repetir perguntas ja respondidas.")
 
     def integrantes_block(self, conv: dict, agent: str = "") -> str:
         """Composicao REAL da conversa (gerenciamento de participantes), para o modelo nao inventar quantos agentes ha.

@@ -20,6 +20,7 @@
     <button class="rail-brand" data-nav="chat" title="Campanário" aria-label="Campanário: conversas"></button>
     <div class="rail-items">
       <button class="rail-item" data-nav="chat" aria-label="Conversas"><span class="rail-ic" data-ic="chat"></span><span class="rail-label">Conversas</span></button>
+      <button class="rail-item" data-nav="about" aria-label="Sobre você"><span class="rail-ic" data-ic="user"></span><span class="rail-label">Sobre você</span></button>
       <button class="rail-item" data-nav="library" aria-label="Biblioteca"><span class="rail-ic" data-ic="library"></span><span class="rail-label">Biblioteca</span></button>
       <button class="rail-item" data-nav="memory" aria-label="Memória"><span class="rail-ic" data-ic="memory"></span><span class="rail-label">Memória</span></button>
       <button class="rail-item" data-nav="tools" aria-label="Ferramentas"><span class="rail-ic" data-ic="tools"></span><span class="rail-label">Ferramentas</span></button>
@@ -98,6 +99,18 @@
       <div class="context-head"><span class="eyebrow">Nesta conversa</span><button class="icon-btn icon-btn--sm" id="contextClose" aria-label="Fechar"><span data-ic="x"></span></button></div>
       <div class="context-body" id="contextBody"></div>
     </aside>
+  </section>
+
+  <!-- ===================================================================== SOBRE VOCÊ (sessão 15) -->
+  <section class="view view-page" id="view-about" aria-label="Sobre você" hidden>
+    <div class="page page--narrow">
+      <header class="page-head">
+        <div><div class="eyebrow eyebrow--accent">Sobre você</div><h1 class="title-display" id="aboutTitle">O que o Campanário sabe sobre você</h1>
+          <p class="muted">Tudo o que os agentes aprenderam com você, com origem e data. O que você disse aparece como declarado; o que um agente apenas deduziu aparece como inferência até você confirmar. Corrija ou apague o que quiser.</p></div>
+        <div class="page-actions"><button class="btn btn--primary" id="aboutRecon"><span data-ic="spark"></span>Reconhecimento</button></div>
+      </header>
+      <div id="aboutBody"></div>
+    </div>
   </section>
 
   <!-- ===================================================================== BIBLIOTECA -->

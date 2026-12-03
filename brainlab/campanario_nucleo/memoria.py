@@ -10,6 +10,12 @@ Tipos (o modelo escolhe):
 - episodio     acontecimentos e experiencias marcantes (resumo de algo que aconteceu)
 - persona      memoria individual de um agente (coluna `persona`): gostos, opinioes, experiencias; nunca vira fato
 - relacao      memoria relacional de um agente sobre outro participante (`about` = usuario:N ou agente:slug)
+- pendencia    (sessao 15) algo em aberto com a pessoa: pergunta sem resposta, compromisso ou proximo passo combinado.
+               NAO e tarefa agendada nem trabalho feito; some quando for resolvida (esquecida) ou corrigida.
+
+Sessao 15: `natureza` = declarada (a pessoa disse) | inferida (o agente deduziu; aparece como inferencia ate a pessoa
+confirmar) e `topico` (rotulo livre e curto escolhido pelo modelo, ex. "musica"; organiza a tela Sobre voce e mostra
+ao Reconhecimento o que ja foi explorado, sem checklist).
 
 Escopos (sessao 12, ver `Escopo`): fato e procedimento sao globais; usuario e episodio pertencem a um perfil
 (`user_id`); persona e relacao pertencem a um agente e, se forem sobre uma pessoa, so aparecem quando ela esta na
@@ -26,8 +32,8 @@ import re
 import time
 import unicodedata
 
-KINDS = ("usuario", "fato", "procedimento", "episodio", "persona", "relacao")
-PESSOAIS = ("usuario", "episodio")             # tem dono (perfil)
+KINDS = ("usuario", "fato", "procedimento", "episodio", "persona", "relacao", "pendencia")
+PESSOAIS = ("usuario", "episodio", "pendencia")             # tem dono (perfil)
 DO_AGENTE = ("persona", "relacao")             # tem dono (agente)
 USER_ALWAYS = 40          # memorias do usuario sempre presentes (as mais usadas/recentes)
 RELEVANT = 8              # demais memorias, recuperadas pela mensagem atual
@@ -46,7 +52,10 @@ _MIGRATIONS = {
     "user_id": "ALTER TABLE memories ADD COLUMN user_id INTEGER",
     "about": "ALTER TABLE memories ADD COLUMN about TEXT DEFAULT ''",
     "author": "ALTER TABLE memories ADD COLUMN author TEXT DEFAULT ''",
+    "natureza": "ALTER TABLE memories ADD COLUMN natureza TEXT DEFAULT 'declarada'",
+    "topico": "ALTER TABLE memories ADD COLUMN topico TEXT DEFAULT ''",
 }
+NATUREZAS = ("declarada", "inferida")
 _FTS = """
 CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(text, content='memories', content_rowid='id',
   tokenize='unicode61 remove_diacritics 2');
@@ -141,6 +150,8 @@ def confirmada(m: dict) -> bool:
 
 def _origem(m: dict) -> str:
     a = m.get("author") or ""
+    if (m.get("natureza") or "declarada") == "inferida" and a not in NAO_CONFIRMADAS:
+        return " (inferencia de um agente, nao dita pela pessoa; nao afirme como fato)"
     return {"importado": " (importada do Campanario anterior; confirme antes de afirmar)",
             "anterior": " (registrada antes dos perfis; confirme antes de afirmar)"}.get(a, "")
 
@@ -171,7 +182,8 @@ class Memoria:
 
     # ---------------------------------------------------------------- escrita
     def add(self, text: str, kind: str = "usuario", persona: str = "", source_conv: int | None = None,
-            supersedes: int | None = None, user_id: int | None = -1, about: str = "", author: str = "") -> dict:
+            supersedes: int | None = None, user_id: int | None = -1, about: str = "", author: str = "",
+            natureza: str = "declarada", topico: str = "") -> dict:
         """Guarda. Duplicata exata (mesmo texto normalizado, mesmo tipo/persona) nao e repetida.
         Devolve {id, status: novo|ja_existia, similares: [...]} - o modelo decide se algo similar deve ser corrigido."""
         text = " ".join(str(text).split())[:1000]
@@ -184,6 +196,8 @@ class Memoria:
             raise ValueError("memoria de relacao sem agente")
         if kind != "relacao":
             about = ""
+        natureza = natureza if natureza in NATUREZAS else "declarada"
+        topico = " ".join(str(topico or "").lower().split())[:40]
         if user_id == -1:                       # padrao (tela Memoria, API): o perfil atual escolhido na interface
             user_id = self.current_user()
         if kind in PESSOAIS and not user_id:
@@ -201,8 +215,8 @@ class Memoria:
         now = time.time()
         cur = self.db.execute(
             "INSERT INTO memories(text, created, updated, kind, persona, status, supersedes, source_conv, user_id, about, "
-            "author) VALUES(?,?,?,?,?,'ativa',?,?,?,?,?)",
-            (text, now, now, kind, persona, supersedes, source_conv, user_id, about, author or "usuario"))
+            "author, natureza, topico) VALUES(?,?,?,?,?,'ativa',?,?,?,?,?,?,?)",
+            (text, now, now, kind, persona, supersedes, source_conv, user_id, about, author or "usuario", natureza, topico))
         mid = cur.lastrowid
         if supersedes:
             self.db.execute("UPDATE memories SET status='substituida', updated=? WHERE id=?", (now, supersedes))
@@ -218,15 +232,18 @@ class Memoria:
         old = self.get(mem_id)
         if not old or old["status"] != "ativa":
             raise ValueError(f"memoria {mem_id} nao existe ou ja foi substituida")
+        nat = "declarada" if author == "usuario" else (old.get("natureza") or "declarada")
         return self.add(new_text, old["kind"], old["persona"], source_conv, supersedes=mem_id, user_id=old["user_id"],
-                        about=old["about"] or "", author=author or old["author"] or "")
+                        about=old["about"] or "", author=author or old["author"] or "", natureza=nat,
+                        topico=old.get("topico") or "")
 
     def confirm(self, mem_id: int) -> dict:
         """A pessoa confirmou na interface uma memoria importada/antiga: passa a autor 'usuario' (volta ao contexto)."""
         m = self.get(mem_id)
         if not m or m["status"] != "ativa":
             raise ValueError(f"memoria {mem_id} nao existe ou ja foi substituida")
-        self.db.execute("UPDATE memories SET author='usuario', updated=? WHERE id=?", (time.time(), mem_id))
+        self.db.execute("UPDATE memories SET author='usuario', natureza='declarada', updated=? WHERE id=?",
+                        (time.time(), mem_id))
         self.db.commit()
         return self.get(mem_id)
 
@@ -269,6 +286,15 @@ class Memoria:
             args.append(persona)
         rows = [self._row(r) for r in self.db.execute(sql + " ORDER BY id", args)]
         return [m for m in rows if escopo.ve(m)] if escopo else rows
+
+    def topicos(self, user_id: int | None) -> list[dict]:
+        """O que ja se sabe da pessoa, por topico (para o Reconhecimento aprofundar em vez de repetir)."""
+        if not user_id:
+            return []
+        rows = self.db.execute(
+            "SELECT COALESCE(NULLIF(topico,''),'(sem topico)') t, COUNT(*) n, SUM(natureza='inferida') i, MAX(updated) u "
+            "FROM memories WHERE status='ativa' AND kind='usuario' AND user_id=? GROUP BY t ORDER BY n DESC", (user_id,))
+        return [{"topico": r["t"], "memorias": r["n"], "inferidas": r["i"] or 0, "atualizado": r["u"]} for r in rows]
 
     def history(self, mem_id: int) -> list[dict]:
         out, cur = [], mem_id
@@ -364,6 +390,7 @@ class Memoria:
             pres = set(presentes or [])
             rel = [m for m in self.active("relacao", esc.agent) if esc.ve(m) and (m["about"] in pres or not pres)]
             rel = rel[-AGENT_ALWAYS:]
+        abertas = [m for m in self.active("pendencia") if esc.ve(m)] if esc.user_id else []
         kinds = ("fato", "procedimento", "episodio")
         relevant = self.search(query, RELEVANT, kinds=kinds, escopo=esc) if query.strip() else []
         total = self.db.execute("SELECT COUNT(*) FROM memories WHERE status='ativa'").fetchone()[0]
@@ -371,6 +398,11 @@ class Memoria:
         if shown_users:
             lines.append("Sobre a pessoa desta conversa (perfil ativo):")
             lines += [f"- [m{m['id']}] {m['text']}{_origem(m)}" for m in sorted(shown_users, key=lambda m: m["id"])]
+        if abertas:
+            lines.append("Pendencias em aberto com esta pessoa (perguntas, compromissos e proximos passos combinados; "
+                         "nada disso foi feito automaticamente; resolvida, use esquecer_memoria; mudou, corrigir_memoria):")
+            lines += [f"- [m{m['id']} desde {time.strftime('%d/%m', time.localtime(m['created']))}] {m['text']}"
+                      for m in abertas[-15:]]
         if own:
             lines.append("Sua memoria individual (gostos, opinioes e experiencias que voce formou):")
             lines += [f"- [m{m['id']}] {m['text']}" for m in sorted(own, key=lambda m: m["id"])]
@@ -380,7 +412,7 @@ class Memoria:
         if relevant:
             lines.append("Lembrancas relacionadas a esta mensagem:")
             lines += [f"- [m{m['id']} {m['kind']}] {m['text']}{_origem(m)}" for m in relevant]
-        shown = [m["id"] for m in shown_users + own + rel + relevant]
+        shown = [m["id"] for m in shown_users + abertas[-15:] + own + rel + relevant]
         if pendentes:
             lines.append(f"(Ha {len(pendentes)} memoria(s) antiga(s) sobre a pessoa ainda nao confirmada(s) por ela; nao "
                          "as use para presumir nome, apelido ou fatos pessoais. Se o assunto pedir, use recordar e "

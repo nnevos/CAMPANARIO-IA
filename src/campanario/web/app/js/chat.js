@@ -478,8 +478,10 @@
   async function loadProfiles() {
     try { const r = await api("/api/usuarios"); S.profiles = r.perfis; S.profile = r.atual; } catch (_) { return; }
     const p = S.profiles.find((x) => x.id === S.profile);
-    $("#profileName").textContent = p ? p.nome : "Sessão anônima";
-    $("#profileAv").textContent = p ? p.nome.slice(0, 1).toUpperCase() : "∅";
+    // sessão 15: um perfil local; "Perfil principal" é identificador interno, nunca identidade exibida
+    const nome = p ? ((p.tratamento || "").trim() || (p.nome !== "Perfil principal" ? p.nome : "Você")) : "Sessão anônima";
+    $("#profileName").textContent = nome;
+    $("#profileAv").textContent = p ? nome.slice(0, 1).toUpperCase() : "∅";
     $("#profileChip").dataset.anon = p ? "0" : "1";
   }
   async function setProfile(id) {
@@ -492,8 +494,12 @@
   }
   async function profileMenu(anchor) {
     await loadProfiles();
+    const varios = S.profiles.length > 1;
     menu(anchor, [
-      ...S.profiles.map((p) => ({ label: (p.id === S.profile ? "✓ " : "") + p.nome + (p.criador ? " (criador)" : ""), icon: "user", action: () => setProfile(p.id) })),
+      { label: "Sobre você", icon: "user", action: () => window.App.go("about") },
+      { label: "Reconhecimento…", icon: "spark", action: () => reconhecimento() },
+      "-",
+      ...(varios ? S.profiles.map((p) => ({ label: (p.id === S.profile ? "✓ " : "") + ((p.tratamento || "").trim() || p.nome) + (p.criador ? " (criador)" : ""), icon: "user", action: () => setProfile(p.id) })) : []),
       { label: (S.profile ? "" : "✓ ") + "Sessão anônima", icon: "x", action: () => setProfile(null) },
       "-",
       { label: "Novo perfil…", icon: "plus", action: async () => {
@@ -502,7 +508,6 @@
         try { const u = await api("/api/usuarios", { json: { nome } }); await setProfile(u.id); } catch (e) { toast(e.message, "error"); }
       } },
       { label: "Gerenciar perfis…", icon: "edit", action: () => window.App.go("settings", "perfis") },
-      { label: "Reconhecimento…", icon: "spark", action: () => reconhecimento() },
     ]);
   }
   async function continueGroup() {

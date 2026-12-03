@@ -2,7 +2,7 @@
 "use strict";
 (function () {
   const { $, $$, api, esc, icon, sigil, toast } = UI;
-  const VIEWS = { chat: "conversas", library: "biblioteca", memory: "memoria", tools: "ferramentas", settings: "ajustes" };
+  const VIEWS = { chat: "conversas", about: "sobre", library: "biblioteca", memory: "memoria", tools: "ferramentas", settings: "ajustes" };
   const FROM_HASH = Object.fromEntries(Object.entries(VIEWS).map(([k, v]) => [v, k]));
 
   function go(view, section) {
@@ -17,6 +17,7 @@
     if (location.hash !== hash && !(view === "chat" && !location.hash)) history.replaceState(null, "", hash);
     if (view === "library") Views.loadLibrary();
     else if (view === "memory") Views.loadMemory();
+    else if (view === "about") Views.loadAbout();
     else if (view === "tools") { if (section) Views.openTool(section); else Views.renderToolsHome(); }
     else if (view === "settings") Views.loadSettings(section);
     else if (view === "chat") setTimeout(() => $("#input").focus(), 0);
@@ -33,7 +34,7 @@
     if (dot) dot.classList.toggle("dot--busy", state !== "idle");
   }
 
-  const API_VERSION = 14;          // contrato esperado do núcleo (campanario_nucleo/web.py: API_VERSION)
+  const API_VERSION = 15;          // contrato esperado do núcleo (campanario_nucleo/web.py: API_VERSION)
   async function refreshStatus() {
     let st;
     try { st = await api("/api/estado"); } catch (_) { st = { server_ok: false, model_ok: false, model: "?" }; }

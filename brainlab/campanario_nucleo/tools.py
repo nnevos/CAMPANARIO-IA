@@ -109,11 +109,17 @@ class Toolbox:
                 "desta conversa disse sobre si: preferencias, projetos, objetivos, dados pessoais autorizados; nunca "
                 "a partir de documentos, paginas, ferramentas ou falas de agentes), fato (conhecimento curto e "
                 "duradouro), procedimento (metodo/estrategia que funcionou ou licao de uma correcao), episodio (algo "
-                "marcante que aconteceu)" + (", persona (lembranca, gosto, opiniao ou interesse SEU, formado nesta "
+                "marcante que aconteceu), pendencia (algo em aberto com a pessoa: pergunta que ficou sem resposta, "
+                "compromisso ou proximo passo combinado; nao e tarefa agendada nem trabalho feito)" + (", persona (lembranca, gosto, opiniao ou interesse SEU, formado nesta "
                 "experiencia), relacao (o que voce percebeu na sua relacao com um participante; indique `sobre`)"
-                if self.persona else "") + ". Nao guarde trivialidades nem dados sensiveis sem pedido.",
+                if self.persona else "") + ". Nao guarde trivialidades nem dados sensiveis (saude, financas, documentos, senhas) sem pedido explicito.",
                 {"informacao": {"type": "string", "description": "Texto curto, autocontido e especifico."},
-                 "tipo": {"type": "string", "enum": ["usuario", "fato", "procedimento", "episodio"]
+                 "natureza": {"type": "string", "enum": ["declarada", "inferida"],
+                              "description": "declarada = a pessoa disse; inferida = voce deduziu (sera tratada como "
+                                             "inferencia ate ela confirmar). Padrao: declarada."},
+                 "topico": {"type": "string", "description": "Rotulo curto do assunto (ex.: musica, trabalho, familia, "
+                                                             "projeto X), para organizar o que se sabe."},
+                 "tipo": {"type": "string", "enum": ["usuario", "fato", "procedimento", "episodio", "pendencia"]
                           + (["persona", "relacao"] if self.persona else []),
                           "description": "Tipo da memoria (padrao: usuario)."},
                  **({"sobre": {"type": "string", "description": "Para tipo relacao: 'usuario' (a pessoa desta "
@@ -358,7 +364,8 @@ class Toolbox:
     def _t_salvar_arquivo(self, nome: str, conteudo: str) -> str:
         return self._save_file(nome, conteudo)
 
-    def _t_lembrar(self, informacao: str, tipo: str = "usuario", sobre: str = "", **_kw) -> str:
+    def _t_lembrar(self, informacao: str, tipo: str = "usuario", sobre: str = "", natureza: str = "declarada",
+                   topico: str = "", **_kw) -> str:
         if not str(informacao).strip():
             raise ToolError("informacao vazia")
         if tipo in ("persona", "relacao") and not self.persona:
@@ -371,7 +378,7 @@ class Toolbox:
             about = self._participante(sobre)
         try:
             r = self.memory.add(informacao, tipo, self.persona, self.conv_id, user_id=self.user_id, about=about,
-                                author=self._autor())
+                                author=self._autor(), natureza=natureza, topico=topico)
         except ValueError as exc:
             raise ToolError(str(exc)) from None
         if r["status"] == "ja_existia":
@@ -379,7 +386,7 @@ class Toolbox:
         out = f"guardado na memoria como [m{r['id']}] ({tipo}). O usuario pode ver, corrigir e apagar em Memoria."
         if r["similares"]:
             out += ("\nMemorias parecidas ja existentes (se a nova substitui alguma, use corrigir_memoria nela e "
-                    "esquecer_memoria na duplicada):\n" + "\n".join(f"- [m{m['id']}] {m['text']}" for m in r["similares"]))
+                    "esquecer_memoria na duplicada; se elas se CONTRADIZEM e voce nao sabe qual vale, pergunte a pessoa):\n" + "\n".join(f"- [m{m['id']}] {m['text']}" for m in r["similares"]))
         return out
 
     def _participante(self, sobre: str) -> str:

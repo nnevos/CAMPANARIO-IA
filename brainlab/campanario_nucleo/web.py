@@ -26,7 +26,7 @@ STATIC = Path(__file__).parent / "static"
 
 # Versao do contrato da API do nucleo. A interface e o lancador comparam com a deles: um servidor antigo ainda aberto
 # (que serve os arquivos novos do disco sem as rotas novas) e detectado em vez de responder "Not Found" (sessao 13).
-API_VERSION = 14            # 14: sem conversa neutra (409 sem agente), /api/interlocutor, conversa nova com integrantes
+API_VERSION = 15            # 15: /api/sobre, memoria com natureza/topico/pendencia, fuso; 14: sem conversa neutra (409 sem agente), /api/interlocutor, conversa nova com integrantes
 
 
 class MessageIn(BaseModel):
@@ -44,6 +44,12 @@ class MemoryIn(BaseModel):
     text: str
     kind: str | None = None
     persona: str | None = None
+    topico: str | None = None
+
+
+class SobreIn(BaseModel):
+    tratamento: str | None = None
+    descricao: str | None = None
 
 
 class PullIn(BaseModel):
@@ -300,6 +306,53 @@ def create_router(camp: Campanario) -> APIRouter:
             raise HTTPException(404, "perfil inexistente") from None
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
+
+    # ------------------------------------------------------------ Sobre voce (sessao 15)
+    @r.get("/api/sobre")
+    def sobre():
+        """Tudo o que o Campanario guarda sobre a pessoa do perfil local atual: tratamento, memorias (declaradas e
+        inferidas, por topico, com origem e data), pendencias, o que cada agente registrou da relacao com ela e as
+        conversas de Reconhecimento. E a tela para revisar, corrigir e apagar."""
+        uid = camp.usuarios.current_id()
+        u = camp.usuarios.get(uid) if uid else None
+        if not u:
+            return {"perfil": None, "memorias": [], "pendencias": [], "relacoes": [], "reconhecimento": [], "topicos": []}
+        nomes = {p["slug"]: p["nome"] for p in camp.personas.list()}
+
+        def item(m):
+            a = m.get("author") or ""
+            k, _, ref = a.partition(":")
+            origem = ("voce" if a == "usuario" or k == "usuario" else nomes.get(ref, ref) if k in ("agente", "reflexao")
+                      else {"importado": "Campanario anterior (importada)", "anterior": "antes dos perfis"}.get(a, a))
+            conv = camp.db.conversation(m["source_conv"]) if m.get("source_conv") else None
+            return {"id": m["id"], "texto": m["text"], "tipo": m["kind"], "topico": m.get("topico") or "",
+                    "natureza": m.get("natureza") or "declarada", "origem": origem, "autor": a,
+                    "confirmada": a not in ("importado", "anterior") and (m.get("natureza") or "declarada") == "declarada",
+                    "criada": m["created"], "atualizada": m.get("updated"), "agente": nomes.get(m.get("persona") or "", ""),
+                    "conversa": {"id": conv["id"], "titulo": conv.get("title") or ""} if conv else None}
+        mems = [item(m) for m in camp.memory.active(user_id=uid) if m["kind"] in ("usuario", "episodio")]
+        pend = [item(m) for m in camp.memory.active("pendencia", user_id=uid)]
+        rel = [item(m) for m in camp.memory.active("relacao") if (m.get("about") or "") == f"usuario:{uid}"]
+        recon = [dict(r) for r in camp.db.db.execute(
+            "SELECT id, title, created, updated FROM conversations WHERE modo='reconhecimento' AND user_id=? "
+            "ORDER BY updated DESC", (uid,))]
+        ult = camp.ultima_interacao(uid, -1)
+        return {"perfil": {"id": u["id"], "tratamento": u.get("tratamento") or "", "descricao": u.get("descricao") or "",
+                           "criador": bool(u.get("criador")), "criado": u.get("created")},
+                "memorias": mems, "pendencias": pend, "relacoes": rel, "reconhecimento": recon,
+                "topicos": camp.memory.topicos(uid), "ultima_interacao": ult,
+                "perfis": len(camp.usuarios.list())}
+
+    @r.put("/api/sobre")
+    def sobre_editar(body: SobreIn):
+        uid = camp.usuarios.current_id()
+        if not uid:
+            raise HTTPException(404, "sem perfil local")
+        if body.descricao is not None:
+            camp.usuarios.update(uid, None, body.descricao)
+        if body.tratamento is not None:
+            camp.usuarios.set_tratamento(uid, body.tratamento)
+        return sobre()
 
     @r.delete("/api/usuarios/{uid}")
     def apagar_usuario(uid: int, esquecer: bool = True):
@@ -636,7 +689,8 @@ def create_router(camp: Campanario) -> APIRouter:
     def nova_memoria(body: MemoryIn):
         if not body.text.strip():
             raise HTTPException(400, "texto vazio")
-        return camp.memory.add(body.text, body.kind or "usuario", body.persona or "")
+        # escrita pela pessoa na interface: declarada por ela
+        return camp.memory.add(body.text, body.kind or "usuario", body.persona or "", topico=body.topico or "")
 
     @r.put("/api/memorias/{mid}")
     def corrigir_memoria(mid: int, body: MemoryIn):

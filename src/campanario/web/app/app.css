@@ -428,3 +428,10 @@ pre.diag{margin:0;padding:12px;border-radius:var(--r-2);background:var(--bg-1);b
 .pick--new{border-style:dashed}
 .pick--new .part-av{background:transparent;border-style:dashed;color:var(--text-3)}
 @media (max-width:640px){.quick-agent{grid-template-columns:1fr}}
+
+/* ---- Sobre você (sessão 15) */
+.section-title{font:600 var(--fs-md)/var(--lh-tight) var(--font-body);color:var(--text-1);margin:var(--sp-6) 0 var(--sp-2)}
+.section-title .count{color:var(--text-4);font-family:var(--font-mono);font-size:var(--fs-2xs);margin-left:var(--sp-1)}
+.about-card{padding:var(--sp-4)}
+.tag{display:inline-block;padding:0 6px;border:1px solid var(--line-2);border-radius:var(--r-pill);font-size:var(--fs-2xs);color:var(--text-3);margin-right:4px}
+.tag--warn{color:var(--warn);border-color:var(--warn);background:var(--warn-soft)}

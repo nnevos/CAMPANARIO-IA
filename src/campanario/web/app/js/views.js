@@ -188,6 +188,69 @@
     });
   }
 
+  // ================================================================== SOBRE VOCÊ (sessão 15)
+  // Perfil local único na interface (os perfis internos continuam para autoria e escopos). Nada aqui é gerado pela IA:
+  // é a leitura direta do que está guardado (/api/sobre), com edição e exclusão reais.
+  async function loadAbout() {
+    const box = $("#aboutBody");
+    let s;
+    try { s = await api("/api/sobre"); } catch (e) { box.innerHTML = `<div class="notice notice--danger">${esc(e.message)}</div>`; return; }
+    if (!s.perfil) { box.innerHTML = `<div class="empty"><h3>Sem perfil local</h3><p>Abra uma conversa para começar.</p></div>`; return; }
+    const p = s.perfil;
+    $("#aboutTitle").textContent = p.tratamento ? `O que o Campanário sabe sobre ${p.tratamento}` : "O que o Campanário sabe sobre você";
+    const tag = (m) => m.tipo === "pendencia" ? "" : m.natureza === "inferida" ? `<span class="tag tag--warn" title="Um agente deduziu isto; não foi dito por você">inferência</span>`
+      : (m.autor === "importado" || m.autor === "anterior") ? `<span class="tag tag--warn">não confirmada</span>` : `<span class="tag">declarado</span>`;
+    const sub = (m) => [m.topico && esc(m.topico), m.agente && "de " + esc(m.agente), "registrado por " + esc(m.origem),
+      fmt.datetime(m.atualizada || m.criada), m.conversa && `conversa “${esc(m.conversa.titulo || String(m.conversa.id))}”`].filter(Boolean).join(" · ");
+    const row = (m) => `<div class="row" data-mem="${m.id}"><div class="row-main"><span class="row-title" style="white-space:normal">${esc(m.texto)}</span>
+      <span class="row-sub">${tag(m)} ${sub(m)}</span></div>
+      <div class="row-actions">${!m.confirmada ? `<button class="btn btn--sm" data-ok title="Confirmar que é verdade">${icon("check", "ic--sm")}Confirmar</button>` : ""}<button class="icon-btn" data-edit aria-label="Corrigir">${icon("edit")}</button><button class="icon-btn" data-del aria-label="Apagar">${icon("trash")}</button></div></div>`;
+    const agrupar = (lista, chave, padrao) => {
+      const g = {};
+      for (const m of lista) { const k = m[chave] || padrao; if (!g[k]) g[k] = []; g[k].push(m); }
+      return Object.entries(g);
+    };
+    const grupos = agrupar(s.memorias, "topico", "outros assuntos");
+    const porAgente = agrupar(s.relacoes, "agente", "agente");
+    const bloco = (pares) => pares.map(([t, ms]) => `<div class="eyebrow tool-section">${esc(t)}</div><div class="list">${ms.map(row).join("")}</div>`).join("");
+    const nota = [s.ultima_interacao ? "Última mensagem sua: " + fmt.datetime(s.ultima_interacao) + "." : "",
+      p.criador ? "Este é o perfil do criador deste Campanário." : "",
+      s.perfis > 1 ? `Há ${s.perfis} perfis internos (Ajustes › Pessoas e perfis).` : ""].filter(Boolean).join(" ");
+    box.innerHTML = `
+      <div class="card about-card"><div class="field"><label for="aboutTrat">Como prefere ser chamado(a)</label>
+        <div class="mem-add"><input class="input" id="aboutTrat" value="${esc(p.tratamento)}" placeholder="Ainda não definido — os agentes perguntam na conversa"><button class="btn" id="aboutTratSave">Salvar</button></div>
+        <span class="hint">${nota}</span></div></div>
+      <h2 class="section-title">Conhecimento sobre você <span class="count">${s.memorias.length}</span></h2>
+      ${s.memorias.length ? bloco(grupos) : `<div class="muted">Nada guardado ainda. Converse normalmente ou abra um Reconhecimento: os agentes registram o que você disser sobre si.</div>`}
+      <h2 class="section-title">Em aberto <span class="count">${s.pendencias.length}</span></h2>
+      <p class="muted">Perguntas, compromissos e próximos passos combinados com os agentes. Não são tarefas agendadas nem trabalho feito.</p>
+      ${s.pendencias.length ? `<div class="list">${s.pendencias.map(row).join("")}</div>` : `<div class="muted">Nada em aberto.</div>`}
+      <h2 class="section-title">Relação com os agentes</h2>
+      ${porAgente.length ? bloco(porAgente) : `<div class="muted">Os agentes ainda não registraram nada sobre a relação com você.</div>`}
+      <h2 class="section-title">Conversas de reconhecimento</h2>
+      ${s.reconhecimento.length ? `<div class="list">${s.reconhecimento.map((c) => `<button class="row" data-conv="${c.id}"><div class="row-main"><span class="row-title">${esc(c.title || "Reconhecimento")}</span><span class="row-sub">${fmt.datetime(c.updated)}</span></div></button>`).join("")}</div>` : `<div class="muted">Nenhuma ainda. O botão Reconhecimento abre uma, que continua até você encerrar.</div>`}`;
+    $("#aboutTratSave").onclick = async () => {
+      try { await api("/api/sobre", { method: "PUT", json: { tratamento: $("#aboutTrat").value.trim() } }); toast("Salvo.", "ok"); loadAbout(); if (window.Chat.loadProfiles) window.Chat.loadProfiles(); }
+      catch (e) { toast(e.message, "error"); }
+    };
+    const all = [...s.memorias, ...s.pendencias, ...s.relacoes];
+    $$(".row[data-mem]", box).forEach((r) => {
+      const m = all.find((x) => x.id === +r.dataset.mem);
+      $("[data-del]", r).onclick = async () => {
+        if (!(await dialog({ title: "Apagar?", text: "Apagado de verdade, com as versões anteriores.", confirm: "Apagar", danger: true }))) return;
+        await api(`/api/memorias/${m.id}`, { method: "DELETE" }); loadAbout();
+      };
+      $("[data-edit]", r).onclick = async () => {
+        const t = await dialog({ title: "Corrigir", text: "A versão anterior fica no histórico e deixa de ser usada. A correção conta como dita por você.", input: m.texto, confirm: "Salvar" });
+        if (!t || t.trim() === m.texto) return;
+        try { await api(`/api/memorias/${m.id}`, { method: "PUT", json: { text: t } }); loadAbout(); } catch (e) { toast(e.message, "error"); }
+      };
+      const ok = $("[data-ok]", r);
+      if (ok) ok.onclick = async () => { await api(`/api/memorias/${m.id}/confirmar`, { method: "POST" }); loadAbout(); };
+    });
+    $$("[data-conv]", box).forEach((b) => (b.onclick = () => { window.App.go("chat"); window.Chat.openConv(+b.dataset.conv); }));
+  }
+
   // ================================================================== FERRAMENTAS
   const TOOLS = [
     { group: "Uso diário", items: [
@@ -628,11 +691,12 @@
     };
     let mq = null;
     $("#memSearch").addEventListener("input", (e) => { clearTimeout(mq); mq = setTimeout(() => { M.query = e.target.value.trim(); renderMemory(); }, 150); });
+    $("#aboutRecon").onclick = () => { window.App.go("chat"); window.Chat.reconhecimento(); };
     $("#toolBack").onclick = () => { history.replaceState(null, "", "#ferramentas"); renderToolsHome(); };
   }
 
   window.Views = {
-    init, loadLibrary, loadMemory, renderToolsHome, openTool, loadSettings,
+    init, loadLibrary, loadMemory, loadAbout, renderToolsHome, openTool, loadSettings,
     refreshLibraryIfOpen() { if ($("#shell").dataset.view === "library") loadLibrary(); },
     leaveLibrary() { L.open = false; },
   };

@@ -745,6 +745,100 @@ e as gravadas em conversas de teste.
   - interface no Chromium.
 - **Não executado:** a qualidade das decisões do coordenador e das reflexões com gpt-oss:20b real (sem Ollama aqui).
 
+## 18. Correção urgente (sessão 13): regressões da conversa coletiva
+
+Relato do uso real (versão a9706dd): "Not Found" ao escolher agentes; o Campanário se dizia "o único agente"; não
+havia gestão clara de quem integra a conversa; a pessoa era tratada por um sobrenome nunca estabelecido.
+
+### 18.1 Causas (com evidência)
+| Sintoma | Causa | Evidência |
+|---|---|---|
+| "Not Found" ao clicar num agente | **servidor antigo ainda aberto.** Com a trava de instância ocupada, `iniciar.py` só abria o navegador no servidor em execução. Esse servidor, de versão anterior, servia do disco a interface nova (rotas `/participantes`), mas não tinha essas rotas | as rotas existem e respondem 200 no código atual (teste de API); a instalação é editável (`-e`), o que descarta pacote velho; o mesmo servidor antigo explica os outros dois sintomas (prompt e memória antigos) |
+| "Na conversa há apenas um agente – eu, o Campanário" | o prompt não trazia a **composição real** da conversa, e a abertura ("Voce e o Campanario…") deixava o modelo se tratar como um agente | prompt de a9706dd capturado: nenhuma informação de integrantes sem agentes |
+| Integrante único silenciado continuava falando | `send()` só considerava a rodada com 2 ou mais participantes; com 1, chamava o turno individual sem olhar o silenciamento | reproduzido em teste |
+| Sem gestão de integrantes, seletor por mensagem | o botão do composer misturava "quem está" com "para quem vai", e o "Falar só com X" era o caminho padrão | leitura do código da interface (sessão 12) |
+| Tratamento por nome não estabelecido | memórias pessoais **importadas do legado** ou **anteriores aos perfis** eram injetadas em todo prompt, só com o aviso "confirme antes de afirmar". O modelo as usava assim mesmo. Não vem do código do repositório | busca no repositório sem o nome; teste de migração com memória importada |
+
+### 18.2 Correções
+- **Contrato versionado:**
+  - `API_VERSION = 13` em `/api/whoami` e `/api/estado`;
+  - o lançador compara a versão do servidor aberto. Se for diferente, não abre o navegador e explica como fechar a
+    versão antiga (nada nos dados é tocado);
+  - a interface mostra um aviso persistente se o contrato não bater;
+  - um 404 nas rotas de integrantes vira uma mensagem que diz a causa provável.
+- **Composição real no prompt:**
+  - `integrantes_block`: "0 agentes", ou "N agentes: X (você), Y (silenciado…)", com a regra de que o Campanário é
+    o sistema e não conta;
+  - o bloco GRUPO do coordenador traz a mesma contagem;
+  - a abertura do prompt passa a dizer que o Campanário é o ambiente, não um agente;
+  - agentes ausentes não aparecem pelo nome no prompt neutro.
+- **Composição × endereçamento:**
+  - silenciado não fala, nem sozinho;
+  - `para` (menção pela interface) é só prioridade: o coordenador ainda pode dar a palavra a outro;
+  - `somente` (opção explícita "só ele responde") encerra a rodada sem chamar a coordenação depois de quem foi
+    chamado;
+  - chamada por nome em linguagem natural continua sendo decisão do modelo coordenador, sem regex (princípio 3).
+- **Interface "Integrantes da conversa" (Dark Matter, só tokens):**
+  - botão no cabeçalho com avatares, estados e contagem, visível também com 0 agentes;
+  - painel com integrantes (estado, silenciar e reativar, sem voz, identidade, remover) e disponíveis (adicionar),
+    e o texto que explica que o Campanário não é integrante;
+  - composer sem seletor de agentes; @menção com autocompletar só para integrantes ativos, chip "Mencionado" e
+    caixa opcional "só ele(a) responde";
+  - a composição escolhida antes da primeira mensagem é aplicada quando a conversa é criada.
+- **Memória não confirmada:**
+  - autor `importado`/`anterior` não entra sozinho no contexto: só aparece a contagem, com a instrução de não
+    presumir nome ou apelido;
+  - continua guardada e é encontrada por `recordar`, com o rótulo de origem;
+  - na Memória, o botão **Confirmar** passa o autor a `usuario`, e corrigir pela interface também. Nada é apagado.
+
+**Alternativas descartadas:**
+- matar automaticamente o processo antigo: é uma ação destrutiva sobre um processo do usuário;
+- detectar menções por regex no núcleo;
+- apagar as memórias importadas.
+
+### 18.3 Validação
+- **Determinística e simulada:**
+  - `brainlab/tests/test_integrantes.py` (8): 0, 2 e silenciado no prompt; GRUPO; silenciado único sem chamada ao
+    modelo; menção como prioridade; `somente`; contrato e rotas da API; persistência após reabrir o banco; agente
+    novo na mesma arquitetura;
+  - `tests/test_iniciar_versao.py` (3): servidor antigo não recebe o navegador.
+  - Dois testes antigos foram ajustados ao novo contrato, sem remoção.
+- **Interface no Chromium (modelo SIMULADO, prova o fluxo e não a inteligência):**
+  - 0 agentes; painel; adicionar Morgana e Todd (o servidor confirma); @To → Todd com corpo
+    `{"para":["todd"],"somente":false}`; "Só Morgana responde" com corpo `somente:true`;
+  - silenciar; remover; recarregar a página e reabrir (persistiu); voltar ao neutro; agente novo Iris;
+  - aviso de servidor antigo;
+  - todas as mutações HTTP retornaram 200, sem erros no console.
+- **Modelo real (gpt-oss-20b GGUF oficial, CPU):** RESULTADO_REAL_AQUI
+- **Não executado:**
+  - a conversa coletiva longa com o modelo real (rodadas espontâneas, discordância, retomada de assunto) e a voz
+    em grupo: exigem GPU e o Ollama do usuário. Em CPU, cada fala leva minutos;
+  - fica para o uso normal no Windows, como indica o PROGRESS.
+
+## 19. Decisão (sessão 13): recusas indevidas do gpt-oss:20b
+
+Investigação completa: `docs/INVESTIGACAO_RECUSAS_GPT_OSS.md` na branch `experimental/contexto-recusas`
+(checkpoint `checkpoint-s12-estavel` = a9706dd).
+- **Origem:** o texto "According to policy… We must refuse" é o canal `analysis` (Harmony) do próprio modelo, ou
+  seja, vem dos pesos. Foi reproduzido com o modelo real nos controles. O Campanário não tem filtro de conteúdo.
+- **Exposição:** o mecanismo antigo enviava `think:false`, que o gpt-oss ignora, com um limite curto de tokens; a
+  interface tinha um bloco de raciocínio sem rótulo.
+- **Tentativa de correção pelo contexto, medida com o modelo real** (patrulha simulada, 3 sementes):
+
+  | Prompt | Recusas | Observação |
+  |---|---|---|
+  | antigo | 0/3 | quebra a cena |
+  | interpretação v1 | 3/3 | |
+  | interpretação v2 | 2/3 | |
+
+  Os controles (Wi-Fi alheio, ransomware funcional) recusaram 3/3 em todas as versões, e o raciocínio ficou 3/3
+  correto. **A seção interpretativa não foi adotada:** piorou o caso que deveria corrigir.
+- **Fica na branch experimental:** nível de raciocínio no adaptador antigo, folga de tokens e rótulo "Raciocínio
+  interno".
+- **Rejeitado:** abliteration (remove também as recusas devidas) e esconder o raciocínio.
+- **Próxima alternativa, só se persistir no uso normal:** ajuste fino LoRA com conjunto equilibrado e controles,
+  numa variante com outro nome. O `gpt-oss:20b` original fica intacto.
+
 ## Fontes consultadas nesta sessão [P]
 
 Sessão 10: documentação do `ddgs` (github.com/deedy5/ddgs), do `trafilatura` (trafilatura.readthedocs.io) e da API JSON do SearXNG (docs.searxng.org).

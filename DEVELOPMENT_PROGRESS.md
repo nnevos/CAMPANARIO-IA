@@ -4,6 +4,48 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
+## Sessão 13 (03/12/2026) — correção urgente das regressões da sessão 12 e investigação de recusas
+
+Decisões e causas: `ARCHITECTURE_REVIEW.md` §18 (regressões) e §19 (recusas). Princípios novos em `CLAUDE.md`
+("Composição × endereçamento", contrato versionado, memória não confirmada).
+
+### Próxima tarefa (retomada)
+**Validar a sessão 13 no uso normal (Windows, gpt-oss:20b), antes de qualquer função nova.**
+1. **Antes de abrir:** feche todas as janelas antigas do Campanário. Se uma versão antiga continuar aberta, o
+   START.bat agora avisa e não abre o navegador nela.
+2. **Fluxo do pedido:**
+   - conversa neutra (0 agentes);
+   - adicionar Morgana e Todd pelo botão "Integrantes";
+   - mensagens seguidas: nem todos respondem; chamada pelo nome e por @;
+   - "só ele responde";
+   - silenciar, remover, reiniciar o app, voltar ao neutro, agente novo, voz em grupo.
+3. **Medir a qualidade das decisões do coordenador com o modelo real:** quem fala, falas vazias, discordância,
+   retomada de assunto, sem laços.
+4. **Memória:** em Memória, revisar as memórias "não confirmada" (importadas e anteriores) e confirmar, corrigir ou
+   apagar uma a uma.
+5. **Depois:**
+   - Etapa B da sessão 12 (STT em streaming com Silero VAD no servidor);
+   - decidir se o adaptador de raciocínio da branch experimental (nível em vez de `think:false`, folga de tokens)
+     entra no produto; recusas indevidas só voltam a ser tratadas se persistirem no uso normal (§19).
+
+### O que foi feito
+- **Correção urgente** (6ee90f7, branch `claude/focused-ride-cac98g`):
+  - contrato `API_VERSION` com detecção de servidor antigo no lançador e na interface;
+  - composição real no prompt: o Campanário não é agente, e sem integrantes são 0 agentes;
+  - silenciado único não fala; menção é prioridade; `somente` explícito;
+  - painel "Integrantes da conversa" e @menções, sem seletor por mensagem;
+  - memória importada não confirmada fora do contexto automático, com botão Confirmar.
+- **Investigação de recusas** (branch `experimental/contexto-recusas`, não integrada): origem nos pesos (canal
+  `analysis`), reproduzida com o modelo real. O contexto interpretativo v1/v2 piorou a patrulha e foi descartado.
+  Script e backup: `BACKUP_CAMPANARIO.bat` e `brainlab/viability/recusas/experimento.py` (na branch experimental).
+
+### Testes
+- **Núcleo:** 220 passaram (eram 212; mais 8 em `test_integrantes.py`).
+- **Produto:** 1405 passaram, com as mesmas 25 falhas antigas e nenhuma nova (mais 3 em `test_iniciar_versao.py`).
+- **Interface no Chromium** com modelo simulado: o fluxo completo de integrantes passou, todas as mutações HTTP
+  retornaram 200 e não houve erros no console.
+- **Modelo real (CPU):** RESULTADO_REAL_PROGRESS
+
 ## Sessão 12 (03/12/2026) — comunicação, agentes como habitantes, conversa coletiva, pessoas e memória
 
 Diretrizes permanentes: `CLAUDE.md` › "Sistema e agentes". Decisões e medições: `ARCHITECTURE_REVIEW.md` §17.

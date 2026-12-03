@@ -54,10 +54,22 @@ O **Campanário é o sistema; agentes são habitantes opcionais.** Tudo funciona
   - um motor de fala (`fala.py`), com GPU→CPU automático e dependências instaladas pelo START.bat
     (`dependencias.py`), sem configuração manual;
   - voz própria por agente, fila sem sobreposição, filtro de eco da própria voz.
-- Decisões: `ARCHITECTURE_REVIEW.md` §17.
+- **Composição × endereçamento (sessão 13):**
+  - a pessoa escolhe **quem integra** a conversa (painel "Integrantes da conversa", persistente), nunca quem
+    responde a cada mensagem; o campo de mensagem é coletivo por padrão e não tem seletor de agentes;
+  - o Campanário **não conta** como agente nem integrante: sem integrantes são 0 agentes. Contagens, nomes e
+    estados vêm do gerenciamento real (`integrantes_block`), nunca de suposição do modelo;
+  - chamada pelo nome ou @menção dá prioridade sem mudar a composição; "só ele responde" é opção explícita
+    (`somente`); silenciado acompanha e não fala.
+- **Contrato versionado:** `API_VERSION` (`campanario_nucleo/web.py`) em `/api/whoami` e `/api/estado`. Mudou uma
+  rota ou um campo que a interface usa? Suba a versão e a constante em `js/main.js`. O lançador recusa abrir o
+  navegador num servidor de outra versão.
+- **Memória não confirmada** (`importado`/`anterior`) não entra sozinha no prompt; só por `recordar`, com rótulo,
+  ou depois de confirmada pela pessoa.
+- Decisões: `ARCHITECTURE_REVIEW.md` §17–19.
 
 ## Antes de começar
-Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.md` (seções 13–17) e, conforme o trabalho, `ARCHITECTURE.md` (Brain Lab),
+Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.md` (seções 13–19) e, conforme o trabalho, `ARCHITECTURE.md` (Brain Lab),
 `VALIDATION_PROTOCOL.md`, `DEVELOPMENT_ROADMAP.md`, `TECHNOLOGY_MAP.md`. Atualize o PROGRESS ao final de cada sessão.
 
 ## Onde está o quê

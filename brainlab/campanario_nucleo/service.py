@@ -37,7 +37,7 @@ ALLOWED_EXT = {".pdf", ".docx", ".xlsx", ".xlsm", ".xls", ".csv", ".md", ".txt",
 SANDBOX_IDLE_SECONDS = 20 * 60
 WEEKDAYS = ["segunda-feira", "terca-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sabado", "domingo"]
 
-SYSTEM = """Voce e o Campanario, um assistente de IA que roda localmente no computador do usuario.
+SYSTEM = """Voce responde pelo Campanario, um sistema de IA que roda localmente no computador do usuario. O Campanario e o ambiente onde agentes podem existir, nao um agente: sem agente ativo, voce e a sua interface neutra.
 Hoje e {today}.
 
 Como trabalhar:
@@ -296,7 +296,31 @@ class Campanario:
         parts.append(MEMORY_GUIDE)
         if toolbox.coletivo:
             parts.append(toolbox.coletivo)
+        else:
+            parts.append(self.integrantes_block(conv, agent))
         return "\n".join(p for p in parts if p)
+
+    def integrantes_block(self, conv: dict, agent: str = "") -> str:
+        """Composicao REAL da conversa (gerenciamento de participantes), para o modelo nao inventar quantos agentes ha
+        nem se contar como um deles. O Campanario (sistema/interface neutra) nunca e integrante."""
+        ps = self.participantes.list(conv["id"])
+        if not ps and agent:                  # conversa individual antiga (persona da conversa, sem participantes)
+            per = self.personas.get(agent) or {"nome": agent}
+            ps = [{"agente": agent, "nome": per["nome"], "silenciado": False}]
+        if not ps:
+            # sem nomes de agentes ausentes: a interface neutra nao deve assumir nem imitar nenhum deles
+            disp = len(self.personas.list())
+            return ("\n## Integrantes desta conversa\nNenhum agente residente esta presente nesta conversa (0 agentes). "
+                    "Quem responde e a interface neutra do Campanario, que e o sistema e nao um agente nem um integrante: "
+                    "nao se conte como participante." + (f" Existem {disp} agente(s) neste Campanario; a pessoa pode "
+                    "adicionar quem quiser pelo botao 'Integrantes da conversa'." if disp else ""))
+        def nome(p):
+            return p["nome"] + (" (voce)" if p["agente"] == agent else "") + (" (silenciado: acompanha, mas nao fala)"
+                                                                             if p["silenciado"] else "")
+        n = len(ps)
+        return (f"\n## Integrantes desta conversa\n{n} agente{'s' if n > 1 else ''}: {', '.join(nome(p) for p in ps)}. "
+                "O Campanario e o sistema onde voces existem e coordena a vez de falar; nao e um integrante e nao conta "
+                "como agente. A lista vem do gerenciamento da conversa e e a verdade sobre quem esta aqui.")
 
     def _media_block(self, conv_id: int) -> str:
         items = self.db.media(conv_id)
@@ -378,7 +402,8 @@ class Campanario:
         return conv
 
     # ---------------------------------------------------------------- conversa
-    def send(self, conv_id: int, text: str, emit, regenerate: bool = False, para: list[str] | None = None) -> dict:
+    def send(self, conv_id: int, text: str, emit, regenerate: bool = False, para: list[str] | None = None,
+             somente: bool = False) -> dict:
         """Recebe a mensagem do usuario, roda o laco e grava a resposta. emit(evento, dados) recebe o streaming.
         Com dois ou mais agentes na conversa (ou `para` explicito), vira uma rodada coletiva (coletivo.py)."""
         conv = self.db.conversation(conv_id)
@@ -391,8 +416,13 @@ class Campanario:
             if conv["title"] in ("", "Nova conversa") and conv.get("title_source") != "usuario":
                 self.db.rename(conv_id, _title(text), "provisorio")
             emit("user_saved", {"id": user_id})
-        if len(self.participantes.list(conv_id)) >= 2:
-            return self.rodada(conv_id, emit, para=para)
+        ps = self.participantes.list(conv_id)
+        if len(ps) >= 2 or (ps and para):
+            return self.rodada(conv_id, emit, para=para, somente=somente)
+        if ps and ps[0]["silenciado"]:             # o unico integrante esta silenciado: ninguem fala
+            fim = {"falas": [], "motivo": "integrantes silenciados", "coordenacao": 0}
+            emit("round_end", fim)
+            return fim
         cancel = threading.Event()
         self.cancels[conv_id] = cancel
         try:
@@ -486,7 +516,8 @@ class Campanario:
         b = self.backend_factory(replace(self.settings, reasoning="baixo"))
         return b.chat(messages).content or ""
 
-    def rodada(self, conv_id: int, emit, para: list[str] | None = None, espontaneo: bool = False) -> dict:
+    def rodada(self, conv_id: int, emit, para: list[str] | None = None, espontaneo: bool = False,
+               somente: bool = False) -> dict:
         """Uma rodada do grupo: o coordenador escolhe quem fala (ou ninguem), cada fala e um turno normal do laco,
         ate o limite de falas, uma pausa natural ou o usuario interromper."""
         conv = self.db.conversation(conv_id)
@@ -507,6 +538,8 @@ class Campanario:
         motivo_fim = "pausa natural"
         try:
             while len(falas) < limite and not cancel.is_set():
+                if somente and para and all(x in rodada for x in para):
+                    break                                 # so o(s) chamado(s): sem chamada extra de coordenacao
                 ativos = self.participantes.ativos(conv_id)
                 transcricao = [f"[{author_label(m.get('author') or '', self.usuarios, self.personas)}]: "
                                f"{' '.join(m['content'].split())[:500]}" for m in self.db.messages(conv_id)[-14:]
@@ -516,15 +549,19 @@ class Campanario:
                                       espontaneo=espontaneo and not falas, para=para)
                 if not d:
                     break
+                if somente and para and d["proximo"] not in para:   # a pessoa pediu que so o(s) chamado(s) respondesse(m)
+                    break
                 if d.get("discussao"):
                     limite = max(limite, s.coletivo_discussao)
                 slug = d["proximo"]
                 ag = next(a for a in ativos if a["agente"] == slug)
                 emit("turn_start", {"agente": slug, "nome": ag["nome"], "acento": ag["acento"],
                                     "simbolo": ag.get("simbolo", ""), "funcao": d["funcao"], "motivo": d["motivo"]})
-                outros = [a["nome"] + (" (silenciado)" if a["silenciado"] else "")
-                          for a in self.participantes.list(conv_id) if a["agente"] != slug]
-                grupo = GRUPO.format(participantes=", ".join([f"{pessoa} (pessoa)", f"{ag['nome']} (voce)"] + outros),
+                todos = self.participantes.list(conv_id)
+                outros = [a["nome"] + (" (silenciado: acompanha, mas nao fala)" if a["silenciado"] else "")
+                          for a in todos if a["agente"] != slug]
+                grupo = GRUPO.format(n=len(todos), participantes=", ".join([f"{ag['nome']} (voce)"] + outros),
+                                     pessoa=pessoa,
                                      funcao=d["funcao"], motivo=f" ({d['motivo']})" if d["motivo"] else "")
                 if evidencias:
                     grupo += ("\n\nResultados de ferramentas ja obtidos nesta rodada (reaproveite; nao repita a mesma "

@@ -131,6 +131,14 @@ class Escopo:
 TODOS = Escopo(todos=True)
 
 
+NAO_CONFIRMADAS = ("importado", "anterior")
+
+
+def confirmada(m: dict) -> bool:
+    """Memoria pessoal confirmada: nao veio do legado nem de antes dos perfis (ou ja foi confirmada pela pessoa)."""
+    return (m.get("author") or "") not in NAO_CONFIRMADAS
+
+
 def _origem(m: dict) -> str:
     a = m.get("author") or ""
     return {"importado": " (importada do Campanario anterior; confirme antes de afirmar)",
@@ -212,6 +220,15 @@ class Memoria:
             raise ValueError(f"memoria {mem_id} nao existe ou ja foi substituida")
         return self.add(new_text, old["kind"], old["persona"], source_conv, supersedes=mem_id, user_id=old["user_id"],
                         about=old["about"] or "", author=author or old["author"] or "")
+
+    def confirm(self, mem_id: int) -> dict:
+        """A pessoa confirmou na interface uma memoria importada/antiga: passa a autor 'usuario' (volta ao contexto)."""
+        m = self.get(mem_id)
+        if not m or m["status"] != "ativa":
+            raise ValueError(f"memoria {mem_id} nao existe ou ja foi substituida")
+        self.db.execute("UPDATE memories SET author='usuario', updated=? WHERE id=?", (time.time(), mem_id))
+        self.db.commit()
+        return self.get(mem_id)
 
     def delete(self, mem_id: int) -> bool:
         """Apaga de verdade (privacidade), inclusive versoes anteriores dessa memoria."""
@@ -327,12 +344,18 @@ class Memoria:
           presente (`presentes`: 'usuario:N' e 'agente:slug');
         - as demais (fatos, procedimentos, episodios) recuperadas pela mensagem atual."""
         esc = escopo or Escopo(self.current_user(), persona)
-        users = [m for m in self.active("usuario") if esc.ve(m)] if esc.user_id else []
+        # Sessao 13: memorias pessoais NAO CONFIRMADAS (importadas do legado ou anteriores aos perfis) nao entram mais
+        # sozinhas no contexto: eram a origem de tratamentos nunca estabelecidos na conversa (ex.: um nome ou apelido
+        # vindo de outro tempo/pessoa). Continuam guardadas, visiveis em Memoria e encontraveis por `recordar`
+        # (com o rotulo de origem); ao confirmar na interface, passam a autor 'usuario' e voltam ao contexto.
+        all_users = [m for m in self.active("usuario") if esc.ve(m)] if esc.user_id else []
+        pendentes = [m for m in all_users if not confirmada(m)]
+        users = [m for m in all_users if confirmada(m)]
         users.sort(key=lambda m: (m["uses"] or 0, m["updated"] or 0), reverse=True)
         shown_users = users[:USER_ALWAYS]
         if len(users) > USER_ALWAYS:          # muitas: completa com as relevantes para a mensagem
             extra = [m for m in self.search(query, 10, kinds=("usuario",), touch=False, escopo=esc)
-                     if m not in shown_users]
+                     if m not in shown_users and confirmada(m)]
             shown_users = shown_users[: USER_ALWAYS - len(extra)] + extra
         own, rel = [], []
         if esc.agent:
@@ -356,8 +379,12 @@ class Memoria:
             lines += [f"- [m{m['id']} sobre {m['about']}] {m['text']}" for m in rel]
         if relevant:
             lines.append("Lembrancas relacionadas a esta mensagem:")
-            lines += [f"- [m{m['id']} {m['kind']}] {m['text']}" for m in relevant]
+            lines += [f"- [m{m['id']} {m['kind']}] {m['text']}{_origem(m)}" for m in relevant]
         shown = [m["id"] for m in shown_users + own + rel + relevant]
+        if pendentes:
+            lines.append(f"(Ha {len(pendentes)} memoria(s) antiga(s) sobre a pessoa ainda nao confirmada(s) por ela; nao "
+                         "as use para presumir nome, apelido ou fatos pessoais. Se o assunto pedir, use recordar e "
+                         "pergunte antes de afirmar.)")
         if not lines and not total:
             return "", []
         lines.append("(Use recordar para buscar outras memorias e conversas anteriores quando o assunto pedir.)")

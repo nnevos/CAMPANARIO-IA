@@ -12,6 +12,7 @@ from pathlib import Path
 
 from .conhecimento.ingest import df_to_markdown
 from .sandbox.executor import Sandbox, SandboxError
+from .memoria import _origem
 
 MAX_RESULT_CHARS = 9000
 _SAFE_NAME = re.compile(r"[^0-9A-Za-zÀ-ÿ._ -]+")
@@ -400,7 +401,7 @@ class Toolbox:
         if found:
             out.append("Memorias:")
             out += [f"- [m{m['id']} {m['kind']}{' ' + m['persona'] if m['persona'] else ''}, "
-                    f"{_date(m['updated'])}] {m['text']}" for m in found]
+                    f"{_date(m['updated'])}] {m['text']}{_origem(m)}" for m in found]
         if convs:
             out.append("Conversas anteriores (use ler_conversa_anterior para detalhes):")
             out += [f"- conversa {c['conversa']} \"{c['titulo']}\" ({_date(c['data'])}, {c['papel']}): {c['trecho']}"

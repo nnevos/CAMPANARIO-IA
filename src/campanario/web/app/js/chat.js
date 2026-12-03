@@ -131,10 +131,12 @@
     </div>`;
   }
 
-  // ================================================================== agentes (opcionais) e grupo
-  // O Campanário é o sistema; agentes são habitantes opcionais. Sem agentes: Campanário neutro e completo.
-  // Com um agente: conversa individual. Com dois ou mais: conversa em grupo (o Campanário coordena a vez de falar).
-  S.personas = []; S.pendingParts = []; S.para = []; S.partState = {};
+  // ================================================================== integrantes (agentes opcionais) e grupo
+  // O Campanário é o sistema, não um agente: sem integrantes, ele responde como interface neutra e completa.
+  // A pessoa escolhe QUEM INTEGRA a conversa (composição persistente, no painel "Integrantes da conversa"), nunca quem
+  // precisa responder a cada mensagem. Com dois ou mais integrantes, a vez de falar é decidida pelo modelo (coordenação
+  // do núcleo) conforme o contexto. Uma @menção só dá prioridade ao agente; "só ele responde" é opcional e explícito.
+  S.personas = []; S.pendingParts = []; S.para = []; S.somente = false; S.partState = {};
   const personaOf = (slug) => S.personas.find((p) => p.slug === slug) || null;
   const parts = () => (S.conv ? S.conv.participantes || [] : S.pendingParts.map((slug) => {
     const p = personaOf(slug) || { slug, nome: slug, acento: "ciano" };
@@ -145,80 +147,190 @@
   const STATE_LABEL = { pensando: "pensando", falando: "falando", ouvindo: "ouvindo", silenciado: "silenciado" };
   function setPartState(slug, st) {
     if (st) S.partState[slug] = st; else delete S.partState[slug];
-    const el = $(`#partBar .part[data-slug="${CSS.escape(slug)}"]`);
-    if (el) { el.dataset.state = st || (el.dataset.muted === "1" ? "silenciado" : "idle"); $(".part-state", el).textContent = STATE_LABEL[el.dataset.state] || ""; }
+    $$(`[data-part-slug="${CSS.escape(slug)}"]`).forEach((el) => {
+      el.dataset.state = st || (el.dataset.muted === "1" ? "silenciado" : "idle");
+      const lb = $(".part-state", el); if (lb) lb.textContent = STATE_LABEL[el.dataset.state] || (el.dataset.muted === "1" ? "" : "ativo");
+    });
   }
+  const membersLabel = (n) => (n ? `${n} ${n === 1 ? "agente" : "agentes"}` : "Sem agentes");
   function renderParts() {
     const ps = parts();
-    const lbl = $("#personaLabel");
-    lbl.textContent = !ps.length ? "Campanário" : ps.length === 1 ? ps[0].nome : `${ps.length} agentes`;
-    $("#personaBtn").setAttribute("aria-pressed", String(!!ps.length));
+    // cabeçalho: sempre visível (também com 0 agentes), abre o painel de integrantes
+    const mb = $("#membersBtn");
+    if (mb) {
+      $("#membersAvs").innerHTML = ps.slice(0, 4).map((p) => `<span class="part-av" data-accent="${esc(p.acento || "ciano")}" data-part-slug="${esc(p.agente)}" data-muted="${p.silenciado ? 1 : 0}" data-state="${S.partState[p.agente] || (p.silenciado ? "silenciado" : "idle")}" title="${esc(p.nome)}${p.silenciado ? " (silenciado)" : ""}">${initials(p)}</span>`).join("")
+        + (ps.length > 4 ? `<span class="part-av part-av--more">+${ps.length - 4}</span>` : "");
+      $("#membersLabel").textContent = membersLabel(ps.length);
+      mb.title = ps.length ? `Integrantes da conversa: ${ps.map((p) => p.nome + (p.silenciado ? " (silenciado)" : "")).join(", ")}` : "Integrantes da conversa: nenhum agente (o Campanário responde como interface neutra). Clique para adicionar.";
+    }
+    // faixa de estados ao vivo (só quando há integrantes)
     const bar = $("#partBar");
     bar.hidden = !ps.length;
     bar.innerHTML = ps.map((p) => {
       const st = S.partState[p.agente] || (p.silenciado ? "silenciado" : "idle");
-      return `<button class="part" data-slug="${esc(p.agente)}" data-accent="${esc(p.acento || "ciano")}" data-state="${st}" data-muted="${p.silenciado ? 1 : 0}" title="${esc(p.nome)}${p.silenciado ? " (silenciado)" : ""}">
+      return `<button class="part" data-part-slug="${esc(p.agente)}" data-slug="${esc(p.agente)}" data-accent="${esc(p.acento || "ciano")}" data-state="${st}" data-muted="${p.silenciado ? 1 : 0}" title="${esc(p.nome)}${p.silenciado ? " (silenciado)" : ""}">
         <span class="part-av">${initials(p)}</span><span class="part-name">${esc(p.nome)}</span><span class="part-state">${STATE_LABEL[st] || ""}</span></button>`;
-    }).join("") + `<button class="icon-btn icon-btn--sm" id="partAdd" title="Adicionar agente" aria-label="Adicionar agente">${icon("plus", "ic--sm")}</button>` +
-      (S.conv && ps.length ? `<button class="btn btn--ghost btn--sm" id="partGo" title="Deixar os agentes continuarem a conversa (só falam se tiverem algo a acrescentar)">${icon("spark", "ic--sm")}Deixar conversarem</button>` : "");
+    }).join("") + `<button class="icon-btn icon-btn--sm" id="partAdd" title="Integrantes da conversa" aria-label="Integrantes da conversa">${icon("plus", "ic--sm")}</button>` +
+      (S.conv && ps.some((p) => !p.silenciado) ? `<button class="btn btn--ghost btn--sm" id="partGo" title="Deixar os agentes continuarem a conversa entre si (só falam se tiverem algo a acrescentar)">${icon("spark", "ic--sm")}Deixar conversarem</button>` : "");
     $$(".part", bar).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); partMenu(b, b.dataset.slug); }));
-    $("#partAdd").onclick = (e) => { e.stopPropagation(); personaMenu(e.currentTarget); };
+    $("#partAdd").onclick = () => membersPanel();
     const go = $("#partGo"); if (go) go.onclick = () => continueGroup();
+    S.para = S.para.filter((s) => ps.some((p) => p.agente === s));
     renderPara();
+    if (S.membersSheet && S.membersSheet.el.isConnected) fillMembers(S.membersSheet);
   }
   function renderPara() {
     const row = $("#paraRow");
     const names = S.para.map((s) => (parts().find((p) => p.agente === s) || {}).nome).filter(Boolean);
+    if (!names.length) S.somente = false;
     row.hidden = !names.length;
-    row.innerHTML = names.length ? `<span class="chip chip--accent">${icon("send", "ic--sm")}<span>Para: ${esc(names.join(", "))}</span><button id="paraClear" aria-label="Falar com todos">${icon("x", "ic--sm")}</button></span>` : "";
-    const c = $("#paraClear"); if (c) c.onclick = () => { S.para = []; renderPara(); };
-    $("#input").placeholder = names.length ? `Mensagem para ${names.join(", ")}…` : parts().length > 1 ? "Mensagem para o grupo…" : parts().length ? `Mensagem para ${parts()[0].nome}…` : "Mensagem para o Campanário…";
+    row.innerHTML = names.length ? `<span class="chip chip--accent" title="A menção dá prioridade; os outros integrantes ainda podem contribuir se tiverem algo a acrescentar.">${icon("send", "ic--sm")}<span>Mencionado: ${esc(names.join(", "))}</span><button id="paraClear" aria-label="Tirar a menção">${icon("x", "ic--sm")}</button></span>
+      <label class="chip para-only" title="Opcional: nesta mensagem, só ${esc(names.join(" e "))} responde(m)"><input type="checkbox" id="paraOnly" ${S.somente ? "checked" : ""}> só ${names.length > 1 ? "eles respondem" : "ele(a) responde"}</label>` : "";
+    const c = $("#paraClear"); if (c) c.onclick = () => { stripMentions(); S.para = []; S.somente = false; renderPara(); };
+    const o = $("#paraOnly"); if (o) o.onchange = () => { S.somente = o.checked; };
+    const n = parts().filter((p) => !p.silenciado).length;
+    $("#input").placeholder = n > 1 ? "Mensagem para a conversa… (@ para mencionar)" : n === 1 ? `Mensagem… (${parts().find((p) => !p.silenciado).nome} está na conversa)` : "Mensagem para o Campanário…";
   }
-  async function toggleAgent(slug) {
-    const present = parts().some((p) => p.agente === slug);
+  function stripMentions() {
+    const inp = $("#input");
+    for (const s of S.para) { const p = parts().find((x) => x.agente === s); if (p) inp.value = inp.value.split("@" + p.nome + " ").join("").split("@" + p.nome).join(""); }
+  }
+  // Menção pela interface: insere "@Nome " no texto e dá prioridade ao agente nesta mensagem (sem mudar a composição).
+  function mention(slug, only = false) {
+    const p = parts().find((x) => x.agente === slug); if (!p) return;
+    const inp = $("#input");
+    if (!inp.value.includes("@" + p.nome)) inp.value = `@${p.nome} ` + inp.value;
+    if (!S.para.includes(slug)) S.para = [...S.para, slug];
+    if (only) S.somente = true;
+    renderPara(); autosize(); inp.focus();
+  }
+  async function setMember(slug, present) {
+    const was = parts().some((p) => p.agente === slug);
+    if (was === present) return;
     if (S.conv) {
       try {
         S.conv.participantes = present
-          ? await api(`/api/conversas/${S.conv.id}/participantes/${encodeURIComponent(slug)}`, { method: "DELETE" })
-          : await api(`/api/conversas/${S.conv.id}/participantes`, { json: { agente: slug } });
-      } catch (e) { toast(e.message, "error"); return; }
-    } else S.pendingParts = present ? S.pendingParts.filter((x) => x !== slug) : [...S.pendingParts, slug];
-    S.para = S.para.filter((x) => x !== slug || !present);
+          ? await api(`/api/conversas/${S.conv.id}/participantes`, { json: { agente: slug } })
+          : await api(`/api/conversas/${S.conv.id}/participantes/${encodeURIComponent(slug)}`, { method: "DELETE" });
+      } catch (e) { toast(memberError(e), "error", 6000); return; }
+    } else S.pendingParts = present ? [...S.pendingParts, slug] : S.pendingParts.filter((x) => x !== slug);
+    if (!present) { S.para = S.para.filter((x) => x !== slug); delete S.partState[slug]; }
     renderParts();
     const p = personaOf(slug);
-    if (p) toast(present ? `${p.nome} saiu da conversa.` : `${p.nome} entrou na conversa. Fatos, cálculos e permissões continuam os mesmos.`, "", 2400);
+    if (p) toast(present ? `${p.nome} entrou na conversa.` : `${p.nome} saiu da conversa (as mensagens dele(a) continuam no histórico).`, "", 2400);
   }
-  async function clearAgents() {
-    for (const p of parts()) await toggleAgent(p.agente);
+  const toggleAgent = (slug) => setMember(slug, !parts().some((p) => p.agente === slug));
+  function memberError(e) {
+    return /not found/i.test(e.message || "")
+      ? "O servidor em execução não reconhece esta função (versão anterior aberta). Feche todas as janelas do Campanário e abra de novo."
+      : e.message;
   }
-  async function personaMenu(anchor) {
+  async function setMuted(slug, muted) {
+    if (!S.conv) return;
+    try { S.conv.participantes = await api(`/api/conversas/${S.conv.id}/participantes/${encodeURIComponent(slug)}`, { method: "PATCH", json: { agente: slug, silenciado: muted } }); }
+    catch (e) { toast(memberError(e), "error", 6000); return; }
+    if (window.Voz && window.Voz.muteAgent) window.Voz.muteAgent(slug, muted);
+    renderParts();
+  }
+  // Painel "Integrantes da conversa": ver, adicionar, remover, silenciar e abrir a identidade dos agentes.
+  async function membersPanel() {
     await loadPersonas();
-    const present = new Set(parts().map((p) => p.agente));
-    menu(anchor || $("#personaBtn"), [
-      { label: (present.size ? "" : "✓ ") + "Só o Campanário (sem agentes)", icon: "chat", action: () => clearAgents() },
-      ...S.personas.map((p) => ({ label: (present.has(p.slug) ? "✓ " : "") + p.nome + (p.modo === "organico" ? " (em formação)" : ""), icon: "spark", action: () => toggleAgent(p.slug) })),
-      "-",
-      { label: "Criar ou editar agentes…", icon: "edit", action: () => window.App.go("settings", "personas") },
-    ]);
+    const sh = sheet("Integrantes da conversa", { onClose: () => { S.membersSheet = null; } });
+    S.membersSheet = sh;
+    fillMembers(sh);
+  }
+  function fillMembers(sh) {
+    const ps = parts();
+    const present = new Set(ps.map((p) => p.agente));
+    const avail = S.personas.filter((p) => !present.has(p.slug));
+    const row = (p, inConv) => {
+      const per = personaOf(p.agente || p.slug) || p;
+      const slug = p.agente || p.slug;
+      const st = inConv ? (S.partState[slug] || (p.silenciado ? "silenciado" : "ativo")) : "";
+      const vm = inConv && window.Voz && window.Voz.voiceMuted ? window.Voz.voiceMuted(slug) : false;
+      return `<div class="member" data-part-slug="${esc(slug)}" data-muted="${p.silenciado ? 1 : 0}" data-state="${esc(st || "idle")}" data-accent="${esc(per.acento || "ciano")}">
+        <span class="part-av">${initials(per)}</span>
+        <div class="grow member-main"><div class="member-name">${esc(per.nome)}${per.modo === "organico" ? ' <span class="badge">em formação</span>' : ""}${inConv ? ` <span class="part-state">${esc(st)}</span>` : ""}${vm ? ' <span class="badge">sem voz</span>' : ""}</div>
+          <div class="member-sub muted">${esc(per.resumo || "")}</div></div>
+        <div class="member-actions">${inConv
+          ? (S.conv ? `<button class="btn btn--ghost btn--sm" data-act="mute">${p.silenciado ? "Reativar" : "Silenciar"}</button>` : "")
+            + `<button class="icon-btn icon-btn--sm" data-act="more" aria-label="Mais opções de ${esc(per.nome)}">${icon("more", "ic--sm")}</button>`
+          : `<button class="btn btn--sm" data-act="add">${icon("plus", "ic--sm")}Adicionar</button>`}</div></div>`;
+    };
+    sh.body.innerHTML = `
+      <p class="muted" style="margin:0 0 14px">O Campanário é o sistema que hospeda e coordena a conversa — não é um agente e não conta como integrante. Escolha quem participa; você não precisa escolher quem responde a cada mensagem: cada agente decide pelo contexto se tem algo a dizer. Para chamar alguém, escreva o nome naturalmente ou use @.</p>
+      <div class="eyebrow" style="margin-bottom:8px">Nesta conversa · ${esc(membersLabel(ps.length))}</div>
+      <div class="member-list">${ps.length ? ps.map((p) => row(p, true)).join("") : `<div class="muted member-empty">Nenhum agente. O Campanário responde como interface neutra, com todas as competências.</div>`}</div>
+      <div class="eyebrow" style="margin:18px 0 8px">Disponíveis</div>
+      <div class="member-list">${avail.length ? avail.map((p) => row(p, false)).join("") : `<div class="muted member-empty">Todos os agentes existentes já estão na conversa.</div>`}</div>`;
+    sh.foot.hidden = false;
+    sh.foot.innerHTML = `<button class="btn btn--ghost" data-act="create">${icon("plus", "ic--sm")}Criar ou editar agentes…</button><span class="grow"></span>${S.conv && ps.some((p) => !p.silenciado) ? `<button class="btn btn--ghost" data-act="go">${icon("spark", "ic--sm")}Deixar conversarem</button>` : ""}`;
+    $$(".member", sh.body).forEach((el) => {
+      const slug = el.dataset.partSlug;
+      const b = (a) => $(`[data-act="${a}"]`, el);
+      if (b("add")) b("add").onclick = () => setMember(slug, true);
+      if (b("mute")) b("mute").onclick = () => setMuted(slug, el.dataset.muted !== "1");
+      if (b("more")) b("more").onclick = (e) => { e.stopPropagation(); partMenu(e.currentTarget, slug); };
+    });
+    $('[data-act="create"]', sh.foot).onclick = () => { sh.close(); window.App.go("settings", "personas"); };
+    const go = $('[data-act="go"]', sh.foot); if (go) go.onclick = () => { sh.close(); continueGroup(); };
   }
   function partMenu(anchor, slug) {
     const p = parts().find((x) => x.agente === slug); if (!p) return;
     const muted = p.silenciado;
-    const items = [
-      { label: S.para.includes(slug) ? `Falar com todos` : `Falar só com ${p.nome}`, icon: "send", action: () => { S.para = S.para.includes(slug) ? [] : [slug]; renderPara(); $("#input").focus(); } },
-    ];
-    if (S.conv) items.push({ label: muted ? "Reativar" : "Silenciar (continua ouvindo)", icon: muted ? "volume" : "x", action: async () => {
-      S.conv.participantes = await api(`/api/conversas/${S.conv.id}/participantes/${encodeURIComponent(slug)}`, { method: "PATCH", json: { agente: slug, silenciado: !muted } });
-      if (window.Voz && window.Voz.muteAgent) window.Voz.muteAgent(slug, !muted);
-      renderParts();
-    } });
+    const items = [];
+    if (!muted) items.push(
+      { label: `Mencionar ${p.nome}`, icon: "send", action: () => mention(slug) },
+      { label: `Só ${p.nome} responde à próxima mensagem`, icon: "user", action: () => mention(slug, true) });
+    if (S.conv) items.push({ label: muted ? "Reativar" : "Silenciar (continua acompanhando)", icon: muted ? "volume" : "x", action: () => setMuted(slug, !muted) });
     if (window.Voz && window.Voz.muteAgent) {
       const vm = window.Voz.voiceMuted(slug);
-      items.push({ label: vm ? "Voltar a falar em voz alta" : "Sem voz (só texto)", icon: "volume", action: () => { window.Voz.muteAgent(slug, !vm); toast(vm ? `${p.nome} volta a falar em voz alta.` : `${p.nome} continua na conversa, só por texto.`, "", 2000); } });
+      items.push({ label: vm ? "Voltar a falar em voz alta" : "Sem voz (só texto)", icon: "volume", action: () => { window.Voz.muteAgent(slug, !vm); renderParts(); toast(vm ? `${p.nome} volta a falar em voz alta.` : `${p.nome} continua na conversa, só por texto.`, "", 2000); } });
     }
-    items.push({ label: "Remover da conversa", icon: "trash", action: () => toggleAgent(slug) },
-      { label: "Editar agente…", icon: "edit", action: () => window.App.go("settings", "personas") });
+    items.push("-", { label: "Ver e editar identidade…", icon: "edit", action: () => window.App.go("settings", "personas") },
+      { label: "Remover da conversa", icon: "trash", action: () => setMember(slug, false) });
     menu(anchor, items);
+  }
+  // Autocompletar de @menção (só integrantes ativos). É marcação explícita da interface, não interpretação do texto.
+  function mentionQuery() {
+    const inp = $("#input");
+    const upto = inp.value.slice(0, inp.selectionStart);
+    const at = upto.lastIndexOf("@");
+    if (at < 0 || (at > 0 && !/\s/.test(upto[at - 1]))) return null;
+    const q = upto.slice(at + 1);
+    return /\s/.test(q) ? null : { at, q };
+  }
+  function renderMentionPop() {
+    const pop = $("#mentionPop");
+    const m = mentionQuery();
+    const opts = m ? parts().filter((p) => !p.silenciado && p.nome.toLowerCase().startsWith(m.q.toLowerCase())) : [];
+    pop.hidden = !opts.length;
+    pop.innerHTML = opts.map((p, i) => `<button type="button" class="mention-opt" role="option" data-slug="${esc(p.agente)}" aria-selected="${i === 0}"><span class="part-av" data-accent="${esc(p.acento || "ciano")}">${initials(p)}</span>${esc(p.nome)}</button>`).join("");
+    $$(".mention-opt", pop).forEach((b) => (b.onmousedown = (e) => { e.preventDefault(); pickMention(b.dataset.slug); }));
+  }
+  function pickMention(slug) {
+    const m = mentionQuery(); const p = parts().find((x) => x.agente === slug);
+    const inp = $("#input");
+    if (m && p) {
+      const end = m.at + 1 + m.q.length;
+      inp.value = inp.value.slice(0, m.at) + "@" + p.nome + " " + inp.value.slice(end);
+      const pos = m.at + p.nome.length + 2; inp.setSelectionRange(pos, pos);
+      if (!S.para.includes(slug)) S.para = [...S.para, slug];
+    }
+    $("#mentionPop").hidden = true;
+    renderPara(); autosize(); inp.focus();
+  }
+  function mentionKey(e) {
+    const pop = $("#mentionPop");
+    if (pop.hidden) return false;
+    const opts = $$(".mention-opt", pop); let i = opts.findIndex((o) => o.getAttribute("aria-selected") === "true");
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault(); i = (i + (e.key === "ArrowDown" ? 1 : opts.length - 1)) % opts.length;
+      opts.forEach((o, k) => o.setAttribute("aria-selected", String(k === i))); return true;
+    }
+    if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); pickMention(opts[Math.max(i, 0)].dataset.slug); return true; }
+    if (e.key === "Escape") { pop.hidden = true; return true; }
+    return false;
   }
   const renderPersona = renderParts;
 
@@ -264,7 +376,7 @@
   function newChat() {
     stopTitleWatch();
     S.conv = null;
-    S.pendingParts = []; S.para = []; S.partState = {};
+    S.pendingParts = []; S.para = []; S.somente = false; S.partState = {};
     S.web = S.webDefault;
     S.uploads = [];
     $("#messages").innerHTML = welcomeHTML();
@@ -285,7 +397,7 @@
     try { c = await api(`/api/conversas/${id}`); } catch (e) { toast("Não foi possível abrir: " + e.message, "error"); return; }
     S.conv = c;
     S.web = !!c.web;
-    S.uploads = []; S.para = []; S.partState = {};
+    S.uploads = []; S.para = []; S.somente = false; S.partState = {};
     const box = $("#messages");
     box.innerHTML = "";
     for (const m of c.messages) box.appendChild(m.role === "user" ? userEl(m.content, m.created) : storedAI(m));
@@ -498,8 +610,11 @@
     input.value = ""; autosize();
     box.appendChild(userEl(text, Date.now() / 1000));
     S.conv.messages = [...(S.conv.messages || []), { role: "user", content: text }];
-    const para = S.para.slice(); S.para = []; renderPara();
-    await stream(`/api/conversas/${conv.id}/mensagens`, para.length ? { content: text, para } : { content: text });
+    // menção = prioridade (os outros podem contribuir); "somente" só quando a pessoa marcou explicitamente
+    const para = S.para.filter((s) => { const p = parts().find((x) => x.agente === s); return p && text.includes("@" + p.nome); });
+    const somente = S.somente && para.length > 0;
+    S.para = []; S.somente = false; renderPara();
+    await stream(`/api/conversas/${conv.id}/mensagens`, para.length ? { content: text, para, somente } : { content: text });
   }
 
   async function regenerate() {
@@ -802,6 +917,7 @@
     $("#stopBtn").onclick = stop;
     $("#input").addEventListener("input", autosize);
     $("#input").addEventListener("keydown", (e) => {
+      if (mentionKey(e)) return;
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
     });
     document.addEventListener("keydown", (e) => {
@@ -811,7 +927,9 @@
     $("#attachBtn").onclick = () => $("#fileInput").click();
     $("#fileInput").onchange = (e) => { uploadFiles([...e.target.files]); e.target.value = ""; };
     $("#webBtn").onclick = toggleWeb;
-    $("#personaBtn").onclick = (e) => { e.stopPropagation(); personaMenu(); };
+    $("#membersBtn").onclick = () => membersPanel();
+    $("#input").addEventListener("input", () => { renderMentionPop(); if (S.para.length) { const keep = S.para.filter((s) => { const p = parts().find((x) => x.agente === s); return p && $("#input").value.includes("@" + p.nome); }); if (keep.length !== S.para.length) { S.para = keep; renderPara(); } } });
+    $("#input").addEventListener("blur", () => setTimeout(() => { $("#mentionPop").hidden = true; }, 120));
     $("#profileChip").onclick = (e) => { e.stopPropagation(); profileMenu(e.currentTarget); };
     loadProfiles();
     window.addEventListener("voz:falando", (e) => { const a = e.detail && e.detail.agente; if (a) setPartState(a, e.detail.on ? "falando" : null); });
@@ -853,7 +971,7 @@
 
   window.Chat = {
     init, loadConvs, newChat, openConv, loadPersonas, renderWeb, renderHeader, welcomeHTML, bindWelcome, S, uploadFiles,
-    parts, personaOf, setPartState, continueGroup, loadProfiles,
+    parts, personaOf, setPartState, continueGroup, loadProfiles, membersPanel, mention, setMember, setMuted,
     setStatus(st) { S.status = st; if (!S.conv && $(".welcome")) { $("#messages").innerHTML = welcomeHTML(); bindWelcome(); } },
     send, stop,
     setVoice(v) { $("#micBtn").hidden = !(v && v.stt && window.MediaRecorder); window.Voz && window.Voz.available(v); },

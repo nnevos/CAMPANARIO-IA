@@ -8,7 +8,7 @@ import pytest
 from test_nucleo import camp, ollama  # noqa: F401  (fixtures)
 
 from campanario_nucleo.db import Database
-from campanario_nucleo.memoria import Escopo, Memoria
+from campanario_nucleo.memoria import Escopo, Memoria, _origem
 from campanario_nucleo.tools import ToolError
 
 
@@ -133,7 +133,14 @@ def test_migracao_preserva_dados_e_marca_origem(tmp_path):
     assert ms["Gosta de café"]["user_id"] == 1 and db.conversation(1)["user_id"] == 1
     assert [m["author"] for m in db.messages(1)] == ["usuario:1", "agente:morgana"]
     blk, _ = mem.context_block("oi")
-    assert "importada do Campanario anterior; confirme antes de afirmar" in blk
+    # sessao 13: memorias pessoais nao confirmadas nao entram sozinhas no contexto (origem do "Neves"); so a contagem
+    assert "Fulano" not in blk and "café" not in blk and "2 memoria(s) antiga(s)" in blk
+    found = mem.search("Fulano", 5, escopo=Escopo(1, ""))
+    assert found and "importada do Campanario anterior; confirme antes de afirmar" in _origem(found[0])
+    # confirmada pela pessoa na interface: volta ao contexto
+    mem.confirm(ms["Nome: Fulano de Tal"]["id"])
+    blk, _ = mem.context_block("oi")
+    assert "Nome: Fulano de Tal" in blk and "1 memoria(s) antiga(s)" in blk
 
 
 def test_api_de_perfis(camp):

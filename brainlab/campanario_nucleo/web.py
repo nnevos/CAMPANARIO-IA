@@ -23,9 +23,15 @@ from .service import ALLOWED_EXT, Campanario
 STATIC = Path(__file__).parent / "static"
 
 
+# Versao do contrato da API do nucleo. A interface e o lancador comparam com a deles: um servidor antigo ainda aberto
+# (que serve os arquivos novos do disco sem as rotas novas) e detectado em vez de responder "Not Found" (sessao 13).
+API_VERSION = 13
+
+
 class MessageIn(BaseModel):
     content: str
-    para: list[str] | None = None          # conversa em grupo: agentes a quem a pessoa dirigiu a mensagem
+    para: list[str] | None = None          # mencao pela interface (@Nome): prioridade, nao composicao do grupo
+    somente: bool = False                  # a pessoa pediu que so o(s) mencionado(s) responda(m)
 
 
 class TitleIn(BaseModel):
@@ -169,12 +175,12 @@ def create_router(camp: Campanario) -> APIRouter:
 
     @r.get("/api/whoami")
     def whoami():
-        return {"app": "campanario-nucleo"}
+        return {"app": "campanario-nucleo", "api": API_VERSION}
 
     # ------------------------------------------------------------ estado e configuracoes
     @r.get("/api/estado")
     def estado():
-        return camp.status()
+        return {**camp.status(), "api": API_VERSION}
 
     @r.get("/api/config")
     def get_config():
@@ -338,7 +344,7 @@ def create_router(camp: Campanario) -> APIRouter:
             raise HTTPException(400, "mensagem vazia")
         if cid in camp.cancels:
             raise HTTPException(409, "esta conversa ainda esta respondendo")
-        return _sse(lambda emit: camp.send(cid, body.content, emit, para=body.para))
+        return _sse(lambda emit: camp.send(cid, body.content, emit, para=body.para, somente=body.somente))
 
     # ------------------------------------------------------------ conversa em grupo (sessao 12)
     @r.get("/api/conversas/{cid}/participantes")
@@ -598,7 +604,15 @@ def create_router(camp: Campanario) -> APIRouter:
     @r.put("/api/memorias/{mid}")
     def corrigir_memoria(mid: int, body: MemoryIn):
         try:
-            return camp.memory.correct(mid, body.text)
+            # corrigida pela pessoa na interface: a nova versao e confirmada por ela (autor 'usuario')
+            return camp.memory.correct(mid, body.text, author="usuario")
+        except ValueError as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+    @r.post("/api/memorias/{mid}/confirmar")
+    def confirmar_memoria(mid: int):
+        try:
+            return camp.memory.confirm(mid)
         except ValueError as exc:
             raise HTTPException(404, str(exc)) from exc
 

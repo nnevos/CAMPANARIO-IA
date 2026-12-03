@@ -46,8 +46,10 @@ ESPONTANEO = ("Nao ha mensagem nova da pessoa: ela esta acompanhando a conversa.
 
 GRUPO = """
 ## Conversa em grupo
-Participantes: {participantes}. Mensagens dos outros aparecem como "[Nome]: ..."; as suas aparecem sem rotulo.
-O Campanario coordena a vez de falar (ele nao e um participante) e passou a palavra a voce para: {funcao}{motivo}.
+Integrantes ({n} agentes): {participantes}. Pessoa: {pessoa}. Esta lista vem do gerenciamento da conversa e e a
+verdade sobre quem esta aqui; o Campanario e o sistema que coordena a vez de falar, nao um integrante nem um agente.
+Mensagens dos outros aparecem como "[Nome]: ..."; as suas aparecem sem rotulo.
+A coordenacao passou a palavra a voce para: {funcao}{motivo}.
 - Fale so por voce, em primeira pessoa. Nao escreva falas dos outros nem comece com o seu nome entre colchetes.
 - Acrescente algo proprio: nao repita nem resuma o que ja foi dito; concordar sem acrescentar nao vale uma fala.
 - Dirija-se a alguem pelo nome quando fizer sentido; pode perguntar, discordar, corrigir ou pedir ajuda a outro agente.

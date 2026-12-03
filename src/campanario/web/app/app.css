@@ -325,7 +325,35 @@ pre.diag{margin:0;padding:12px;border-radius:var(--r-2);background:var(--bg-1);b
 .fig figcaption{padding:6px 10px;background:var(--bg-2);color:var(--text-3);font-size:12px}
 /* personas (sessao 11) */
 .persona-dot{display:inline-block;width:12px;height:12px;border-radius:var(--r-pill);background:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
-#personaBtn[aria-pressed="true"]{color:var(--accent);border-color:var(--accent-line);background:var(--accent-soft)}
+/* Integrantes da conversa (sessão 13): cabeçalho, painel, menções */
+.members-btn{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 10px 0 6px;border:1px solid var(--line-2);border-radius:var(--r-pill);
+  background:transparent;color:var(--text-2);font:500 var(--fs-xs)/1 var(--font-sans);cursor:pointer;white-space:nowrap}
+.members-btn:hover{border-color:var(--accent-line);color:var(--text-1)}
+.members-avs{display:inline-flex}
+.members-avs:empty{display:none}
+.members-avs .part-av{width:22px;height:22px;margin-left:-6px;border:2px solid var(--bg-1);font-size:var(--fs-2xs)}
+.members-avs .part-av:first-child{margin-left:0}
+.members-avs .part-av[data-state="silenciado"]{opacity:.45}
+.members-avs .part-av[data-state="falando"]{box-shadow:0 0 0 2px var(--accent-glow)}
+.members-avs .part-av[data-state="pensando"]{animation:dm-breathe 1.2s var(--ease) infinite}
+.members-avs:not(:empty) + [data-ic]{display:none}
+.member-list{display:flex;flex-direction:column;gap:6px}
+.member{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line-1);border-radius:var(--r-2);background:var(--bg-2)}
+.member .part-av{width:32px;height:32px;flex:none}
+.member[data-muted="1"]{opacity:.65}
+.member-name{color:var(--text-1);font-weight:500;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.member-sub{font-size:var(--fs-xs);margin-top:2px}
+.member-actions{display:flex;gap:6px;align-items:center;flex:none}
+.member-empty{padding:10px 2px;font-size:var(--fs-sm)}
+.member[data-state="falando"],.member[data-state="pensando"]{border-color:var(--accent-line)}
+.member .part-state{color:var(--text-4);font:400 var(--fs-2xs)/1 var(--font-mono);letter-spacing:.06em}
+.para-only{cursor:pointer;gap:6px}
+.para-only input{accent-color:var(--accent);margin:0}
+.mention-pop{display:flex;flex-direction:column;gap:2px;padding:4px;margin:0 0 6px;max-width:280px;border:1px solid var(--line-2);border-radius:var(--r-2);background:var(--bg-2);box-shadow:var(--shadow-pop)}
+.mention-pop[hidden]{display:none}
+.mention-opt{display:flex;align-items:center;gap:8px;padding:6px 8px;border:0;border-radius:var(--r-1);background:transparent;color:var(--text-2);cursor:pointer;text-align:left}
+.mention-opt[aria-selected="true"],.mention-opt:hover{background:var(--accent-soft);color:var(--text-1)}
+.mention-opt .part-av{width:22px;height:22px}
 /* conversa por voz contínua (sessao 11) */
 .voice-panel{display:flex;align-items:center;gap:14px;margin-bottom:10px;padding:10px 12px 10px 14px;border:1px solid var(--accent-line);
   border-radius:14px;background:var(--accent-soft)}

@@ -33,10 +33,16 @@
     if (dot) dot.classList.toggle("dot--busy", state !== "idle");
   }
 
+  const API_VERSION = 13;          // contrato esperado do núcleo (campanario_nucleo/web.py: API_VERSION)
   async function refreshStatus() {
     let st;
     try { st = await api("/api/estado"); } catch (_) { st = { server_ok: false, model_ok: false, model: "?" }; }
     App.status = st;
+    if (st.server_ok !== undefined && st.api !== API_VERSION && !App.versionWarned) {
+      // Sessão 13: interface nova servida por um servidor antigo ainda aberto (as rotas novas não existem nele).
+      App.versionWarned = true;
+      banner(`O servidor do Campanário em execução é de uma versão anterior (contrato ${st.api || "antigo"}; esta interface: ${API_VERSION}). Feche todas as janelas do Campanário e abra de novo pelo START.bat — sem isso, integrantes, perfis e outras funções novas não funcionam.`, "danger");
+    }
     const ok = st.server_ok && st.model_ok;
     const cls = ok ? "dot--ok" : st.server_ok ? "dot--warn" : "dot--danger";
     for (const d of [$("#statusDot"), $("#modelDot")]) { d.classList.remove("dot--ok", "dot--warn", "dot--danger"); d.classList.add(cls); }

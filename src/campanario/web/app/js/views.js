@@ -133,7 +133,7 @@
   // ================================================================== MEMÓRIA
   const MEM_KIND = { usuario: ["Sobre você", "memory"], fato: ["Conhecimento", "library"], procedimento: ["Procedimento", "task"],
     episodio: ["Acontecimento", "history"], persona: ["De um agente", "spark"], relacao: ["Relação", "user"] };
-  const AUTHOR = (a) => !a ? "" : a === "usuario" ? "por você" : a === "importado" ? "importada do Campanário anterior" : a === "anterior" ? "antes dos perfis (confira)"
+  const AUTHOR = (a) => !a ? "" : a === "usuario" ? "por você" : a === "importado" ? "importada do Campanário anterior — não confirmada, não é usada automaticamente" : a === "anterior" ? "antes dos perfis — não confirmada, não é usada automaticamente"
     : a === "campanario" ? "pelo Campanário" : a.startsWith("agente:") ? "por " + a.slice(7) : a.startsWith("reflexao:") ? "reflexão de " + a.slice(9) : a;
   const M = { list: [], filter: "todos", query: "" };
   async function loadMemory() {
@@ -161,13 +161,17 @@
         m.source_conv ? `conversa ${m.source_conv}` : "", fmt.datetime(m.updated || m.created), m.supersedes ? "corrigida" : "", m.uses ? `usada ${m.uses}×` : ""].filter(Boolean).join(" · ");
       return `<div class="row" data-mem="${m.id}"><div class="row-icon">${icon(ic, "ic--sm")}</div>
       <div class="row-main"><span class="row-title" style="white-space:normal">${esc(m.text)}</span><span class="row-sub">${sub}</span></div>
-      <div class="row-actions"><button class="icon-btn" data-edit aria-label="Corrigir">${icon("edit")}</button>${m.supersedes ? `<button class="icon-btn" data-hist aria-label="Histórico">${icon("history")}</button>` : ""}<button class="icon-btn" data-del aria-label="Apagar">${icon("trash")}</button></div></div>`;
+      <div class="row-actions">${m.author === "importado" || m.author === "anterior" ? `<button class="btn btn--sm" data-confirm title="Confirmar que isto é verdade sobre você. Memórias não confirmadas não são usadas automaticamente nas conversas.">${icon("check", "ic--sm")}Confirmar</button>` : ""}<button class="icon-btn" data-edit aria-label="Corrigir">${icon("edit")}</button>${m.supersedes ? `<button class="icon-btn" data-hist aria-label="Histórico">${icon("history")}</button>` : ""}<button class="icon-btn" data-del aria-label="Apagar">${icon("trash")}</button></div></div>`;
     }).join("")}</div>`;
     $$(".row[data-mem]", box).forEach((row) => {
       const m = M.list.find((x) => x.id === +row.dataset.mem);
       $("[data-del]", row).onclick = async () => {
         if (!(await dialog({ title: "Apagar esta memória?", text: "Ela e as versões anteriores são apagadas de verdade.", confirm: "Apagar", danger: true }))) return;
         await api(`/api/memorias/${m.id}`, { method: "DELETE" }); loadMemory();
+      };
+      const cf = $("[data-confirm]", row);
+      if (cf) cf.onclick = async () => {
+        try { await api(`/api/memorias/${m.id}/confirmar`, { method: "POST" }); toast("Memória confirmada: volta a ser usada nas conversas deste perfil.", "ok"); loadMemory(); } catch (e) { toast(e.message, "error"); }
       };
       $("[data-edit]", row).onclick = async () => {
         const t = await dialog({ title: "Corrigir memória", text: "A versão anterior fica no histórico e deixa de ser usada.", input: m.text, confirm: "Salvar" });

@@ -2,7 +2,7 @@
 const $ = (s, el = document) => el.querySelector(s);
 const md = (t) => window.renderMarkdown(t);
 const esc = (t) => window.escapeHtml(String(t ?? ""));
-const S = { conv: null, convs: [], busy: false, status: null, attached: [], uploads: [] };
+const S = { conv: null, convs: [], busy: false, status: null, attached: [], uploads: [], web: false, webDefault: false, libFilter: "" };
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { headers: opts.body && !(opts.body instanceof FormData) ? { "Content-Type": "application/json" } : {}, ...opts });
@@ -102,7 +102,7 @@ async function renameConv(id, current) {
 
 function newChat() {
   if (S.busy) return;
-  S.conv = null; S.attached = [];
+  S.conv = null; S.attached = []; S.web = S.webDefault; renderWeb();
   $("#convTitle").textContent = "Nova conversa";
   $("#messages").innerHTML = "";
   $("#messages").appendChild(welcomeEl);
@@ -114,7 +114,7 @@ function newChat() {
 async function openConv(id) {
   if (S.busy) return;
   const c = await api(`/api/conversas/${id}`);
-  S.conv = c; S.attached = c.attached || [];
+  S.conv = c; S.attached = c.attached || []; S.web = !!c.web; renderWeb();
   $("#convTitle").textContent = c.title;
   const box = $("#messages");
   box.innerHTML = "";
@@ -135,8 +135,23 @@ async function ensureConv() {
   if (S.conv) return S.conv;
   S.conv = await api("/api/conversas", { method: "POST" });
   S.conv.messages = [];
+  await api(`/api/conversas/${S.conv.id}/internet`, { method: "PUT", body: JSON.stringify({ on: S.web }) });
   await loadConvs();
   return S.conv;
+}
+
+// ------------------------------------------------------------------ internet por conversa
+function renderWeb() {
+  const b = $("#webBtn");
+  b.classList.toggle("on", S.web);
+  b.title = S.web ? "Internet LIGADA nesta conversa: o Campanário pode pesquisar e ler páginas públicas (clique para desligar)"
+    : "Internet desligada nesta conversa (clique para permitir pesquisas na internet)";
+  $("#webState").textContent = S.web ? "Internet ligada nesta conversa: as pesquisas vão para o buscador configurado." : "";
+}
+async function toggleWeb() {
+  if (S.busy) return;
+  S.web = !S.web; renderWeb();
+  if (S.conv) await api(`/api/conversas/${S.conv.id}/internet`, { method: "PUT", body: JSON.stringify({ on: S.web }) });
 }
 
 // ------------------------------------------------------------------ mensagens
@@ -164,6 +179,7 @@ function assistantShell() {
 const TOOL_LABEL = {
   executar_codigo: "Executando código", buscar_documentos: "Buscando nos documentos", ler_documento: "Lendo documento",
   abrir_tabela: "Abrindo tabela", listar_documentos: "Listando documentos", salvar_arquivo: "Salvando arquivo", lembrar: "Guardando na memória",
+  pesquisar_web: "Pesquisando na internet", ler_pagina: "Lendo página", guardar_conhecimento: "Guardando conhecimento",
 };
 
 function toolCard(name, args) {
@@ -171,6 +187,7 @@ function toolCard(name, args) {
   c.className = "tool";
   const code = args && (args.codigo || args.code);
   const rest = { ...(args || {}) }; delete rest.codigo; delete rest.code;
+  if (name === "guardar_conhecimento") rest.conteudo = (rest.conteudo || "").slice(0, 300) + ((rest.conteudo || "").length > 300 ? " …" : "");
   if (name === "salvar_arquivo") rest.conteudo = (rest.conteudo || "").slice(0, 300) + ((rest.conteudo || "").length > 300 ? " …" : "");
   c.innerHTML = `<div class="tool-head">🔧 ${esc(TOOL_LABEL[name] || name)}</div>` +
     (Object.keys(rest).length ? `<div class="tool-args">${esc(JSON.stringify(rest, null, 1))}</div>` : "") +
@@ -200,6 +217,9 @@ function footer(el, meta, content) {
     `<a class="file" href="/api/arquivos/${S.conv.id}/${encodeURIComponent(x.name)}" download>📄 ${esc(x.name)} <small>${(x.bytes / 1024).toFixed(1)} KB</small></a>`).join("");
   if ((meta.unverified || []).length) {
     files.insertAdjacentHTML("beforeend", `<div class="warn-note">⚠ Citações não encontradas no que foi consultado: ${meta.unverified.map(esc).join(", ")}. Confira essas referências.</div>`);
+  }
+  if ((meta.unverified_links || []).length) {
+    files.insertAdjacentHTML("beforeend", `<div class="warn-note">⚠ Links não verificados (não foram abertos nem encontrados nesta conversa): ${meta.unverified_links.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>`).join(", ")}</div>`);
   }
   if (meta.status === "limit") files.insertAdjacentHTML("beforeend", `<div class="warn-note">A resposta atingiu o limite de etapas; pode estar incompleta. Peça para continuar.</div>`);
   if (meta.status === "cancelled") files.insertAdjacentHTML("beforeend", `<div class="warn-note">Interrompida.</div>`);
@@ -394,28 +414,45 @@ async function openPanel(kind) {
   const body = $("#modalBody");
   $("#modal").classList.remove("hidden");
   if (kind === "docs") {
-    $("#modalTitle").textContent = "Documentos";
+    $("#modalTitle").textContent = "Conhecimento";
     const { documents } = await api("/api/documentos");
     const attached = new Set(S.attached.map((a) => a.id));
-    body.innerHTML = `<p class="muted">Documentos importados ficam na biblioteca local e podem ser consultados em qualquer conversa.
-      Anexar a uma conversa faz o documento entrar inteiro no contexto quando ele couber (respostas mais rápidas e completas).</p>
-      <div class="row"><button id="libUpload" class="primary">Importar documentos para a biblioteca</button>
+    const KIND = { arquivo: "📄 arquivo", web: "🌐 página", nota: "📝 nota" };
+    const list = documents.filter((d) => !S.libFilter || d.kind === S.libFilter).sort((a, b) => (b.retrieved_at || 0) - (a.retrieved_at || 0) || b.id - a.id);
+    const when = (t) => t ? new Date(t * 1000).toLocaleDateString("pt-BR") : "";
+    const origin = (d) => d.source_url ? `<a href="${esc(d.source_url)}" target="_blank" rel="noopener">${esc(new URL(d.source_url).hostname)}</a>`
+      : d.kind === "nota" ? `${(d.meta.fontes || []).length} fonte(s)` : "";
+    body.innerHTML = `<p class="muted">A base local guarda os seus arquivos, páginas da web salvas e notas de conhecimento, sempre com origem e data.
+      Tudo pode ser consultado em qualquer conversa, inclusive sem internet. Isto <b>não</b> treina o modelo: são consultas, que podem ser revistas ou apagadas aqui.</p>
+      <div class="row"><button id="libUpload" class="primary">Importar arquivos</button>
       ${S.status && S.status.brainlab_library ? '<button id="fromBrainlab">Copiar biblioteca do Brain Lab</button>' : ""}</div>
+      <div class="row"><input id="pageUrl" placeholder="Salvar uma página da internet: https://..."><button id="pageSave">Salvar página</button></div>
       <input type="file" id="libFile" multiple hidden accept=".pdf,.docx,.xlsx,.xlsm,.xls,.csv,.md,.txt,.markdown">
-      <table class="list"><thead><tr><th>Documento</th><th>Páginas</th><th>Tabelas</th><th></th></tr></thead><tbody>
-      ${documents.map((d) => `<tr><td>${esc(d.name)}${(d.warnings || []).length ? ` <span title="${esc(d.warnings.join("\n"))}">⚠</span>` : ""}</td><td>${d.pages || "-"}</td><td>${d.n_tables}</td>
-        <td class="acts">${S.conv ? (attached.has(d.id) ? "<span class='muted'>anexado</span>" : `<button data-attach="${d.id}">anexar à conversa</button>`) : ""}
-        <button data-del="${d.id}" class="danger-text">remover</button></td></tr>`).join("") || '<tr><td colspan="4" class="muted">Nenhum documento ainda.</td></tr>'}
+      <div class="tabs">${[["", "Tudo"], ["arquivo", "Arquivos"], ["web", "Páginas web"], ["nota", "Notas"]].map(([k, l]) =>
+        `<button data-filter="${k}" class="${S.libFilter === k ? "active" : ""}">${l} (${k ? documents.filter((d) => d.kind === k).length : documents.length})</button>`).join("")}</div>
+      <table class="list"><thead><tr><th>Item</th><th>Tipo</th><th>Origem</th><th>Data</th><th></th></tr></thead><tbody>
+      ${list.map((d) => `<tr><td><a href="#" data-view="${d.id}">${esc(d.name)}</a>${(d.warnings || []).length ? ` <span title="${esc(d.warnings.join("\n"))}">⚠</span>` : ""}</td>
+        <td class="muted">${KIND[d.kind] || d.kind}</td><td>${origin(d)}</td><td class="muted">${when(d.retrieved_at)}</td>
+        <td class="acts">${S.conv ? (attached.has(d.id) ? "<span class='muted'>anexado</span>" : `<button data-attach="${d.id}">anexar</button>`) : ""}
+        <button data-del="${d.id}" class="danger-text">apagar</button></td></tr>`).join("") || '<tr><td colspan="5" class="muted">Nada aqui ainda.</td></tr>'}
       </tbody></table>`;
     $("#libUpload").onclick = () => $("#libFile").click();
     $("#libFile").onchange = (e) => { uploadFiles([...e.target.files], false); e.target.value = ""; closeModal(); };
+    $("#pageSave").onclick = async (e) => {
+      const url = $("#pageUrl").value.trim(); if (!url) return;
+      e.target.disabled = true; e.target.textContent = "baixando…";
+      try { const r = await api("/api/conhecimento/pagina", { method: "POST", body: JSON.stringify({ url }) }); openPanel("docs"); if (r.status === "ja_existia") alert("Essa página já estava salva com o mesmo conteúdo."); }
+      catch (err) { alert(err.message); e.target.disabled = false; e.target.textContent = "Salvar página"; }
+    };
+    body.querySelectorAll("[data-filter]").forEach((b) => b.onclick = () => { S.libFilter = b.dataset.filter; openPanel("docs"); });
+    body.querySelectorAll("[data-view]").forEach((a) => a.onclick = (e) => { e.preventDefault(); openItem(+a.dataset.view); });
     if ($("#fromBrainlab")) $("#fromBrainlab").onclick = async (e) => {
       e.target.disabled = true; e.target.textContent = "copiando…";
       try { const r = await api("/api/documentos/importar-brainlab", { method: "POST" }); alert(`${r.documents} documento(s) copiados.`); await loadStatus(); openPanel("docs"); }
       catch (err) { alert(err.message); }
     };
     body.querySelectorAll("[data-del]").forEach((b) => b.onclick = async () => {
-      if (!confirm("Remover este documento da biblioteca?")) return;
+      if (!confirm("Apagar este item da base de conhecimento?")) return;
       await api(`/api/documentos/${b.dataset.del}`, { method: "DELETE" });
       S.attached = S.attached.filter((a) => a.id !== +b.dataset.del); renderAttachments(); openPanel("docs");
     });
@@ -446,6 +483,14 @@ async function openPanel(kind) {
         <small>32768 cabe bem em 16 GB com o gpt-oss:20b. Mais contexto usa mais memória de vídeo.</small></label>
       <label>Temperatura<input name="temperature" type="number" step="0.1" min="0" max="2" value="${c.temperature ?? ""}" placeholder="padrão do modelo"></label>
       <label>Preferências pessoais (opcional)<textarea name="user_instructions" rows="4" placeholder="Ex.: Responda em português do Brasil, de forma direta. Sou professor de física.">${esc(c.user_instructions)}</textarea></label>
+      <fieldset class="web-cfg"><legend>Internet (opcional)</legend>
+        <label class="check"><input type="checkbox" name="internet_default" ${c.internet_default ? "checked" : ""}> Novas conversas começam com a internet ligada</label>
+        <small class="muted">Cada conversa pode ligar ou desligar pelo botão 🌐. Desligada, nada sai do seu computador. Ligada, as consultas de busca e os endereços lidos vão para o buscador e para os sites.</small>
+        <label>Buscador<select name="search_provider"><option value="duckduckgo" ${c.search_provider === "duckduckgo" ? "selected" : ""}>Metabuscador sem chave (DuckDuckGo, Bing, Brave…)</option>
+          <option value="searxng" ${c.search_provider === "searxng" ? "selected" : ""}>SearXNG próprio</option></select></label>
+        <label>Endereço do SearXNG<input name="searxng_url" value="${esc(c.searxng_url)}" placeholder="http://127.0.0.1:8888 (formato JSON habilitado)"></label>
+        <label>Região da busca<input name="search_region" value="${esc(c.search_region)}" placeholder="br-pt"></label>
+      </fieldset>
       <details><summary>Avançado</summary>
         <label>Servidor<select name="backend"><option value="ollama" ${c.backend === "ollama" ? "selected" : ""}>Ollama</option><option value="openai" ${c.backend === "openai" ? "selected" : ""}>Compatível com OpenAI (llama.cpp, LM Studio)</option></select></label>
         <label>Endereço do servidor<input name="url" value="${esc(c.url)}" placeholder="padrão: http://127.0.0.1:11434 (Ollama)"></label>
@@ -457,11 +502,44 @@ async function openPanel(kind) {
     $("#cfg").onsubmit = async (e) => {
       e.preventDefault();
       const f = new FormData(e.target), v = Object.fromEntries(f.entries());
+      v.internet_default = f.has("internet_default");
       v.num_ctx = +v.num_ctx; v.max_steps = +v.max_steps; v.temperature = v.temperature === "" ? null : +v.temperature;
       await api("/api/config", { method: "PUT", body: JSON.stringify(v) });
+      S.webDefault = v.internet_default; if (!S.conv) { S.web = S.webDefault; renderWeb(); }
       closeModal(); loadStatus();
     };
   }
+}
+async function openItem(id) {
+  const d = await api(`/api/conhecimento/${id}`);
+  const body = $("#modalBody");
+  $("#modalTitle").textContent = d.name;
+  const meta = d.meta || {};
+  const facts = [
+    d.kind === "web" ? `Página da web · <a href="${esc(d.source_url)}" target="_blank" rel="noopener">${esc(d.source_url)}</a>` : d.kind === "nota" ? "Nota de conhecimento" : "Arquivo importado",
+    d.retrieved_at ? (d.kind === "web" ? "acessada em " : "guardada em ") + new Date(d.retrieved_at * 1000).toLocaleString("pt-BR") : "",
+    meta.publicado ? "publicada em " + esc(meta.publicado) : "", meta.autor ? "autor: " + esc(meta.autor) : "",
+    meta.editado_pelo_usuario ? "editada por você" : "",
+  ].filter(Boolean);
+  body.innerHTML = `<p class="muted">${facts.join(" · ")}</p>
+    ${d.kind === "nota" ? '<div class="row"><button id="noteEdit">Editar</button><button id="itemDel" class="danger-text">Apagar</button><button id="itemBack">Voltar</button></div>'
+      : '<div class="row"><button id="itemDel" class="danger-text">Apagar</button><button id="itemBack">Voltar</button></div>'}
+    <div class="quote md" id="itemText">${md(d.text.slice(0, 60000))}${d.text.length > 60000 ? "<p class='muted'>[…]</p>" : ""}</div>`;
+  $("#itemBack").onclick = () => openPanel("docs");
+  $("#itemDel").onclick = async () => {
+    if (!confirm("Apagar este item da base de conhecimento?")) return;
+    await api(`/api/documentos/${id}`, { method: "DELETE" }); openPanel("docs");
+  };
+  if ($("#noteEdit")) $("#noteEdit").onclick = () => {
+    body.innerHTML = `<div class="cfg"><label>Título<input id="noteTitle" value="${esc(d.name)}"></label>
+      <label>Conteúdo (Markdown; mantenha a seção de fontes)<textarea id="noteText" rows="18">${esc(d.text)}</textarea></label>
+      <div class="row"><button id="noteSave" class="primary">Salvar</button><button id="noteCancel">Cancelar</button></div></div>`;
+    $("#noteCancel").onclick = () => openItem(id);
+    $("#noteSave").onclick = async () => {
+      try { const r = await api(`/api/conhecimento/${id}`, { method: "PUT", body: JSON.stringify({ title: $("#noteTitle").value, text: $("#noteText").value }) }); openItem(r.doc_id); }
+      catch (err) { alert(err.message); }
+    };
+  };
 }
 function closeModal() { $("#modal").classList.add("hidden"); }
 
@@ -483,6 +561,7 @@ $("#stopBtn").onclick = () => S.conv && api(`/api/conversas/${S.conv.id}/parar`,
 $("#newChat").onclick = newChat;
 $("#search").oninput = renderConvList;
 $("#attachBtn").onclick = () => $("#fileInput").click();
+$("#webBtn").onclick = toggleWeb;
 $("#fileInput").onchange = (e) => { uploadFiles([...e.target.files]); e.target.value = ""; };
 $("#modalClose").onclick = closeModal;
 $("#modal").onclick = (e) => { if (e.target.id === "modal") closeModal(); };
@@ -503,6 +582,7 @@ window.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth =
 window.addEventListener("dragover", (e) => e.preventDefault());
 window.addEventListener("drop", (e) => { e.preventDefault(); dragDepth = 0; $("#dropzone").classList.add("hidden"); if (e.dataTransfer.files.length) uploadFiles([...e.dataTransfer.files]); });
 
+api("/api/config").then((c) => { S.webDefault = !!c.internet_default; if (!S.conv) { S.web = S.webDefault; renderWeb(); } });
 loadStatus();
 loadConvs().then(() => { if (S.convs.length && window.innerWidth >= 800) { /* comeca numa conversa nova */ } });
 $("#input").focus();

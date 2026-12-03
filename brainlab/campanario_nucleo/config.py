@@ -28,6 +28,12 @@ class Settings:
     user_instructions: str = ""             # preferencias do usuario (tom, formato); nao e persona
     embed_model: str = "auto"               # auto (usa um modelo *embed* instalado, se houver) | off | nome
     pdf_engine: str = "auto"                # auto | docling | pdfplumber
+    # Internet (opcional, sessao 10). Desligada por padrao: cada conversa liga/desliga pelo botao no chat.
+    internet_default: bool = False          # novas conversas comecam com internet ligada?
+    search_provider: str = "duckduckgo"     # duckduckgo (ddgs, sem chave) | searxng (instancia propria)
+    searxng_url: str = ""
+    search_region: str = "br-pt"
+    web_allow_private: bool = False         # so para testes: permite acessar enderecos locais
 
     @classmethod
     def load(cls, path: Path) -> Settings:
@@ -53,6 +59,11 @@ class Settings:
             self.reasoning = "medio"
         if self.backend not in ("ollama", "openai"):
             self.backend = "ollama"
+        if self.search_provider not in ("duckduckgo", "searxng"):
+            self.search_provider = "duckduckgo"
+        for name in ("internet_default", "web_allow_private"):
+            v = getattr(self, name)
+            setattr(self, name, v if isinstance(v, bool) else str(v).lower() in ("1", "true", "sim", "on"))
         if self.temperature in ("", None):
             self.temperature = None
         else:

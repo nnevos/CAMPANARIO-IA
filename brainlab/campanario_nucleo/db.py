@@ -15,7 +15,10 @@ CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT, conv_i
 CREATE INDEX IF NOT EXISTS messages_conv ON messages(conv_id, id);
 CREATE TABLE IF NOT EXISTS conv_docs(conv_id INTEGER, doc_id INTEGER, PRIMARY KEY(conv_id, doc_id));
 CREATE TABLE IF NOT EXISTS memories(id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT, created REAL);
+CREATE TABLE IF NOT EXISTS web_cache(url TEXT PRIMARY KEY, final_url TEXT, title TEXT, text TEXT, meta TEXT,
+  fetched_at REAL);
 """
+CACHE_SECONDS = 3 * 24 * 3600      # pagina lida ha menos de 3 dias e reaproveitada (menos acessos, funciona offline)
 
 
 class Database:
@@ -24,6 +27,9 @@ class Database:
         self._local = threading.local()
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(_SCHEMA)
+        cols = {r[1] for r in self.db.execute("PRAGMA table_info(conversations)")}
+        if "web" not in cols:                                   # sessao 10: internet por conversa
+            self.db.execute("ALTER TABLE conversations ADD COLUMN web INTEGER")
         self.db.commit()
 
     @property
@@ -48,7 +54,11 @@ class Database:
 
     def conversations(self) -> list[dict]:
         return [dict(r) for r in self.db.execute(
-            "SELECT id, title, created, updated FROM conversations ORDER BY updated DESC")]
+            "SELECT id, title, created, updated, web FROM conversations ORDER BY updated DESC")]
+
+    def set_web(self, conv_id: int, on: bool) -> None:
+        self.db.execute("UPDATE conversations SET web=? WHERE id=?", (1 if on else 0, conv_id))
+        self.db.commit()
 
     def rename(self, conv_id: int, title: str) -> None:
         self.db.execute("UPDATE conversations SET title=? WHERE id=?", (title.strip()[:120] or "Conversa", conv_id))
@@ -105,6 +115,20 @@ class Database:
 
     def forget_document(self, doc_id: int) -> None:
         self.db.execute("DELETE FROM conv_docs WHERE doc_id=?", (doc_id,))
+        self.db.commit()
+
+    # ---------------------------------------------------------------- cache de paginas
+    def cached_page(self, url: str, max_age: float = CACHE_SECONDS) -> dict | None:
+        r = self.db.execute("SELECT * FROM web_cache WHERE url=?", (url,)).fetchone()
+        if not r or (max_age is not None and time.time() - r["fetched_at"] > max_age):
+            return None
+        d = dict(r)
+        d["meta"] = json.loads(d["meta"] or "{}")
+        return d
+
+    def cache_page(self, url: str, final_url: str, title: str, text: str, meta: dict, fetched_at: float) -> None:
+        self.db.execute("INSERT OR REPLACE INTO web_cache VALUES(?,?,?,?,?,?)",
+                        (url, final_url, title, text, json.dumps(meta, ensure_ascii=False), fetched_at))
         self.db.commit()
 
     # ---------------------------------------------------------------- memorias

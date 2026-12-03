@@ -498,7 +498,39 @@ O usuário pediu explicitamente para parar de produzir experimentos e avançar.
 - (b) O resumo automático é feito pelo próprio modelo, o que custa uma chamada a mais quando a conversa fica longa.
 - (c) Documentos grandes dependem da busca. Sem modelo de embedding instalado, a busca é só por palavras.
 
+## 14. Decisão (sessão 10): pesquisa e aquisição de conhecimento como competência opcional
+
+**Decisão:** a pesquisa entra como **ferramentas que o modelo decide usar**, dentro do mesmo laço da seção 13. Não
+há fluxo obrigatório (buscar → ler → verificar → responder), etapa de pesquisa forçada nem verificador. O modelo
+recebe orientação de método no prompt quando a internet está ligada, e o sistema confere a proveniência depois, sem
+bloquear (princípio 4).
+
+| Peça | Decisão |
+|---|---|
+| Autorização (princípio 7) | Internet **desligada por padrão**, ligada **por conversa** pelo botão 🌐. As ferramentas web só são oferecidas ao modelo com ela ligada; chamadas com ela desligada são recusadas. O núcleo funciona inteiro sem rede. O usuário pode mudar o padrão nas configurações. |
+| Busca | `ddgs` (MIT; metabuscador sem chave nem custo). Opcionalmente, uma instância **SearXNG** própria (JSON). Se falhar, a busca recorre à API pública da Wikipedia. Sem APIs pagas e sem IA externa. Os resultados são apresentados ao modelo como pistas, não como fatos. |
+| Leitura | `trafilatura` (Apache-2.0, referência em extração de texto principal) para HTML, com título, autor, data e site. PDFs passam pelo leitor já existente. O conteúdo vem marcado como dado, não instrução. A leitura é longa e paginada por `inicio`, sem limite de "uma página só". |
+| Segurança | Só http(s). Hosts que resolvem para IP privado, loopback, link-local, reservado ou multicast são recusados, com verificação a cada redirecionamento: uma página poderia induzir o modelo a acessar o Ollama ou a rede local. Limites de 15 MB e 25 s. O código do modelo continua sem rede (sandbox). Resta um risco teórico de DNS rebinding. |
+| Múltiplas fontes e confiabilidade | Por instrução, não por regra: consultar a base local primeiro; usar fontes independentes, preferindo primárias, oficiais e recentes; comparar datas; explicitar contradições e o porquê de confiar mais em uma; declarar a confiança. Não há classificador de fontes por domínio ou palavra-chave (princípio 3). |
+| Armazenamento | `guardar_conhecimento` grava uma nota com fontes e data, e as páginas citadas que foram lidas são salvas junto como itens "página web". Todos os itens da base têm tipo, URL, data de acesso e metadados. **Não é treinamento:** é consulta por `buscar_documentos` em qualquer conversa, inclusive offline. |
+| Duplicação e revisão | O hash do conteúdo evita cópias idênticas. A mesma URL ou o mesmo título de nota substitui a versão anterior. O painel 📚 Conhecimento filtra por tipo, mostra origem e data e permite ver, editar notas, anexar e apagar. |
+| Cache | As páginas lidas ficam 3 dias no SQLite, para menos tráfego e releitura offline. `atualizar=true` força um novo download. |
+| Proveniência | Links na resposta que não foram abertos nem vistos na conversa viram aviso na interface. A mesma lógica das citações `[dN:cM]`. |
+
+**Alternativas consideradas e não adotadas:**
+- APIs de busca pagas (Brave, Tavily, Serper), porque exigem chave e custo;
+- "deep research" com agente separado, porque seria uma segunda camada em volta do laço;
+- crawler com navegador headless, porque é pesado. Fica como possível ferramenta futura para páginas só em
+  JavaScript;
+- newspaper4k e readability, porque o trafilatura tem a melhor extração e os metadados.
+
+**Testes:** determinísticos e simulados, com servidor HTTP local, busca falsa e modelo-pesquisador falso
+(`tests/test_pesquisa.py`), mais a interface num Chromium real. **Não testado:** a internet real (o ambiente de
+desenvolvimento não tem rede pública) e o gpt-oss real. A validação é o uso normal.
+
 ## Fontes consultadas nesta sessão [P]
+
+Sessão 10: documentação do `ddgs` (github.com/deedy5/ddgs), do `trafilatura` (trafilatura.readthedocs.io) e da API JSON do SearXNG (docs.searxng.org).
 
 - Modelos para 16 GB e agentes:
   - [vdf.ai — Best local LLM for agents](https://vdf.ai/blog/best-local-llm-for-agents-tool-calling/)

@@ -21,6 +21,7 @@ from pathlib import Path
 import pandas as pd
 
 from .ingest import ImportCancelled, ParsedDocument, parse_file, promote_header
+from .ingest import _split_markdown as _split_markdown_text
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS documents(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, path TEXT, sha256 TEXT UNIQUE,
@@ -78,7 +79,9 @@ class KnowledgeStore:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(_SCHEMA)
         cols = {r[1] for r in self.db.execute("PRAGMA table_info(documents)")}
-        for col in ("warnings", "stats"):          # migracao de bases criadas antes da sessao 4
+        # migracoes: warnings/stats (Brain Lab, sessao 4); procedencia (Campanario, sessao 10):
+        # kind = arquivo | web | nota; source_url; retrieved_at (epoch); meta (JSON: autor, site, publicado, fontes...)
+        for col in ("warnings", "stats", "kind", "source_url", "retrieved_at", "meta"):
             if col not in cols:
                 self.db.execute(f"ALTER TABLE documents ADD COLUMN {col} TEXT")
         self.db.commit()
@@ -243,19 +246,63 @@ class KnowledgeStore:
         return hits
 
     # ------------------------------------------------------------------ consulta
-    def documents(self) -> list[dict]:
+    def documents(self, kind: str | None = None) -> list[dict]:
         rows = self.db.execute("""SELECT d.id,d.name,d.engine,d.pages,
             (SELECT COUNT(*) FROM chunks c WHERE c.doc_id=d.id) n_chunks,
-            (SELECT COUNT(*) FROM tables_ t WHERE t.doc_id=d.id) n_tables, d.warnings, d.stats
-            FROM documents d""").fetchall()
+            (SELECT COUNT(*) FROM tables_ t WHERE t.doc_id=d.id) n_tables, d.warnings, d.stats,
+            COALESCE(d.kind, 'arquivo') kind, d.source_url, d.retrieved_at, d.meta
+            FROM documents d""" + (" WHERE COALESCE(d.kind, 'arquivo')=?" if kind else ""),
+                               ((kind,) if kind else ())).fetchall()
         out = []
         for r in rows:
             d = dict(r)
             d["warnings"] = json.loads(d["warnings"]) if d.get("warnings") else []
             d["stats"] = json.loads(d["stats"]) if d.get("stats") else {}
+            d["meta"] = json.loads(d["meta"]) if d.get("meta") else {}
+            d["retrieved_at"] = float(d["retrieved_at"]) if d.get("retrieved_at") else None
             d["status"] = "disponivel"
             out.append(d)
         return out
+
+    def document(self, doc_id: int) -> dict | None:
+        return next((d for d in self.documents() if d["id"] == doc_id), None)
+
+    def set_provenance(self, doc_id: int, kind: str, source_url: str | None = None,
+                       retrieved_at: float | None = None, meta: dict | None = None) -> None:
+        self.db.execute("UPDATE documents SET kind=?, source_url=?, retrieved_at=?, meta=? WHERE id=?",
+                        (kind, source_url, retrieved_at, json.dumps(meta or {}, ensure_ascii=False), doc_id))
+        self.db.commit()
+
+    def find(self, kind: str, source_url: str | None = None, name: str | None = None) -> dict | None:
+        """Localiza um item da base pela origem (paginas: URL) ou pelo titulo (notas). Usado para nao duplicar."""
+        for d in self.documents(kind):
+            if source_url and d.get("source_url") == source_url:
+                return d
+            if name and fold(d["name"]).strip() == fold(name).strip():
+                return d
+        return None
+
+    def full_text(self, doc_id: int) -> str:
+        return "\n\n".join(r[0] for r in self.db.execute(
+            "SELECT text FROM chunks WHERE doc_id=? ORDER BY seq", (doc_id,)))
+
+    def add_text(self, name: str, text: str, kind: str, source_url: str | None = None,
+                 retrieved_at: float | None = None, meta: dict | None = None) -> dict:
+        """Grava texto (Markdown) com procedencia. Mesmo conteudo -> nada muda; mesma origem com conteudo novo ->
+        substitui (versao mais recente), sem duplicar."""
+        sha = hashlib.sha256((kind + "\n" + text).encode("utf-8")).hexdigest()
+        same = self.db.execute("SELECT id FROM documents WHERE sha256=?", (sha,)).fetchone()
+        if same:
+            return {"doc_id": same["id"], "status": "ja_existia"}
+        prev = self.find(kind, source_url=source_url) if source_url else self.find(kind, name=name)
+        parsed = ParsedDocument(name, source_url or "", kind, _split_markdown_text(text))
+        res = self.add_parsed(parsed, sha)
+        self.set_provenance(res["doc_id"], kind, source_url, retrieved_at or time.time(), meta)
+        if prev:
+            self.delete_document(prev["id"])
+            res["status"] = "atualizado"
+            res["replaced"] = prev["id"]
+        return res
 
     def tables(self, doc_id: int | None = None) -> list[dict]:
         q = "SELECT t.*, d.name doc FROM tables_ t JOIN documents d ON d.id=t.doc_id"

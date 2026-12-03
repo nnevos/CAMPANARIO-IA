@@ -163,3 +163,14 @@ ul.mem li { display: flex; justify-content: space-between; gap: 8px; padding: 6p
 @media (min-width: 801px) {
   body.side-open #sidebar { display: none; }
 }
+
+/* sessao 10: internet e base de conhecimento */
+.web-toggle { filter: grayscale(1); opacity: .55; }
+.web-toggle.on { filter: none; opacity: 1; background: var(--accent-bg); border-color: var(--accent); }
+.web-state { color: var(--accent); }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.tabs button { font-size: .85rem; padding: 4px 10px; border-radius: 99px; }
+.tabs button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.web-cfg { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+.web-cfg legend { font-weight: 600; font-size: .9rem; padding: 0 4px; }
+.cfg label.check { flex-direction: row; align-items: center; gap: 8px; font-weight: 400; }

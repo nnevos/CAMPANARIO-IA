@@ -16,17 +16,24 @@ escolhidos nas configurações.
    - Escreva e envie com Enter.
    - 📎 (ou arrastar arquivos para a janela) anexa documentos à conversa: os pequenos entram inteiros no contexto, os
      grandes são consultados por busca.
-   - **📚 Documentos** é a biblioteca, disponível em todas as conversas.
+   - 🌐 liga a **internet nesta conversa** (vem desligada). Com ela ligada, o Campanário pode pesquisar, ler
+     páginas e artigos públicos, comparar fontes e citar os links. Sem ela, tudo continua funcionando offline.
+   - **📚 Conhecimento** é a base local, disponível em todas as conversas, inclusive offline: arquivos, páginas da web
+     salvas e notas que o Campanário guardou (com origem e data). Ali dá para filtrar, ver, editar notas, salvar uma
+     página por URL e apagar itens. Guardar conhecimento não treina o modelo: é consulta.
    - **🧠 Memória** guarda fatos que valem para todas as conversas.
    - **⚙️ Configurações** muda o modelo, o esforço de raciocínio, a janela de contexto e as preferências pessoais.
    - "Raciocínio e ferramentas" mostra o que o modelo pensou, o código que rodou e o que leu.
    - As citações `d1:c4` são clicáveis e mostram o trecho do documento.
 
+Internet: nas Configurações, escolha o buscador. O padrão é o DuckDuckGo via `ddgs`, gratuito e sem chave. Quem
+tiver uma instância **SearXNG** própria pode usá-la. Se a busca falhar, ela recorre à Wikipedia.
+
 Dados locais: `campanario_dados/` (conversas, documentos, memória, arquivos gerados e `configuracoes.json`). Para
 mudar a porta, ponha `CAMPANARIO_PORTA=8771` em `brainlab.env`. Se a biblioteca do Brain Lab antigo tiver
 documentos, a tela de Documentos oferece copiá-la, sem reprocessar os PDFs.
 
-Arquitetura e decisões: [`../ARCHITECTURE_REVIEW.md`](../ARCHITECTURE_REVIEW.md) (seção 13).
+Arquitetura e decisões: [`../ARCHITECTURE_REVIEW.md`](../ARCHITECTURE_REVIEW.md) (seções 13 e 14).
 Código: `campanario_nucleo/`. Testes: `.venv\Scripts\python.exe -m pytest -q` (só infraestrutura, com servidor de
 modelo falso; não medem inteligência).
 

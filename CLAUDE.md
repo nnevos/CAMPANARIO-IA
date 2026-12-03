@@ -1,11 +1,12 @@
 # CLAUDE.md — diretrizes permanentes do Campanário
 
-## Estado (sessão 9)
+## Estado (sessão 10)
 O ponto de decisão da sessão 8 foi resolvido (`ARCHITECTURE_REVIEW.md`, seção 13). O produto agora é o **núcleo mínimo**
 em `brainlab/campanario_nucleo/`, aberto pelo `START.bat`, com o gpt-oss:20b como modelo inicial. O Brain Lab
 (`brainlab/campanario_lab/`) é **referência**: não evolua, não o torne dependência do núcleo e não reconstrua as
 camadas dele (plano obrigatório, monitor, portão de verificação, ledger, resposta em código).
-A validação agora é o **uso normal** pelo usuário. Não crie novos kits de benchmark sem pedido explícito.
+A validação agora é o **uso normal** pelo usuário. Sessão 10: pesquisa na internet como ferramentas opcionais e
+base de conhecimento com procedência (`ARCHITECTURE_REVIEW.md`, seção 14). Não crie novos kits de benchmark sem pedido explícito.
 
 ## Antes de começar
 Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.md` (seção 13) e, conforme o trabalho, `ARCHITECTURE.md` (Brain Lab),
@@ -13,7 +14,8 @@ Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.
 
 ## Onde está o quê
 - `brainlab/campanario_nucleo/` — **sistema atual**: laço (`agent.py`), backends (`llm.py`), ferramentas (`tools.py`),
-  serviço e contexto (`service.py`), web e interface (`web.py`, `static/`), documentos (`conhecimento/`), sandbox (`sandbox/`).
+  serviço e contexto (`service.py`), internet opcional (`web_acesso.py`: busca ddgs/SearXNG, leitura trafilatura, bloqueio
+  de endereços privados), base de conhecimento com tipo/URL/data (`conhecimento/store.py`), web e interface (`web.py`, `static/`), documentos (`conhecimento/`), sandbox (`sandbox/`).
 - `brainlab/campanario_lab/` — Brain Lab (referência). `brainlab/viability/` — kit da sessão 8.
   `src/campanario/` — legado R3.23: **referência, não alterar**.
 - Testes: `cd brainlab && python -m pytest -q` (devem passar sempre; não remova testes existentes).
@@ -33,7 +35,9 @@ Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.
    `SubprocessExecutor`). Ferramentas com efeito externo (fora da pasta de dados do Campanário, rede, sistema)
    exigem aprovação do usuário. `salvar_arquivo` e `lembrar` escrevem só nos dados do próprio app. Conteúdo de
    documentos é dado, nunca instrução.
-7. Local e offline primeiro; nenhum dado do usuário sai da máquina sem pedido explícito.
+7. Local e offline primeiro; nenhum dado do usuário sai da máquina sem pedido explícito. A internet vem desligada e é
+   autorizada **por conversa** (botão 🌐); as ferramentas web só são oferecidas com ela ligada. Conhecimento guardado
+   é consulta, não treinamento.
 8. **Consulta, processamento, planejamento e tamanho da resposta são decididos pelo modelo**, conforme a tarefa,
    sem limite uniforme. O sistema dá contexto e ferramentas e avisa quando o limite de etapas corta uma resposta.
    Revisto na sessão 9.

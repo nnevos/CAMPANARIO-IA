@@ -38,6 +38,19 @@ class PullIn(BaseModel):
     model: str
 
 
+class WebIn(BaseModel):
+    on: bool
+
+
+class NoteIn(BaseModel):
+    title: str
+    text: str
+
+
+class UrlIn(BaseModel):
+    url: str
+
+
 def _sse(gen_target) -> StreamingResponse:
     """Roda `gen_target(emit)` numa thread e transmite os eventos como SSE."""
     q: queue.Queue = queue.Queue()
@@ -170,7 +183,7 @@ def create_app(app_state: Campanario | None = None) -> FastAPI:
         if not c:
             raise HTTPException(404, "conversa inexistente")
         docs = {d["id"]: d["name"] for d in camp.store.documents()}
-        return {**c, "messages": camp.db.messages(cid),
+        return {**c, "web": camp.web_enabled(c), "messages": camp.db.messages(cid),
                 "attached": [{"id": i, "name": docs[i]} for i in camp.db.attached(cid) if i in docs],
                 "busy": cid in camp.cancels}
 
@@ -200,6 +213,13 @@ def create_app(app_state: Campanario | None = None) -> FastAPI:
         if cid in camp.cancels:
             raise HTTPException(409, "esta conversa ainda esta respondendo")
         return _sse(lambda emit: camp.regenerate(cid, emit))
+
+    @app.put("/api/conversas/{cid}/internet")
+    def internet(cid: int, body: WebIn):
+        if not camp.db.conversation(cid):
+            raise HTTPException(404, "conversa inexistente")
+        camp.db.set_web(cid, body.on)
+        return {"web": body.on}
 
     @app.post("/api/conversas/{cid}/parar")
     def parar(cid: int):
@@ -286,6 +306,31 @@ def create_app(app_state: Campanario | None = None) -> FastAPI:
         except (FileNotFoundError, ValueError) as exc:
             raise HTTPException(400, str(exc)) from exc
         return {"documents": n}
+
+    # ------------------------------------------------------------ base de conhecimento
+    @app.get("/api/conhecimento/{doc_id}")
+    def item(doc_id: int):
+        d = camp.knowledge_item(doc_id)
+        if not d:
+            raise HTTPException(404, "item inexistente")
+        return d
+
+    @app.put("/api/conhecimento/{doc_id}")
+    def editar_nota(doc_id: int, body: NoteIn):
+        try:
+            return camp.edit_note(doc_id, body.title, body.text)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.post("/api/conhecimento/pagina")
+    async def salvar_pagina(body: UrlIn):
+        from .web_acesso import WebError
+        try:
+            return await run_in_threadpool(camp.save_page, body.url)
+        except (WebError, ValueError) as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except Exception as exc:  # noqa: BLE001 - rede
+            raise HTTPException(502, f"nao foi possivel acessar a pagina: {type(exc).__name__}: {exc}") from exc
 
     # ------------------------------------------------------------ memoria
     @app.get("/api/memorias")

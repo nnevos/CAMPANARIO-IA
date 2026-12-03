@@ -3,4 +3,4 @@
 Independente do Brain Lab (`campanario_lab`), que fica como referencia. Componentes reaproveitados foram copiados
 para ca: leitura de documentos e base de conhecimento (`conhecimento/`) e o sandbox de execucao (`sandbox/`).
 """
-__version__ = "0.9.0"
+__version__ = "0.10.0"

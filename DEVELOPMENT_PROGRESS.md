@@ -4,7 +4,102 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Implementação anterior (R3.23, `src/campanario/`) preservada intacta como referência/legado.
 
-## Estado atual (sessão 9 — 03/12/2026): núcleo do Campanário implementado e utilizável
+## Estado atual (sessão 10 — 03/12/2026): competência de pesquisa e base de conhecimento
+
+**Decisão:** a pesquisa na internet passa a ser uma **competência opcional do modelo** (ferramentas), não um fluxo
+obrigatório. O registro está em `ARCHITECTURE_REVIEW.md`, seção 14. O laço (`agent.py`) não mudou.
+
+**O que foi implementado:**
+- `campanario_nucleo/web_acesso.py`:
+  - busca sem chave e sem custo com `ddgs` (MIT, metabuscador);
+  - opcionalmente, uma instância SearXNG do próprio usuário;
+  - se a busca falhar, recorre à API pública da Wikipedia;
+  - leitura de páginas com `trafilatura` (Apache-2.0): texto principal, título, autor, data e site. PDFs públicos
+    passam pelo leitor de documentos.
+  - **Segurança:**
+    - só http(s);
+    - endereços privados, locais e de loopback são bloqueados, com verificação a cada redirecionamento;
+    - limites de 15 MB e 25 s.
+- **Ferramentas novas**, oferecidas só com a internet ligada na conversa:
+  - `pesquisar_web(consulta, quantidade)`: os resultados são pistas, não conteúdo verificado;
+  - `ler_pagina(url, inicio, atualizar)`: cabeçalho de procedência, conteúdo marcado como dado e não instrução, e
+    continuação por `inicio`.
+- **Ferramenta sempre disponível:** `guardar_conhecimento(titulo, conteudo, fontes)`.
+  - Grava uma nota na base local com as fontes e a data de acesso.
+  - As páginas citadas que foram lidas são salvas junto, como itens "página web".
+- **Base de conhecimento** (`conhecimento/store.py`):
+  - cada item tem tipo (arquivo, página web ou nota), URL de origem, data de acesso e metadados;
+  - **deduplicação:** conteúdo idêntico não entra duas vezes ("já existia"); a mesma URL ou o mesmo título de nota
+    substitui a versão anterior ("atualizado").
+  - As buscas em documentos mostram a origem de cada trecho, com URL e datas de acesso e de publicação.
+  - Funciona offline, em qualquer conversa.
+- **Cache de páginas** (3 dias) no SQLite: evita baixar de novo e permite reler offline.
+- **Instruções:** com a internet ligada, o modelo recebe orientações de pesquisa:
+  - consultar a base local primeiro;
+  - usar várias fontes independentes, preferindo primárias, oficiais e recentes;
+  - comparar datas;
+  - apontar contradições e explicar a confiabilidade;
+  - declarar a confiança;
+  - citar como links;
+  - guardar o que for útil.
+
+  Com a internet desligada, o modelo é avisado de que pode sugerir ligá-la.
+- **Proveniência pós-resposta:** links da resposta que não foram abertos nem encontrados na conversa geram um aviso
+  na interface. Esse aviso não bloqueia nada (princípio 4).
+- **Interface:**
+  - botão 🌐 por conversa. Vem desligado por padrão; o padrão é configurável.
+  - Painel **📚 Conhecimento**:
+    - abas Tudo / Arquivos / Páginas web / Notas;
+    - tipo, origem e data de cada item;
+    - "Salvar página" por URL;
+    - ver, anexar e apagar itens;
+    - editar notas.
+  - Configurações ganharam a seção "Internet (opcional)": padrão, buscador, URL do SearXNG e região.
+- **Novas dependências:** `trafilatura` e `ddgs`. Ambas são locais e sem API paga. O `UPDATE.bat` as instala.
+
+**Testes:**
+- Determinísticos/simulados: 152 no total, dos quais 9 são novos em `tests/test_pesquisa.py`. Cobrem:
+  - extração e metadados;
+  - bloqueio de SSRF e de esquemas;
+  - busca e fallback;
+  - SearXNG;
+  - fluxo completo com um modelo-pesquisador falso (busca → 2 páginas → guardar → aviso de link);
+  - reuso offline sem duplicar;
+  - atualização por título;
+  - a API (internet, notas, páginas);
+  - migração de banco antigo.
+- Interface: verificada num Chromium real com o modelo falso e páginas locais:
+  - botão 🌐;
+  - processo de pesquisa;
+  - aviso de link;
+  - painel Conhecimento;
+  - ver e editar nota;
+  - configurações.
+
+  Não houve erros de console.
+- **Não executado:**
+  - busca e leitura na internet real, porque o ambiente não tem rede pública;
+  - qualquer teste com o gpt-oss real.
+
+  A validação é o uso normal.
+
+**Riscos conhecidos:**
+- O DuckDuckGo e outros buscadores podem limitar requisições. Nesse caso, a busca recorre à Wikipedia. O SearXNG
+  próprio é a alternativa robusta.
+- Páginas que só existem via JavaScript vêm vazias ou incompletas.
+- O bloqueio de endereços privados verifica o DNS antes de conectar, então resta um risco teórico de "DNS rebinding".
+- O modelo pode citar links de memória: o sistema avisa, mas não impede.
+- O gpt-oss pode pesquisar demais ou de menos. Isso é calibrado pelas instruções, conforme o relato de uso.
+
+### Próxima tarefa (sessão 10)
+1. O usuário usa o Campanário com 🌐 ligado em perguntas reais e relata:
+   - a pergunta;
+   - o que esperava;
+   - o print do painel "Raciocínio e ferramentas".
+2. As correções vêm pelo relato, em instruções, ferramentas ou extração, sem regras por pergunta.
+3. Pendentes da sessão 9: busca semântica padrão, arquivos binários (xlsx/docx) e personalidade.
+
+## Estado anterior (sessão 9 — 03/12/2026): núcleo do Campanário implementado e utilizável
 
 **Decisão:** a arquitetura revisada foi adotada; o registro completo está em `ARCHITECTURE_REVIEW.md`, seção 13.
 - O produto passa a ser o **núcleo mínimo** `brainlab/campanario_nucleo/`, com o gpt-oss:20b como modelo inicial e

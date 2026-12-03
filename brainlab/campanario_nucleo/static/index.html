@@ -15,7 +15,7 @@
     <input id="search" class="search" placeholder="Buscar conversas">
     <nav id="convList"></nav>
     <div class="side-foot">
-      <button data-panel="docs">📚 Documentos</button>
+      <button data-panel="docs">📚 Conhecimento</button>
       <button data-panel="memory">🧠 Memória</button>
       <button data-panel="settings">⚙️ Configurações</button>
     </div>
@@ -43,12 +43,13 @@
       <div id="attachments" class="attachments"></div>
       <div class="input-row">
         <button id="attachBtn" title="Anexar documento a esta conversa (PDF, DOCX, XLSX, CSV, MD, TXT)">📎</button>
+        <button id="webBtn" class="web-toggle" title="Internet">🌐</button>
         <input type="file" id="fileInput" multiple hidden accept=".pdf,.docx,.xlsx,.xlsm,.xls,.csv,.md,.txt,.markdown">
         <textarea id="input" rows="1" placeholder="Escreva sua mensagem (Enter envia, Shift+Enter quebra linha)"></textarea>
         <button id="sendBtn" class="primary" title="Enviar">➤</button>
         <button id="stopBtn" class="danger hidden" title="Parar">■</button>
       </div>
-      <div class="hint">Tudo roda no seu computador. Respostas podem conter erros: confira o que for importante.</div>
+      <div class="hint"><span id="webState" class="web-state"></span> Tudo roda no seu computador. Respostas podem conter erros: confira o que for importante.</div>
     </footer>
   </main>
 </div>

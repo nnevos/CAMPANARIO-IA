@@ -16,6 +16,8 @@ dependencies = [
   "fastapi>=0.115",          # MIT - interface web do laboratorio
   "uvicorn>=0.30",
   "python-multipart>=0.0.9", # upload de arquivos
+  "trafilatura>=2.0",        # Apache-2.0 - texto principal e metadados de paginas web (sessao 10)
+  "ddgs>=9.0",               # MIT - metabuscador sem chave (DuckDuckGo, Bing, Brave, Wikipedia...) (sessao 10)
 ]
 
 [project.optional-dependencies]

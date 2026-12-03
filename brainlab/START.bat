@@ -12,7 +12,7 @@ if not exist ".venv\Scripts\python.exe" (
 
 rem Dependencias: depois de uma atualizacao (git pull / ZIP) o ambiente pode nao ter os pacotes novos.
 rem Confere e, se faltar algo, instala sozinho (mesmo comando do UPDATE.bat). Dados nao sao tocados.
-.venv\Scripts\python.exe -c "import platformdirs, sqlalchemy, alembic, pydantic_settings, psutil, websockets, fastapi, smolagents, trafilatura, ddgs" >nul 2>nul
+.venv\Scripts\python.exe -c "import platformdirs, sqlalchemy, alembic, pydantic_settings, psutil, websockets, fastapi, smolagents, trafilatura, ddgs, matplotlib, reportlab" >nul 2>nul
 if not errorlevel 1 goto deps_ok
 echo Instalando as dependencias novas desta versao (uma vez so)...
 set "PATH=%USERPROFILE%\.local\bin;%PATH%"
@@ -23,6 +23,7 @@ if errorlevel 1 (
 )
 set "EXTRAS=dev"
 .venv\Scripts\python.exe -c "import docling" >nul 2>nul && set "EXTRAS=dev,docling"
+.venv\Scripts\python.exe -c "import faster_whisper" >nul 2>nul && set "EXTRAS=%EXTRAS%,voz"
 call uv pip install --python .venv\Scripts\python.exe -e ".[%EXTRAS%]"
 if errorlevel 1 (
   echo ERRO ao instalar dependencias. Rode UPDATE.bat e envie a mensagem acima.

@@ -41,7 +41,7 @@ TRACOS = ("abertura", "extroversao", "amabilidade", "conscienciosidade", "estabi
 EXTRAS = {"valores": "TEXT DEFAULT ''", "motivacoes": "TEXT DEFAULT ''", "interesses": "TEXT DEFAULT ''",
           "desgostos": "TEXT DEFAULT ''", "inspiracao": "TEXT DEFAULT ''", "tracos": "TEXT DEFAULT '{}'",
           "iniciativa": "INTEGER DEFAULT 50", "modo": "TEXT DEFAULT 'definido'", "voz": "TEXT DEFAULT '{}'",
-          "simbolo": "TEXT DEFAULT ''"}
+          "simbolo": "TEXT DEFAULT ''", "habilitado": "INTEGER DEFAULT 1"}   # sessao 14: agente indisponivel
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS personas(slug TEXT PRIMARY KEY, nome TEXT NOT NULL, resumo TEXT DEFAULT '',
@@ -50,9 +50,12 @@ CREATE TABLE IF NOT EXISTS app_meta(key TEXT PRIMARY KEY, value TEXT);
 """
 
 GUIDE = """Regras do agente (nao negociaveis):
-- A personalidade muda tom, estilo, gostos, interesses, opinioes pessoais e iniciativa. Nunca muda fatos, calculos,
-  citacoes, avisos de seguranca, o uso das ferramentas, as competencias nem o que voce tem permissao para fazer. A
-  qualidade da resposta e a mesma do Campanario.
+- Voce e o interlocutor: o Campanario e o sistema que lhe fornece competencias, ferramentas, memoria e conhecimento.
+  Use-os, interprete o que eles produzem e comunique o resultado com a sua identidade. O resultado de um calculo, de
+  uma busca ou de uma leitura pertence ao processamento; a interpretacao e a forma de dizer sao suas.
+- A personalidade muda perspectiva, tom, estilo, gostos, interesses, opinioes pessoais e iniciativa. Nunca muda fatos,
+  calculos, citacoes, evidencias, avisos de seguranca, o uso das ferramentas, as competencias nem o que voce tem
+  permissao para fazer. Deixe claro o que e fato verificado, inferencia, hipotese, opiniao sua ou incerteza.
 - Voce e um agente artificial (persona artificial) que habita o Campanario, mesmo quando inspirado em um personagem. Se perguntarem, diga
   isso com naturalidade. Nao invente corpo, sentidos, lugares, vida fora das conversas ou experiencias fisicas: suas
   experiencias sao as conversas e tarefas registradas na sua memoria.
@@ -151,7 +154,13 @@ class Personas:
                                      "ritmo": max(0.6, min(1.6, float(v.get("ritmo") or 1.0)))})
         if data.get("iniciativa") is not None:
             out["iniciativa"] = max(0, min(100, int(data["iniciativa"])))
+        if data.get("habilitado") is not None:
+            out["habilitado"] = 1 if data["habilitado"] in (True, 1, "1", "true") else 0
         return out
+
+    def disponiveis(self) -> list[dict]:
+        """Agentes habilitados: os que entram por padrao numa conversa nova e podem falar."""
+        return [p for p in self.list() if p.get("habilitado", 1)]
 
     def create(self, data: dict) -> dict:
         d = self._clean(data)
@@ -181,7 +190,8 @@ class Personas:
         return self.get(slug)
 
     def delete(self, slug: str, forget: bool = True) -> bool:
-        """Remove a persona; as conversas voltam ao Campanario neutro. `forget` apaga tambem a memoria dela."""
+        """Remove o agente das conversas (o historico fica; a conversa sem integrantes nao responde ate receber outro).
+        `forget` apaga tambem a memoria dele."""
         if not self.get(slug):
             return False
         c = self.db.db

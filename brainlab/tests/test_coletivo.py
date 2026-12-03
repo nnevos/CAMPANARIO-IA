@@ -152,7 +152,7 @@ def test_api_do_grupo(camp):
     from campanario_nucleo.web import create_app
 
     cl = TestClient(create_app(camp))
-    cid = cl.post("/api/conversas").json()["id"]
+    cid = cl.post("/api/conversas", json={"participantes": []}).json()["id"]   # composicao escolhida: vazia
     assert [p["agente"] for p in cl.post(f"/api/conversas/{cid}/participantes", json={"agente": "todd"}).json()] == ["todd"]
     cl.post(f"/api/conversas/{cid}/participantes", json={"agente": "morgana"})
     assert cl.post(f"/api/conversas/{cid}/participantes", json={"agente": "nao-existe"}).status_code == 404

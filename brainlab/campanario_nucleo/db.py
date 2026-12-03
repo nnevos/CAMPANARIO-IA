@@ -39,6 +39,8 @@ class Database:
             self.db.execute("ALTER TABLE conversations ADD COLUMN archived INTEGER DEFAULT 0")
         if "origin" not in cols:                                # reintegracao: conversa importada do legado
             self.db.execute("ALTER TABLE conversations ADD COLUMN origin TEXT DEFAULT ''")
+        if "modo" not in cols:                                  # sessao 14: '' ou 'reconhecimento'
+            self.db.execute("ALTER TABLE conversations ADD COLUMN modo TEXT DEFAULT ''")
         self.db.commit()
         from .memoria import migrate                            # sessao 11: memoria com tipos e busca (FTS5)
         migrate(self.db)
@@ -60,7 +62,8 @@ class Database:
 
     # ---------------------------------------------------------------- conversas
     def create_conversation(self, title: str = "Nova conversa", origin: str = "", created: float | None = None,
-                            title_source: str = "provisorio", user_id: int | None = -1, anonima: bool = False) -> dict:
+                            title_source: str = "provisorio", user_id: int | None = -1, anonima: bool = False,
+                            modo: str = "") -> dict:
         """user_id=-1 (padrao) = perfil atual escolhido na interface; anonima=True = sem perfil."""
         now = time.time()
         if anonima:
@@ -69,9 +72,9 @@ class Database:
             r = self.db.execute("SELECT value FROM app_meta WHERE key='usuario_atual'").fetchone()
             user_id = int(r[0]) if r and str(r[0]).isdigit() else None
             anonima = user_id is None
-        cur = self.db.execute("INSERT INTO conversations(title, created, updated, title_source, origin, user_id, anonima) "
-                              "VALUES(?,?,?,?,?,?,?)", (title, created or now, created or now, title_source, origin,
-                                                        user_id, 1 if anonima else 0))
+        cur = self.db.execute("INSERT INTO conversations(title, created, updated, title_source, origin, user_id, anonima, "
+                              "modo) VALUES(?,?,?,?,?,?,?,?)", (title, created or now, created or now, title_source,
+                                                                origin, user_id, 1 if anonima else 0, modo or ""))
         self.db.commit()
         return self.conversation(cur.lastrowid)
 

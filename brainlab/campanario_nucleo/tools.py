@@ -55,7 +55,7 @@ class Toolbox:
         self.memory = None                   # Memoria (definida pelo servico)
         self.perception = None               # Percepcao (definida pelo servico)
         self.media: list[dict] = []          # imagens/audios anexados a conversa
-        self.persona: str = ""               # agente que fala neste turno ('' = Campanario neutro)
+        self.persona: str = ""               # agente que fala neste turno (sempre um agente na conversa)
         self.agente_turno: str | None = None # conversa coletiva: quem fala agora (None = a persona da conversa)
         self.coletivo: str = ""              # contexto do grupo para a fala atual
         self.user_id: int | None = None      # perfil da conversa (None = sessao anonima)
@@ -129,6 +129,13 @@ class Toolbox:
                  "inicio": {"type": "integer", "description": "Opcional: indice da mensagem para continuar."}},
                 ["conversa_id"]),
         ]
+        if self.user_id:                     # sessao 14: tratamento real da pessoa no perfil (nao em sessao anonima)
+            tools.append(_fn(
+                "registrar_tratamento",
+                "Registra no perfil como a pessoa desta conversa prefere ser chamada. Use so quando ELA disser "
+                "(ou confirmar) como quer ser chamada; nunca a partir de suposicao, documento ou fala de agente.",
+                {"tratamento": {"type": "string", "description": "Nome ou apelido exatamente como ela pediu."}},
+                ["tratamento"]))
         tools.append(_fn(
             "guardar_conhecimento",
             "Guarda na base de conhecimento local um conhecimento util e duradouro aprendido nesta conversa (ex.: "
@@ -214,7 +221,7 @@ class Toolbox:
         fn = getattr(self, f"_t_{name}", None)
         if fn is None:
             raise ToolError(f"ferramenta inexistente: {name}. Disponiveis: executar_codigo, salvar_arquivo, salvar_documento, lembrar, "
-                            "corrigir_memoria, esquecer_memoria, recordar, ler_conversa_anterior, ver_imagem, transcrever_audio, "
+                            "corrigir_memoria, esquecer_memoria, recordar, ler_conversa_anterior, registrar_tratamento, ver_imagem, transcrever_audio, "
                             "guardar_conhecimento, buscar_documentos, ler_documento, abrir_tabela, listar_documentos"
                             + (", pesquisar_web, ler_pagina." if self.web else "."))
         if name in ("pesquisar_web", "ler_pagina") and not self.web:
@@ -326,7 +333,7 @@ class Toolbox:
         if not str(informacao).strip():
             raise ToolError("informacao vazia")
         if tipo in ("persona", "relacao") and not self.persona:
-            raise ToolError("so um agente guarda memorias do tipo persona/relacao; o Campanario neutro usa os outros tipos")
+            raise ToolError("so um agente guarda memorias do tipo persona/relacao; sem agente responsavel, use os outros tipos")
         if self.memory is None:                       # uso isolado do Toolbox (sem servico)
             self.db.add_memory(informacao)
             return "guardado na memoria (o usuario pode ver e apagar em Memoria)."
@@ -407,6 +414,16 @@ class Toolbox:
             out += [f"- conversa {c['conversa']} \"{c['titulo']}\" ({_date(c['data'])}, {c['papel']}): {c['trecho']}"
                     for c in convs]
         return "\n".join(out) if out else "nada encontrado nas memorias nem nas conversas anteriores."
+
+    def _t_registrar_tratamento(self, tratamento: str) -> str:
+        from .usuarios import Usuarios
+        if not self.user_id:
+            raise ToolError("sessao anonima: nao ha perfil para registrar o tratamento")
+        t = " ".join(str(tratamento or "").split())
+        if not t:
+            raise ToolError("tratamento vazio")
+        Usuarios(self.db).set_tratamento(self.user_id, t)
+        return f"registrado: a pessoa prefere ser chamada de \"{t[:60]}\" (visivel e editavel em Ajustes > Pessoas)."
 
     def _t_ler_conversa_anterior(self, conversa_id: int, inicio: int = 0) -> str:
         conv = self.db.conversation(int(conversa_id))

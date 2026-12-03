@@ -33,8 +33,8 @@ def test_prompt_com_e_sem_persona(camp):
     # a parte tecnica do prompt e identica: a persona so acrescenta o bloco de identidade e muda a composicao real
     # da conversa (sessao 13: "## Integrantes desta conversa" diz 0 agentes no neutro e 1 com a persona)
     def tecnica(t):
-        return t.split("\n## Integrantes desta conversa")[0]
-    assert "1 agente: Morgana (voce)" in sp and "(0 agentes)" in neutro
+        return t.split("\n## Integrantes desta conversa")[0].rstrip()
+    assert "1 agente: Morgana (voce)" in sp and "## Integrantes desta conversa" not in neutro
     assert tecnica(sp.replace(camp.personas.prompt_block("morgana") + "\n", "", 1)) == tecnica(neutro)
 
 

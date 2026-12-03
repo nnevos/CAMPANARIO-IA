@@ -41,7 +41,7 @@ def test_memorias_pessoais_nao_vazam_entre_perfis(camp):
     c2, tb2 = _conv(camp, ana)
     camp.db.add_message(c2["id"], "user", "oi, quem sou eu?")
     sp = camp.system_prompt(camp.db.conversation(c2["id"]), tb2)
-    assert "Lucas" not in sp and 'Perfil escolhido na interface: "Ana"' in sp
+    assert "Lucas" not in sp and 'Nome do perfil, escrito na interface: "Ana"' in sp
     assert "criador deste Campanario e outro perfil" in sp
     rec = tb2.call("recordar", {"consulta": "Lucas telhado solar Recife"})
     assert "Lucas" not in rec and "telhado" not in rec

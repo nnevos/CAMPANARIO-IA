@@ -30,6 +30,9 @@ def migrate(c: sqlite3.Connection) -> None:
     conv_cols = {r[1] for r in c.execute("PRAGMA table_info(conversations)")}
     if "user_id" not in conv_cols:
         c.execute("ALTER TABLE conversations ADD COLUMN user_id INTEGER")
+    user_cols = {r[1] for r in c.execute("PRAGMA table_info(usuarios)")}
+    if "tratamento" not in user_cols:               # sessao 14: como a pessoa prefere ser chamada (confirmado)
+        c.execute("ALTER TABLE usuarios ADD COLUMN tratamento TEXT DEFAULT ''")
     if "anonima" not in conv_cols:
         c.execute("ALTER TABLE conversations ADD COLUMN anonima INTEGER DEFAULT 0")
     msg_cols = {r[1] for r in c.execute("PRAGMA table_info(messages)")}
@@ -124,6 +127,25 @@ class Usuarios:
         self.c.commit()
         return self.get(uid)
 
+    def set_tratamento(self, uid: int, tratamento: str) -> dict:
+        """Como a pessoa prefere ser chamada, dito por ela (na conversa ou nos Ajustes)."""
+        if not self.get(uid):
+            raise KeyError(uid)
+        t = " ".join(str(tratamento or "").split())[:60]
+        self.c.execute("UPDATE usuarios SET tratamento=?, updated=? WHERE id=?", (t, time.time(), uid))
+        self.c.commit()
+        return self.get(uid)
+
+    def tratamento(self, uid: int | None) -> str:
+        """Forma de se dirigir a pessoa: o tratamento confirmado; senao o nome do perfil escrito por ela; nunca o
+        identificador interno do perfil padrao ("Perfil principal"), que vira apenas "Pessoa"."""
+        u = self.get(uid)
+        if not u:
+            return "Pessoa"
+        if (u.get("tratamento") or "").strip():
+            return u["tratamento"].strip()
+        return u["nome"] if u["nome"] != PERFIL_PRINCIPAL else "Pessoa"
+
     def delete(self, uid: int, forget: bool = True) -> bool:
         """Remove o perfil. `forget` apaga as memorias pessoais dele e as relacoes dos agentes com ele; as conversas
         ficam (sem dono, fora da busca de outros perfis) para o usuario apagar se quiser."""
@@ -153,8 +175,20 @@ class Usuarios:
         u = self.get(conv["user_id"])
         if not u:
             return ""
-        lines = [f"\n## Pessoa nesta conversa\nPerfil escolhido na interface: \"{u['nome']}\""
-                 + (" (criador deste Campanario)" if u["criador"] else "") + "."]
+        trat = (u.get("tratamento") or "").strip()
+        if trat:
+            lines = [f"\n## Pessoa nesta conversa\nA pessoa disse que prefere ser chamada de \"{trat}\"."]
+        elif u["nome"] != PERFIL_PRINCIPAL:
+            lines = [f"\n## Pessoa nesta conversa\nNome do perfil, escrito na interface: \"{u['nome']}\". Ainda nao se "
+                     "sabe se e assim que ela prefere ser chamada."]
+        else:
+            lines = ["\n## Pessoa nesta conversa\nAinda nao se sabe como esta pessoa prefere ser chamada. \"Perfil "
+                     "principal\" e so o identificador interno do perfil: nunca o use como nome ou forma de tratamento."]
+        if u["criador"]:
+            lines.append("Este e o perfil do criador deste Campanario.")
+        if not trat:
+            lines.append("Se fizer sentido na conversa, pergunte como ela prefere ser chamada; quando ela disser, "
+                         "registre com registrar_tratamento.")
         if u["descricao"]:
             lines.append("Descricao do perfil (escrita pelo usuario): " + u["descricao"])
         if not u["criador"]:
@@ -172,9 +206,9 @@ def author_label(author: str, users: Usuarios | None = None, personas=None) -> s
     """Nome legivel de um autor (`usuario:3`, `agente:morgana`, `campanario`, `anonimo`)."""
     kind, _, ref = (author or "").partition(":")
     if kind == "usuario" and users:
-        u = users.get(int(ref)) if ref.isdigit() else None
-        return u["nome"] if u else "Usuario"
+        return users.tratamento(int(ref)) if ref.isdigit() else "Pessoa"
     if kind == "agente" and personas:
         p = personas.get(ref)
         return p["nome"] if p else ref
-    return {"campanario": "Campanario", "anonimo": "Pessoa (anonima)"}.get(kind, author or "?")
+    # 'campanario' so existe em mensagens antigas (antes da sessao 14): registro historico, nao um interlocutor atual
+    return {"campanario": "Campanario (registro antigo)", "anonimo": "Pessoa (anonima)"}.get(kind, author or "?")

@@ -82,11 +82,42 @@ class Participantes:
             if p:
                 out.append({"agente": p["slug"], "nome": p["nome"], "acento": p["acento"], "simbolo": p.get("simbolo", ""),
                             "resumo": p["resumo"], "iniciativa": p.get("iniciativa", 50),
-                            "silenciado": bool(r["silenciado"])})
+                            "silenciado": bool(r["silenciado"]), "habilitado": bool(p.get("habilitado", 1))})
         return out
 
     def ativos(self, conv_id: int) -> list[dict]:
-        return [p for p in self.list(conv_id) if not p["silenciado"]]
+        """Quem pode falar: integrante, nao silenciado e com o agente habilitado."""
+        return [p for p in self.list(conv_id) if not p["silenciado"] and p["habilitado"]]
+
+    def situacao(self, conv_id: int | None) -> dict:
+        """Estado REAL do interlocutor (sessao 14: sem agente disponivel nao ha conversa; o Campanario nunca responde
+        no lugar de um agente). Mensagens operacionais deterministicas, sem inferencia."""
+        ps = self.list(conv_id) if conv_id else []
+        if not self.personas.list():
+            return {"ok": False, "codigo": "sem_agentes",
+                    "mensagem": "Seu Campanario esta vazio. Crie seu primeiro agente para comecar a conversar."}
+        if not ps:
+            return {"ok": False, "codigo": "sem_integrantes",
+                    "mensagem": "Nenhum agente nesta conversa. Adicione um integrante para continuar."}
+        if not any(p["habilitado"] for p in ps):
+            return {"ok": False, "codigo": "agentes_indisponiveis",
+                    "mensagem": "Os integrantes desta conversa estao desabilitados. Habilite um agente ou adicione outro."}
+        if not any(p["habilitado"] and not p["silenciado"] for p in ps):
+            return {"ok": False, "codigo": "todos_silenciados",
+                    "mensagem": "Todos os integrantes estao silenciados. Reative um agente para continuar."}
+        return {"ok": True, "codigo": "ok", "mensagem": ""}
+
+    def preencher_padrao(self, conv_id: int, slugs: list[str] | None = None) -> list[dict]:
+        """Composicao inicial de uma conversa nova: os agentes indicados ou, por padrao, todos os habilitados.
+        Nao toca em conversas existentes."""
+        escolha = [p["slug"] for p in self.personas.disponiveis()] if slugs is None else slugs
+        for s in escolha:
+            if self.personas.get(s):
+                self.c.execute("INSERT OR IGNORE INTO conv_participantes(conv_id, agente, entrou) VALUES(?,?,?)",
+                               (conv_id, s, time.time()))
+        self.c.commit()
+        self._sync(conv_id)
+        return self.list(conv_id)
 
     def _sync(self, conv_id: int) -> None:
         """Compatibilidade: com exatamente um participante, `conversations.persona` e esse agente."""
@@ -148,10 +179,11 @@ class Coordenador:
         for slug in para or []:                      # direcao explicita da interface (nao e adivinhacao)
             if slug in ids and slug not in rodada:
                 return {"proximo": slug, "funcao": "responder", "motivo": "mensagem dirigida pela pessoa"}
+        abertura = espontaneo and not transcricao    # conversa recem-aberta (ex.: Reconhecimento): alguem a abre
         if len(ids) == 1:                            # um so agente: responde a pessoa, nunca a si mesmo
-            if rodada or espontaneo or ultimo == ids[0]:
+            if rodada or ultimo == ids[0] or (espontaneo and not abertura):
                 return None
-            return {"proximo": ids[0], "funcao": "responder", "motivo": ""}
+            return {"proximo": ids[0], "funcao": "abrir a conversa" if abertura else "responder", "motivo": ""}
         lista = "\n".join(f"- {a['agente']}: {a['nome']} — {a['resumo'] or 'sem resumo'}; iniciativa "
                           f"{a.get('iniciativa', 50)}/100" for a in ativos)
         nomes = {a["agente"]: a["nome"] for a in ativos}
@@ -166,7 +198,7 @@ class Coordenador:
         except Exception:  # noqa: BLE001 - coordenacao indisponivel
             d = None
         if d is None:
-            if rodada or espontaneo:
+            if rodada or (espontaneo and not abertura):
                 return None
             # sem decisao valida no inicio da rodada: a pessoa nao fica sem resposta (quem tem mais iniciativa)
             top = max(ativos, key=lambda a: a.get("iniciativa", 50))

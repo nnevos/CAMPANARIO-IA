@@ -28,11 +28,18 @@ def _sys(camp, cid, agent=""):
     return camp.system_prompt(conv, camp.toolbox(cid))
 
 
-def test_sem_agentes_o_campanario_nao_se_conta_como_agente(camp):
+def test_sem_agentes_nao_ha_conversa_nem_inferencia(camp):
+    # sessao 14 (substitui a conversa neutra da sessao 13): sem integrante, o Campanario nao responde
+    import pytest
+
+    from campanario_nucleo.service import SemInterlocutor
+
     cid = _grupo(camp)
-    sp = _sys(camp, cid)
-    assert "nao um agente" in sp and "(0 agentes)" in sp and "nao se conte como participante" in sp
-    assert "Morgana" not in sp and "Todd" not in sp          # agentes ausentes nao entram no prompt neutro
+    n = len(FakeOllama.requests)
+    with pytest.raises(SemInterlocutor) as e:
+        camp.send(cid, "Quantos agentes ha aqui?", _collect()[1])
+    assert e.value.codigo == "sem_integrantes"
+    assert len(FakeOllama.requests) == n and camp.db.messages(cid) == []      # nada gravado, nada gerado
 
 
 def test_composicao_real_com_dois_e_com_silenciado(camp):
@@ -53,14 +60,18 @@ def test_composicao_real_com_dois_e_com_silenciado(camp):
 
 
 def test_unico_integrante_silenciado_nao_fala(camp):
+    import pytest
+
+    from campanario_nucleo.service import SemInterlocutor
+
     cid = _grupo(camp, "morgana")
     camp.participantes.mute(cid, "morgana", True)
     n = len(FakeOllama.requests)
-    events, emit = _collect()
-    fim = camp.send(cid, "oi", emit)
-    assert fim["falas"] == [] and "silenciad" in fim["motivo"]
+    with pytest.raises(SemInterlocutor) as e:
+        camp.send(cid, "oi", _collect()[1])
+    assert e.value.codigo == "todos_silenciados"
     assert len(FakeOllama.requests) == n                     # nenhuma chamada ao modelo
-    assert [m["role"] for m in camp.db.messages(cid)] == ["user"]
+    assert camp.db.messages(cid) == []
 
 
 def test_mencao_da_prioridade_sem_mudar_a_composicao(camp):
@@ -94,7 +105,7 @@ def test_contrato_da_api_e_rotas_de_integrantes(camp):
     cl = TestClient(create_app(camp))
     assert cl.get("/api/whoami").json()["api"] == API_VERSION
     assert cl.get("/api/estado").json()["api"] == API_VERSION
-    cid = cl.post("/api/conversas").json()["id"]
+    cid = cl.post("/api/conversas", json={"participantes": []}).json()["id"]
     ps = cl.post(f"/api/conversas/{cid}/participantes", json={"agente": "morgana"}).json()
     ps = cl.post(f"/api/conversas/{cid}/participantes", json={"agente": "todd"}).json()
     assert [p["agente"] for p in ps] == ["morgana", "todd"]
@@ -103,6 +114,9 @@ def test_contrato_da_api_e_rotas_de_integrantes(camp):
     assert [p["agente"] for p in cl.get(f"/api/conversas/{cid}").json()["participantes"]] == ["morgana", "todd"]
     ps = cl.delete(f"/api/conversas/{cid}/participantes/morgana").json()
     assert [p["agente"] for p in ps] == ["todd"]
+    r = cl.post(f"/api/conversas/{cid}/mensagens", json={"content": "oi", "para": ["todd"], "somente": True})
+    assert r.status_code == 409 and r.json()["codigo"] == "todos_silenciados"   # Todd segue silenciado: aviso do sistema
+    cl.patch(f"/api/conversas/{cid}/participantes/todd", json={"agente": "todd", "silenciado": False})
     r = cl.post(f"/api/conversas/{cid}/mensagens", json={"content": "oi", "para": ["todd"], "somente": True})
     assert r.status_code == 200                                  # campo aceito pelo contrato
 

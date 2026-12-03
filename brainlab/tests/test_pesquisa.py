@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT))
 from campanario_nucleo import web_acesso  # noqa: E402
 from campanario_nucleo.service import Campanario  # noqa: E402
 from campanario_nucleo.web_acesso import WebError, fetch, normalize_url  # noqa: E402
+from test_nucleo import nova_conversa  # noqa: E402  (sessao 14: conversa com agente)
 
 ARTIGO = """<html><head><title>Ponte Rio-Niteroi - Portal</title><meta name="author" content="Maria Souza">
 <meta property="article:published_time" content="2024-05-10"></head><body><nav>Menu Inicio Contato</nav>
@@ -214,7 +215,7 @@ def _run(c, conv_id, text):
 
 
 def test_internet_desligada_nao_oferece_ferramentas_e_ligada_pesquisa_le_guarda(camp, site):
-    conv = camp.db.create_conversation()
+    conv = nova_conversa(camp)
     out, _ = _run(camp, conv["id"], "Qual a extensao da ponte?")
     req = Researcher.requests[-1]
     assert "pesquisar_web" not in {t["function"]["name"] for t in req["tools"]}
@@ -246,7 +247,7 @@ def test_internet_desligada_nao_oferece_ferramentas_e_ligada_pesquisa_le_guarda(
 
 
 def test_conhecimento_reutilizado_offline_sem_duplicar(camp, site):
-    conv = camp.db.create_conversation()
+    conv = nova_conversa(camp)
     camp.db.set_web(conv["id"], True)
     _run(camp, conv["id"], "Pesquise a ponte")
     hits_before = len(Site.hits)
@@ -255,7 +256,7 @@ def test_conhecimento_reutilizado_offline_sem_duplicar(camp, site):
     kinds = sorted(d["kind"] for d in camp.store.documents())
     assert kinds == ["nota", "web", "web"]
     # outra conversa, internet desligada: a base continua consultavel
-    off = camp.db.create_conversation()
+    off = nova_conversa(camp)
     out, events = _run(camp, off["id"], "o que voce sabe sobre a ponte?")
     found = [d["output"] for k, d in events if k == "tool_end"][0]
     assert "13,29 km" in found and ("nota de conhecimento" in found or "pagina web salva" in found)

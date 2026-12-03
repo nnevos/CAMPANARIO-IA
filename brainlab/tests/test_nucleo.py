@@ -144,8 +144,22 @@ def _collect():
     return events, (lambda kind, data: events.append((kind, data)))
 
 
+AGENTE_TESTE = {"nome": "Teste", "resumo": "agente de teste"}
+
+
+def agente_teste(camp) -> str:
+    """Sessao 14: toda conversa precisa de um agente responsavel; os testes do laco usam um agente minimo."""
+    return (camp.personas.get("teste") or camp.personas.create(AGENTE_TESTE))["slug"]
+
+
+def nova_conversa(camp, **kw) -> dict:
+    conv = camp.db.create_conversation(**kw)
+    camp.participantes.add(conv["id"], agente_teste(camp))
+    return camp.db.conversation(conv["id"])
+
+
 def test_conversa_simples_streaming_persistencia_e_formato_nativo(camp):
-    conv = camp.db.create_conversation()
+    conv = nova_conversa(camp)
     events, emit = _collect()
     out = camp.send(conv["id"], "Oi, tudo bem?", emit)
     kinds = [k for k, _ in events]
@@ -167,7 +181,7 @@ def test_conversa_simples_streaming_persistencia_e_formato_nativo(camp):
 
 
 def test_ferramenta_de_codigo_roda_no_sandbox_e_raciocinio_volta_no_turno(camp):
-    conv = camp.db.create_conversation()
+    conv = nova_conversa(camp)
     events, emit = _collect()
     out = camp.send(conv["id"], "calcule 2 elevado a 10", emit)
     ends = [d for k, d in events if k == "tool_end"]
@@ -182,7 +196,7 @@ def test_ferramenta_de_codigo_roda_no_sandbox_e_raciocinio_volta_no_turno(camp):
 
 
 def test_rejeicao_de_formato_e_repetida_e_contada(camp):
-    conv = camp.db.create_conversation()
+    conv = nova_conversa(camp)
     events, emit = _collect()
     out = camp.send(conv["id"], "teste de formato", emit)
     assert out["meta"]["status"] == "ok" and out["meta"]["format_errors"] == 1
@@ -196,7 +210,7 @@ def test_documento_anexado_entra_inteiro_e_citacao_e_verificada(camp, tmp_path):
     outro.write_text("# Manual\n\nLigue o aparelho.", encoding="utf-8")
     r = camp.import_file(doc, doc.name)
     camp.import_file(outro, outro.name)
-    conv = camp.db.create_conversation()
+    conv = nova_conversa(camp)
     camp.db.attach(conv["id"], r["doc_id"])
     events, emit = _collect()
     out = camp.send(conv["id"], "cite o anexo", emit)
@@ -213,7 +227,7 @@ def test_documento_grande_fica_nas_ferramentas_de_busca(camp, tmp_path):
                    "\n\nO prazo de entrega e de 45 dias.", encoding="utf-8")
     r = camp.import_file(doc, doc.name)
     camp.update_settings({"num_ctx": 8192})
-    conv = camp.db.create_conversation()
+    conv = nova_conversa(camp)
     camp.db.attach(conv["id"], r["doc_id"])
     events, emit = _collect()
     out = camp.send(conv["id"], "busque o prazo de entrega", emit)
@@ -226,7 +240,7 @@ def test_documento_grande_fica_nas_ferramentas_de_busca(camp, tmp_path):
 
 def test_resumo_automatico_quando_o_historico_nao_cabe(camp):
     camp.update_settings({"num_ctx": 4096})
-    conv = camp.db.create_conversation()
+    conv = nova_conversa(camp)
     for i in range(6):
         camp.db.add_message(conv["id"], "user", f"Pergunta {i} sobre jardinagem. " + "detalhe " * 300)
         camp.db.add_message(conv["id"], "assistant", f"Resposta {i}. " + "explicacao " * 300)
@@ -239,7 +253,7 @@ def test_resumo_automatico_quando_o_historico_nao_cabe(camp):
 
 
 def test_arquivo_gerado_no_sandbox_e_memoria(camp):
-    conv = camp.db.create_conversation()
+    conv = nova_conversa(camp)
     events, emit = _collect()
     out = camp.send(conv["id"], "gere um arquivo csv", emit)
     expected = b"a,b\n1,2\n"            # bytes exatos em qualquer sistema (sem conversao para CRLF no Windows)
@@ -273,7 +287,7 @@ def test_api_web_sse_documentos_memoria_config(camp, tmp_path):
     assert "Campanário" in client.get("/").text
     st = client.get("/api/estado").json()
     assert st["server_ok"] and st["model_ok"] and "gpt-oss:20b" in st["models"]
-    cid = client.post("/api/conversas").json()["id"]
+    cid = client.post("/api/conversas", json={"participantes": [agente_teste(camp)]}).json()["id"]
     with client.stream("POST", f"/api/conversas/{cid}/mensagens", json={"content": "calcule algo"}) as r:
         body = "".join(r.iter_text())
     assert "event: tool_end" in body and "event: done" in body

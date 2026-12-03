@@ -13,19 +13,20 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import APIRouter, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 from .percepcao import media_kind
-from .service import ALLOWED_EXT, Campanario
+from .service import ALLOWED_EXT, Campanario, SemInterlocutor
 
 STATIC = Path(__file__).parent / "static"
 
 
 # Versao do contrato da API do nucleo. A interface e o lancador comparam com a deles: um servidor antigo ainda aberto
 # (que serve os arquivos novos do disco sem as rotas novas) e detectado em vez de responder "Not Found" (sessao 13).
-API_VERSION = 13
+API_VERSION = 14            # 14: sem conversa neutra (409 sem agente), /api/interlocutor, conversa nova com integrantes
 
 
 class MessageIn(BaseModel):
@@ -65,6 +66,7 @@ class PersonaIn(BaseModel):
     tracos: dict | None = None
     iniciativa: int | None = None
     voz: dict | None = None
+    habilitado: bool | None = None
 
 
 class ParticipanteIn(BaseModel):
@@ -92,6 +94,13 @@ class UrlIn(BaseModel):
 class PerfilIn(BaseModel):
     nome: str | None = None
     descricao: str | None = None
+    tratamento: str | None = None
+
+
+class NovaConversaIn(BaseModel):
+    participantes: list[str] | None = None     # None = todos os agentes habilitados (padrao de conversa nova)
+    reconhecimento: bool = False
+    anonima: bool = False
 
 
 class PerfilAtual(BaseModel):
@@ -109,6 +118,8 @@ def _sse(gen_target) -> StreamingResponse:
     def worker():
         try:
             gen_target(emit)
+        except SemInterlocutor as exc:         # composicao mudou durante o envio: aviso do sistema, nao resposta
+            q.put(("sistema", {"codigo": exc.codigo, "message": str(exc)}))
         except Exception as exc:  # noqa: BLE001
             q.put(("error", {"message": f"{type(exc).__name__}: {exc}"}))
         finally:
@@ -180,7 +191,8 @@ def create_router(camp: Campanario) -> APIRouter:
     # ------------------------------------------------------------ estado e configuracoes
     @r.get("/api/estado")
     def estado():
-        return {**camp.status(), "api": API_VERSION}
+        return {**camp.status(), "api": API_VERSION, "agentes": len(camp.personas.list()),
+                "agentes_disponiveis": len(camp.personas.disponiveis())}
 
     @r.get("/api/config")
     def get_config():
@@ -239,9 +251,24 @@ def create_router(camp: Campanario) -> APIRouter:
         u = _perfil(perfil)
         return {"ativas": camp.db.count_conversations(False, u), "arquivadas": camp.db.count_conversations(True, u)}
 
+    def _sem_interlocutor(situ: dict) -> JSONResponse:
+        """Mensagem OPERACIONAL do sistema (deterministica): nao ha agente para conversar. Nada e gerado."""
+        return JSONResponse(status_code=409, content={"detail": situ["mensagem"], "codigo": situ["codigo"],
+                                                      "sistema": True})
+
+    @r.get("/api/interlocutor")
+    def interlocutor(conversa: int | None = None):
+        if conversa is not None and not camp.db.conversation(conversa):
+            raise HTTPException(404, "conversa inexistente")
+        return camp.interlocutor(conversa)
+
     @r.post("/api/conversas")
-    def nova(anonima: bool = False):
-        return camp.db.create_conversation(anonima=anonima)
+    def nova(anonima: bool = False, body: NovaConversaIn | None = None):
+        b = body or NovaConversaIn(anonima=anonima)
+        c = camp.db.create_conversation(anonima=b.anonima or anonima,
+                                        modo="reconhecimento" if b.reconhecimento else "")
+        ps = camp.participantes.preencher_padrao(c["id"], b.participantes)
+        return {**camp.db.conversation(c["id"]), "participantes": ps}
 
     # ------------------------------------------------------------ perfis (sessao 12)
     @r.get("/api/usuarios")
@@ -265,7 +292,10 @@ def create_router(camp: Campanario) -> APIRouter:
     @r.put("/api/usuarios/{uid}")
     def editar_usuario(uid: int, body: PerfilIn):
         try:
-            return camp.usuarios.update(uid, body.nome, body.descricao)
+            u = camp.usuarios.update(uid, body.nome, body.descricao)
+            if body.tratamento is not None:
+                u = camp.usuarios.set_tratamento(uid, body.tratamento)
+            return u
         except KeyError:
             raise HTTPException(404, "perfil inexistente") from None
         except ValueError as exc:
@@ -344,6 +374,9 @@ def create_router(camp: Campanario) -> APIRouter:
             raise HTTPException(400, "mensagem vazia")
         if cid in camp.cancels:
             raise HTTPException(409, "esta conversa ainda esta respondendo")
+        situ = camp.interlocutor(cid)
+        if not situ["ok"]:
+            return _sem_interlocutor(situ)
         return _sse(lambda emit: camp.send(cid, body.content, emit, para=body.para, somente=body.somente))
 
     # ------------------------------------------------------------ conversa em grupo (sessao 12)
@@ -376,14 +409,18 @@ def create_router(camp: Campanario) -> APIRouter:
             raise HTTPException(404, "conversa inexistente")
         if cid in camp.cancels:
             raise HTTPException(409, "esta conversa ainda esta respondendo")
-        if not camp.participantes.list(cid):
-            raise HTTPException(400, "a conversa nao tem agentes")
+        situ = camp.interlocutor(cid)
+        if not situ["ok"]:
+            return _sem_interlocutor(situ)
         return _sse(lambda emit: camp.continuar(cid, emit))
 
     @r.post("/api/conversas/{cid}/refazer")
     def refazer(cid: int):
         if cid in camp.cancels:
             raise HTTPException(409, "esta conversa ainda esta respondendo")
+        situ = camp.interlocutor(cid)
+        if not situ["ok"]:
+            return _sem_interlocutor(situ)
         return _sse(lambda emit: camp.regenerate(cid, emit))
 
     @r.put("/api/conversas/{cid}/internet")

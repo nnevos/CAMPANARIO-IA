@@ -31,8 +31,33 @@ agentes ou processos separados. Por cima deles: integração, Auto Forge e perso
 - **Retomada:** a **próxima tarefa** fica sempre no topo do `DEVELOPMENT_PROGRESS.md`, sem precisar repetir o
   pedido original.
 
+## Sistema e agentes (desde a sessão 12)
+O **Campanário é o sistema; agentes são habitantes opcionais.** Tudo funciona sem agentes (modo neutro).
+- **Agentes:**
+  - têm identidade, valores, gostos, iniciativa, voz e memória individual (`persona`) e relacional (`relacao`);
+  - sabem que são artificiais e não inventam experiências físicas;
+  - todos usam o **mesmo modelo, laço e ferramentas**;
+  - a personalidade **nunca** muda fatos, cálculos, fontes, competências ou permissões;
+  - evoluem só por experiência real: reflexão (`reflexao.py`) que cita as mensagens de evidência. Nada roteirizado.
+- **Conversa coletiva:** participantes por conversa (`coletivo.py`).
+  - O Campanário **coordena** a vez (chamada curta ao mesmo modelo, JSON), mas **não é uma personalidade**.
+  - Quem fala é decidido pelo modelo, nunca por regex: mencionar um nome não equivale a chamar o agente.
+  - Proteções: limite de falas, ninguém duas vezes seguidas, nada de concordância vazia, ferramentas
+    reaproveitadas entre falas.
+- **Pessoas:**
+  - perfis (`usuarios.py`) e sessão anônima; o criador é um perfil marcado, **nunca** suposto como quem digita;
+  - cada mensagem tem autor e cada memória tem dono, autor e origem;
+  - escopos: `usuario`/`episodio` por perfil; `persona` por agente; `relacao` por agente e participante presente;
+    `fato`/`procedimento` globais;
+  - nada pessoal vaza entre perfis ou agentes. Memória importada ou antiga é "confirme antes de afirmar".
+- **Voz:**
+  - um motor de fala (`fala.py`), com GPU→CPU automático e dependências instaladas pelo START.bat
+    (`dependencias.py`), sem configuração manual;
+  - voz própria por agente, fila sem sobreposição, filtro de eco da própria voz.
+- Decisões: `ARCHITECTURE_REVIEW.md` §17.
+
 ## Antes de começar
-Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.md` (seções 13–15) e, conforme o trabalho, `ARCHITECTURE.md` (Brain Lab),
+Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.md` (seções 13–17) e, conforme o trabalho, `ARCHITECTURE.md` (Brain Lab),
 `VALIDATION_PROTOCOL.md`, `DEVELOPMENT_ROADMAP.md`, `TECHNOLOGY_MAP.md`. Atualize o PROGRESS ao final de cada sessão.
 
 ## Onde está o quê
@@ -50,6 +75,8 @@ Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.
   Sessão 11: `memoria.py` (memória com tipos, FTS5), `percepcao.py` (visão/áudio), `documentos_saida.py`
   (docx/pdf), `sandbox/arquivos.py` (gráficos e planilhas do sandbox), `personas.py` (personas opcionais);
   interface `js/voz.js` (conversa por voz contínua). Decisões: ARCHITECTURE_REVIEW §16.
+  Sessão 12: `fala.py` (motor de fala), `dependencias.py` (instalação automática), `usuarios.py` (perfis/autoria),
+  `coletivo.py` (participantes e coordenador), `reflexao.py` (evolução dos agentes); voz própria em `voice25.py`.
 - `brainlab/campanario_lab/` — Brain Lab (referência). `brainlab/viability/` — kit da sessão 8.
 - Testes: `cd brainlab && python -m pytest -q` (núcleo) e, na raiz, `python -m pytest -q tests` (produto; há falhas
   antigas registradas no PROGRESS: não aumente a lista). Não remova testes existentes.

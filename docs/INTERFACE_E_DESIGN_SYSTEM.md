@@ -185,3 +185,14 @@ Arquivos:
 - A central de utilidades embutida mantém o layout próprio, com tokens novos mas sem os componentes novos. A
   reescrita fica no roadmap.
 - Leitor de tela: há rótulos ARIA, foco visível e navegação por teclado, mas não houve auditoria com leitor real.
+
+## Sessão 12 — grupo, agentes e perfis
+- **Barra de participantes** (`#partBar`, `.part`): cada agente aparece com o estado (`data-state`: idle, pensando,
+  falando ou silenciado). Um clique abre o menu: falar só com ele, silenciar, deixá-lo só no texto, remover ou editar.
+  "Deixar conversarem" dispara `/continuar`. A direção da mensagem aparece em `#paraRow`.
+- **Autor da mensagem:** o nome do agente com `.agent-av`, na cor dele (`data-accent`). No modo neutro, Campanário.
+- **Perfil** (`.profile-chip` no topo do histórico): troca o perfil, entra em sessão anônima ou cria um perfil.
+- **Criador de agentes** (Ajustes › Agentes): rápido, detalhado (`.trait-row` com controles deslizantes) ou em
+  branco; voz, ritmo e "Ouvir amostra"; "Experimentar" abre uma conversa só com o agente.
+- **Pessoas e perfis** (Ajustes) e **Memória**, que mostra dono, sobre quem, autor e origem.
+- Só tokens do design system; nenhuma cor solta.

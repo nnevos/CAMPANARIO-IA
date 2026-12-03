@@ -9,8 +9,8 @@ Regra: **não se avança de fase sem cumprir o critério de saída medido com mo
 | **2. Execução** | operar de forma real e segura | sandbox de SO (Docker/WSL2 ou Job Objects), ferramentas WRITE (gerar arquivos, planilhas), fila de aprovação, registro auditável | testes de fuga do sandbox; tarefas "gere a planilha X" verificáveis; zero escrita sem aprovação | ◐ S11: gráficos, xlsx, docx e pdf gerados com segurança; falta aprovação, agendamento e sandbox de SO |
 | 3. Integração Cognição+Execução | tarefas completas | planos com várias etapas, artefatos verificáveis | suíte de tarefas ponta a ponta | ⏳ |
 | **4. Memória** | aprender com a experiência | armazenamento com proveniência, consolidação (ADD/UPDATE/INVALIDATE), `recall`, fila de revisão, biblioteca de estratégias | casos de memória: lembrar, atualizar, detectar contradição, não promover hipótese a fato | ◐ S11: tipos, correção com histórico, duplicatas, recuperação por relevância e episódica; falta medir com modelo real |
-| 5. Percepção e Comunicação | multimodal e voz | OCR/visão como ferramentas; STT/TTS (faster-whisper/Piper); Wyoming | latência de voz; observações com origem | ◐ S11: `ver_imagem`, `transcrever_audio`, voz contínua com barge-in; falta medir latência real, VAD neural, eventos sonoros, vídeo e sensores |
-| 6. Personas | Morgana/Todd e futuras | registro de persona, expressão sobre `Answer`, memória própria | as personas passam nos mesmos testes factuais que o modo neutro | ◐ S11: registro, persona por conversa, memória própria, acento; falta o teste factual com modelo real |
+| 5. Percepção e Comunicação | multimodal e voz | OCR/visão como ferramentas; STT/TTS (faster-whisper/Piper); Wyoming | latência de voz; observações com origem | ◐ S12: motor de fala único com GPU→CPU, WER medido, dependências automáticas, voz coletiva com filtro de eco. S11: `ver_imagem`, `transcrever_audio`, voz contínua com barge-in; falta medir latência real, VAD neural, eventos sonoros, vídeo e sensores |
+| 6. Agentes (antes: personas) | habitantes opcionais do Campanário | identidade profunda, modo orgânico, memória individual e relacional, evolução por reflexão com evidência, conversa coletiva coordenada, voz própria | os agentes passam nos mesmos testes factuais que o modo neutro; coordenação sem laços nem falas vazias no uso real | ◐ S12: tudo implementado e testado em simulação; falta medir coordenação e reflexão com modelo real |
 | 7. Remoto e dispositivos | celular, RPi, ESP32 | VPN, autenticação por dispositivo, MQTT | permissões por dispositivo; modo degradado | ⏳ |
 | 8. Auto Forge | autoevolução controlada | ferramentas de engenharia + worktree em container + comparação de avaliações + aprovação | só depois de 1–4 aprovadas; nenhuma mudança sem testes, avaliação e aprovação | ⏳ desenhado em ARCHITECTURE_REVIEW §16 |
 
@@ -47,6 +47,15 @@ Regra: **não se avança de fase sem cumprir o critério de saída medido com mo
 | Isolamento do sandbox no Windows | hoje não há limite de gravação de SO (mesmo risco residual do pandas); Job Objects ou container |
 | Validação com modelo real | memória, visão, whisper, TTS, personas: medir no uso normal (Windows + Ollama) |
 
+## Sessão 12 — pendências registradas
+| Item | Observação |
+|---|---|
+| Medir coordenação e reflexão com gpt-oss:20b | uso normal: grupo com 2–3 agentes; observar falas vazias, quem responde a menções, memórias formadas |
+| Etapa B: STT em streaming | Silero VAD no servidor (onnxruntime já vem com faster-whisper), parciais durante a fala, AudioWorklet |
+| Celular com perfis e grupo | o gateway antigo ainda atende o celular |
+| Cache de prefixo entre agentes | o bloco do agente já fica no fim; medir o ganho real no Ollama (`prompt_eval_count`) |
+| Vozes Piper extras | só 3 vozes pt-BR; com mais agentes que vozes, há repetição (o ritmo ajuda a diferenciar) |
+
 ## Riscos monitorados
 | Risco | Sinal | Resposta |
 |---|---|---|
@@ -54,4 +63,5 @@ Regra: **não se avança de fase sem cumprir o critério de saída medido com mo
 | Verificação bloqueia o raciocínio | casos respondíveis terminando em "unverified" | ajustar bloqueio → alerta, com base nos registros |
 | Recaída em heurísticas (o problema do legado) | qualquer `if` dependente do texto da pergunta | proibido no núcleo; revisar diffs |
 | Extração de PDF real ruim | `brainlab docs` sem as tabelas esperadas | Docling; OCR; Perception |
+| Agentes falando demais ou concordando vazio | rodadas sempre no limite; falas sem conteúdo novo | ajustar o prompt do coordenador (nunca regra por frase); baixar `coletivo_falas` |
 | Contexto estourando | prompt_eval perto do `num_ctx` (aviso no log) | subtarefas; resumo; janela maior |

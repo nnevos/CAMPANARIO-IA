@@ -626,6 +626,125 @@ Pré-requisito (ROADMAP): fases 1–4 validadas com modelo real.
   transcrição e TTS simuladas).
 - Modelo real, visão real, whisper real e TTS real **não** foram executados neste ambiente.
 
+## 17. Decisão (sessão 12): o Campanário é o sistema; agentes são habitantes
+
+**Problemas de partida:**
+- falhas de voz no Windows: PyAV/`metadata_errors`, `cublas64_12.dll`, dependências manuais, HTTP 500 lido como
+  JSON e trava do `instance.py`;
+- agentes presumiam que a pessoa era "Lucas Neves Palma";
+- personas rasas e um agente por conversa;
+- nenhuma conversa em grupo.
+
+### 17.1 Voz no Windows (Etapa A)
+- **`fala.py`:** uma única instância de faster-whisper e um decodificador próprio (wave → PyAV sem
+  `metadata_errors` → ffmpeg).
+- **CUDA:** `preparar_cuda` registra `nvidia/*/bin` com `add_dll_directory`. Se a GPU falhar ao carregar ou na
+  primeira transcrição, a fala cai para CPU int8 automaticamente.
+- **Modelo automático:** GPU usa large-v3-turbo float16; CPU usa small int8. Feixe 5 e prompt com os nomes dos
+  agentes da conversa.
+- **Dependências:** `dependencias.py` é chamado pelo START.bat: instala os extras `voz` e `gpu` e baixa vozes e
+  modelo, tentando primeiro o que já existe localmente.
+- **Erros e trava:** um handler global garante JSON em todo erro 500, e a interface lê respostas que não são JSON.
+  O `instance.py` trava antes de ler o arquivo, e a liberação nunca lança exceção.
+
+**Medições reais de STT (CPU deste ambiente):** 24 frases geradas por Piper, limpas e com ruído.
+| Configuração | WER limpo | WER ruído | RTF |
+|---|---|---|---|
+| small, feixe 1 (antes) | 9,2% | 15,7% | 0,27 |
+| small, feixe 5 + nomes | 5,6% | 10,8% | 0,37 |
+| medium, feixe 5 + nomes | 6,6% | 13,3% | 0,93 |
+| large-v3-turbo, feixe 5 + nomes | 4,9% | 4,5% | 0,89 |
+
+A fala sintética não equivale à fala humana. Ida e volta real Piper → `/api/voz/transcrever` correta (STT de
+2,4–4,5 s em CPU).
+
+### 17.2 Pessoas, autoria e escopos (Etapa C)
+**Causa da presunção:** toda memória `usuario` entrava em todo prompt, sem dono. Isso incluía as importadas do legado
+e as gravadas em conversas de teste.
+
+**Correção estrutural:**
+- **Perfis:** tabela `usuarios`, com um perfil atual escolhido na interface e sessão anônima. O criador é um perfil
+  marcado, não uma suposição sobre quem digita.
+- **Conversas e mensagens:** cada conversa tem `user_id` ou é anônima. Cada mensagem tem `author` (`usuario:N`,
+  `anonimo`, `agente:slug`, `campanario`).
+- **Escopos de memória (`memoria.Escopo`):**
+  - `usuario` e `episodio`: por perfil;
+  - `persona`: por agente;
+  - `relacao`: por agente e sobre um participante, só com ele presente;
+  - `fato` e `procedimento`: globais.
+- **Origem:** toda memória registra autor e conversa de origem. As importadas ou anteriores levam no prompt
+  "confirme antes de afirmar".
+- **Migração:** preserva tudo. O que existia passa ao perfil principal, marcado como `importado` ou `anterior`.
+
+### 17.3 Agentes profundos (Etapa D)
+- **Identidade:** valores, motivações, interesses, desgostos, jeito de falar, inspiração, traços (0–100),
+  iniciativa, símbolo, cor e voz.
+- **Modo orgânico (em branco):** o agente nasce sem identidade pronta e a forma pelas experiências.
+- **Regras fixas no bloco:**
+  - o agente sabe que é artificial e não inventa experiências físicas;
+  - não usa tiques de assistente genérico;
+  - nunca muda fatos, cálculos, fontes, ferramentas ou permissões.
+- **Evolução (`reflexao.py`):** depois de 4 falas, em segundo plano, o mesmo modelo relê o trecho como o agente.
+  - Só são gravadas memórias `persona`/`relacao` que citam ids de mensagens do trecho; as demais são descartadas.
+  - Autor `reflexao:slug`; tudo visível e removível na tela Memória.
+  - Sem conversa real não há evolução: nada é roteirizado.
+
+### 17.4 Conversa coletiva e coordenação (Etapa E)
+- **Participantes por conversa:** `conv_participantes` (entrar, sair, silenciar, trocar a qualquer momento). Com
+  um participante, `conversations.persona` continua valendo, por compatibilidade.
+- **Coordenação:** o Campanário coordena, mas não é personalidade. É uma chamada curta ao **mesmo modelo**, com
+  raciocínio baixo, que devolve `{proximo, funcao, motivo, discussao}`.
+  - Distinguir menção, pedido, convite e oportunidade é trabalho do modelo (princípio 3): nenhuma regex decide quem
+    fala, e mencionar um nome não equivale a chamar o agente.
+- **Cada fala é um turno normal do laço único,** com as mesmas ferramentas. Só mudam o bloco do agente (no fim do
+  prompt, para preservar o prefixo em cache) e o contexto do grupo:
+  - as falas dos outros aparecem como `[Nome]: …`;
+  - as próprias aparecem como `assistant`.
+- **Proteções:**
+  - limite de 3 falas por rodada (8 em discussão pedida);
+  - ninguém fala duas vezes seguidas, e uma escolha repetida encerra a rodada;
+  - JSON inválido no início da rodada dá a vez ao agente de maior iniciativa, para a pessoa não ficar sem resposta;
+  - no meio da rodada, JSON inválido devolve a palavra à pessoa.
+- **Economia:**
+  - sem chamada de coordenação com um só agente;
+  - `para` (direção pela interface) dispensa a primeira decisão;
+  - resultados de ferramentas de uma fala vão para as seguintes, sem repetir cálculo, busca ou leitura.
+- **Espontaneidade:** `/continuar` só faz alguém falar se houver o que dizer.
+
+### 17.5 Voz coletiva e interface (Etapas F e G)
+- **Voz:**
+  - cada agente usa a voz escolhida (um arquivo de `vozes/`, nunca um caminho arbitrário) ou uma automática,
+    estável e distinta entre os participantes da conversa; o ritmo é ajustável (`length_scale`);
+  - uma fila única toca as falas sem sobreposição, com indicador de quem fala;
+  - falar durante uma resposta só abaixa o volume. A interrupção acontece quando a transcrição não é eco da própria
+    voz (≥ 75% das palavras iguais ao que foi falado nos últimos 25 s). Esse é um filtro de áudio na interface, não
+    uma decisão do núcleo;
+  - palavra de ativação opcional; voz silenciável por agente.
+- **Interface:**
+  - barra de participantes com estado (pensando, falando, silenciado) e "Deixar conversarem";
+  - o autor da mensagem é o agente;
+  - criador rápido, detalhado ou em branco, com "Experimentar";
+  - Pessoas e perfis; seletor de perfil e sessão anônima;
+  - na Memória, dono, "sobre", autor e origem.
+
+**Alternativas não adotadas:**
+- frameworks multiagente (AutoGen, CrewAI) ou um processo por agente, que contrariam os princípios 2 e 5;
+- um "moderador" com personalidade;
+- decidir a vez por menção ao nome (regex);
+- modelos diferentes por agente (custo de VRAM e de troca);
+- Silero VAD no navegador (exigiria empacotar onnxruntime-web), adiado para a Etapa B.
+
+**Validação:**
+- **Determinística:** escopos, perfis, migração, autoria, participantes, voz própria.
+- **Simulada** (`FakeOllama` com decisões roteirizadas): rodada, limites, discussão, direção, espontaneidade, quebra
+  da coordenação, reaproveitamento de ferramentas, reflexão com evidência.
+- **Real neste ambiente:**
+  - faster-whisper (as medições acima);
+  - Piper com duas vozes distintas e ritmo;
+  - o filtro de eco sobre uma fala Piper → STT real;
+  - interface no Chromium.
+- **Não executado:** a qualidade das decisões do coordenador e das reflexões com gpt-oss:20b real (sem Ollama aqui).
+
 ## Fontes consultadas nesta sessão [P]
 
 Sessão 10: documentação do `ddgs` (github.com/deedy5/ddgs), do `trafilatura` (trafilatura.readthedocs.io) e da API JSON do SearXNG (docs.searxng.org).

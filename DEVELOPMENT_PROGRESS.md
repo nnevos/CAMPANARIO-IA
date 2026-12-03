@@ -4,6 +4,61 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
+## Sessão 12 (03/12/2026) — comunicação, agentes como habitantes, conversa coletiva, pessoas e memória
+
+Diretrizes permanentes: `CLAUDE.md` › "Sistema e agentes". Decisões e medições: `ARCHITECTURE_REVIEW.md` §17.
+
+**Testes no marco:**
+- núcleo: 212 passaram (eram 181);
+- produto: 1402 passaram, com as mesmas 25 falhas antigas e nenhuma nova.
+
+### Próxima tarefa (retomada)
+**Etapa B · STT em streaming e chamada mais natural.**
+- **Servidor:**
+  - Silero VAD no servidor (o onnxruntime já vem com o faster-whisper; nada novo para instalar);
+  - endpoint de fala em pedaços com transcrição parcial enquanto a pessoa fala;
+  - fim de turno pela VAD neural, em vez de só silêncio por energia.
+- **Interface:** trocar `ScriptProcessorNode` por AudioWorklet e mostrar o texto parcial no painel de voz.
+- **Validar no uso normal (Windows, gpt-oss:20b):**
+  - grupo com 2–3 agentes: quem responde a menções e pedidos, se há falas vazias, se a rodada para no ponto certo;
+  - reflexões formadas, visíveis em Memória › autor "reflexão de X";
+  - voz em grupo com alto-falante, verificando o filtro de eco;
+  - START.bat numa máquina limpa: instalação automática de voz e GPU.
+- **Depois:** aprovação de ações externas (a próxima tarefa da sessão 11, que segue pendente), celular com perfis
+  e grupo.
+
+### Etapas concluídas
+- **A · Voz no Windows** (8624efb):
+  - `fala.py` com instância única do faster-whisper e decodificador próprio (contorna PyAV `metadata_errors`);
+  - DLLs CUDA registradas, GPU→CPU int8 automático, modelo automático com feixe 5 e prompt com os nomes;
+  - `dependencias.py` chamado pelo START.bat (extras `voz` e `gpu`, vozes e modelo);
+  - JSON em todo erro 500 e leitura robusta na interface; `instance.py` com trava correta.
+  - **Real:** WER medido em CPU (tabela §17.1); large-v3-turbo + nomes 4,9% limpo e 4,5% com ruído.
+- **C · Pessoas e escopos** (2ee6721):
+  - perfis, sessão anônima, autoria das mensagens, dono, autor e origem das memórias; escopos por perfil e por
+    agente; migração preservando dados;
+  - causa da presunção de identidade corrigida (§17.2); 7 testes determinísticos.
+- **D/E · Agentes e conversa coletiva** (738fd51):
+  - identidade profunda, modo orgânico, memória relacional, reflexão com evidência;
+  - participantes, coordenador (mesmo modelo, JSON), limites, discussão, `/continuar`, ferramentas reaproveitadas;
+  - 14 testes, simulados e determinísticos.
+- **G · Interface** (bdcf6ec):
+  - barra de participantes com estados e direção ("falar só com X"); autor = agente;
+  - criador rápido, detalhado ou em branco, com Experimentar;
+  - Pessoas e perfis; seletor de perfil; Memória com dono, autor e origem;
+  - voz própria em `voice25` (`/vozes`, `model`, `rate`).
+  - Verificado no Chromium com modelo falso, sem erros de console.
+- **F · Voz coletiva** (24cb153): fila sem sobreposição, voz por agente distinta na conversa, indicador de quem
+  fala, abaixar o volume e só interromper com fala real, filtro de eco, palavra de ativação, voz silenciável.
+  - **Real:** Piper com duas vozes distintas e ritmo; Piper → faster-whisper → filtro de eco reconheceu a própria
+    voz e não marcou uma fala nova.
+
+### Limites honestos
+- Sem Ollama/GPU neste ambiente, o coordenador e a reflexão só foram testados com decisões roteirizadas
+  (simulados). A qualidade das decisões com o gpt-oss:20b real **não foi medida**.
+- WER medido com fala sintética. A fala humana, com sotaque e microfone real, pode ser pior.
+- Só 3 vozes Piper pt-BR estão disponíveis; com mais agentes que vozes, alguma voz se repete.
+
 ## Sessão 11 (03/12/2026) — desenvolvimento contínuo dos quatro cérebros: etapas 1–5 concluídas
 
 Diretrizes permanentes: `CLAUDE.md` › "Desenvolvimento contínuo". Decisões: `ARCHITECTURE_REVIEW.md` §16.

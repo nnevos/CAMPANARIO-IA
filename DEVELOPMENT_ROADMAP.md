@@ -56,6 +56,16 @@ Regra: **não se avança de fase sem cumprir o critério de saída medido com mo
 | Cache de prefixo entre agentes | o bloco do agente já fica no fim; medir o ganho real no Ollama (`prompt_eval_count`) |
 | Vozes Piper extras | só 3 vozes pt-BR; com mais agentes que vozes, há repetição (o ritmo ajuda a diferenciar) |
 
+## Sessão 15 — pendências registradas
+| Item | Observação |
+|---|---|
+| Validar notícias e clima com internet real | o proxy deste ambiente bloqueia Google News, DuckDuckGo e Open-Meteo; testes usam respostas gravadas |
+| Medir a dinâmica do grupo no gpt-oss:20b | coordenador com "já respondida": parar após fato, continuar em opinião; observar falas repetidas |
+| Rotinas: novas ações | lembrete de tarefa com prazo, resumo de documentos novos, verificação da Central do Sistema (só leitura) |
+| Agendador fora do app | hoje só roda com o Campanário aberto; serviço do sistema operacional exige decisão explícita |
+| Arquivos e Emergência nativos | ainda vêm da central de utilidades antiga (iframe); migrar para a interface oficial |
+| Celular | Tarefas e Rotinas ainda não aparecem no gateway antigo |
+
 ## Riscos monitorados
 | Risco | Sinal | Resposta |
 |---|---|---|

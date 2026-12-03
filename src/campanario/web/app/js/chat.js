@@ -632,15 +632,34 @@
     return el;
   }
 
+  // Agrupamento (sessão 15): respostas seguidas do mesmo agente não repetem avatar e nome.
+  function agrupar(box) {
+    let prev = null;
+    for (const el of box.children) {
+      const ag = el.dataset ? el.dataset.agent : undefined;
+      el.classList.toggle("msg-cont", !!ag && !!prev && prev.dataset.agent === ag);
+      prev = el.classList.contains("msg") ? el : null;
+    }
+  }
+  let agrupador = null;
+  function observarAgrupamento() {
+    const box = $("#messages");
+    if (!box || agrupador) return;
+    agrupador = new MutationObserver(() => agrupar(box));
+    agrupador.observe(box, { childList: true });
+  }
+  document.addEventListener("DOMContentLoaded", observarAgrupamento);
+
   // Toda resposta tem um agente responsável. Sem agente, só aparecem registros ANTIGOS do Campanário (anteriores à
   // sessão 14), mantidos como histórico e nunca reatribuídos a um agente.
   function aiShell(agent, accent, simbolo) {
     const el = document.createElement("div");
     el.className = "msg msg-ai" + (agent ? " msg-agent" : " msg-legacy");
     if (agent && accent) el.dataset.accent = accent;
+    if (agent) el.dataset.agent = agent;
     const av = agent ? `<span class="agent-av" aria-hidden="true">${esc((simbolo || agent).slice(0, simbolo ? 2 : 1).toUpperCase())}</span>` : sigil(26, "idle");
     el.innerHTML = `<div class="avatar">${av}</div><div class="body">
-      <div class="who"><span class="who-name">${esc(agent || "Campanário")}</span><span class="who-kind">${agent ? "agente" : "registro antigo"}</span></div>
+      <div class="who"><span class="who-name">${esc(agent || "Campanário")}</span>${agent ? "" : '<span class="who-kind">registro antigo</span>'}</div>
       <details class="activity" hidden><summary><span class="act-icon"></span><span class="act-label"></span>${icon("down", "ic--sm chev")}</summary><div class="act-log"></div></details>
       <div class="status-line" hidden><span class="spinner"></span><span class="st-text"></span></div>
       <div class="prose content"></div><div class="msg-extras"></div><div class="msg-foot"></div></div>`;

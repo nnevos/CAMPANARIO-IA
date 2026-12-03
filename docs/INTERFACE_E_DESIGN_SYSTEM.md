@@ -216,3 +216,21 @@ Arquivos:
 - **Reconhecimento:** botão `#reconBtn` no topo do histórico, item no menu do perfil e link nas boas-vindas. Folha com
   os agentes (todos os habilitados marcados) → conversa no modo `reconhecimento` aberta pelos próprios agentes.
 - **Ajustes:** Agentes › interruptor "habilitado" (`data-hab`); Pessoas e perfis › "como prefere ser chamado(a)".
+
+## Sessão 15 — ambiente reorganizado
+- **Trilho agrupado** (`.rail-group`): AMBIENTE (Conversas, Agentes, Conhecimento, Sobre você) · ATIVIDADES (Tarefas,
+  Rotinas, Navegação, Arquivos) · SISTEMA (Novidades, Configurações). Em telas baixas os rótulos somem; no celular o
+  trilho rola na horizontal. Rotina em execução acende um ponto real no item Rotinas (`data-busy`, vindo de
+  `/api/estado`.rotinas), nunca uma animação decorativa.
+- **Conversa nova** limpa: sem sugestões, sem telemetria ("CORE / LOCAL NODE") e sem botão de Reconhecimento; só
+  integrantes e o campo. Sem "Deixar conversarem": a continuação entre agentes é decidida pelo coordenador.
+- **Indicador de rotina** no chat: o evento SSE `rotina` (fases inicio/passo/fim) atualiza `#composerStatus`.
+- **Tarefas** (`js/atividades.js`): formulário rápido, filtro Abertas/Com agentes/Todas, grupos por prazo
+  (atrasadas, hoje, revisão, próximas, sem prazo), subtarefas recuadas (`.row--sub`), `.task-check`, folha de edição
+  com responsável e histórico; banner de migração das ferramentas antigas.
+- **Rotinas**: lista com interruptor, gatilhos legíveis, etiqueta "sem internet"/"internet autorizada", Executar/Parar,
+  editor em folha larga e histórico expansível com cada passo (`.hist-row`, `.hist-step`).
+- **Novidades**: lê `/api/produto/novidades` (CHANGELOG.json); acusa versão incoerente.
+- **Configurações**: Central do Sistema (valores reais ou "indisponível"), Atividade e auditoria, Emergência
+  (`.frame-inline`) e Avançado. Agentes virou página própria; Memória é subpágina do Conhecimento.
+

@@ -480,3 +480,7 @@ pre.diag{margin:0;padding:12px;border-radius:var(--r-2);background:var(--bg-1);b
 #taskForm{flex-wrap:wrap}
 #taskForm #taskTitle{flex:1 1 220px}
 @media (max-width:760px){ #taskForm > *{flex:1 1 40%} #taskForm #taskTitle{flex-basis:100%} }
+/* agrupamento de falas seguidas do mesmo agente (sessão 15) */
+.msg:has(+ .msg-cont){margin-bottom:10px}
+.msg-cont .avatar{visibility:hidden}
+.msg-cont .who{display:none}

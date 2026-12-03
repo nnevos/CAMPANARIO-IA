@@ -1,4 +1,40 @@
-# Campanário Brain Lab
+# Campanário
+
+Assistente de IA local e generalista: conversa, usa o conhecimento próprio do modelo, faz cálculos executando código
+num sandbox, lê e aplica os seus documentos (PDF, DOCX, XLSX, CSV, MD, TXT) e prepara entregas completas, com
+arquivos para baixar. Tudo roda no seu computador. Modelo inicial: **gpt-oss:20b** (Ollama); outros modelos podem ser
+escolhidos nas configurações.
+
+## Começar (Windows)
+
+1. **Atualizar:** rode **`UPDATE.bat`**. Com git ele faz o `git pull`; sem git, arraste o ZIP novo sobre ele.
+   O ambiente, os seus dados e as configurações são preservados.
+   - Primeira instalação: rode **`SETUP.bat`** antes.
+2. **Abrir:** rode **`START.bat`**. Ele inicia o Ollama, oferece baixar o `gpt-oss:20b` se ele faltar (cerca de
+   13 GB) e abre http://127.0.0.1:8770 no navegador.
+3. **Usar:**
+   - Escreva e envie com Enter.
+   - 📎 (ou arrastar arquivos para a janela) anexa documentos à conversa: os pequenos entram inteiros no contexto, os
+     grandes são consultados por busca.
+   - **📚 Documentos** é a biblioteca, disponível em todas as conversas.
+   - **🧠 Memória** guarda fatos que valem para todas as conversas.
+   - **⚙️ Configurações** muda o modelo, o esforço de raciocínio, a janela de contexto e as preferências pessoais.
+   - "Raciocínio e ferramentas" mostra o que o modelo pensou, o código que rodou e o que leu.
+   - As citações `d1:c4` são clicáveis e mostram o trecho do documento.
+
+Dados locais: `campanario_dados/` (conversas, documentos, memória, arquivos gerados e `configuracoes.json`). Para
+mudar a porta, ponha `CAMPANARIO_PORTA=8771` em `brainlab.env`. Se a biblioteca do Brain Lab antigo tiver
+documentos, a tela de Documentos oferece copiá-la, sem reprocessar os PDFs.
+
+Arquitetura e decisões: [`../ARCHITECTURE_REVIEW.md`](../ARCHITECTURE_REVIEW.md) (seção 13).
+Código: `campanario_nucleo/`. Testes: `.venv\Scripts\python.exe -m pytest -q` (só infraestrutura, com servidor de
+modelo falso; não medem inteligência).
+
+---
+
+# Brain Lab (versão anterior, mantida como referência)
+
+O sistema das sessões 1 a 8 (`campanario_lab/`) abre por **`BRAINLAB_ANTIGO.bat`**. O novo núcleo não depende dele.
 
 Ambiente para desenvolver e validar cada cérebro do Campanário de forma independente.
 Primeiro cérebro: **Cognition Brain** (compreensão, investigação, análise e verificação sobre documentos locais).
@@ -9,7 +45,7 @@ Decisões, auditoria e progresso: [`../DEVELOPMENT_PROGRESS.md`](../DEVELOPMENT_
 
 1. **`SETUP.bat`** (duplo clique): instala tudo o que é necessário. Docling, Ollama e modelos são opcionais e
    perguntados durante a instalação. Pode ser repetido sem problemas.
-2. **`START.bat`** (duplo clique): inicia o Ollama, se necessário, e abre o laboratório em http://127.0.0.1:8765.
+2. **`BRAINLAB_ANTIGO.bat`** (antigo START.bat): inicia o Ollama, se necessário, e abre o laboratório em http://127.0.0.1:8765.
    Se o laboratório já estiver aberto, só abre o navegador; se a porta estiver ocupada por outro programa, usa a
    próxima livre (nada é encerrado).
 3. **`UPDATE.bat`** (atualizar sem reinstalar): com git, faz `git pull`; sem git, arraste o ZIP novo sobre o

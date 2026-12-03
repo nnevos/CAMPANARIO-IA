@@ -1,0 +1,306 @@
+"""Interface web local do Campanario (FastAPI). Escuta so em 127.0.0.1.
+
+As respostas chegam por streaming (Server-Sent Events): raciocinio, texto, ferramentas e o resultado final.
+"""
+from __future__ import annotations
+
+import json
+import queue
+import threading
+import time
+import uuid
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
+from pydantic import BaseModel
+
+from .service import ALLOWED_EXT, Campanario
+
+STATIC = Path(__file__).parent / "static"
+
+
+class MessageIn(BaseModel):
+    content: str
+
+
+class TitleIn(BaseModel):
+    title: str
+
+
+class MemoryIn(BaseModel):
+    text: str
+
+
+class PullIn(BaseModel):
+    model: str
+
+
+def _sse(gen_target) -> StreamingResponse:
+    """Roda `gen_target(emit)` numa thread e transmite os eventos como SSE."""
+    q: queue.Queue = queue.Queue()
+    END = object()
+
+    def emit(kind: str, data: dict) -> None:
+        q.put((kind, data))
+
+    def worker():
+        try:
+            gen_target(emit)
+        except Exception as exc:  # noqa: BLE001
+            q.put(("error", {"message": f"{type(exc).__name__}: {exc}"}))
+        finally:
+            q.put(END)
+
+    threading.Thread(target=worker, daemon=True).start()
+
+    def stream():
+        while True:
+            try:
+                item = q.get(timeout=15)
+            except queue.Empty:
+                yield ": ping\n\n"            # mantem a conexao viva durante raciocinios longos
+                continue
+            if item is END:
+                break
+            kind, data = item
+            yield f"event: {kind}\ndata: {json.dumps(data, ensure_ascii=False, default=str)}\n\n"
+
+    return StreamingResponse(stream(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+def create_app(app_state: Campanario | None = None) -> FastAPI:
+    camp = app_state or Campanario()
+    @asynccontextmanager
+    async def lifespan(_app):
+        yield
+        camp.close()          # encerra os processos de sandbox
+
+    app = FastAPI(title="Campanario", lifespan=lifespan)
+    app.state.camp = camp
+    imports: dict[str, dict] = {}
+    pulls: dict[str, dict] = {}
+
+    # ------------------------------------------------------------ pagina
+    @app.get("/", response_class=HTMLResponse)
+    def index():
+        return (STATIC / "index.html").read_text(encoding="utf-8")
+
+    @app.get("/favicon.ico")
+    def favicon():
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">'
+               '\U0001F514</text></svg>')
+        return Response(svg, media_type="image/svg+xml")
+
+    @app.get("/static/{name}")
+    def static(name: str):
+        p = (STATIC / Path(name).name)
+        if not p.exists():
+            raise HTTPException(404)
+        return FileResponse(p, headers={"Cache-Control": "no-cache"})
+
+    @app.get("/api/whoami")
+    def whoami():
+        return {"app": "campanario-nucleo"}
+
+    # ------------------------------------------------------------ estado e configuracoes
+    @app.get("/api/estado")
+    def estado():
+        return camp.status()
+
+    @app.get("/api/config")
+    def get_config():
+        from dataclasses import asdict
+        return asdict(camp.settings)
+
+    @app.put("/api/config")
+    def put_config(values: dict):
+        from dataclasses import asdict
+        return asdict(camp.update_settings(values))
+
+    @app.post("/api/modelos/baixar")
+    def pull(body: PullIn):
+        """Baixa um modelo pelo Ollama (so quando o usuario pede, pela interface)."""
+        import httpx
+
+        job = uuid.uuid4().hex[:8]
+        pulls[job] = {"model": body.model, "status": "iniciando", "fraction": None, "done": False, "error": ""}
+
+        def work():
+            url = (camp.settings.url or "http://127.0.0.1:11434").rstrip("/")
+            try:
+                with httpx.stream("POST", f"{url}/api/pull", json={"model": body.model, "stream": True},
+                                  timeout=httpx.Timeout(None, connect=10)) as r:
+                    for line in r.iter_lines():
+                        if not line.strip():
+                            continue
+                        d = json.loads(line)
+                        if d.get("error"):
+                            raise RuntimeError(d["error"])
+                        frac = d["completed"] / d["total"] if d.get("total") and d.get("completed") else None
+                        pulls[job].update(status=d.get("status", ""), fraction=frac)
+                pulls[job].update(done=True, status="concluido", fraction=1.0)
+            except Exception as exc:  # noqa: BLE001
+                pulls[job].update(done=True, error=str(exc))
+
+        threading.Thread(target=work, daemon=True).start()
+        return {"job": job}
+
+    @app.get("/api/modelos/baixar/{job}")
+    def pull_status(job: str):
+        if job not in pulls:
+            raise HTTPException(404)
+        return pulls[job]
+
+    # ------------------------------------------------------------ conversas
+    @app.get("/api/conversas")
+    def conversas():
+        return camp.db.conversations()
+
+    @app.post("/api/conversas")
+    def nova():
+        return camp.db.create_conversation()
+
+    @app.get("/api/conversas/{cid}")
+    def conversa(cid: int):
+        c = camp.db.conversation(cid)
+        if not c:
+            raise HTTPException(404, "conversa inexistente")
+        docs = {d["id"]: d["name"] for d in camp.store.documents()}
+        return {**c, "messages": camp.db.messages(cid),
+                "attached": [{"id": i, "name": docs[i]} for i in camp.db.attached(cid) if i in docs],
+                "busy": cid in camp.cancels}
+
+    @app.patch("/api/conversas/{cid}")
+    def renomear(cid: int, body: TitleIn):
+        camp.db.rename(cid, body.title)
+        return camp.db.conversation(cid)
+
+    @app.delete("/api/conversas/{cid}")
+    def apagar(cid: int):
+        camp.stop(cid)
+        camp.db.delete_conversation(cid)
+        return {"ok": True}
+
+    @app.post("/api/conversas/{cid}/mensagens")
+    def enviar(cid: int, body: MessageIn):
+        if not camp.db.conversation(cid):
+            raise HTTPException(404, "conversa inexistente")
+        if not body.content.strip():
+            raise HTTPException(400, "mensagem vazia")
+        if cid in camp.cancels:
+            raise HTTPException(409, "esta conversa ainda esta respondendo")
+        return _sse(lambda emit: camp.send(cid, body.content, emit))
+
+    @app.post("/api/conversas/{cid}/refazer")
+    def refazer(cid: int):
+        if cid in camp.cancels:
+            raise HTTPException(409, "esta conversa ainda esta respondendo")
+        return _sse(lambda emit: camp.regenerate(cid, emit))
+
+    @app.post("/api/conversas/{cid}/parar")
+    def parar(cid: int):
+        return {"stopped": camp.stop(cid)}
+
+    @app.post("/api/conversas/{cid}/anexos/{doc_id}")
+    def anexar(cid: int, doc_id: int):
+        camp.db.attach(cid, doc_id)
+        return {"ok": True}
+
+    @app.delete("/api/conversas/{cid}/anexos/{doc_id}")
+    def desanexar(cid: int, doc_id: int):
+        camp.db.detach(cid, doc_id)
+        return {"ok": True}
+
+    @app.get("/api/arquivos/{cid}/{name}")
+    def arquivo(cid: int, name: str):
+        p = camp.files_root / str(int(cid)) / Path(name).name
+        if not p.exists():
+            raise HTTPException(404, "arquivo inexistente")
+        return FileResponse(p, filename=p.name)
+
+    # ------------------------------------------------------------ documentos
+    @app.get("/api/documentos")
+    def documentos():
+        return {"documents": camp.store.documents(), "imports": list(imports.values())[-20:]}
+
+    @app.post("/api/documentos")
+    async def enviar_documento(file: UploadFile = File(...), conversa: int | None = None):
+        name = Path(file.filename or "").name
+        if Path(name).suffix.lower() not in ALLOWED_EXT:
+            raise HTTPException(400, f"formato nao suportado: {name or '(sem nome)'}. Aceitos: "
+                                     f"{', '.join(sorted(ALLOWED_EXT))}")
+        job = uuid.uuid4().hex[:8]
+        dest = camp.root / "uploads" / job / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        size = 0
+        with dest.open("wb") as fh:
+            while chunk := await file.read(1 << 20):
+                fh.write(chunk)
+                size += len(chunk)
+        if size == 0:
+            raise HTTPException(400, f"arquivo vazio: {name}")
+        info = {"job": job, "name": name, "stage": "na fila", "fraction": None, "status": "processing",
+                "error": "", "doc_id": None, "started": time.time(), "conversa": conversa}
+        imports[job] = info
+
+        def work():
+            def progress(stage, fraction, detail=""):
+                info.update(stage=stage, fraction=fraction, detail=detail)
+            try:
+                res = camp.import_file(dest, name, progress)
+                info.update(status="ready", stage="disponivel", fraction=1.0, doc_id=res.get("doc_id"),
+                            already=res.get("status") == "ja_indexado")
+                if conversa and res.get("doc_id"):
+                    camp.db.attach(conversa, res["doc_id"])
+            except Exception as exc:  # noqa: BLE001
+                info.update(status="error", stage="falhou", error=f"{type(exc).__name__}: {exc}")
+
+        threading.Thread(target=work, daemon=True).start()
+        return info
+
+    @app.get("/api/documentos/importacoes/{job}")
+    def importacao(job: str):
+        if job not in imports:
+            raise HTTPException(404)
+        return imports[job]
+
+    @app.delete("/api/documentos/{doc_id}")
+    def apagar_documento(doc_id: int):
+        return {"ok": camp.delete_document(doc_id)}
+
+    @app.get("/api/trechos/{chunk_id}")
+    def trecho(chunk_id: str):
+        h = camp.store.chunk(chunk_id)
+        if not h:
+            raise HTTPException(404, "trecho inexistente")
+        return {"id": h.chunk_id, "doc": h.doc, "page": h.page, "section": h.section, "text": h.text}
+
+    @app.post("/api/documentos/importar-brainlab")
+    async def importar_brainlab():
+        try:
+            n = await run_in_threadpool(camp.import_brainlab_library)
+        except (FileNotFoundError, ValueError) as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"documents": n}
+
+    # ------------------------------------------------------------ memoria
+    @app.get("/api/memorias")
+    def memorias():
+        return camp.db.memories()
+
+    @app.post("/api/memorias")
+    def nova_memoria(body: MemoryIn):
+        if not body.text.strip():
+            raise HTTPException(400, "texto vazio")
+        return {"id": camp.db.add_memory(body.text)}
+
+    @app.delete("/api/memorias/{mid}")
+    def apagar_memoria(mid: int):
+        camp.db.delete_memory(mid)
+        return {"ok": True}
+
+    return app

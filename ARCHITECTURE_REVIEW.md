@@ -443,6 +443,61 @@ flowchart TB
 
 ---
 
+## 13. Decisão tomada (sessão 9): núcleo mínimo implementado
+
+**Decisão:** adotar a arquitetura revisada (seção 7) e construir o produto sobre ela, com o **gpt-oss:20b** como
+modelo inicial. O Brain Lab deixa de ser o caminho principal e fica como referência (`brainlab/campanario_lab`,
+aberto por `BRAINLAB_ANTIGO.bat`).
+
+**Evidência usada** (piloto real da sessão 8b, gpt-oss:20b, 1 repetição, pontuação automática, sem avaliação cega):
+- `bare` 13/14 nos casos gerais, mas 1/14 com documentos, porque inventa sem acesso a eles;
+- `contexto` (documentos no prompt) 13/14 em 7 s;
+- `nucleo` 18/21 nas execuções válidas, em 5 s;
+- `brainlab` inválido para o gpt-oss: o CodeAgent é incompatível com o harmony.
+
+É pouca evidência para um veredito científico, e a sessão não pretende ser um. Mas ela basta para a decisão de
+engenharia, porque aponta na mesma direção do diagnóstico das sessões anteriores:
+- o arcabouço atrapalhava;
+- o laço nativo funciona;
+- documentos que cabem na janela devem entrar inteiros.
+
+O usuário pediu explicitamente para parar de produzir experimentos e avançar.
+
+**O que foi construído** (`brainlab/campanario_nucleo/`):
+
+| Peça | Decisão |
+|---|---|
+| Laço (`agent.py`) | Um só, cerca de 150 linhas: modelo → ferramentas → modelo → resposta em texto natural. Limite de etapas, nova tentativa contada para formato rejeitado e cancelamento. Sem plano, monitor, portão, ledger ou crítico. |
+| Formato do gpt-oss | Ferramentas nativas pelo `/api/chat` do Ollama, que renderiza o harmony. Nenhuma ferramenta se chama `python` ou `browser` (nomes das embutidas do harmony, que recebem código cru): o código roda em `executar_codigo`. `think` = `low/medium/high`. O raciocínio das etapas com ferramenta volta ao modelo no turno; o de turnos anteriores é descartado, como o harmony recomenda. Erro "error parsing tool call" leva a até 2 novas tentativas, contadas. |
+| Outros modelos | Qualquer modelo do Ollama com ferramentas, ou servidor compatível com OpenAI (llama.cpp `--jinja`, LM Studio, vLLM), com streaming e chamadas de ferramenta fragmentadas. Troca pela interface. |
+| Conhecimento próprio | O prompt manda usar o próprio conhecimento livremente. O "conhecimento próprio não é fonte" (C1) foi removido. |
+| Documentos | Documento **anexado** à conversa que cabe em cerca de 40% da janela entra inteiro, com ids `[dN:cM]` (é o braço `contexto`). Os maiores e a biblioteca ficam acessíveis por `buscar_documentos`, `ler_documento` (página, trecho ou leitura sequencial), `abrir_tabela` (DataFrame no sandbox) e `listar_documentos`. As ferramentas de documento só são oferecidas se houver documentos. |
+| Factualidade | Proveniência **posterior e não bloqueante**: citações conferidas contra o que o modelo realmente viu; as não encontradas viram aviso na interface. Clicar numa citação mostra o trecho. Sem tipos epistêmicos e sem recusa. |
+| Execução | Sandbox reaproveitado: processo-filho, interpretador AST restrito, sem rede e sem arquivos, timeout real. As variáveis persistem por conversa. `salvar_arquivo` grava só na pasta da conversa, com nome sanitizado. |
+| Contexto | O histórico leva só os pedidos e as respostas finais (resultados de ferramentas de turnos anteriores ficam salvos só para exibição). Acima de cerca de 55% da janela útil, as mensagens antigas viram um resumo feito pelo modelo, guardado e reaproveitado. Dentro do turno, resultados antigos de ferramenta são encurtados acima de 80%. Janela padrão: 32k. |
+| Continuidade | Conversas em SQLite, renomeáveis, apagáveis e buscáveis. Memória persistente (ferramenta `lembrar` e painel). Preferências do usuário nas configurações (não é persona). |
+| Interface | FastAPI + SSE e uma página própria sem CDN (funciona offline). Streaming do raciocínio, do texto e das ferramentas, parar, refazer, anexar (também por arrastar), Markdown com tabelas e código, painel de documentos, de memória e de configurações, download de modelo e cópia da biblioteca do Brain Lab. |
+| Reaproveitado (copiado, sem dependência do Brain Lab) | `conhecimento/ingest.py` e `store.py` (Docling/pdfplumber, FTS5 e embeddings opcionais), `sandbox/child.py` e `numbers.py`. O executor foi reescrito sem a classe do smolagents; o smolagents segue só como interpretador AST no filho. |
+
+**Princípios revistos** (os 4 e 8 estavam em revisão):
+- **4 →** a factualidade vem por proveniência e anotação posterior, não por portão. O modelo deve consultar antes de
+  dizer que não sabe e citar o que leu; o sistema confere as citações sem bloquear.
+- **8 →** o plano, a quantidade de consulta e o tamanho da resposta são decisões do modelo. O sistema não impõe
+  `plan_task` nem status `partial`; quando o limite de etapas corta uma resposta, a interface avisa.
+
+**Testes desta sessão:**
+- Determinísticos/simulados: `tests/test_nucleo.py`, 14 testes com servidor falso, cobrindo streaming, formato
+  nativo, sandbox real, documentos, resumo, API web, backend OpenAI e cancelamento.
+- Interface: verificada num navegador real (Chromium) contra o servidor falso.
+- Com modelo real: **nenhum**. O ambiente de desenvolvimento não roda o gpt-oss.
+- **A validação agora é o uso normal** pelo usuário.
+
+**Riscos conhecidos:**
+- (a) O gpt-oss ainda pode tentar a ferramenta embutida `python`. A nova tentativa cobre isso, e a interface mostra
+  quantas houve.
+- (b) O resumo automático é feito pelo próprio modelo, o que custa uma chamada a mais quando a conversa fica longa.
+- (c) Documentos grandes dependem da busca. Sem modelo de embedding instalado, a busca é só por palavras.
+
 ## Fontes consultadas nesta sessão [P]
 
 - Modelos para 16 GB e agentes:

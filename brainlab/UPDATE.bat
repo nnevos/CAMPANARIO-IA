@@ -13,8 +13,8 @@ cd /d "%HERE%"
 title Campanario Brain Lab - Atualizacao
 echo ============================================================
 echo  Atualizacao do Campanario Brain Lab
-echo  Preserva: .venv (ambiente), lab_data (documentos, registros,
-echo  avaliacoes) e brainlab.env (configuracoes locais).
+echo  Preserva: .venv (ambiente), campanario_dados (conversas, documentos,
+echo  memoria), lab_data (Brain Lab) e brainlab.env (configuracoes locais).
 echo ============================================================
 set "ROOT=%HERE%.."
 
@@ -44,7 +44,7 @@ if exist "%TMPX%\brainlab\pyproject.toml" set "SRC=%TMPX%"
 if not defined SRC for /d %%D in ("%TMPX%\*") do if exist "%%D\brainlab\pyproject.toml" set "SRC=%%D"
 if not defined SRC (echo O ZIP nao contem a pasta brainlab. & rmdir /s /q "%TMPX%" & pause & exit /b 1)
 echo Copiando arquivos novos (sem apagar .venv, lab_data e configuracoes)...
-robocopy "%SRC%\brainlab" "%HERE%." /E /XD .venv lab_data __pycache__ .pytest_cache /XF brainlab.env /NFL /NDL /NJH /NJS /NP
+robocopy "%SRC%\brainlab" "%HERE%." /E /XD .venv lab_data campanario_dados __pycache__ .pytest_cache /XF brainlab.env /NFL /NDL /NJH /NJS /NP
 if errorlevel 8 (echo ERRO na copia & pause & exit /b 1)
 robocopy "%SRC%" "%ROOT%" *.md /NFL /NDL /NJH /NJS /NP >nul
 rmdir /s /q "%TMPX%"

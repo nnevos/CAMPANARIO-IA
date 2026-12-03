@@ -1,6 +1,9 @@
 # ARCHITECTURE — Campanário
 
-> **Sessão 8:** esta é a arquitetura **atual** do Brain Lab, sob reavaliação. A proposta revisada, as causas
+> **Sessão 9:** este documento descreve o **Brain Lab** (referência). O sistema em uso é o núcleo mínimo descrito em
+> `ARCHITECTURE_REVIEW.md`, seção 13 (`brainlab/campanario_nucleo/`).
+>
+> **Sessão 8:** esta era a arquitetura do Brain Lab, sob reavaliação. A proposta revisada, as causas
 > fundamentais e o experimento que decide entre as duas estão em `ARCHITECTURE_REVIEW.md`.
 
 > Status: **arquitetura proposta, ainda não validada com modelos reais.** O que já existe em código está marcado

@@ -1,0 +1,465 @@
+"""Base de conhecimento local (SQLite + FTS5) com tabelas estruturadas e embeddings opcionais.
+
+- Trechos (chunks) com id estavel `d{doc}:c{n}`, pagina e secao -> citacao verificavel.
+- Tabelas com id `t{n}` salvas em CSV -> o agente carrega como DataFrame.
+- Busca: BM25 (FTS5, sem acentos, prefixos p/ flexao) + embeddings (Ollama) fundidos por RRF.
+  A busca e um recurso de RECUPERACAO; quem decide o que procurar, reformular e concluir e o agente.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import sqlite3
+import threading
+import time
+import unicodedata
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+import pandas as pd
+
+from .ingest import ImportCancelled, ParsedDocument, parse_file, promote_header
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS documents(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, path TEXT, sha256 TEXT UNIQUE,
+  engine TEXT, pages INTEGER);
+CREATE TABLE IF NOT EXISTS chunks(id TEXT PRIMARY KEY, doc_id INTEGER, seq INTEGER, page INTEGER,
+  section TEXT, kind TEXT, table_id TEXT, text TEXT);
+CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(text, section, chunk_id UNINDEXED,
+  tokenize="unicode61 remove_diacritics 2");
+CREATE TABLE IF NOT EXISTS tables_(id TEXT PRIMARY KEY, doc_id INTEGER, page INTEGER, section TEXT,
+  title TEXT, csv_path TEXT, n_rows INTEGER, columns TEXT, chunk_id TEXT);
+CREATE TABLE IF NOT EXISTS embeddings(chunk_id TEXT PRIMARY KEY, model TEXT, vec TEXT);
+CREATE TABLE IF NOT EXISTS imports(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, path TEXT, status TEXT,
+  stage TEXT, progress REAL, detail TEXT, started REAL, finished REAL, error TEXT, doc_id INTEGER, result TEXT,
+  job TEXT);
+"""
+IMPORT_ACTIVE = ("queued", "processing")
+
+# Palavras funcionais: so para nao poluir o BM25. Nao e classificacao de intencao.
+_STOP = set("""a o e as os um uma uns umas de do da dos das em no na nos nas por para pra com sem que
+qual quais quem como onde quando quanto quantos quantas se ao aos ou mais menos muito pouco sobre
+entre ate isso isto esse essa este esta the of and to in is what which how""".split())
+
+CHUNK_CHARS = 1200
+
+
+def fold(s: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", s.lower()) if not unicodedata.combining(c))
+
+
+def _terms(q: str) -> list[str]:
+    toks = re.findall(r"[0-9a-z]+", fold(q))
+    return [t for t in toks if t not in _STOP and (len(t) > 1 or t.isdigit())]
+
+
+@dataclass
+class Hit:
+    chunk_id: str
+    doc: str
+    page: int | None
+    section: str | None
+    kind: str
+    table_id: str | None
+    text: str
+    score: float
+
+
+class KnowledgeStore:
+    def __init__(self, db_path: Path, embedder: Callable[[list[str]], list[list[float]]] | None = None,
+                 embed_model: str = ""):
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.tables_dir = self.db_path.parent / "tables"
+        self.tables_dir.mkdir(exist_ok=True)
+        self._local = threading.local()   # uma conexao por thread: leituras e escritas concorrentes seguras
+        self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.executescript(_SCHEMA)
+        cols = {r[1] for r in self.db.execute("PRAGMA table_info(documents)")}
+        for col in ("warnings", "stats"):          # migracao de bases criadas antes da sessao 4
+            if col not in cols:
+                self.db.execute(f"ALTER TABLE documents ADD COLUMN {col} TEXT")
+        self.db.commit()
+        self.embedder, self.embed_model = embedder, embed_model
+
+    @property
+    def db(self) -> sqlite3.Connection:
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = sqlite3.connect(str(self.db_path), timeout=30)
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA busy_timeout=30000")
+            self._local.conn = conn
+        return conn
+
+    # ------------------------------------------------------------------ registro de importacoes
+    def create_import(self, name: str, path: str) -> int:
+        cur = self.db.execute("INSERT INTO imports(name,path,status,stage,progress,started) VALUES(?,?,?,?,?,?)",
+                              (name, path, "queued", "na fila", 0.0, time.time()))
+        self.db.commit()
+        return cur.lastrowid
+
+    def update_import(self, import_id: int, **fields) -> None:
+        if "result" in fields and not isinstance(fields["result"], str):
+            fields["result"] = json.dumps(fields["result"], ensure_ascii=False, default=str)
+        keys = ", ".join(f"{k}=?" for k in fields)
+        self.db.execute(f"UPDATE imports SET {keys} WHERE id=?", (*fields.values(), import_id))
+        self.db.commit()
+
+    def imports(self, limit: int = 30) -> list[dict]:
+        rows = self.db.execute("SELECT * FROM imports ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["result"] = json.loads(d["result"]) if d.get("result") else None
+            d["elapsed"] = round((d["finished"] or time.time()) - (d["started"] or time.time()), 1)
+            out.append(d)
+        return out
+
+    def active_imports(self) -> list[dict]:
+        return [i for i in self.imports(100) if i["status"] in IMPORT_ACTIVE]
+
+    def mark_interrupted_imports(self) -> int:
+        n = self.db.execute("UPDATE imports SET status='interrupted', stage='interrompida', finished=?, "
+                            "error='o servidor foi encerrado durante a importacao; importe novamente' "
+                            "WHERE status IN ('queued','processing')", (time.time(),)).rowcount
+        self.db.commit()
+        return n
+
+    # ------------------------------------------------------------------ ingestao
+    def add_file(self, path: str | Path, prefer_docling: bool = True, progress=None, cancel=None) -> dict:
+        """progress(etapa, fracao, detalhe) e cancel (threading.Event) sao opcionais."""
+        path = Path(path)
+        sha = hashlib.sha256(path.read_bytes()).hexdigest()
+        row = self.db.execute("SELECT id FROM documents WHERE sha256=?", (sha,)).fetchone()
+        if row:
+            return {"doc_id": row["id"], "status": "ja_indexado"}
+        parsed = parse_file(path, prefer_docling=prefer_docling, progress=progress, cancel=cancel)
+        if cancel is not None and cancel.is_set():
+            raise ImportCancelled()
+        return self.add_parsed(parsed, sha, progress=progress, cancel=cancel)
+
+    def add_parsed(self, parsed: ParsedDocument, sha: str | None = None, progress=None, cancel=None) -> dict:
+        """Grava o documento numa unica transacao: ou fica disponivel completo, ou nao fica."""
+        sha = sha or hashlib.sha256(json.dumps([b.text for b in parsed.blocks]).encode()).hexdigest()
+        pages = parsed.stats.get("pages") or max([b.page or 0 for b in parsed.blocks] or [0]) or None
+        if progress:
+            progress("indexando", None, f"{len(parsed.blocks)} blocos")
+        written: list[Path] = []
+        try:
+            result, new_chunks = self._insert(parsed, sha, pages, written)
+            self.db.commit()
+        except BaseException:
+            self.db.rollback()
+            for f in written:
+                f.unlink(missing_ok=True)
+            raise
+        if self.embedder and new_chunks:
+            if progress:
+                progress("embeddings", None, f"{result['chunks']} trechos")
+            try:
+                self._embed(new_chunks, progress, cancel)
+            except Exception as exc:  # o documento ja esta disponivel pela busca lexical
+                result["warnings"] = list(result.get("warnings") or []) + [
+                    f"embeddings nao gerados ({type(exc).__name__}: {exc}); busca so lexical para este documento"]
+        return result
+
+    def _insert(self, parsed: ParsedDocument, sha: str, pages, written: list[Path]) -> tuple[dict, list]:
+        cur = self.db.execute("INSERT INTO documents(name,path,sha256,engine,pages,warnings,stats) "
+                              "VALUES(?,?,?,?,?,?,?)",
+                              (parsed.name, parsed.path, sha, parsed.engine, pages,
+                               json.dumps(parsed.warnings, ensure_ascii=False), json.dumps(parsed.stats)))
+        doc_id = cur.lastrowid
+        seq = n_tables = 0
+        new_chunks: list[tuple[str, str]] = []
+        for b in parsed.blocks:
+            table_id = None
+            if b.kind == "table" and b.table is not None:
+                n = self.db.execute("SELECT COALESCE(MAX(CAST(SUBSTR(id,2) AS INTEGER)),0) FROM tables_"
+                                    ).fetchone()[0] + 1
+                table_id = f"t{n}"
+                csv_path = self.tables_dir / f"{table_id}.csv"
+                b.table.to_csv(csv_path, index=False)
+                written.append(csv_path)
+                pieces = [((f"Tabela {table_id}: {b.title}\n" if b.title else f"Tabela {table_id}\n")
+                           + b.text)]
+                n_tables += 1
+            else:
+                pieces = _split_text(b.text)
+            for piece in pieces:
+                seq += 1
+                cid = f"d{doc_id}:c{seq}"
+                self.db.execute("INSERT INTO chunks VALUES(?,?,?,?,?,?,?,?)",
+                                (cid, doc_id, seq, b.page, b.section, b.kind, table_id, piece))
+                self.db.execute("INSERT INTO chunks_fts(text,section,chunk_id) VALUES(?,?,?)",
+                                (piece, b.section or "", cid))
+                new_chunks.append((cid, piece))
+                if table_id:
+                    self.db.execute("INSERT INTO tables_ VALUES(?,?,?,?,?,?,?,?,?)",
+                                    (table_id, doc_id, b.page, b.section, b.title,
+                                     str(csv_path), len(b.table), json.dumps(list(map(str, b.table.columns))),
+                                     cid))
+        return {"doc_id": doc_id, "status": "indexado", "engine": parsed.engine, "chunks": seq,
+                "tables": n_tables, "pages": pages, "warnings": parsed.warnings, "stats": parsed.stats}, new_chunks
+
+    def _embed(self, chunks: list[tuple[str, str]], progress=None, cancel=None) -> None:
+        for i in range(0, len(chunks), 32):
+            if cancel is not None and cancel.is_set():
+                break   # documento ja disponivel pela busca lexical; embeddings parciais sao aceitaveis
+            if progress:
+                progress("embeddings", i / len(chunks), f"{i}/{len(chunks)} trechos")
+            batch = chunks[i:i + 32]
+            vecs = self.embedder([t for _, t in batch])
+            self.db.executemany("INSERT OR REPLACE INTO embeddings VALUES(?,?,?)",
+                                [(cid, self.embed_model, json.dumps(v)) for (cid, _), v in zip(batch, vecs)])
+            self.db.commit()     # por lote: interrupcao preserva o que ja foi calculado
+        if progress and chunks:
+            progress("embeddings", 1.0, f"{len(chunks)} trechos")
+
+    def delete_document(self, doc_id: int) -> bool:
+        ids = [r[0] for r in self.db.execute("SELECT id FROM chunks WHERE doc_id=?", (doc_id,))]
+        for t in self.db.execute("SELECT csv_path FROM tables_ WHERE doc_id=?", (doc_id,)).fetchall():
+            Path(t[0]).unlink(missing_ok=True)
+        self.db.executemany("DELETE FROM chunks_fts WHERE chunk_id=?", [(i,) for i in ids])
+        self.db.executemany("DELETE FROM embeddings WHERE chunk_id=?", [(i,) for i in ids])
+        for tbl in ("chunks", "tables_"):
+            self.db.execute(f"DELETE FROM {tbl} WHERE doc_id=?", (doc_id,))
+        n = self.db.execute("DELETE FROM documents WHERE id=?", (doc_id,)).rowcount
+        self.db.commit()
+        return n > 0
+
+    def contains(self, term: str) -> list[str]:
+        """Ids de trechos/tabelas cujo texto contem o termo (sem acento/caixa). Uso: diagnostico de extracao."""
+        t = fold(term)
+        hits = [r["id"] for r in self.db.execute("SELECT id, text FROM chunks") if t in fold(r["text"])]
+        for r in self.db.execute("SELECT id, csv_path FROM tables_"):
+            try:
+                if t in fold(Path(r["csv_path"]).read_text(encoding="utf-8")):
+                    hits.append(r["id"])
+            except OSError:
+                pass
+        return hits
+
+    # ------------------------------------------------------------------ consulta
+    def documents(self) -> list[dict]:
+        rows = self.db.execute("""SELECT d.id,d.name,d.engine,d.pages,
+            (SELECT COUNT(*) FROM chunks c WHERE c.doc_id=d.id) n_chunks,
+            (SELECT COUNT(*) FROM tables_ t WHERE t.doc_id=d.id) n_tables, d.warnings, d.stats
+            FROM documents d""").fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["warnings"] = json.loads(d["warnings"]) if d.get("warnings") else []
+            d["stats"] = json.loads(d["stats"]) if d.get("stats") else {}
+            d["status"] = "disponivel"
+            out.append(d)
+        return out
+
+    def tables(self, doc_id: int | None = None) -> list[dict]:
+        q = "SELECT t.*, d.name doc FROM tables_ t JOIN documents d ON d.id=t.doc_id"
+        rows = self.db.execute(q + (" WHERE t.doc_id=?" if doc_id else ""),
+                               ((doc_id,) if doc_id else ())).fetchall()
+        out = []
+        for r in rows:
+            d = {**dict(r), "columns": json.loads(r["columns"])}
+            if d["columns"] and all(str(c).isdigit() for c in d["columns"]):   # base antiga: cabecalho perdido
+                try:
+                    df = self.load_table(d["id"])
+                    d["columns"], d["n_rows"] = list(df.columns), len(df)
+                except (KeyError, OSError, ValueError):
+                    pass
+            out.append(d)
+        return out
+
+    def load_table(self, table_id: str) -> pd.DataFrame:
+        row = self.db.execute("SELECT csv_path FROM tables_ WHERE id=?", (table_id,)).fetchone()
+        if not row:
+            raise KeyError(f"tabela inexistente: {table_id}")
+        return promote_header(pd.read_csv(row["csv_path"], dtype=str, keep_default_na=False))
+
+    def chunk(self, chunk_id: str) -> Hit | None:
+        r = self.db.execute("""SELECT c.*, d.name doc FROM chunks c JOIN documents d ON d.id=c.doc_id
+                               WHERE c.id=?""", (chunk_id,)).fetchone()
+        return _hit(r, 0.0) if r else None
+
+    def neighbors(self, chunk_id: str, before: int = 1, after: int = 1) -> list[Hit]:
+        c = self.chunk(chunk_id)
+        if not c:
+            return []
+        doc_id, seq = chunk_id[1:].split(":c")
+        rows = self.db.execute("""SELECT c.*, d.name doc FROM chunks c JOIN documents d ON d.id=c.doc_id
+            WHERE c.doc_id=? AND c.seq BETWEEN ? AND ? ORDER BY c.seq""",
+                               (int(doc_id), int(seq) - before, int(seq) + after)).fetchall()
+        return [_hit(r, 0.0) for r in rows]
+
+    def page(self, doc_id: int, page: int, limit_unpaged: int = 20) -> list[Hit]:
+        rows = self.db.execute("""SELECT c.*, d.name doc FROM chunks c JOIN documents d ON d.id=c.doc_id
+            WHERE c.doc_id=? AND c.page=? ORDER BY c.seq""", (doc_id, page)).fetchall()
+        if not rows:   # DOCX/MD/XLSX nao tem paginas: "pagina 1" = inicio do documento (antes devolvia [])
+            has_pages = self.db.execute("SELECT 1 FROM chunks WHERE doc_id=? AND page IS NOT NULL LIMIT 1",
+                                        (doc_id,)).fetchone()
+            if not has_pages and page in (None, 0, 1):
+                rows = self.db.execute("""SELECT c.*, d.name doc FROM chunks c JOIN documents d ON d.id=c.doc_id
+                    WHERE c.doc_id=? ORDER BY c.seq LIMIT ?""", (doc_id, limit_unpaged)).fetchall()
+        return [_hit(r, 0.0) for r in rows]
+
+    def has_pages(self, doc_id: int) -> bool:
+        return bool(self.db.execute("SELECT 1 FROM chunks WHERE doc_id=? AND page IS NOT NULL LIMIT 1",
+                                    (doc_id,)).fetchone())
+
+    def search(self, query: str, k: int = 8, doc_id: int | None = None) -> list[Hit]:
+        lexical = self._bm25(query, k * 3, doc_id)
+        semantic = self._semantic(query, k * 3, doc_id) if self.embedder else []
+        if not semantic:
+            return lexical[:k]
+        fused: dict[str, tuple[float, Hit]] = {}
+        for ranked in (lexical, semantic):  # Reciprocal Rank Fusion
+            for rank, h in enumerate(ranked):
+                s = fused.get(h.chunk_id, (0.0, h))[0] + 1.0 / (60 + rank)
+                fused[h.chunk_id] = (s, h)
+        out = sorted(fused.values(), key=lambda x: -x[0])[:k]
+        for s, h in out:
+            h.score = round(s, 5)
+        return [h for _, h in out]
+
+    def _bm25(self, query: str, k: int, doc_id: int | None) -> list[Hit]:
+        terms = _terms(query)
+        if not terms:
+            return []
+        # termo exato OU prefixo (flexao: "ocultistas" ~ "ocultist*")
+        parts = [f'"{t}"' + (f' OR {t[:max(4, len(t) - 2)]}*' if len(t) >= 6 else "") for t in terms]
+        match = " OR ".join(f"({p})" for p in parts)
+        sql = """SELECT c.*, d.name doc, bm25(chunks_fts, 1.0, 0.5) s FROM chunks_fts f
+                 JOIN chunks c ON c.id=f.chunk_id JOIN documents d ON d.id=c.doc_id
+                 WHERE chunks_fts MATCH ?""" + (" AND c.doc_id=?" if doc_id else "") + \
+              " ORDER BY s LIMIT ?"
+        args = (match, doc_id, k) if doc_id else (match, k)
+        return [_hit(r, round(-r["s"], 4)) for r in self.db.execute(sql, args).fetchall()]
+
+    def _matrix(self):
+        """Matriz de embeddings normalizada em memoria (recarregada quando a quantidade muda)."""
+        import numpy as np
+
+        n = self.db.execute("SELECT COUNT(*) FROM embeddings WHERE model=?", (self.embed_model,)).fetchone()[0]
+        cache = getattr(self, "_emb_cache", None)
+        if cache is None or cache[0] != n:
+            rows = self.db.execute("SELECT e.chunk_id, c.doc_id, e.vec FROM embeddings e JOIN chunks c "
+                                   "ON c.id=e.chunk_id WHERE e.model=?", (self.embed_model,)).fetchall()
+            if not rows:
+                return None
+            m = np.array([json.loads(r["vec"]) for r in rows], dtype="float32")
+            m /= np.linalg.norm(m, axis=1, keepdims=True) + 1e-9
+            cache = (n, [r["chunk_id"] for r in rows], np.array([r["doc_id"] for r in rows]), m)
+            self._emb_cache = cache
+        return cache
+
+    def _semantic(self, query: str, k: int, doc_id: int | None) -> list[Hit]:
+        import numpy as np
+
+        cache = self._matrix()
+        if cache is None:
+            return []
+        _, ids, docs, m = cache
+        try:
+            qv = np.array(self.embedder([query])[0], dtype="float32")
+        except Exception:  # modelo de embedding indisponivel: segue so com BM25
+            return []
+        sims = m @ (qv / (np.linalg.norm(qv) + 1e-9))
+        if doc_id:
+            sims = np.where(docs == doc_id, sims, -2.0)
+        out = []
+        for i in np.argsort(-sims)[:k]:
+            if sims[i] <= -1.5:
+                break
+            h = self.chunk(ids[i])
+            if h:
+                h.score = round(float(sims[i]), 4)
+                out.append(h)
+        return out
+
+    def embedding_coverage(self) -> dict:
+        total = self.db.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]
+        done = self.db.execute("SELECT COUNT(*) FROM embeddings WHERE model=?", (self.embed_model,)).fetchone()[0] \
+            if self.embed_model else 0
+        return {"model": self.embed_model or None, "chunks": total, "embedded": done,
+                "enabled": bool(self.embedder)}
+
+    def embed_missing(self, progress=None, cancel=None) -> int:
+        """Gera embeddings para trechos que ainda nao tem (ex.: documentos importados antes de ativar)."""
+        if not self.embedder:
+            raise RuntimeError("nenhum modelo de embedding configurado")
+        rows = self.db.execute("SELECT id, text FROM chunks WHERE id NOT IN (SELECT chunk_id FROM embeddings "
+                               "WHERE model=?)", (self.embed_model,)).fetchall()
+        self._embed([(r["id"], r["text"]) for r in rows], progress, cancel)
+        return len(rows)
+
+    def outline(self, doc_id: int | None = None, query: str | None = None, limit: int = 80) -> list[dict]:
+        """Secoes/titulos na ordem do documento, com pagina inicial: navegacao por capitulos."""
+        rows = self.db.execute("SELECT doc_id, section, MIN(page) page, MIN(seq) seq, COUNT(*) n FROM chunks "
+                               "WHERE section IS NOT NULL AND section != ''" + (" AND doc_id=?" if doc_id else "")
+                               + " GROUP BY doc_id, section ORDER BY doc_id, seq",
+                               ((doc_id,) if doc_id else ())).fetchall()
+        out = [{"doc_id": r["doc_id"], "section": r["section"], "page": r["page"], "chunks": r["n"],
+                "first_chunk": f"d{r['doc_id']}:c{r['seq']}"} for r in rows]
+        # trechos sem secao (ex.: PDF extraido sem Docling): agrupados por pagina, rotulados pela 1a linha
+        loose = self.db.execute("SELECT doc_id, page, MIN(seq) seq, COUNT(*) n FROM chunks WHERE (section IS NULL "
+                                "OR section = '')" + (" AND doc_id=?" if doc_id else "")
+                                + " GROUP BY doc_id, page ORDER BY doc_id, seq", ((doc_id,) if doc_id else ())).fetchall()
+        for r in loose:
+            first = self.db.execute("SELECT text FROM chunks WHERE doc_id=? AND seq=?", (r["doc_id"], r["seq"])).fetchone()
+            label = (first["text"].strip().splitlines() or [""])[0][:80] if first else ""
+            out.append({"doc_id": r["doc_id"], "section": f"(p.{r['page']}) {label}" if r["page"] else label,
+                        "page": r["page"], "chunks": r["n"], "first_chunk": f"d{r['doc_id']}:c{r['seq']}",
+                        "_loose": True})
+        out.sort(key=lambda o: (o["doc_id"], int(o["first_chunk"].split(":c")[1])))
+        if query:
+            # sessao 6: antes so o TITULO da secao era comparado ("defesa" nao achava "Capitulo 4 - Equipamentos",
+            # que contem a "Tabela 4.1 - Ferramentas de defesa"). Agora: titulo, titulos de tabela e texto.
+            terms = _terms(query)
+            if not terms:
+                return out[:limit]
+            hits: dict[tuple, int] = {}
+            labels = {(o["doc_id"], o["page"]): o["section"] for o in out if o.get("_loose")}
+            q = "SELECT doc_id, section, page, text FROM chunks" + (" WHERE doc_id=?" if doc_id else "")
+            for r in self.db.execute(q, ((doc_id,) if doc_id else ())):
+                t = fold(r["text"])
+                n = sum(1 for term in terms if term in t)
+                if n:
+                    key = (r["doc_id"], r["section"] or labels.get((r["doc_id"], r["page"])))
+                    hits[key] = hits.get(key, 0) + n
+            for tb in self.db.execute("SELECT doc_id, section, title FROM tables_" + (" WHERE doc_id=?" if doc_id
+                                                                                     else ""),
+                                      ((doc_id,) if doc_id else ())):
+                if tb["section"] and any(term in fold(tb["title"] or "") for term in terms):
+                    key = (tb["doc_id"], tb["section"])
+                    hits[key] = hits.get(key, 0) + 5
+            ranked = []
+            for o in out:
+                title_hit = sum(1 for term in terms if term in fold(o["section"]))
+                body = hits.get((o["doc_id"], o["section"]), 0)
+                if title_hit or body:
+                    o2 = {k: v for k, v in o.items() if k != "_loose"}
+                    ranked.append((title_hit * 10 + body, {**o2, "match": "titulo" if title_hit else "conteudo"}))
+            ranked.sort(key=lambda x: -x[0])
+            return [o for _, o in ranked[:limit]]
+        return [{k: v for k, v in o.items() if k != "_loose"} for o in out[:limit]]
+
+
+def _hit(r: sqlite3.Row, score: float) -> Hit:
+    return Hit(r["id"], r["doc"], r["page"], r["section"], r["kind"], r["table_id"], r["text"], score)
+
+
+def _split_text(text: str) -> list[str]:
+    if len(text) <= CHUNK_CHARS:
+        return [text]
+    paras, out, cur = re.split(r"\n\s*\n|\n", text), [], ""
+    for p in paras:
+        if len(cur) + len(p) + 1 > CHUNK_CHARS and cur:
+            out.append(cur.strip())
+            cur = cur[-200:]  # sobreposicao pequena preserva contexto entre trechos
+        cur += "\n" + p
+    if cur.strip():
+        out.append(cur.strip())
+    return out

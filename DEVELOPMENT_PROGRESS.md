@@ -4,7 +4,81 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Implementação anterior (R3.23, `src/campanario/`) preservada intacta como referência/legado.
 
-## Estado atual (sessão 8b — 02/12/2026): primeiro piloto real do experimento de viabilidade
+## Estado atual (sessão 9 — 03/12/2026): núcleo do Campanário implementado e utilizável
+
+**Decisão:** a arquitetura revisada foi adotada; o registro completo está em `ARCHITECTURE_REVIEW.md`, seção 13.
+- O produto passa a ser o **núcleo mínimo** `brainlab/campanario_nucleo/`, com o gpt-oss:20b como modelo inicial e
+  troca de modelo pela interface.
+- O Brain Lab (`campanario_lab/`) fica como referência e abre pelo `BRAINLAB_ANTIGO.bat`.
+- O `START.bat` agora abre o Campanário.
+
+**Base da decisão:** o piloto real da sessão 8b (detalhes na seção abaixo), em que o laço nativo e o "documentos no
+prompt" funcionaram e o arcabouço do Brain Lab atrapalhou, somado ao pedido do usuário para avançar no produto em vez
+de mais experimentos.
+
+**O que existe agora:**
+- **Laço único** (`agent.py`): tool-calling nativo e resposta em texto natural. Não tem plano, monitor nem portão.
+- **gpt-oss:**
+  - formato harmony via Ollama, com esforço de raciocínio baixo, médio ou alto;
+  - nenhuma ferramenta se chama `python` ou `browser`;
+  - o raciocínio volta ao modelo dentro do turno;
+  - a rejeição de formato ganha nova tentativa, que é contada.
+- **Outros modelos:** qualquer um do Ollama, ou servidor compatível com OpenAI (llama.cpp, LM Studio).
+- **Ferramentas:**
+  - `executar_codigo` (sandbox com variáveis persistentes por conversa);
+  - `salvar_arquivo`, `lembrar`;
+  - `buscar_documentos`, `ler_documento`, `abrir_tabela` e `listar_documentos`, oferecidas só quando há documentos.
+- **Contexto:**
+  - anexos pequenos entram inteiros;
+  - o histórico leva só as respostas finais;
+  - há resumo automático das mensagens antigas;
+  - os resultados antigos de ferramenta são encurtados dentro do turno.
+- **Continuidade:** conversas persistentes, memória e preferências pessoais.
+- **Interface:**
+  - chat com streaming do raciocínio, das ferramentas e do texto;
+  - parar e refazer;
+  - anexar ou arrastar arquivos;
+  - citações clicáveis e aviso de citação não encontrada;
+  - arquivos para baixar;
+  - painéis de documentos, memória e configurações;
+  - download de modelo;
+  - cópia da biblioteca do Brain Lab.
+
+**Testes:**
+- Determinísticos/simulados: 143/143 no total, dos quais 14 são novos em `tests/test_nucleo.py`, com servidor de
+  modelo falso.
+- Interface: verificada num Chromium real contra o servidor falso:
+  - envio;
+  - streaming;
+  - ferramenta com sandbox real;
+  - anexo;
+  - citação e trecho;
+  - painéis;
+  - conversa reaberta do banco.
+- Com modelo real: **nada executado nesta sessão**, porque o ambiente não roda o gpt-oss.
+- A validação é o uso normal no PC do usuário.
+
+**Riscos conhecidos:**
+- O gpt-oss ainda pode tentar a ferramenta embutida `python`. A nova tentativa cobre isso, e a interface mostra
+  quantas houve.
+- O resumo automático custa uma chamada a mais em conversas longas.
+- Sem modelo de embedding instalado, a busca em documentos grandes é só por palavras. Instalar um opcionalmente
+  ajuda; ele é detectado sozinho.
+
+### Próxima tarefa (sessão 9)
+1. O usuário usa o Campanário normalmente (`UPDATE.bat` e depois `START.bat`) e relata o que falhar ou incomodar.
+   Para isso, ajudam:
+   - a pergunta;
+   - o que esperava;
+   - um print do painel "Raciocínio e ferramentas".
+2. A próxima sessão corrige pelo relato:
+   - instruções, ferramentas, contexto ou interface;
+   - **nunca** com regra específica da pergunta;
+   - sem recriar camadas do Brain Lab.
+3. Depois, nesta ordem: busca semântica padrão (embedding local), geração de arquivos binários (xlsx/docx) e
+   personalidade como camada sobre o núcleo (princípio 9).
+
+## Estado anterior (sessão 8b — 02/12/2026): primeiro piloto real do experimento de viabilidade
 
 **Origem:** pasta `20261202-200943` enviada pelo usuário: gpt-oss:20b, Ollama, num_ctx 32768, 1 repetição, 4 braços,
 Windows 11, código `531fa80eaf`. A pasta `20261202-200644` (qwen3.5:9b) tem só 1 caso: foi interrompida.

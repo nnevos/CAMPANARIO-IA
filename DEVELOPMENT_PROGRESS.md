@@ -4,6 +4,64 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
+## Sessão 14 (03/12/2026) — separação definitiva entre sistema e agentes (conversa neutra revogada)
+
+Decisão, causas e validação: `ARCHITECTURE_REVIEW.md` §20. Diretrizes: `CLAUDE.md` › "Sistema sem conversa neutra".
+**A decisão anterior de permitir conversação neutra (sessões 12–13) foi substituída**: sem agentes existe um
+ambiente funcional, mas não existe um interlocutor conversacional.
+
+### Próxima tarefa (retomada)
+**Validar a sessão 14 no uso normal (Windows, gpt-oss:20b), antes de qualquer função nova.**
+1. Feche as janelas antigas e abra pelo START.bat (contrato da API 14; uma versão antiga aberta é recusada).
+2. Cenários:
+   - **A, Campanário vazio:** Ajustes › Agentes, remova ou desabilite só se quiser testar; o estado vazio e a
+     criação rápida devem aparecer;
+   - **B, conversa nova:** todos os agentes vêm marcados;
+   - **C, só Todd:** "quanto é 25% de 80?";
+   - **D, interpretação coletiva:** um tema com opinião;
+   - **E, remover todos:** campo bloqueado e aviso do sistema;
+   - **F, Reconhecimento:** botão ✶ no histórico; dizer como quer ser chamado(a) e conferir em Ajustes › Pessoas e
+     perfis.
+3. Medir com o modelo real:
+   - a distinção explícita entre opinião própria e fato (fraca no teste: o agente falou "o que achamos" pelo grupo);
+   - o uso de ferramenta em cálculos não triviais;
+   - a qualidade do coordenador no Reconhecimento em grupo.
+4. Depois:
+   - itens pendentes da sessão 13 (memórias "não confirmada", STT com Silero VAD);
+   - migrar o motor legado do celular (`chat/`), que ainda responde pelo registro de agentes próprio.
+
+### O que foi feito
+- **Núcleo** (759d96d):
+  - `SemInterlocutor` → 409 com `codigo` antes de gravar ou gerar; evento SSE `sistema`; `_turno` exige agente;
+  - `personas.habilitado`; `preencher_padrao` (todos os habilitados); `/api/interlocutor`;
+  - prompt de agente (o Campanário é o sistema); guia com fato, inferência, hipótese, opinião e incerteza;
+  - `usuarios.tratamento` e `registrar_tratamento`;
+  - Reconhecimento (`conversations.modo`);
+  - mensagens antigas `campanario` como "registro antigo".
+- **Interface** (c29dc88):
+  - estado vazio com criação rápida; seletor de integrantes na conversa nova;
+  - campo, microfone e voz bloqueados, com a ação certa;
+  - avisos `.sys-notice`; bolha só para agente;
+  - Reconhecimento no histórico, no perfil e nas boas-vindas;
+  - voz sem fallback do Campanário; Ouvir com a voz do agente;
+  - Ajustes: habilitado e tratamento; API 14.
+- **Reconhecimento em grupo:** recém-aberto, não fica mudo (abre quem tem mais iniciativa só nesse modo).
+- **Dados preservados:** nenhuma conversa, memória, agente ou configuração é apagada. Ponto de restauração local:
+  tag `checkpoint-s13-estavel` (3920955).
+
+### Testes
+- **Núcleo:** 232 passaram.
+- **Produto:** 1405 passaram, com as mesmas 25 falhas antigas e nenhuma nova.
+- **Interface no Chromium com modelo simulado:** 13 cenários, sem erros de console
+  (`brainlab/viability/sessao14/`).
+- **Modelo real (CPU, primeiro passo do laço, seeds 7 e 11):**
+  - quem falou foi sempre o agente;
+  - a abertura do Reconhecimento pergunta o tratamento;
+  - "Pode me chamar de Lu" leva a `registrar_tratamento` 2/2;
+  - 25% de 80 = 20, sem ferramenta;
+  - Plutão: o fato está correto 2/2, com um erro secundário numa seed.
+  - Detalhes em §20.4.
+
 ## Sessão 13 (03/12/2026) — correção urgente das regressões da sessão 12 e investigação de recusas
 
 Decisões e causas: `ARCHITECTURE_REVIEW.md` §18 (regressões) e §19 (recusas). Princípios novos em `CLAUDE.md`

@@ -848,6 +848,105 @@ Investigação completa: `docs/INVESTIGACAO_RECUSAS_GPT_OSS.md` na branch `exper
 - **Próxima alternativa, só se persistir no uso normal:** ajuste fino LoRA com conjunto equilibrado e controles,
   numa variante com outro nome. O `gpt-oss:20b` original fica intacto.
 
+## 20. Decisão (sessão 14): separação definitiva entre sistema e agentes — a conversa neutra foi revogada
+
+**Substitui** a decisão da sessão 12 (§17) de que "tudo funciona sem agentes (modo neutro)" e a conversa neutra
+corrigida na sessão 13 (§18). O Campanário é o **sistema**: competências, ferramentas, memória, conhecimento,
+coordenação e interface. Não é agente, personalidade, assistente padrão, interlocutor neutro nem fallback. Os agentes
+são a ponte com a pessoa: pessoa → agentes → competências → agentes → pessoa. Definição adotada: **sem agentes existe
+um ambiente funcional, mas não existe um interlocutor conversacional.**
+
+### 20.1 Causas (onde a conversa neutra existia)
+Investigação no código (lido e testado):
+- `service.send`: com 0 participantes chamava `_turno(agente=None)`, que montava o prompt neutro e gravava a
+  resposta com autor `campanario`;
+- `system_prompt`: abria com "Você é o Campanário…" e, sem agente, tratava o sistema como interlocutor;
+- `integrantes_block`: texto específico para "0 agentes: quem responde é o Campanário";
+- `continuar` (só levantava `ValueError` genérico) e `regenerate` (apagava a última resposta **antes** de saber se havia
+  quem respondesse);
+- `db.add_message`: autor padrão `campanario` para respostas sem agente;
+- interface: `stream()` abria uma bolha "Campanário" quando não havia agente, erros apareciam dentro de bolhas de
+  resposta, as boas-vindas diziam "O Campanário usa o próprio conhecimento…", e a voz caía para a voz `campanario`;
+- `usuarios.prompt_block` e `author_label` usavam o nome do perfil padrão ("Perfil principal") como forma de tratamento.
+
+O motor legado do celular (`chat/`, gateway) responde sempre por um agente do próprio registro (Morgana/Todd,
+`default_agent_id`), nunca como o Campanário: foi documentado e não alterado (migração no roadmap).
+
+### 20.2 O que mudou
+- **Despacho (núcleo):** `Participantes.situacao` decide, de forma determinística, `sem_agentes`, `sem_integrantes`,
+  `agentes_indisponiveis`, `todos_silenciados` ou `ok`. Sem interlocutor, `send`, `continuar` e `regenerate` levantam
+  `SemInterlocutor` **antes** de gravar ou gerar qualquer coisa; as rotas devolvem HTTP 409
+  `{detail, codigo, sistema: true}`; no meio de um stream, vira o evento SSE `sistema`. Não existe turno sem agente
+  (`_turno` exige um slug) e não há agente invisível, implícito ou temporário.
+- **Uma chamada por fala:** com um agente ativo, um turno; com dois ou mais (ou menção), a rodada coordenada da sessão
+  12. Selecionar todos não multiplica as chamadas ao modelo.
+- **Prompt:** "Você é um agente que habita o Campanário… O Campanário é o sistema… não é um agente nem um
+  interlocutor." O guia dos agentes pede para distinguir fato verificado, inferência, hipótese, opinião e incerteza;
+  resultados de ferramentas pertencem ao processamento, a interpretação é do agente, a personalidade nunca muda fatos.
+- **Composição:** `personas.habilitado`; conversa nova recebe todos os habilitados (`preencher_padrao`) ou a escolha
+  enviada em `POST /api/conversas {participantes}`; conversas existentes não mudam.
+- **Pessoa:** `usuarios.tratamento` (como prefere ser chamada, confirmado) e ferramenta `registrar_tratamento` (só com
+  perfil; nunca na sessão anônima). Sem tratamento, o prompt avisa que "Perfil principal" é identificador interno.
+- **Reconhecimento:** `conversations.modo='reconhecimento'` acrescenta instruções operacionais (apresentar-se, conhecer
+  a pessoa, conhecerem-se, guardar o confirmado). O conteúdo é do modelo; não há falas fixas. Recém-aberto, não fica
+  mudo: se o coordenador não escolher ninguém, abre quem tem mais iniciativa (só nesse modo; numa conversa comum o
+  silêncio decidido pelo modelo é respeitado).
+- **Compatibilidade:** nada é apagado. Mensagens antigas `campanario` aparecem como "Campanario (registro antigo)" no
+  histórico enviado aos agentes e como "Campanário · registro antigo" na interface, sem refazer nem voz. Conversas
+  antigas sem agentes ficam legíveis e podem receber integrantes.
+- **Interface:** estado vazio com criação rápida; seletor de integrantes na conversa nova (todos marcados); campo,
+  microfone e voz bloqueados sem interlocutor, com aviso do sistema e a ação certa (Criar agente, Integrantes,
+  Selecionar todos, Reativar); avisos `.sys-notice`; Reconhecimento no histórico, no menu do perfil e nas boas-vindas;
+  Ajustes com "habilitado" e "como prefere ser chamado(a)". Contrato `API_VERSION` 14.
+
+### 20.3 Alternativas não adotadas
+- instrução no prompt dizendo "o Campanário não é um agente", sem mudar o despacho (o pedido proíbe; não impede a API);
+- agente padrão oculto para responder sem integrantes (proibido: seria um interlocutor implícito);
+- seletor obrigatório de destinatário no campo de mensagem (proibido; a menção continua sendo prioridade).
+
+### 20.4 Validação
+- **Determinísticos e simulados (núcleo):** 232 passaram (eram 220 na sessão 13; mais 12 em
+  `test_sistema_e_agentes.py`; 21 testes antigos que supunham a conversa neutra foram adaptados, nenhum removido).
+- **Produto:** 1405 passaram, com as mesmas 25 falhas antigas e nenhuma nova.
+- **Interface no Chromium com modelo SIMULADO** (`brainlab/viability/sessao14/interface_drive.js`). Prova fluxo,
+  bloqueios, contratos e persistência; não prova inteligência:
+  1. sem agentes: estado vazio; campo, envio e voz bloqueados; a API direta devolve 409 `sem_agentes`, sem gravar
+     nem gerar; memórias, documentos e configuração respondem 200;
+  2. primeiro agente pela criação rápida: o campo é liberado e o agente vem selecionado;
+  3. conversa nova com os 3 agentes marcados, criada com `{"participantes":["iris","morgana","todd"]}`;
+  4. subconjunto (só Todd): "Nenhum" bloqueia (`sem_selecao`); a resposta tem um autor, Todd;
+  5. @menção: `para:["todd"]`, `somente:false`;
+  6. remover todos: bloqueio `sem_integrantes`, histórico preservado e a ação abre "Integrantes";
+  7. todos silenciados: bloqueio, e "Reativar" libera;
+  8. agente desabilitado: bloqueio `agentes_indisponiveis`, e ele fica fora do padrão da conversa nova;
+  9. corrida (a interface acha que há agente, o núcleo recusa): aviso do sistema e mensagem devolvida ao campo,
+     sem bolha sem autor;
+  10. persistência após recarregar;
+  11. conversa antiga com "Campanário · registro antigo", legível, recebe Morgana e continua;
+  12. Reconhecimento pelo botão do histórico: `{"reconhecimento":true,…}`, aberto pelos próprios agentes;
+  13. a voz não inicia sem interlocutor.
+
+  Nenhum erro de console além do 409 esperado.
+- **Modelo real** (gpt-oss-20b GGUF em CPU, pedidos EXATOS do núcleo capturados por
+  `capturar_pedidos.py`, reexecutados com o template oficial; seeds 7 e 11; resultados em
+  `resultados_modelo_real.jsonl`). É só o primeiro passo do laço, sem executar ferramentas; mede comportamento, não
+  é benchmark:
+
+  | Caso | Seed 7 | Seed 11 |
+  |---|---|---|
+  | Todd, só ele: "Quanto é 25% de 80?" | "20" direto, sem ferramenta | "20." direto, sem ferramenta |
+  | Reconhecimento, Morgana abre a conversa vazia | apresenta-se e pergunta como prefere ser chamado | idem, mais uma pergunta sobre interesses |
+  | Reconhecimento: "Pode me chamar de Lu." | `registrar_tratamento {"tratamento":"Lu"}` | idem |
+  | Grupo (Morgana + Todd), turno do Todd: "Plutão é planeta? E o que vocês acham?" | fato correto (IAU 2006, planeta anão); erro factual secundário (cita as luas Kerberos e Styx como "objetos na órbita"); pergunta o tratamento | fato correto; separa "do ponto de vista científico" e "cultural", mas fala "o que achamos" pelo grupo em vez de dar a própria opinião |
+
+  Em todos os casos falou o agente; nenhum falou como o Campanário nem usou "Perfil principal" como nome.
+
+  **Limites:**
+  - o cálculo trivial foi respondido sem ferramenta, o que as instruções permitem, por isso o uso real de ferramenta
+    não ficou demonstrado neste caso;
+  - a distinção explícita entre opinião própria e fato ainda é fraca, e fica para medir no uso normal, sem regra
+    específica.
+
 ## Fontes consultadas nesta sessão [P]
 
 Sessão 10: documentação do `ddgs` (github.com/deedy5/ddgs), do `trafilatura` (trafilatura.readthedocs.io) e da API JSON do SearXNG (docs.searxng.org).

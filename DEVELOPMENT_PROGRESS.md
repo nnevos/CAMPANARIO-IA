@@ -60,7 +60,31 @@ instruções, nunca com regra por frase. Depois: pendências M16.2 no ROADMAP.
   - "Aplicar revisão" → "nada a revisar";
   - celular sem estouro horizontal;
   - 0 erros de console.
-- **Modelo real:** RESULTADOS_REAIS
+- **Modelo real:** gpt-oss-20b (GGUF MXFP4, llama.cpp, **CPU**, raciocínio baixo, semente 7). Foram reexecutados
+  os pedidos EXATOS do núcleo, só a primeira etapa (escolha da ferramenta). Registros em
+  `docs/validacao/m16_modelo_real.jsonl`. Duas rodadas: v1 = instruções iniciais; v2 = instruções reforçadas
+  (commit "instrucoes cognitivas mais diretas").
+
+  | Caso | v1 | v2 | Esperado |
+  |---|---|---|---|
+  | Pergunta simples (15% de 240) | resposta direta ✔ | resposta direta ✔ | nenhuma ferramenta nova |
+  | Problema difícil + "pense com cuidado" | `executar_codigo` | `executar_codigo` | aprofundar *ou* cálculo — razoável, mas não aprofundou |
+  | Comparar 3 notebooks com números | texto | texto | `decidir` ✘ |
+  | Investigar conta de luz "nas próximas semanas" | texto + perguntas | **`investigacao` abrir** ✔ | `investigacao` |
+  | Acompanhar romance (perfil novo) | pergunta o tratamento | pergunta o tratamento | `projetos` (o Reconhecimento teve prioridade) |
+  | Plano de mudança em etapas | plano em texto | plano em texto | `planos` ✘ |
+  | "Agora prefiro reuniões à tarde" com [m1] | `lembrar` | `lembrar` | `corrigir_memoria` (o `lembrar` avisa a memória parecida; a 2ª etapa não foi medida) |
+
+  **Conclusão honesta:**
+  - as estruturas funcionam quando chamadas;
+  - o gpt-oss:20b no raciocínio baixo raramente as escolhe sozinho: 1 adoção nova em 5 casos aplicáveis na v2,
+    0 na v1;
+  - não houve uso indevido na pergunta simples.
+
+  Por isso nenhuma competência nova subiu para o nível 4. A medição na GPU com raciocínio médio, no uso normal, é
+  a próxima tarefa.
+  Correção derivada do teste real: o projeto inventado pelo modelo não impede mais abrir uma investigação ou um
+  plano.
 - **Não executado:** Windows, GPU, internet real (proxy), uso prolongado.
 
 ## Sessão 15 (03/12/2026) — convivência, Reconhecimento contínuo, atualidade verificável, rotinas e ambiente reorganizado

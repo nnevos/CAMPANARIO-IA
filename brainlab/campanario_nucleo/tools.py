@@ -421,6 +421,13 @@ class Toolbox:
             raise ToolError(f"projeto '{ref}' nao encontrado; use projetos acao=listar ou crie com acao=criar")
         return p["id"]
 
+    def _proj_opcional(self, ref) -> tuple[int | None, str]:
+        """Projeto e um vinculo OPCIONAL ao abrir plano/investigacao: nome inexistente nao impede o registro."""
+        try:
+            return self._proj_id(ref), ""
+        except ToolError:
+            return None, f" (projeto '{ref}' nao existe: registrado sem projeto; crie com projetos acao=criar se quiser)"
+
     def _t_aprofundar(self, motivo: str = "") -> str:
         b = self.camp.backend
         if getattr(self, "passos_extras", 0):
@@ -516,9 +523,9 @@ class Toolbox:
         cg = self.camp.cognicao
         try:
             if acao == "criar":
-                p = cg.criar_plano(titulo, objetivo, etapas or [], criterio, self._proj_id(projeto), self.user_id,
-                                   self._autor(), self.conv_id)
-                return cg.resumo_plano(p["id"]) + "\n(Plano SUGERIDO: a pessoa aprova em Tarefas > Planos. Nao diga que " \
+                pid, aviso = self._proj_opcional(projeto)
+                p = cg.criar_plano(titulo, objetivo, etapas or [], criterio, pid, self.user_id, self._autor(), self.conv_id)
+                return cg.resumo_plano(p["id"]) + aviso + "\n(Plano SUGERIDO: a pessoa aprova em Tarefas > Planos. Nao diga que " \
                                                  "esta aprovado nem em execucao.)"
             if acao == "listar":
                 return "\n".join(f"[pl{p['id']}] {p['titulo']} ({p['estado']}; {p['progresso']['concluidas']}/"
@@ -556,8 +563,9 @@ class Toolbox:
             if acao == "abrir":
                 if escopo == "externa" and not self.web:
                     escopo = "local"
-                inv = cg.abrir_investigacao(pergunta, escopo, self._proj_id(projeto), self.user_id, self._autor(), self.conv_id)
-                return (f"Investigacao [inv{inv['id']}] aberta (escopo {inv['escopo']}"
+                pid, aviso = self._proj_opcional(projeto)
+                inv = cg.abrir_investigacao(pergunta, escopo, pid, self.user_id, self._autor(), self.conv_id)
+                return (f"Investigacao [inv{inv['id']}] aberta{aviso} (escopo {inv['escopo']}"
                         + ("" if self.web else "; internet desligada: so fontes locais") + "). Registre hipoteses e "
                         "evidencias conforme pesquisar; use avaliar para ver lacunas.")
             if acao == "listar":

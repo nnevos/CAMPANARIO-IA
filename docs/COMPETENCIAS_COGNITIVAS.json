@@ -59,12 +59,14 @@
    "nivel_inicial": 0,
    "nivel": 3,
    "evidencias": [
-    "Versões com motivo e histórico completo; projeto vinculado entra no contexto"
+    "Versões com motivo e histórico completo; projeto vinculado entra no contexto",
+    "gpt-oss-20b real: no pedido de acompanhar um romance, priorizou o Reconhecimento (perguntar como chamar a pessoa) e não registrou o projeto nesta primeira resposta (0/2). Registro: docs/validacao/m16_modelo_real.jsonl."
    ],
    "testes": [
     "brainlab/tests/test_cognicao.py::test_projeto_itens_versionados_e_contexto"
    ],
    "limitacoes": [
+    "Primeira resposta de perfil novo prioriza o Reconhecimento; medir em perfil já conhecido.",
     "Sem tela de edição de itens (só leitura e estado do projeto na interface).",
     "Uso espontâneo pelo modelo real ainda não medido em conversas longas."
    ],
@@ -238,12 +240,14 @@
    "nivel_inicial": 1,
    "nivel": 3,
    "evidencias": [
-    "Restauração garantida em finally; meta 'aprofundado' na mensagem"
+    "Restauração garantida em finally; meta 'aprofundado' na mensagem",
+    "gpt-oss-20b real (CPU, raciocínio baixo, 2 execuções): pergunta simples respondida direto, sem aprofundar (2/2); problema difícil com 'pense com cuidado' foi direto ao cálculo com executar_codigo, sem aprofundar (0/2). Registro: docs/validacao/m16_modelo_real.jsonl."
    ],
    "testes": [
     "brainlab/tests/test_cognicao.py::test_esforco_adaptativo_amplia_e_restaura"
    ],
    "limitacoes": [
+    "O modelo real não aciona aprofundar espontaneamente no raciocínio baixo; medir na GPU com raciocínio médio.",
     "Se o modelo não reconhecer a dificuldade, não amplia; o raciocínio do modelo não é inspecionável além do 'thinking'."
    ],
    "proximos_passos": [
@@ -295,12 +299,14 @@
    "nivel_inicial": 0,
    "nivel": 3,
    "evidencias": [
-    "Agente não aprova; etapa concluída exige evidência; materializar cria tarefas"
+    "Agente não aprova; etapa concluída exige evidência; materializar cria tarefas",
+    "gpt-oss-20b real: 'organize em etapas que eu possa acompanhar' produziu o plano só em texto, sem a ferramenta planos (0/2), mesmo com a instrução reforçada. Registro: docs/validacao/m16_modelo_real.jsonl."
    ],
    "testes": [
     "brainlab/tests/test_cognicao.py::test_plano_so_a_pessoa_aprova_e_estado_vem_da_tarefa"
    ],
    "limitacoes": [
+    "Adoção espontânea pelo gpt-oss:20b não observada (0/2); a estrutura funciona quando chamada.",
     "Planejamento não é obrigatório: só quando o modelo julgar útil.",
     "Uso pelo modelo real ainda pouco medido."
    ],
@@ -322,12 +328,14 @@
    "nivel_inicial": 0,
    "nivel": 3,
    "evidencias": [
-    "Cálculo determinístico"
+    "Cálculo determinístico",
+    "gpt-oss-20b real: comparação de 3 notebooks com números foi feita em texto, sem decidir (0/2). Registro: docs/validacao/m16_modelo_real.jsonl."
    ],
    "testes": [
     "brainlab/tests/test_cognicao.py::test_decidir_nao_inventa_valores_e_detecta_dominancia"
    ],
    "limitacoes": [
+    "Adoção espontânea pelo gpt-oss:20b não observada (0/2).",
     "Os valores e pesos vêm da conversa; critérios subjetivos são marcados."
    ],
    "proximos_passos": [
@@ -351,12 +359,14 @@
    "nivel_inicial": 1,
    "nivel": 3,
    "evidencias": [
-    "Escopo externo exige internet ligada; conclusão exige limitações"
+    "Escopo externo exige internet ligada; conclusão exige limitações",
+    "gpt-oss-20b real: com a instrução reforçada abriu investigacao na primeira resposta (1/2; antes do reforço 0/1). Passou um projeto inexistente: agora o vínculo é opcional e não impede o registro. Registro: docs/validacao/m16_modelo_real.jsonl."
    ],
    "testes": [
     "brainlab/tests/test_cognicao.py::test_investigacao_independencia_das_fontes"
    ],
    "limitacoes": [
+    "Adoção parcial (1 de 2 execuções).",
     "A qualidade das fontes depende da pesquisa feita pelo modelo."
    ],
    "proximos_passos": [
@@ -435,12 +445,15 @@
    "nivel_inicial": 3,
    "nivel": 3,
    "evidencias": [
-    "Versão anterior no histórico; tipo em dados.correcao"
+    "Versão anterior no histórico; tipo em dados.correcao",
+    "gpt-oss-20b real: 'agora prefiro reuniões à tarde' com [m1] 'de manhã' no contexto → chamou lembrar, não corrigir_memoria (0/2). lembrar devolve as memórias parecidas e orienta corrigir; a 2ª etapa não foi medida. Registro: docs/validacao/m16_modelo_real.jsonl."
    ],
    "testes": [
     "brainlab/tests/test_cognicao.py::test_aprender_experiencia_procedimento_e_correcao_tipada"
    ],
-   "limitacoes": [],
+   "limitacoes": [
+    "A correção depende da segunda etapa (aviso de similares do lembrar)."
+   ],
    "proximos_passos": []
   },
   {

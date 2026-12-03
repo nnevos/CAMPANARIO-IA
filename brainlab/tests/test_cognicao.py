@@ -113,7 +113,10 @@ def test_decidir_nao_inventa_valores_e_detecta_dominancia():
 
 def test_investigacao_independencia_das_fontes(camp):
     tb = _tb(camp)
-    tb.call("investigacao", {"acao": "abrir", "pergunta": "A ponte caiu por falha de projeto?", "escopo": "externa"})
+    # caso real do gpt-oss: projeto inventado nao pode impedir a abertura
+    out = tb.call("investigacao", {"acao": "abrir", "pergunta": "A ponte caiu por falha de projeto?", "escopo": "externa",
+                                   "projeto": "ponte_inexistente", "investigacao_id": 1})
+    assert "registrado sem projeto" in out
     iid = camp.cognicao.investigacoes(tb.user_id)[0]["id"]
     assert camp.cognicao.investigacao(iid)["escopo"] == "local"      # internet desligada
     h = tb.call("investigacao", {"acao": "hipotese", "investigacao_id": iid, "texto": "falha de projeto"})

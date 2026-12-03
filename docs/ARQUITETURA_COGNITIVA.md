@@ -102,7 +102,7 @@ Métodos: código lido, testes executados e execução com o gpt-oss-20b real (G
 | 2c | Conhecimento relacional | 0 | 2 | testes; uso real pelo modelo ainda não medido |
 | 3 | Memória tipada com ciclo de vida | 4 | 4 | sessões 11–15; M16 acrescentou validade e correção tipada |
 | 3b | Consolidação | 0 | 3 | `test_consolidacao_arquiva_e_nunca_apaga`; rotina; interface |
-| 4 | Raciocínio: esforço adaptativo | 1 | 3 | `test_esforco_adaptativo_amplia_e_restaura`; validação real em `docs/validacao/m16_modelo_real.jsonl` |
+| 4 | Raciocínio: esforço adaptativo | 1 | 3 | `test_esforco_adaptativo_amplia_e_restaura`; no modelo real (CPU, raciocínio baixo) não foi acionado (0/2) |
 | 4b | Cálculo com ferramentas | 4 | 4 | sessões 3–10 |
 | 5 | Planejamento | 0 | 3 | `test_plano_so_a_pessoa_aprova…`; Tarefas › Planos (navegador) |
 | 6 | Decisão multicritério | 0 | 3 | `test_decidir_nao_inventa_valores…` |
@@ -118,8 +118,14 @@ Métodos: código lido, testes executados e execução com o gpt-oss-20b real (G
 **Números separados, sem "porcentagem de inteligência":**
 - Cobertura: 19 de 19 competências catalogadas existem em código (exceto a paramétrica, nível 0 por decisão).
 - Integração: 15 estão no laço e na interface (nível ≥ 3).
-- Validação real: só a memória e o cálculo estão em nível 4. A M16 mediu com o modelo real apenas a **escolha da
-  primeira ferramenta** (ver PROGRESS); isso não basta para subir nenhuma competência nova a 4.
+- Validação real: só a memória e o cálculo estão em nível 4. A M16 mediu com o gpt-oss-20b real (CPU, raciocínio
+  baixo) apenas a **escolha da primeira ferramenta** em 7 casos × 2 versões das instruções:
+  - pergunta simples respondida sem ferramenta (2/2);
+  - `investigacao` adotada na v2 (1 de 2 execuções);
+  - `decidir`, `planos`, `projetos` e `aprofundar` não foram adotados espontaneamente (0/2 cada);
+  - a correção foi feita por `lembrar` em vez de `corrigir_memoria`.
+
+  Nenhuma competência nova subiu para 4 (registros em `docs/validacao/m16_modelo_real.jsonl`).
 - Confiabilidade: 13 testes determinísticos novos. Suítes: núcleo 272/272; produto só com as 25 falhas antigas.
 - Eficiência: nenhuma inferência extra por mensagem. As novas ferramentas somam cerca de 2,5 mil tokens de
   esquema ao prompt.

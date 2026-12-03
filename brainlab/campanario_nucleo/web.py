@@ -298,7 +298,7 @@ def create_router(camp: Campanario) -> APIRouter:
 
     # ------------------------------------------------------------ voz: fala curta -> texto (local)
     @r.post("/api/voz/transcrever")
-    async def voz_transcrever(request: Request, idioma: str = "pt"):
+    async def voz_transcrever(request: Request, idioma: str = "pt", conversa: int | None = None):
         ctype = request.headers.get("content-type", "")
         if not any(x in ctype for x in ("audio/", "application/octet-stream")):
             raise HTTPException(415, "envie o audio no corpo (audio/wav, audio/webm...)")
@@ -313,9 +313,10 @@ def create_router(camp: Campanario) -> APIRouter:
         path = tmp / f"voz-{uuid.uuid4().hex}{suffix}"      # apagado logo apos a transcricao: nenhum audio fica guardado
         try:
             path.write_bytes(data)
-            return await run_in_threadpool(camp.perception.transcribe_text, path, idioma if idioma != "auto" else None)
-        except RuntimeError as exc:
-            raise HTTPException(503, str(exc)) from None
+            return await run_in_threadpool(camp.perception.transcribe_text, path, idioma if idioma != "auto" else None,
+                                           camp.voice_prompt(conversa))
+        except Exception as exc:  # noqa: BLE001 - erro de modelo/decodificacao vira 503 com JSON, nunca 500 opaco
+            raise HTTPException(503, f"transcricao indisponivel: {str(exc)[:300]}") from None
         finally:
             path.unlink(missing_ok=True)
 

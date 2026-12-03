@@ -36,7 +36,9 @@ class Settings:
     web_allow_private: bool = False         # so para testes: permite acessar enderecos locais
     auto_titles: bool = True                # titulos das conversas gerados pelo modelo, em segundo plano
     vision_model: str = "auto"              # percepcao: auto (modelo instalado com capacidade de visao) | off | nome
-    stt_model: str = "small"                # percepcao/voz: modelo do faster-whisper (tiny, base, small, medium, turbo)
+    stt_model: str = "auto"                 # fala: auto (GPU: large-v3-turbo; CPU: small) | tiny/base/small/medium/turbo
+    stt_device: str = "auto"                # fala: auto | cuda | cpu (falha de CUDA cai para CPU sozinha)
+    stt_beam: int = 5                       # fala: feixe da transcricao (1 = mais rapido, 5 = mais preciso)
 
     @classmethod
     def load(cls, path: Path) -> Settings:

@@ -165,7 +165,13 @@ class Campanario:
                 "brainlab_library": bool(self._brainlab_db() and not self.store.documents()),
                 "vision_model": self.perception.vision_model() if version else "",
                 "vision_models": self.perception.vision_models() if version else [],
-                "stt": self.perception.stt_available()}
+                "stt": self.perception.stt_available(), "fala": self.perception.stt_status()}
+
+    def voice_prompt(self, conv_id: int | None = None) -> str:
+        """Dica de vocabulario para o reconhecimento de fala: nomes de quem pode ser chamado (sem instrucoes)."""
+        nomes = ["Campanário"] + [p.get("nome") or "" for p in self.personas.list()]
+        nomes = [n for n in dict.fromkeys(nomes) if n][:12]
+        return "Conversa em português do Brasil com " + ", ".join(nomes) + "."
 
     # ---------------------------------------------------------------- toolbox por conversa
     def toolbox(self, conv_id: int) -> Toolbox:

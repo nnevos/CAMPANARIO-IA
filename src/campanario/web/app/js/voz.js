@@ -110,8 +110,8 @@
     try {
       const wav = encodeWav(frames, V.rate, 16000);
       const r = await fetch("/api/voz/transcrever?idioma=pt", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: wav });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.detail || r.statusText);
+      const j = await UI.readJSON(r);
+      if (!r.ok) throw new Error(UI.errorText(j, r));
       text = (j.text || "").trim();
     } catch (e) { toast("Transcrição falhou: " + e.message, "error"); }
     if (!V.on || turn !== V.turn) return;

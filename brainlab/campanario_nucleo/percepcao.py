@@ -13,11 +13,12 @@ from __future__ import annotations
 import base64
 import io
 import math
-import threading
 import time
 from pathlib import Path
 
 import httpx
+
+from . import fala
 
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
 AUDIO_EXT = {".mp3", ".wav", ".m4a", ".ogg", ".oga", ".opus", ".flac", ".webm", ".aac"}
@@ -59,9 +60,6 @@ class Percepcao:
     def __init__(self, settings_getter):
         self._settings = settings_getter
         self._vision_cache: tuple[float, str, list[str]] = (0.0, "", [])
-        self._stt = None
-        self._stt_lock = threading.Lock()
-        self._run_lock = threading.Lock()          # um uso por vez do modelo de fala (ferramenta e voz compartilham)
 
     # ---------------------------------------------------------------- visao
     def _url(self) -> str:
@@ -120,38 +118,26 @@ class Percepcao:
         text = (r.json().get("message") or {}).get("content", "").strip()
         return f"[observacao visual por {model}]\n{text}" if text else "(o modelo de visao nao respondeu)"
 
-    def transcribe_text(self, path: Path, language: str | None = "pt") -> dict:
-        """Transcricao rapida de uma fala curta (conversa por voz): so o texto, sem medidas acusticas."""
+    def transcribe_text(self, path: Path, language: str | None = "pt", prompt: str | None = None) -> dict:
+        """Transcricao de uma fala curta (conversa por voz): so o texto, sem medidas acusticas."""
         if not self.stt_available():
             raise RuntimeError("reconhecimento de fala local nao instalado (faster-whisper).")
-        model = self._stt_model()
-        with self._run_lock:
-            segments, info = model.transcribe(str(path), language=language or None, vad_filter=True, beam_size=1,
-                                              condition_on_previous_text=False)
-            text = " ".join(s.text.strip() for s in segments).strip()
+        s = self._settings()
+        segs, info = fala.MOTOR.transcrever(fala.decodificar(path), nome=s.stt_model, dispositivo=s.stt_device,
+                                            idioma=language, feixe=s.stt_beam, prompt=prompt)
+        text = " ".join(x.text.strip() for x in segs).strip()
         return {"text": text, "idioma": info.language}
 
     # ---------------------------------------------------------------- audio
     @staticmethod
     def stt_available() -> bool:
-        try:
-            import faster_whisper  # noqa: F401
-            return True
-        except ImportError:
-            return False
+        return fala.disponivel()
 
-    def _stt_model(self):
-        with self._stt_lock:
-            if self._stt is None:
-                from faster_whisper import WhisperModel
-
-                s = self._settings()
-                self._stt = WhisperModel(s.stt_model or "small", device="auto", compute_type="default")
-            return self._stt
+    def stt_status(self) -> dict:
+        return fala.MOTOR.status()
 
     def release(self) -> None:
-        with self._stt_lock:
-            self._stt = None
+        fala.MOTOR.liberar()
 
     @staticmethod
     def acoustics(samples, rate: int = 16000) -> dict:
@@ -190,13 +176,10 @@ class Percepcao:
         if not self.stt_available():
             raise RuntimeError("reconhecimento de fala local nao instalado (faster-whisper). O usuario pode instalar com "
                                "`python -m pip install faster-whisper` no ambiente do Campanario.")
-        from faster_whisper.audio import decode_audio
-
-        samples = decode_audio(str(path), sampling_rate=16000)
-        model = self._stt_model()
-        with self._run_lock:
-            segments, info = model.transcribe(samples, language=language or None, vad_filter=True, beam_size=5)
-            segments = list(segments)
+        samples = fala.decodificar(path)               # decodificador proprio (sem o bug metadata_errors do PyAV)
+        s = self._settings()
+        segments, info = fala.MOTOR.transcrever(samples, nome=s.stt_model, dispositivo=s.stt_device,
+                                                idioma=language, feixe=5)
         segs = [{"inicio": round(sg.start, 1), "fim": round(sg.end, 1), "texto": sg.text.strip()} for sg in segments]
         return {"idioma": info.language, "confianca_idioma": round(info.language_probability, 2),
                 "segmentos": segs, "acustica": self.acoustics(samples)}

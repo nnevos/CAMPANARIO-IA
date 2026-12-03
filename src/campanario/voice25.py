@@ -86,6 +86,22 @@ def _piper_voice(model_path: str):
     return PiperVoice.load(model_path)
 
 
+def _piper_padrao(agent: str, model_path: str) -> str:
+    """Sessao 12: modelo configurado ausente -> uma voz pt-BR baixada automaticamente (vozes/). Cada agente recebe
+    sempre a mesma voz (escolha estavel pelo nome), para nao trocar de voz entre conversas."""
+    if model_path and Path(model_path).is_file():
+        return model_path
+    pasta = Path(os.getenv("CAMPANARIO_VOZES") or _PROJECT_ROOT / "vozes")
+    locais = sorted(p for p in pasta.glob("*.onnx") if Path(str(p) + ".json").is_file()) if pasta.is_dir() else []
+    if not locais:
+        return model_path
+    pref = [p for p in locais if "faber" in p.name]
+    if agent == "campanario" and pref:
+        return str(pref[0])
+    import zlib
+    return str(locais[zlib.crc32(agent.encode()) % len(locais)])
+
+
 def _wav_from_piper(text, model_path):
     if not model_path or not Path(model_path).is_file() or Path(model_path).suffix.lower() != ".onnx":
         raise HTTPException(422, "Piper: configure um modelo .onnx para este agente nas configuracoes de voz")
@@ -123,13 +139,16 @@ def set_voices(payload: VoiceSettings):
 _lock = threading.Lock()
 
 
-@lru_cache(maxsize=1)
-def _stt_model():
-    from faster_whisper import WhisperModel
-    size = os.getenv("CAMPANARIO_STT_MODEL", "turbo")
-    device = os.getenv("CAMPANARIO_STT_DEVICE", "auto")
-    compute = os.getenv("CAMPANARIO_STT_COMPUTE", "default")
-    return WhisperModel(size, device=device, compute_type=compute)
+def _motor():
+    """Motor de fala unico do nucleo (sessao 12): mesma instancia do whisper, decodificador proprio, fallback CPU."""
+    from campanario.nucleo_integracao import ensure_core_importable
+    ensure_core_importable()
+    from campanario_nucleo import fala
+    return fala
+
+
+def _stt_config() -> tuple[str, str]:
+    return os.getenv("CAMPANARIO_STT_MODEL", "auto"), os.getenv("CAMPANARIO_STT_DEVICE", "auto")
 
 
 @lru_cache(maxsize=1)
@@ -150,7 +169,7 @@ def status():
     import importlib.util
     return {"stt_installed": importlib.util.find_spec("faster_whisper") is not None,
             "tts_installed": importlib.util.find_spec("pocket_tts") is not None,
-            "stt_model": os.getenv("CAMPANARIO_STT_MODEL", "turbo"),
+            "stt_model": _stt_config()[0],
             "audio_local_only": True}
 
 
@@ -175,13 +194,16 @@ async def transcribe(request: Request):
             path = Path(f.name)
             f.write(data)
         try:
-            with _lock:
-                segments, _ = _stt_model().transcribe(str(path), language="pt", vad_filter=True, beam_size=1)
-                text = " ".join(s.text.strip() for s in segments).strip()
+            fala = _motor()
+            if not fala.disponivel():
+                raise ImportError("faster-whisper")
+            nome, disp = _stt_config()
+            segments, _ = fala.MOTOR.transcrever(fala.decodificar(path), nome=nome, dispositivo=disp, idioma="pt")
+            text = " ".join(s.text.strip() for s in segments).strip()
         except (ImportError, ModuleNotFoundError) as exc:
             raise HTTPException(503, "Instale faster-whisper para ativar STT") from exc
         except Exception as exc:
-            raise HTTPException(503, "STT indisponivel; verifique FFmpeg/modelo e logs") from exc
+            raise HTTPException(503, f"STT indisponivel: {str(exc)[:200]}") from exc
         return {"text": text, "language": "pt"}
     finally:
         if path is not None:
@@ -233,7 +255,7 @@ def speak(payload: SpeakRequest):
             if engine == "xtts":
                 data = _wav_from_xtts(clean_text, engine_settings.get("speaker_wav", ""))
             elif engine == "piper":
-                data = _wav_from_piper(clean_text, engine_settings.get("model_path", ""))
+                data = _wav_from_piper(clean_text, _piper_padrao(payload.agent, engine_settings.get("model_path", "")))
             else:
                 import numpy as np
                 model = _tts_model()

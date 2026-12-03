@@ -45,6 +45,15 @@ async def lifespan(app: FastAPI):  # noqa: ARG001
 
 
 app = FastAPI(title="Campanario", version="0.8.0", lifespan=lifespan)
+
+
+@app.exception_handler(Exception)
+async def _erro_json(request, exc):  # sessao 12: erro inesperado sempre em JSON (a interface le `detail`)
+    import logging
+    from fastapi.responses import JSONResponse
+    logging.getLogger("campanario").exception("erro nao tratado em %s", request.url.path)
+    return JSONResponse({"detail": f"erro interno: {type(exc).__name__}: {str(exc)[:300]}"}, status_code=500)
+
 from campanario.utilities.api import router as utilities_router
 app.include_router(utilities_router)
 from campanario.brains.api import router as brains_router

@@ -432,7 +432,7 @@
     }, 1000);
     try {
       const resp = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : "{}" });
-      if (!resp.ok) { let m = resp.statusText; try { m = (await resp.json()).detail; } catch (_) { /* sem JSON */ } throw new Error(m); }
+      if (!resp.ok) { throw new Error(UI.errorText(await UI.readJSON(resp), resp)); }
       await readSSE(resp, (ev, d) => {
         if (S.onEvent) S.onEvent(ev, d);                 // conversa por voz: fala a resposta enquanto ela chega
         if (ev === "thinking") {
@@ -525,8 +525,8 @@
     const fd = new FormData(); fd.append("file", f);
     try {
       const r = await fetch(`/api/documentos?conversa=${conv.id}`, { method: "POST", body: fd });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.detail || r.statusText);
+      const j = await UI.readJSON(r);
+      if (!r.ok) throw new Error(UI.errorText(j, r));
       S.conv.media = [...(S.conv.media || []), j.media];
       renderAttachments(); renderContext(); loadConvs();
     } catch (e) { toast(`${f.name}: ${e.message}`, "error"); }
@@ -541,8 +541,8 @@
       renderAttachments();
       try {
         const r = await fetch(`/api/documentos${conv ? `?conversa=${conv.id}` : ""}`, { method: "POST", body: fd });
-        const j = await r.json();
-        if (!r.ok) throw new Error(j.detail || r.statusText);
+        const j = await UI.readJSON(r);
+        if (!r.ok) throw new Error(UI.errorText(j, r));
         Object.assign(u, j);
         pollUpload(u, conv ? conv.id : null, attach);
       } catch (e) { Object.assign(u, { status: "error", error: e.message }); renderAttachments(); toast(`${f.name}: ${e.message}`, "error"); }
@@ -645,8 +645,8 @@
       try {
         const blob = new Blob(chunks, { type: chunks[0]?.type || "audio/webm" });
         const r = await fetch("/api/voz/transcrever?idioma=pt", { method: "POST", headers: { "Content-Type": blob.type }, body: blob });
-        const j = await r.json();
-        if (!r.ok) throw new Error(j.detail || r.statusText);
+        const j = await UI.readJSON(r);
+        if (!r.ok) throw new Error(UI.errorText(j, r));
         const inp = $("#input"); inp.value = (inp.value ? inp.value + " " : "") + (j.text || ""); autosize(); inp.focus();
       } catch (e) { toast("Transcrição falhou: " + e.message, "error"); }
       $("#composerStatus").innerHTML = "";

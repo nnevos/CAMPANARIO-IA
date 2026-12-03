@@ -91,7 +91,7 @@ def _piper_padrao(agent: str, model_path: str) -> str:
     sempre a mesma voz (escolha estavel pelo nome), para nao trocar de voz entre conversas."""
     if model_path and Path(model_path).is_file():
         return model_path
-    pasta = Path(os.getenv("CAMPANARIO_VOZES") or _PROJECT_ROOT / "vozes")
+    pasta = _pasta_vozes()
     locais = sorted(p for p in pasta.glob("*.onnx") if Path(str(p) + ".json").is_file()) if pasta.is_dir() else []
     if not locais:
         return model_path
@@ -102,7 +102,26 @@ def _piper_padrao(agent: str, model_path: str) -> str:
     return str(locais[zlib.crc32(agent.encode()) % len(locais)])
 
 
-def _wav_from_piper(text, model_path):
+def _pasta_vozes() -> Path:
+    return Path(os.getenv("CAMPANARIO_VOZES") or _PROJECT_ROOT / "vozes")
+
+
+def _voz_escolhida(nome: str) -> str:
+    """Sessao 12: voz propria de um agente = nome de um .onnx da pasta vozes/ (nunca um caminho arbitrario)."""
+    nome = Path(str(nome or "")).name
+    if not nome.endswith(".onnx"):
+        return ""
+    p = _pasta_vozes() / nome
+    return str(p) if p.is_file() and Path(str(p) + ".json").is_file() else ""
+
+
+@router.get("/vozes")
+def vozes():
+    pasta = _pasta_vozes()
+    return {"vozes": sorted(p.name for p in pasta.glob("*.onnx") if Path(str(p) + ".json").is_file()) if pasta.is_dir() else []}
+
+
+def _wav_from_piper(text, model_path, rate: float = 1.0):
     if not model_path or not Path(model_path).is_file() or Path(model_path).suffix.lower() != ".onnx":
         raise HTTPException(422, "Piper: configure um modelo .onnx para este agente nas configuracoes de voz")
     if not Path(str(model_path) + ".json").is_file():
@@ -111,7 +130,11 @@ def _wav_from_piper(text, model_path):
     # receives the original Unicode string, as verified in a direct voice test.
     output = io.BytesIO()
     with wave.open(output, "wb") as wav:
-        _piper_voice(str(Path(model_path).resolve())).synthesize_wav(text, wav)
+        cfg = None
+        if rate and abs(rate - 1.0) > 0.01:
+            from piper import SynthesisConfig
+            cfg = SynthesisConfig(length_scale=1.0 / min(max(rate, 0.5), 2.0))   # ritmo > 1 = fala mais rapida
+        _piper_voice(str(Path(model_path).resolve())).synthesize_wav(text, wav, syn_config=cfg)
     return output.getvalue()
 
 class VoiceSettings(BaseModel):
@@ -233,6 +256,8 @@ def _speech_text(raw: str) -> str:
 class SpeakRequest(BaseModel):
     agent: str
     text: str = Field(min_length=1, max_length=1200)
+    model: str = ""          # sessao 12: voz propria do agente (arquivo de vozes/)
+    rate: float = 1.0        # ritmo da fala (1 = normal)
 
 
 @router.post("/preview")
@@ -249,13 +274,15 @@ def speak(payload: SpeakRequest):
     all_settings = _settings()
     engine_settings = all_settings.get(payload.agent) or all_settings["campanario"]
     engine = engine_settings["engine"]
+    if payload.model and _voz_escolhida(payload.model):
+        engine = "piper"                 # o agente escolheu uma voz Piper propria
     try:
         # Do not run concurrent synthesizers on a shared GPU/model instance.
         with _lock:
             if engine == "xtts":
                 data = _wav_from_xtts(clean_text, engine_settings.get("speaker_wav", ""))
             elif engine == "piper":
-                data = _wav_from_piper(clean_text, _piper_padrao(payload.agent, engine_settings.get("model_path", "")))
+                data = _wav_from_piper(clean_text, _voz_escolhida(payload.model) or _piper_padrao(payload.agent, engine_settings.get("model_path", "")), payload.rate)
             else:
                 import numpy as np
                 model = _tts_model()

@@ -57,6 +57,7 @@ async function readSSE(resp, on) {
 
 // ------------------------------------------------------------------ ícones (traço único, 24x24)
 const ICONS = {
+  user: '<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c1.4-3.8 4.2-5.6 7.5-5.6s6.1 1.8 7.5 5.6"/>',
   chat: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4H6.5A2.5 2.5 0 0 1 4 13.5z"/>',
   library: '<path d="M4 4.5h4v15H4zM10 4.5h4v15h-4z"/><path d="m16.2 5.3 3.7-1 3.1 14.6-3.7 1z" transform="translate(-2.4 .4)"/>',
   memory: '<path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z"/><path d="M12 12 20 7.5M12 12v9M12 12 4 7.5"/>',

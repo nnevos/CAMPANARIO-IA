@@ -32,7 +32,7 @@
   <section class="view view-chat" id="view-chat" aria-label="Conversas">
     <aside class="history" id="history" aria-label="Histórico de conversas">
       <div class="history-head">
-        <span class="eyebrow">Conversas</span>
+        <button class="profile-chip" id="profileChip" title="Quem está usando o Campanário agora" aria-haspopup="menu"><span class="profile-av" id="profileAv">?</span><span id="profileName">Perfil</span></button>
         <button class="btn btn--sm" id="newChat" title="Nova conversa (Ctrl+Shift+O)"><span data-ic="plus"></span>Nova</button>
       </div>
       <div class="history-tools">
@@ -58,6 +58,7 @@
         <button class="icon-btn" id="contextBtn" aria-label="Detalhes desta conversa" aria-pressed="false" title="Nesta conversa: anexos, fontes, arquivos e atividade"><span data-ic="panel"></span></button>
         <button class="icon-btn" id="convMenuBtn" aria-label="Mais opções da conversa"><span data-ic="more"></span></button>
       </header>
+      <div class="part-bar" id="partBar" hidden aria-label="Participantes desta conversa"></div>
 
       <div class="messages" id="messages" aria-live="polite"></div>
       <button class="jump" id="jumpEnd" hidden aria-label="Ir para o fim"><span data-ic="down"></span></button>
@@ -65,6 +66,7 @@
       <div class="composer-wrap">
         <div class="banner" id="banner" hidden></div>
         <div class="attach-row" id="attachRow" hidden></div>
+        <div class="attach-row" id="paraRow" hidden></div>
         <div class="voice-panel" id="voicePanel" hidden data-state="ouvindo" role="status" aria-live="polite">
           <span class="voice-orb" id="voiceOrb"></span>
           <div class="voice-main"><span class="voice-label" id="voiceLabel">Ouvindo…</span><span class="voice-level" id="voiceLevel"><i></i></span></div>
@@ -75,7 +77,7 @@
           <textarea id="input" rows="1" placeholder="Mensagem para o Campanário…" aria-label="Mensagem"></textarea>
           <div class="composer-bar">
             <button type="button" class="icon-btn" id="attachBtn" title="Anexar documentos (PDF, DOCX, XLSX, CSV, MD, TXT)" aria-label="Anexar documentos"><span data-ic="clip"></span></button>
-            <button type="button" class="pill-toggle" id="personaBtn" aria-haspopup="menu" title="Persona desta conversa (opcional)"><span data-ic="spark"></span><span id="personaLabel">Campanário</span></button>
+            <button type="button" class="pill-toggle" id="personaBtn" aria-haspopup="menu" title="Agentes nesta conversa (opcional): nenhum, um ou vários"><span data-ic="spark"></span><span id="personaLabel">Campanário</span></button>
             <button type="button" class="pill-toggle" id="webBtn" aria-pressed="false" title="Internet nesta conversa"><span data-ic="globe"></span><span id="webLabel">Offline</span></button>
             <button type="button" class="icon-btn" id="micBtn" hidden title="Ditado por voz (transcrição local)" aria-label="Ditado por voz"><span data-ic="mic"></span></button>
             <button type="button" class="icon-btn" id="voiceBtn" hidden aria-pressed="false" title="Conversa por voz contínua: fale naturalmente, interrompa quando quiser (tudo local)" aria-label="Conversa por voz"><span data-ic="wave"></span></button>

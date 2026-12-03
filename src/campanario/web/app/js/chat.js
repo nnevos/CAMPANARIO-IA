@@ -131,42 +131,136 @@
     </div>`;
   }
 
-  // ================================================================== personas (opcionais)
-  S.personas = []; S.persona = "";
+  // ================================================================== agentes (opcionais) e grupo
+  // O Campanário é o sistema; agentes são habitantes opcionais. Sem agentes: Campanário neutro e completo.
+  // Com um agente: conversa individual. Com dois ou mais: conversa em grupo (o Campanário coordena a vez de falar).
+  S.personas = []; S.pendingParts = []; S.para = []; S.partState = {};
   const personaOf = (slug) => S.personas.find((p) => p.slug === slug) || null;
-  async function loadPersonas() { try { S.personas = await api("/api/personas"); } catch (_) { S.personas = []; } renderPersona(); }
-  function renderPersona() {
-    const p = personaOf(S.conv ? S.conv.persona || "" : S.persona);
-    $("#personaLabel").textContent = p ? p.nome : "Campanário";
-    $("#personaBtn").setAttribute("aria-pressed", String(!!p));
-    if (p && p.acento && p.acento !== "ciano") document.documentElement.dataset.accent = p.acento;
-    else delete document.documentElement.dataset.accent;
+  const parts = () => (S.conv ? S.conv.participantes || [] : S.pendingParts.map((slug) => {
+    const p = personaOf(slug) || { slug, nome: slug, acento: "ciano" };
+    return { agente: p.slug, nome: p.nome, acento: p.acento, simbolo: p.simbolo || "", silenciado: false };
+  }));
+  async function loadPersonas() { try { S.personas = await api("/api/personas"); } catch (_) { S.personas = []; } renderParts(); }
+  function initials(p) { return esc((p.simbolo || p.nome || "?").slice(0, p.simbolo ? 2 : 1).toUpperCase()); }
+  const STATE_LABEL = { pensando: "pensando", falando: "falando", ouvindo: "ouvindo", silenciado: "silenciado" };
+  function setPartState(slug, st) {
+    if (st) S.partState[slug] = st; else delete S.partState[slug];
+    const el = $(`#partBar .part[data-slug="${CSS.escape(slug)}"]`);
+    if (el) { el.dataset.state = st || (el.dataset.muted === "1" ? "silenciado" : "idle"); $(".part-state", el).textContent = STATE_LABEL[el.dataset.state] || ""; }
   }
-  async function choosePersona(slug) {
-    if (S.busy) { toast("Aguarde a resposta atual terminar."); return; }
+  function renderParts() {
+    const ps = parts();
+    const lbl = $("#personaLabel");
+    lbl.textContent = !ps.length ? "Campanário" : ps.length === 1 ? ps[0].nome : `${ps.length} agentes`;
+    $("#personaBtn").setAttribute("aria-pressed", String(!!ps.length));
+    const bar = $("#partBar");
+    bar.hidden = !ps.length;
+    bar.innerHTML = ps.map((p) => {
+      const st = S.partState[p.agente] || (p.silenciado ? "silenciado" : "idle");
+      return `<button class="part" data-slug="${esc(p.agente)}" data-accent="${esc(p.acento || "ciano")}" data-state="${st}" data-muted="${p.silenciado ? 1 : 0}" title="${esc(p.nome)}${p.silenciado ? " (silenciado)" : ""}">
+        <span class="part-av">${initials(p)}</span><span class="part-name">${esc(p.nome)}</span><span class="part-state">${STATE_LABEL[st] || ""}</span></button>`;
+    }).join("") + `<button class="icon-btn icon-btn--sm" id="partAdd" title="Adicionar agente" aria-label="Adicionar agente">${icon("plus", "ic--sm")}</button>` +
+      (S.conv && ps.length ? `<button class="btn btn--ghost btn--sm" id="partGo" title="Deixar os agentes continuarem a conversa (só falam se tiverem algo a acrescentar)">${icon("spark", "ic--sm")}Deixar conversarem</button>` : "");
+    $$(".part", bar).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); partMenu(b, b.dataset.slug); }));
+    $("#partAdd").onclick = (e) => { e.stopPropagation(); personaMenu(e.currentTarget); };
+    const go = $("#partGo"); if (go) go.onclick = () => continueGroup();
+    renderPara();
+  }
+  function renderPara() {
+    const row = $("#paraRow");
+    const names = S.para.map((s) => (parts().find((p) => p.agente === s) || {}).nome).filter(Boolean);
+    row.hidden = !names.length;
+    row.innerHTML = names.length ? `<span class="chip chip--accent">${icon("send", "ic--sm")}<span>Para: ${esc(names.join(", "))}</span><button id="paraClear" aria-label="Falar com todos">${icon("x", "ic--sm")}</button></span>` : "";
+    const c = $("#paraClear"); if (c) c.onclick = () => { S.para = []; renderPara(); };
+    $("#input").placeholder = names.length ? `Mensagem para ${names.join(", ")}…` : parts().length > 1 ? "Mensagem para o grupo…" : parts().length ? `Mensagem para ${parts()[0].nome}…` : "Mensagem para o Campanário…";
+  }
+  async function toggleAgent(slug) {
+    const present = parts().some((p) => p.agente === slug);
     if (S.conv) {
-      try { await api(`/api/conversas/${S.conv.id}/persona`, { method: "PUT", json: { persona: slug } }); S.conv.persona = slug; }
-      catch (e) { toast(e.message, "error"); return; }
-    } else S.persona = slug;
-    renderPersona();
+      try {
+        S.conv.participantes = present
+          ? await api(`/api/conversas/${S.conv.id}/participantes/${encodeURIComponent(slug)}`, { method: "DELETE" })
+          : await api(`/api/conversas/${S.conv.id}/participantes`, { json: { agente: slug } });
+      } catch (e) { toast(e.message, "error"); return; }
+    } else S.pendingParts = present ? S.pendingParts.filter((x) => x !== slug) : [...S.pendingParts, slug];
+    S.para = S.para.filter((x) => x !== slug || !present);
+    renderParts();
     const p = personaOf(slug);
-    toast(p ? `${p.nome} conversa a partir de agora. Fatos, cálculos e permissões continuam os mesmos.` : "Sem persona: Campanário neutro.", "", 2600);
+    if (p) toast(present ? `${p.nome} saiu da conversa.` : `${p.nome} entrou na conversa. Fatos, cálculos e permissões continuam os mesmos.`, "", 2400);
   }
-  async function personaMenu() {
+  async function clearAgents() {
+    for (const p of parts()) await toggleAgent(p.agente);
+  }
+  async function personaMenu(anchor) {
     await loadPersonas();
-    const cur = S.conv ? S.conv.persona || "" : S.persona;
-    menu($("#personaBtn"), [
-      { label: (cur ? "" : "✓ ") + "Campanário (sem persona)", icon: "chat", action: () => choosePersona("") },
-      ...S.personas.map((p) => ({ label: (cur === p.slug ? "✓ " : "") + p.nome, icon: "spark", action: () => choosePersona(p.slug) })),
+    const present = new Set(parts().map((p) => p.agente));
+    menu(anchor || $("#personaBtn"), [
+      { label: (present.size ? "" : "✓ ") + "Só o Campanário (sem agentes)", icon: "chat", action: () => clearAgents() },
+      ...S.personas.map((p) => ({ label: (present.has(p.slug) ? "✓ " : "") + p.nome + (p.modo === "organico" ? " (em formação)" : ""), icon: "spark", action: () => toggleAgent(p.slug) })),
       "-",
-      { label: "Criar e editar personas…", icon: "edit", action: () => window.App.go("settings", "personas") },
+      { label: "Criar ou editar agentes…", icon: "edit", action: () => window.App.go("settings", "personas") },
     ]);
+  }
+  function partMenu(anchor, slug) {
+    const p = parts().find((x) => x.agente === slug); if (!p) return;
+    const muted = p.silenciado;
+    const items = [
+      { label: S.para.includes(slug) ? `Falar com todos` : `Falar só com ${p.nome}`, icon: "send", action: () => { S.para = S.para.includes(slug) ? [] : [slug]; renderPara(); $("#input").focus(); } },
+    ];
+    if (S.conv) items.push({ label: muted ? "Reativar" : "Silenciar (continua ouvindo)", icon: muted ? "volume" : "x", action: async () => {
+      S.conv.participantes = await api(`/api/conversas/${S.conv.id}/participantes/${encodeURIComponent(slug)}`, { method: "PATCH", json: { agente: slug, silenciado: !muted } });
+      if (window.Voz && window.Voz.muteAgent) window.Voz.muteAgent(slug, !muted);
+      renderParts();
+    } });
+    items.push({ label: "Remover da conversa", icon: "trash", action: () => toggleAgent(slug) },
+      { label: "Editar agente…", icon: "edit", action: () => window.App.go("settings", "personas") });
+    menu(anchor, items);
+  }
+  const renderPersona = renderParts;
+
+  // ================================================================== perfis (quem está usando)
+  // Cada pessoa tem um perfil; as memórias pessoais e as conversas são do perfil. Sessão anônima: nada pessoal é
+  // usado nem guardado. O Campanário nunca presume quem está digitando além do perfil escolhido aqui.
+  S.profiles = []; S.profile = null;
+  async function loadProfiles() {
+    try { const r = await api("/api/usuarios"); S.profiles = r.perfis; S.profile = r.atual; } catch (_) { return; }
+    const p = S.profiles.find((x) => x.id === S.profile);
+    $("#profileName").textContent = p ? p.nome : "Sessão anônima";
+    $("#profileAv").textContent = p ? p.nome.slice(0, 1).toUpperCase() : "∅";
+    $("#profileChip").dataset.anon = p ? "0" : "1";
+  }
+  async function setProfile(id) {
+    if (S.busy) { toast("Aguarde a resposta atual terminar."); return; }
+    try { await api("/api/usuarios/atual", { method: "PUT", json: { id } }); } catch (e) { toast(e.message, "error"); return; }
+    await loadProfiles();
+    S.limit = PAGE; newChat(); loadConvs();
+    const p = S.profiles.find((x) => x.id === id);
+    toast(p ? `Agora usando o perfil ${p.nome}.` : "Sessão anônima: nada pessoal é usado nem guardado.", "", 2600);
+  }
+  async function profileMenu(anchor) {
+    await loadProfiles();
+    menu(anchor, [
+      ...S.profiles.map((p) => ({ label: (p.id === S.profile ? "✓ " : "") + p.nome + (p.criador ? " (criador)" : ""), icon: "user", action: () => setProfile(p.id) })),
+      { label: (S.profile ? "" : "✓ ") + "Sessão anônima", icon: "x", action: () => setProfile(null) },
+      "-",
+      { label: "Novo perfil…", icon: "plus", action: async () => {
+        const nome = await dialog({ title: "Novo perfil", text: "Nome da pessoa (pode ser um apelido).", input: "", confirm: "Criar" });
+        if (!nome || typeof nome !== "string") return;
+        try { const u = await api("/api/usuarios", { json: { nome } }); await setProfile(u.id); } catch (e) { toast(e.message, "error"); }
+      } },
+      { label: "Gerenciar perfis…", icon: "edit", action: () => window.App.go("settings", "perfis") },
+    ]);
+  }
+  async function continueGroup() {
+    if (S.busy || !S.conv) return;
+    const box = $("#messages"); if ($(".welcome", box)) box.innerHTML = "";
+    await stream(`/api/conversas/${S.conv.id}/continuar`, null);
   }
 
   function newChat() {
     stopTitleWatch();
     S.conv = null;
-    S.persona = "";
+    S.pendingParts = []; S.para = []; S.partState = {};
     S.web = S.webDefault;
     S.uploads = [];
     $("#messages").innerHTML = welcomeHTML();
@@ -187,7 +281,7 @@
     try { c = await api(`/api/conversas/${id}`); } catch (e) { toast("Não foi possível abrir: " + e.message, "error"); return; }
     S.conv = c;
     S.web = !!c.web;
-    S.uploads = [];
+    S.uploads = []; S.para = []; S.partState = {};
     const box = $("#messages");
     box.innerHTML = "";
     for (const m of c.messages) box.appendChild(m.role === "user" ? userEl(m.content, m.created) : storedAI(m));
@@ -205,8 +299,9 @@
     if (S.conv) return S.conv;
     const c = await api("/api/conversas", { method: "POST" });
     if (S.web) await api(`/api/conversas/${c.id}/internet`, { method: "PUT", json: { on: true } });
-    S.conv = { ...c, messages: [], attached: [], media: [], web: S.web, persona: "" };
-    if (S.persona) { await api(`/api/conversas/${c.id}/persona`, { method: "PUT", json: { persona: S.persona } }); S.conv.persona = S.persona; }
+    S.conv = { ...c, messages: [], attached: [], media: [], web: S.web, persona: "", participantes: [] };
+    for (const slug of S.pendingParts) S.conv.participantes = await api(`/api/conversas/${c.id}/participantes`, { json: { agente: slug } });
+    S.pendingParts = [];
     for (const u of S.uploads) if (u.doc_id) await api(`/api/conversas/${c.id}/anexos/${u.doc_id}`, { method: "POST" });
     return S.conv;
   }
@@ -248,11 +343,13 @@
     return el;
   }
 
-  function aiShell(agent) {
+  function aiShell(agent, accent, simbolo) {
     const el = document.createElement("div");
-    el.className = "msg msg-ai";
-    el.innerHTML = `<div class="avatar">${sigil(26, "idle")}</div><div class="body">
-      <div class="who"><span>Campanário</span>${agent ? `<span class="agent">· ${esc(agent)}</span>` : ""}</div>
+    el.className = "msg msg-ai" + (agent ? " msg-agent" : "");
+    if (agent && accent) el.dataset.accent = accent;
+    const av = agent ? `<span class="agent-av" aria-hidden="true">${esc((simbolo || agent).slice(0, simbolo ? 2 : 1).toUpperCase())}</span>` : sigil(26, "idle");
+    el.innerHTML = `<div class="avatar">${av}</div><div class="body">
+      <div class="who"><span class="who-name">${esc(agent || "Campanário")}</span>${agent ? `<span class="who-kind">agente</span>` : ""}</div>
       <details class="activity" hidden><summary><span class="act-icon"></span><span class="act-label"></span>${icon("down", "ic--sm chev")}</summary><div class="act-log"></div></details>
       <div class="status-line" hidden><span class="spinner"></span><span class="st-text"></span></div>
       <div class="prose content"></div><div class="msg-extras"></div><div class="msg-foot"></div></div>`;
@@ -353,7 +450,8 @@
 
   function storedAI(m) {
     const meta = m.meta || {};
-    const el = aiShell(meta.agente || (meta.persona && meta.persona.nome));
+    const pm = meta.persona || {};
+    const el = aiShell(meta.agente || pm.nome, pm.acento, pm.simbolo);
     const log = $(".act-log", el);
     for (const s of meta.steps || []) {
       if (s.type === "think") {
@@ -396,7 +494,8 @@
     input.value = ""; autosize();
     box.appendChild(userEl(text, Date.now() / 1000));
     S.conv.messages = [...(S.conv.messages || []), { role: "user", content: text }];
-    await stream(`/api/conversas/${conv.id}/mensagens`, { content: text });
+    const para = S.para.slice(); S.para = []; renderPara();
+    await stream(`/api/conversas/${conv.id}/mensagens`, para.length ? { content: text, para } : { content: text });
   }
 
   async function regenerate() {
@@ -411,78 +510,105 @@
     await api(`/api/conversas/${S.conv.id}/parar`, { method: "POST" }).catch(() => {});
   }
 
-  async function stream(url, body) {
-    const el = aiShell((personaOf(S.conv && S.conv.persona) || {}).nome);
+  function bubble(name, accent, simbolo) {
+    const el = aiShell(name, accent, simbolo);
     $("#messages").appendChild(el);
-    S.stickBottom = true; scrollEnd(true);
-    setBusy(true);
-    const av = $(".avatar .sigil", el);
-    av.dataset.state = "thinking";
-    const det = $(".activity", el), log = $(".act-log", el), label = $(".act-label", el), content = $(".content", el);
-    const statusLine = $(".status-line", el), stText = $(".st-text", el);
-    let draft = "", think = null, cards = {}, pending = false, t0 = Date.now(), hadError = false, steps = 0, finished = false;
-    const setLabel = (t) => { det.hidden = false; $(".act-icon", det).innerHTML = '<span class="spinner"></span>'; label.textContent = t; };
-    const paint = () => {
-      if (pending) return; pending = true;
-      requestAnimationFrame(() => { pending = false; if (finished) return; content.innerHTML = md(draft) + '<span class="caret"></span>'; scrollEnd(); });
+    const B = { el, av: $(".avatar .sigil", el), det: $(".activity", el), log: $(".act-log", el), label: $(".act-label", el),
+      content: $(".content", el), statusLine: $(".status-line", el), stText: $(".st-text", el),
+      draft: "", think: null, cards: {}, pending: false, t0: Date.now(), steps: 0, finished: false, agente: "" };
+    B.setLabel = (t) => { B.det.hidden = false; $(".act-icon", B.det).innerHTML = '<span class="spinner"></span>'; B.label.textContent = t; };
+    B.paint = () => {
+      if (B.pending) return; B.pending = true;
+      requestAnimationFrame(() => { B.pending = false; if (B.finished) return; B.content.innerHTML = md(B.draft) + '<span class="caret"></span>'; scrollEnd(); });
     };
-    setLabel("Pensando…");
+    if (B.av) B.av.dataset.state = "thinking";
+    B.setLabel("Pensando…");
+    scrollEnd(true);
+    return B;
+  }
+
+  async function stream(url, body) {
+    const ps = parts();
+    const group = ps.length >= 2;
+    let B = null, hadError = false;
+    const all = [];
+    const open = (name, accent, simbolo) => { B = bubble(name, accent, simbolo); all.push(B); return B; };
+    if (!group) { const p = ps[0]; open(p && p.nome, p && p.acento, p && p.simbolo); }
+    const cur = () => B || open(null);
+    S.stickBottom = true;
+    setBusy(true);
     const timer = setInterval(() => {
-      if (!draft) { const s = Math.round((Date.now() - t0) / 1000); label.textContent = label.textContent.replace(/ · \d+ s$/, "") + ` · ${s} s`; }
+      if (B && !B.draft && !B.finished) { const s = Math.round((Date.now() - B.t0) / 1000); B.label.textContent = B.label.textContent.replace(/ · \d+ s$/, "") + ` · ${s} s`; }
     }, 1000);
     try {
       const resp = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : "{}" });
       if (!resp.ok) { throw new Error(UI.errorText(await UI.readJSON(resp), resp)); }
       await readSSE(resp, (ev, d) => {
         if (S.onEvent) S.onEvent(ev, d);                 // conversa por voz: fala a resposta enquanto ela chega
+        if (ev === "turn_start") {
+          if (B && !B.finished && !B.draft && !B.steps && !B.agente) { B.el.remove(); all.pop(); }
+          open(d.nome, d.acento, d.simbolo).agente = d.agente;
+          if (d.funcao && d.funcao !== "responder") B.setLabel(`${d.funcao[0].toUpperCase()}${d.funcao.slice(1)}…`);
+          setPartState(d.agente, "pensando");
+          return;
+        }
+        if (ev === "round_end") {
+          if (B && !B.finished && !B.draft) { B.el.remove(); all.pop(); }
+          if (!(d.falas || []).length) toast("Ninguém tinha algo a acrescentar agora.", "", 2200);
+          return;
+        }
+        const b = cur();
         if (ev === "thinking") {
-          if (!think) { think = document.createElement("div"); think.className = "act-think"; log.appendChild(think); }
-          think.textContent += d.delta;
-          if (!draft) setLabel(steps ? "Analisando o resultado…" : "Pensando…");
+          if (!b.think) { b.think = document.createElement("div"); b.think.className = "act-think"; b.log.appendChild(b.think); }
+          b.think.textContent += d.delta;
+          if (!b.draft) b.setLabel(b.steps ? "Analisando o resultado…" : "Pensando…");
         } else if (ev === "text") {
-          if (!draft) { av.dataset.state = "speaking"; window.App.setActivity("speaking"); }
-          draft += d.delta; statusLine.hidden = true; paint();
+          if (!b.draft) { if (b.av) b.av.dataset.state = "speaking"; window.App.setActivity("speaking"); if (b.agente) setPartState(b.agente, "falando"); }
+          b.draft += d.delta; b.statusLine.hidden = true; b.paint();
         } else if (ev === "step") {
-          if (draft.trim()) log.insertAdjacentHTML("beforeend", `<div class="act-note">${esc(draft)}</div>`);
-          draft = ""; content.innerHTML = ""; think = null; av.dataset.state = "thinking"; window.App.setActivity("thinking");
+          if (b.draft.trim()) b.log.insertAdjacentHTML("beforeend", `<div class="act-note">${esc(b.draft)}</div>`);
+          b.draft = ""; b.content.innerHTML = ""; b.think = null; if (b.av) b.av.dataset.state = "thinking"; window.App.setActivity("thinking");
         } else if (ev === "tool_start") {
-          steps++;
-          const t = toolEl(d.name, d.args); cards[d.id] = t; log.appendChild(t);
-          setLabel(`${TOOL_LABEL[d.name] || d.name}…`);
+          b.steps++;
+          const t = toolEl(d.name, d.args); b.cards[d.id] = t; b.log.appendChild(t);
+          b.setLabel(`${TOOL_LABEL[d.name] || d.name}…`);
         } else if (ev === "tool_end") {
-          const t = cards[d.id]; if (t) finishTool(t, d.output, d.error);
-          setLabel("Pensando…"); think = null;
+          const t = b.cards[d.id]; if (t) finishTool(t, d.output, d.error);
+          b.setLabel("Pensando…"); b.think = null;
         } else if (ev === "retry") {
-          draft = ""; content.innerHTML = "";
-          log.insertAdjacentHTML("beforeend", `<div class="act-note">↻ nova tentativa: ${esc(d.reason)}</div>`);
+          b.draft = ""; b.content.innerHTML = "";
+          b.log.insertAdjacentHTML("beforeend", `<div class="act-note">↻ nova tentativa: ${esc(d.reason)}</div>`);
         } else if (ev === "status") {
-          stText.textContent = d.text || ""; statusLine.hidden = !d.text;
+          b.stText.textContent = d.text || ""; b.statusLine.hidden = !d.text;
         } else if (ev === "user_saved") {
           loadConvs();
         } else if (ev === "done") {
-          finished = true;                     // um quadro pendente do rascunho nao pode sobrescrever a resposta final
-          content.innerHTML = md(d.content);
-          activitySummary(el, d.meta, false);
-          extras(el, d.meta);
-          footer(el, d.meta, d.content);
-          statusLine.hidden = true;
-          if (S.conv) S.conv.messages = [...(S.conv.messages || []), { role: "assistant", content: d.content, meta: d.meta }];
+          b.finished = true;                   // um quadro pendente do rascunho nao pode sobrescrever a resposta final
+          b.content.innerHTML = md(d.content);
+          activitySummary(b.el, d.meta, false);
+          extras(b.el, d.meta);
+          footer(b.el, d.meta, d.content);
+          b.statusLine.hidden = true;
+          if (b.av) b.av.dataset.state = "idle";
+          if (b.agente) setPartState(b.agente, null);
+          if (S.conv) S.conv.messages = [...(S.conv.messages || []), { role: "assistant", content: d.content, meta: d.meta, author: d.author }];
         } else if (ev === "error") {
-          hadError = true; finished = true;
-          content.innerHTML = `<div class="notice notice--danger">${icon("alert", "ic--sm")}<div>${esc(d.message)}</div></div>`;
+          hadError = true; b.finished = true;
+          b.content.innerHTML = `<div class="notice notice--danger">${icon("alert", "ic--sm")}<div>${esc(d.message)}</div></div>`;
         }
       });
     } catch (e) {
       hadError = true;
-      content.insertAdjacentHTML("beforeend", `<div class="notice notice--danger">${icon("alert", "ic--sm")}<div>${esc(e.message)}</div></div>`);
+      cur().content.insertAdjacentHTML("beforeend", `<div class="notice notice--danger">${icon("alert", "ic--sm")}<div>${esc(e.message)}</div></div>`);
     } finally {
       clearInterval(timer);
-      av.dataset.state = "idle";
+      for (const x of all) { if (x.av) x.av.dataset.state = "idle"; if (!x.finished && !x.draft && !hadError) x.det.hidden = !x.log.children.length; }
+      for (const k of Object.keys(S.partState)) if (S.partState[k] === "pensando" || S.partState[k] === "falando") setPartState(k, null);
       setBusy(false);
-      if (!$(".msg-foot", el).innerHTML && hadError) { det.hidden = !log.children.length; }
+      for (const x of all) if (!$(".msg-foot", x.el).innerHTML && hadError) { x.det.hidden = !x.log.children.length; }
       if (S.conv) {
         const c = await api(`/api/conversas/${S.conv.id}`).catch(() => null);
-        if (c) { S.conv = { ...S.conv, ...c }; renderHeader(); renderContext(); if (c.title_source === "provisorio") watchTitle(); }
+        if (c) { S.conv = { ...S.conv, ...c }; renderHeader(); renderContext(); renderParts(); if (c.title_source === "provisorio") watchTitle(); }
       }
       loadConvs();
       scrollEnd();
@@ -682,6 +808,9 @@
     $("#fileInput").onchange = (e) => { uploadFiles([...e.target.files]); e.target.value = ""; };
     $("#webBtn").onclick = toggleWeb;
     $("#personaBtn").onclick = (e) => { e.stopPropagation(); personaMenu(); };
+    $("#profileChip").onclick = (e) => { e.stopPropagation(); profileMenu(e.currentTarget); };
+    loadProfiles();
+    window.addEventListener("voz:falando", (e) => { const a = e.detail && e.detail.agente; if (a) setPartState(a, e.detail.on ? "falando" : null); });
     loadPersonas();
     $("#micBtn").onclick = toggleMic;
     $("#contextBtn").onclick = () => toggleContext();
@@ -720,6 +849,7 @@
 
   window.Chat = {
     init, loadConvs, newChat, openConv, loadPersonas, renderWeb, renderHeader, welcomeHTML, bindWelcome, S, uploadFiles,
+    parts, personaOf, setPartState, continueGroup, loadProfiles,
     setStatus(st) { S.status = st; if (!S.conv && $(".welcome")) { $("#messages").innerHTML = welcomeHTML(); bindWelcome(); } },
     send, stop,
     setVoice(v) { $("#micBtn").hidden = !(v && v.stt && window.MediaRecorder); window.Voz && window.Voz.available(v); },

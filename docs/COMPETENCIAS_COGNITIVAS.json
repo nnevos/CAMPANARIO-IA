@@ -1,0 +1,545 @@
+{
+ "versao": "3.2.0",
+ "atualizado": "2026-12-03",
+ "escala": {
+  "0": "Conceitual",
+  "1": "Experimental",
+  "2": "Implementada",
+  "3": "Integrada",
+  "4": "Validada",
+  "5": "Consolidada"
+ },
+ "metodologia": "Nível por evidência: 2 = código existe; 3 = integrado ao laço/interface com testes determinísticos; 4 = validado com modelo real em uso; 5 = consolidado em uso prolongado. Testes simulados não sobem nível.",
+ "competencias": [
+  {
+   "id": "compreensao.pedido",
+   "nome": "Compreensão do pedido e da situação",
+   "area": "Compreensão",
+   "descricao": "Interpretar intenção, restrições e contexto da conversa (participantes, tempo, projeto, memória relevante).",
+   "implementacao": [
+    "service.system_prompt (blocos de tempo, integrantes, memória, projeto)",
+    "agent.run_turn"
+   ],
+   "dependencias": [
+    "modelo"
+   ],
+   "estado": "Integrada",
+   "nivel_inicial": 3,
+   "nivel": 3,
+   "evidencias": [
+    "Sessões 12–15: prompt com situação real (integrantes_block, tempo.bloco, Reconhecimento)",
+    "M16: bloco '## Projeto desta conversa' quando a conversa está vinculada"
+   ],
+   "testes": [
+    "tests/test_integrantes.py",
+    "tests/test_sessao15.py",
+    "brainlab/tests/test_cognicao.py::test_projeto_itens_versionados_e_contexto"
+   ],
+   "limitacoes": [
+    "A interpretação depende do modelo; ambiguidade é tratada pelo modelo pedindo esclarecimento, sem medidor próprio."
+   ],
+   "proximos_passos": [
+    "Medir com modelo real pedidos ambíguos e de múltiplas restrições em uso normal."
+   ]
+  },
+  {
+   "id": "compreensao.projetos",
+   "nome": "Projetos e continuidade de longo prazo",
+   "area": "Compreensão",
+   "descricao": "Objetivos duradouros com itens tipados (decisão, requisito, restrição, estilo, ideia, descartado…) versionados.",
+   "implementacao": [
+    "cognicao.Cognicao (projetos, projeto_itens)",
+    "tools.projetos",
+    "/api/projetos"
+   ],
+   "dependencias": [
+    "SQLite"
+   ],
+   "estado": "Integrada",
+   "nivel_inicial": 0,
+   "nivel": 3,
+   "evidencias": [
+    "Versões com motivo e histórico completo; projeto vinculado entra no contexto"
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_projeto_itens_versionados_e_contexto"
+   ],
+   "limitacoes": [
+    "Sem tela de edição de itens (só leitura e estado do projeto na interface).",
+    "Uso espontâneo pelo modelo real ainda não medido em conversas longas."
+   ],
+   "proximos_passos": [
+    "Edição de itens pela interface; medir uso real em projeto de várias sessões."
+   ]
+  },
+  {
+   "id": "conhecimento.recuperacao",
+   "nome": "Recuperação híbrida com modos",
+   "area": "Conhecimento",
+   "descricao": "BM25 (FTS5) + embeddings via RRF; modos literal (frase exata) e conceito (só significado).",
+   "implementacao": [
+    "conhecimento/store.KnowledgeStore.search(modo)",
+    "tools.buscar_documentos(modo)"
+   ],
+   "dependencias": [
+    "SQLite FTS5",
+    "Ollama embeddings (opcional)"
+   ],
+   "estado": "Integrada",
+   "nivel_inicial": 3,
+   "nivel": 3,
+   "evidencias": [
+    "Busca híbrida validada nas sessões 9–10; modo literal com confirmação por substring"
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_busca_literal_e_conceito",
+    "tests/test_nucleo.py"
+   ],
+   "limitacoes": [
+    "Sem embeddings o modo conceito cai no léxico.",
+    "Sem reranker."
+   ],
+   "proximos_passos": [
+    "Avaliar reranker leve local só se houver falha observada em uso."
+   ]
+  },
+  {
+   "id": "conhecimento.ingestao",
+   "nome": "Ingestão de formatos",
+   "area": "Conhecimento",
+   "descricao": "PDF, DOCX, XLSX/CSV, TXT/MD e (M16) HTML, EPUB por capítulo e JSON (tabelas a partir de listas de objetos).",
+   "implementacao": [
+    "conhecimento/ingest.parse_file",
+    "conhecimento/formatos.py"
+   ],
+   "dependencias": [
+    "pandas",
+    "biblioteca padrão"
+   ],
+   "estado": "Integrada",
+   "nivel_inicial": 3,
+   "nivel": 3,
+   "evidencias": [
+    "Scripts/estilos/nav descartados no HTML; EPUB pela ordem do spine; JSON vira caminho: valor + tabelas"
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_ingestao_html_epub_json"
+   ],
+   "limitacoes": [
+    "EPUB com DRM ou só imagens não tem texto.",
+    "HTML sem limpeza de boilerplate além de nav/script."
+   ],
+   "proximos_passos": [
+    "Usar trafilatura (já presente) para páginas web ruidosas, se houver necessidade real."
+   ]
+  },
+  {
+   "id": "conhecimento.relacional",
+   "nome": "Conhecimento relacional com proveniência",
+   "area": "Conhecimento",
+   "descricao": "Relações sujeito–relação–objeto com natureza (declarada/extraída/inferida), fonte, evidência, data, contexto e status; caminho, cronologia e conflitos.",
+   "implementacao": [
+    "cognicao (relacoes)",
+    "tools.relacoes"
+   ],
+   "dependencias": [
+    "SQLite"
+   ],
+   "estado": "Implementada",
+   "nivel_inicial": 0,
+   "nivel": 2,
+   "evidencias": [
+    "BFS até 4 saltos; conflito = mesma relação com outro valor no mesmo contexto; apagar documento leva as relações derivadas"
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_relacoes_caminho_cronologia_conflitos_e_natureza",
+    "brainlab/tests/test_cognicao.py::test_apagar_documento_leva_relacoes_derivadas_e_rotina_de_consolidacao"
+   ],
+   "limitacoes": [
+    "Extração é feita pelo modelo quando decide usar a ferramenta; não há extração automática em lote na ingestão.",
+    "Sem visualização de grafo."
+   ],
+   "proximos_passos": [
+    "Medir uso real; avaliar extração opcional na ingestão (custo de inferência) só com evidência de ganho."
+   ]
+  },
+  {
+   "id": "memoria.tipada",
+   "nome": "Memória tipada com ciclo de vida",
+   "area": "Memória",
+   "descricao": "Tipos usuario, fato, procedimento, episodio, persona, relacao, pendencia e (M16) experiencia; validade, projeto, dados estruturados, correção tipada, arquivamento.",
+   "implementacao": [
+    "memoria.Memoria",
+    "tools.lembrar/corrigir_memoria/recordar"
+   ],
+   "dependencias": [
+    "SQLite FTS5"
+   ],
+   "estado": "Validada",
+   "nivel_inicial": 4,
+   "nivel": 4,
+   "evidencias": [
+    "Sessões 11–15 validadas em uso e com modelo real; M16: valido_ate, dados, tipo_correcao, status arquivada/desatualizada"
+   ],
+   "testes": [
+    "tests/test_memoria.py",
+    "brainlab/tests/test_cognicao.py::test_aprender_experiencia_procedimento_e_correcao_tipada"
+   ],
+   "limitacoes": [
+    "Validade é definida só quando o modelo/pessoa informa."
+   ],
+   "proximos_passos": [
+    "Expor validade e tipo de correção na tela Memória."
+   ]
+  },
+  {
+   "id": "memoria.consolidacao",
+   "nome": "Consolidação periódica",
+   "area": "Memória",
+   "descricao": "Duplicatas quase idênticas, validade vencida, pendências antigas, conflitos de relações, planos/investigações parados. Aplicar só arquiva (reversível).",
+   "implementacao": [
+    "metacognicao.consolidar",
+    "rotinas (ação consolidacao)",
+    "/api/cognicao/consolidar"
+   ],
+   "dependencias": [
+    "SQLite"
+   ],
+   "estado": "Integrada",
+   "nivel_inicial": 0,
+   "nivel": 3,
+   "evidencias": [
+    "Nunca apaga; relatório sem aplicar não muda nada; registro em consolidacoes"
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_consolidacao_arquiva_e_nunca_apaga"
+   ],
+   "limitacoes": [
+    "Duplicata por similaridade lexical (Jaccard ≥ 0,85); paráfrases não são detectadas."
+   ],
+   "proximos_passos": [
+    "Usar embeddings (quando ligados) para paráfrases, mantendo só arquivamento."
+   ]
+  },
+  {
+   "id": "raciocinio.esforco",
+   "nome": "Esforço adaptativo",
+   "area": "Raciocínio",
+   "descricao": "O próprio modelo decide ampliar o esforço (ferramenta aprofundar): raciocínio alto e +16 etapas só naquela resposta. Sem inferência extra obrigatória.",
+   "implementacao": [
+    "tools.aprofundar",
+    "agent.run_turn (passos_extras)",
+    "service._turno (restaura)"
+   ],
+   "dependencias": [
+    "backend com reasoning"
+   ],
+   "estado": "Integrada",
+   "nivel_inicial": 1,
+   "nivel": 3,
+   "evidencias": [
+    "Restauração garantida em finally; meta 'aprofundado' na mensagem"
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_esforco_adaptativo_amplia_e_restaura"
+   ],
+   "limitacoes": [
+    "Se o modelo não reconhecer a dificuldade, não amplia; o raciocínio do modelo não é inspecionável além do 'thinking'."
+   ],
+   "proximos_passos": [
+    "Medir com modelo real se pedidos difíceis/‘pense bem’ acionam aprofundar."
+   ]
+  },
+  {
+   "id": "raciocinio.matematico",
+   "nome": "Cálculo com ferramentas",
+   "area": "Raciocínio",
+   "descricao": "Cálculos exatos por código no sandbox; tabelas como DataFrame.",
+   "implementacao": [
+    "tools.executar_codigo",
+    "sandbox/"
+   ],
+   "dependencias": [
+    "sandbox"
+   ],
+   "estado": "Validada",
+   "nivel_inicial": 4,
+   "nivel": 4,
+   "evidencias": [
+    "Sessões 3–10 com modelo real"
+   ],
+   "testes": [
+    "tests/test_nucleo.py",
+    "tests/test_execucao.py"
+   ],
+   "limitacoes": [
+    "sympy não instalado por padrão (detectado e informado pelo autoconhecimento)."
+   ],
+   "proximos_passos": []
+  },
+  {
+   "id": "planejamento",
+   "nome": "Planos hierárquicos persistentes",
+   "area": "Planejamento",
+   "descricao": "Sugerido → aprovado (só a pessoa) → em execução → concluído/interrompido; dependências, subetapas, revisão com motivo, progresso real e estado vindo das tarefas.",
+   "implementacao": [
+    "cognicao (planos, plano_etapas, plano_revisoes)",
+    "tools.planos",
+    "/api/planos",
+    "Tarefas > Planos"
+   ],
+   "dependencias": [
+    "tarefas.py"
+   ],
+   "estado": "Integrada",
+   "nivel_inicial": 0,
+   "nivel": 3,
+   "evidencias": [
+    "Agente não aprova; etapa concluída exige evidência; materializar cria tarefas"
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_plano_so_a_pessoa_aprova_e_estado_vem_da_tarefa"
+   ],
+   "limitacoes": [
+    "Planejamento não é obrigatório: só quando o modelo julgar útil.",
+    "Uso pelo modelo real ainda pouco medido."
+   ],
+   "proximos_passos": [
+    "Medir em tarefas reais de várias etapas."
+   ]
+  },
+  {
+   "id": "decisao",
+   "nome": "Apoio à decisão multicritério",
+   "area": "Tomada de decisão",
+   "descricao": "Soma ponderada normalizada, intervalo para valores ausentes (sem inventar), dominância de Pareto, sensibilidade aos pesos e empate técnico.",
+   "implementacao": [
+    "metacognicao.decidir",
+    "tools.decidir"
+   ],
+   "dependencias": [],
+   "estado": "Integrada",
+   "nivel_inicial": 0,
+   "nivel": 3,
+   "evidencias": [
+    "Cálculo determinístico"
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_decidir_nao_inventa_valores_e_detecta_dominancia"
+   ],
+   "limitacoes": [
+    "Os valores e pesos vêm da conversa; critérios subjetivos são marcados."
+   ],
+   "proximos_passos": [
+    "Medir com modelo real se ele usa a ferramenta em comparações."
+   ]
+  },
+  {
+   "id": "investigacao",
+   "nome": "Investigação persistente",
+   "area": "Investigação",
+   "descricao": "Pergunta, hipóteses com estado, evidências com fonte/data/tipo/origem e posição, eventos para cronologia, avaliação de independência (mesma origem não é corroboração) e conclusão com limitações.",
+   "implementacao": [
+    "cognicao (investigacoes, inv_*)",
+    "tools.investigacao",
+    "/api/investigacoes"
+   ],
+   "dependencias": [
+    "internet opcional por conversa"
+   ],
+   "estado": "Integrada",
+   "nivel_inicial": 1,
+   "nivel": 3,
+   "evidencias": [
+    "Escopo externo exige internet ligada; conclusão exige limitações"
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_investigacao_independencia_das_fontes"
+   ],
+   "limitacoes": [
+    "A qualidade das fontes depende da pesquisa feita pelo modelo."
+   ],
+   "proximos_passos": [
+    "Medir investigação real com internet autorizada."
+   ]
+  },
+  {
+   "id": "criatividade",
+   "nome": "Criatividade e continuidade criativa",
+   "area": "Criatividade",
+   "descricao": "Geração pelo modelo; continuidade por projetos (estilo, decisões, descartados, versões).",
+   "implementacao": [
+    "modelo",
+    "projetos"
+   ],
+   "dependencias": [
+    "projetos"
+   ],
+   "estado": "Implementada",
+   "nivel_inicial": 2,
+   "nivel": 2,
+   "evidencias": [
+    "Itens 'estilo', 'descartado' e 'ideia' com versões"
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_projeto_itens_versionados_e_contexto"
+   ],
+   "limitacoes": [
+    "Não há avaliação de originalidade; qualidade criativa é do modelo."
+   ],
+   "proximos_passos": [
+    "Medir continuidade em obra criativa de várias sessões."
+   ]
+  },
+  {
+   "id": "aprendizado.experiencial",
+   "nome": "Aprendizado por experiência e procedimentos",
+   "area": "Aprendizado contínuo",
+   "descricao": "Experiências reais (situação, estratégia, resultado, lição) e procedimentos versionados com histórico de usos/sucessos/falhas; nunca executam nada sozinhos nem concedem permissões.",
+   "implementacao": [
+    "tools.aprender",
+    "memoria (experiencia, procedimento, dados)"
+   ],
+   "dependencias": [
+    "memória"
+   ],
+   "estado": "Integrada",
+   "nivel_inicial": 1,
+   "nivel": 3,
+   "evidencias": [
+    "Contagem de resultados; versão nova preserva histórico"
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_aprender_experiencia_procedimento_e_correcao_tipada"
+   ],
+   "limitacoes": [
+    "Generalização depende do modelo recuperar experiências parecidas."
+   ],
+   "proximos_passos": [
+    "Medir reutilização real."
+   ]
+  },
+  {
+   "id": "aprendizado.correcao",
+   "nome": "Correção tipada",
+   "area": "Aprendizado contínuo",
+   "descricao": "Correções registram o tipo: factual, preferência, requisito, procedimento, opinião.",
+   "implementacao": [
+    "memoria.correct",
+    "tools.corrigir_memoria"
+   ],
+   "dependencias": [
+    "memória"
+   ],
+   "estado": "Integrada",
+   "nivel_inicial": 3,
+   "nivel": 3,
+   "evidencias": [
+    "Versão anterior no histórico; tipo em dados.correcao"
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_aprender_experiencia_procedimento_e_correcao_tipada"
+   ],
+   "limitacoes": [],
+   "proximos_passos": []
+  },
+  {
+   "id": "aprendizado.parametrico",
+   "nome": "Aprendizado paramétrico (ajuste de pesos)",
+   "area": "Aprendizado contínuo",
+   "descricao": "Só investigado: nenhum ajuste automático de pesos em produção.",
+   "implementacao": [],
+   "dependencias": [],
+   "estado": "Conceitual",
+   "nivel_inicial": 0,
+   "nivel": 0,
+   "evidencias": [
+    "Decisão registrada em docs/ARQUITETURA_COGNITIVA.md"
+   ],
+   "testes": [],
+   "limitacoes": [
+    "Hardware de referência (16 GB VRAM) e ausência de dados autorizados."
+   ],
+   "proximos_passos": [
+    "Reavaliar só com pedido explícito e dados autorizados."
+   ]
+  },
+  {
+   "id": "metacognicao.autoconhecimento",
+   "nome": "Autoconhecimento funcional",
+   "area": "Metacognição",
+   "descricao": "Estado real: modelo, raciocínio, internet, ferramentas indisponíveis e por quê, documentos, memórias, estruturas.",
+   "implementacao": [
+    "metacognicao.autoconhecimento",
+    "tools.autoconhecimento",
+    "/api/cognicao"
+   ],
+   "dependencias": [],
+   "estado": "Integrada",
+   "nivel_inicial": 1,
+   "nivel": 3,
+   "evidencias": [
+    "Lido do sistema, não do prompt"
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_autoconhecimento_e_diagnostico_vem_do_sistema"
+   ],
+   "limitacoes": [
+    "Não há introspecção do raciocínio interno do modelo."
+   ],
+   "proximos_passos": []
+  },
+  {
+   "id": "metacognicao.diagnostico",
+   "nome": "Diagnóstico de erros",
+   "area": "Metacognição",
+   "descricao": "Categorias (argumentos, ferramenta, formato, limite, vazia, citação, internet, erro) lidas das respostas registradas.",
+   "implementacao": [
+    "metacognicao.diagnostico"
+   ],
+   "dependencias": [],
+   "estado": "Integrada",
+   "nivel_inicial": 1,
+   "nivel": 3,
+   "evidencias": [
+    "Lê meta.steps e status das mensagens"
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_autoconhecimento_e_diagnostico_vem_do_sistema"
+   ],
+   "limitacoes": [
+    "Classificação por texto de erro das ferramentas (mensagens do próprio sistema), não por regras sobre o conteúdo do usuário."
+   ],
+   "proximos_passos": [
+    "Ligar diagnósticos recorrentes a experiências registradas."
+   ]
+  },
+  {
+   "id": "metacognicao.confianca",
+   "nome": "Confiança qualitativa e distinções epistêmicas",
+   "area": "Metacognição",
+   "descricao": "Fato verificado, inferência, hipótese, opinião e incerteza; sem porcentagens inventadas.",
+   "implementacao": [
+    "service (prompt COGNICAO)"
+   ],
+   "dependencias": [
+    "modelo"
+   ],
+   "estado": "Implementada",
+   "nivel_inicial": 2,
+   "nivel": 2,
+   "evidencias": [
+    "Instrução no prompt; avisos de citações não verificadas (sessão 9)"
+   ],
+   "testes": [
+    "tests/test_nucleo.py"
+   ],
+   "limitacoes": [
+    "Não há calibração medida."
+   ],
+   "proximos_passos": [
+    "Medir com modelo real respostas sob incerteza."
+   ]
+  }
+ ]
+}

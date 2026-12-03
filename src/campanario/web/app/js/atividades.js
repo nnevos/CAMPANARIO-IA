@@ -16,6 +16,62 @@
     try { const r = await api("/api/tarefas"); T.list = r.tarefas; T.agentes = r.agentes; } catch (e) { $("#taskList").innerHTML = `<div class="notice notice--danger">${esc(e.message)}</div>`; return; }
     renderTasks();
     offerMigration();
+    loadPlans();
+  }
+
+  // ================================================================== PLANOS, PROJETOS, INVESTIGAÇÕES (macrossessão 16)
+  // Criados pelos agentes na conversa; aqui a pessoa acompanha, APROVA planos e muda o estado dos projetos.
+  const PL_ESTADO = { sugerido: ["Sugerido", "tag--warn"], aprovado: ["Aprovado", ""], em_execucao: ["Em execução", ""], concluido: ["Concluído", ""], interrompido: ["Interrompido", ""] };
+  const ET_ICON = { concluida: "✓", em_andamento: "▸", bloqueada: "■", cancelada: "×", pendente: "○" };
+  async function loadPlans() {
+    const box = $("#planList"); if (!box) return;
+    let pl, pj, inv;
+    try { [pl, pj, inv] = await Promise.all([api("/api/planos"), api("/api/projetos"), api("/api/investigacoes")]); }
+    catch (e) { box.innerHTML = `<div class="notice notice--danger">${esc(e.message)}</div>`; return; }
+    const planos = pl.planos, projetos = pj.projetos, invs = inv.investigacoes;
+    if (!planos.length && !projetos.length && !invs.length) { box.innerHTML = ""; return; }
+    const etapas = (p, pai, nivel) => p.etapas.filter((e) => e.pai === pai).map((e) => `<div class="plan-step${p.prontas.includes(e.id) ? " is-ready" : ""}" style="padding-left:${nivel * 18}px">
+        <span class="plan-mark" data-state="${e.estado}" title="${esc(e.estado)}">${ET_ICON[e.estado] || "○"}</span><span class="grow">${esc(e.titulo)}${e.criterio ? ` <span class="muted">· ${esc(e.criterio)}</span>` : ""}${e.evidencia ? ` <span class="muted">· evidência: ${esc(e.evidencia.slice(0, 100))}</span>` : ""}${e.tarefa ? ` <span class="tag">tarefa</span>` : ""}${p.bloqueadas.includes(e.id) && e.depende.length ? ` <span class="tag">aguarda etapa anterior</span>` : ""}</span></div>` + etapas(p, e.id, nivel + 1)).join("");
+    const plano = (p) => {
+      const pr = p.progresso, pct = pr.total ? Math.round((100 * pr.concluidas) / pr.total) : 0, st = PL_ESTADO[p.estado] || [p.estado, ""];
+      const temFolhaLivre = p.etapas.some((e) => !e.tarefa && !["concluida", "cancelada"].includes(e.estado) && !p.etapas.some((x) => x.pai === e.id));
+      return `<div class="card plan-card" data-plan="${p.id}"><div class="plan-head"><div class="grow"><div class="row-title" style="white-space:normal">${esc(p.titulo)}</div>
+        <div class="row-sub"><span class="tag ${st[1]}">${st[0]}</span>${pr.concluidas}/${pr.total} etapas${p.objetivo ? " · " + esc(p.objetivo.slice(0, 140)) : ""}${p.autor && p.autor.startsWith("agente:") ? " · sugerido por " + esc(p.autor.slice(7)) : ""}</div></div>
+        <div class="row-actions">${p.estado === "sugerido" ? `<button class="btn btn--sm btn--primary" data-act="aprovado">${icon("check", "ic--sm")}Aprovar</button>` : ""}
+        ${["aprovado", "em_execucao"].includes(p.estado) && temFolhaLivre ? `<button class="btn btn--sm" data-mat>${icon("task", "ic--sm")}Criar tarefas</button>` : ""}
+        ${p.estado === "aprovado" ? `<button class="btn btn--sm" data-act="em_execucao">Iniciar</button>` : ""}${["aprovado", "em_execucao"].includes(p.estado) ? `<button class="btn btn--sm" data-act="concluido">Concluir</button><button class="btn btn--sm btn--ghost" data-act="interrompido">Interromper</button>` : ""}</div></div>
+        <div class="progress" aria-label="Progresso ${pct}%"><i style="width:${pct}%"></i></div>${p.criterio ? `<p class="muted plan-crit">Concluído quando: ${esc(p.criterio)}</p>` : ""}
+        <div class="plan-steps">${etapas(p, null, 0)}</div>
+        ${p.revisoes.length > 1 ? `<details class="plan-rev"><summary>Histórico (${p.revisoes.length})</summary>${p.revisoes.map((r) => `<div class="muted">${fmt.datetime(r.quando)} · ${esc(r.autor.replace("agente:", ""))}: ${esc(r.motivo)} (${esc(r.mudanca)})</div>`).join("")}</details>` : ""}</div>`;
+    };
+    const PJ = { ativo: "Ativo", pausado: "Pausado", concluido: "Concluído", arquivado: "Arquivado" };
+    const projeto = (p) => {
+      const por = {}; p.itens.forEach((i) => (por[i.tipo] = (por[i.tipo] || 0) + 1));
+      return `<div class="row" data-proj="${p.id}"><div class="row-main"><span class="row-title" style="white-space:normal">${esc(p.nome)}</span>
+        <span class="row-sub"><span class="tag">${PJ[p.estado] || esc(p.estado)}</span>${[p.descricao && esc(p.descricao.slice(0, 120)), Object.entries(por).map(([k, n]) => `${n} ${esc(k)}`).join(", "), p.conversas.length && `${p.conversas.length} conversa(s)`].filter(Boolean).join(" · ")}</span></div>
+        <div class="row-actions"><button class="btn btn--sm" data-view>Ver</button><select class="select" data-state aria-label="Estado do projeto" style="width:auto">${Object.entries(PJ).map(([k, t]) => `<option value="${k}"${k === p.estado ? " selected" : ""}>${t}</option>`).join("")}</select></div></div>`;
+    };
+    box.innerHTML = (planos.length ? `<div class="eyebrow tool-section">Planos</div><p class="muted">Os agentes sugerem; só você aprova. As etapas ligadas a tarefas seguem o estado da tarefa.</p>${planos.map(plano).join("")}` : "")
+      + (projetos.length ? `<div class="eyebrow tool-section">Projetos</div><div class="list">${projetos.map(projeto).join("")}</div>` : "")
+      + (invs.length ? `<div class="eyebrow tool-section">Investigações</div><div class="list">${invs.map((i) => `<div class="row" data-inv="${i.id}"><div class="row-main"><span class="row-title" style="white-space:normal">${esc(i.pergunta)}</span><span class="row-sub"><span class="tag">${esc(i.estado)}</span>escopo ${esc(i.escopo)}${i.conclusao ? " · " + esc(i.conclusao.slice(0, 140)) : ""}</span></div><div class="row-actions"><button class="btn btn--sm" data-view>Ver</button></div></div>`).join("")}</div>` : "");
+    $$("[data-plan]", box).forEach((c) => {
+      const id = +c.dataset.plan;
+      $$("[data-act]", c).forEach((b) => (b.onclick = () => planPut(id, { estado: b.dataset.act })));
+      const m = $("[data-mat]", c); if (m) m.onclick = () => planPut(id, { materializar: true });
+    });
+    $$("[data-proj]", box).forEach((r) => {
+      const id = +r.dataset.proj;
+      $("[data-state]", r).onchange = async (e) => { try { await api(`/api/projetos/${id}`, { method: "PUT", json: { estado: e.target.value } }); toast("Estado do projeto atualizado.", "ok"); loadPlans(); } catch (err) { toast(err.message, "error"); } };
+      $("[data-view]", r).onclick = async () => { try { const d = await api(`/api/projetos/${id}`); sheet(d.nome, { wide: true }).body.innerHTML = `<pre class="plan-pre">${esc(d.resumo)}</pre>`; } catch (err) { toast(err.message, "error"); } };
+    });
+    $$("[data-inv]", box).forEach((r) => {
+      const i = invs.find((x) => x.id === +r.dataset.inv);
+      $("[data-view]", r).onclick = () => (sheet("Investigação", { wide: true }).body.innerHTML = `<pre class="plan-pre">${esc(i.detalhes)}</pre>`);
+    });
+  }
+  async function planPut(id, json) {
+    try { const r = await api(`/api/planos/${id}`, { method: "PUT", json }); if (r.tarefas_criadas) toast(`${r.tarefas_criadas} tarefa(s) criada(s) a partir do plano.`, "ok"); loadTasks(); }
+    catch (e) { toast(e.message, "error"); }
   }
   async function offerMigration() {
     const box = $("#taskMigr");
@@ -239,6 +295,40 @@
     $$("[data-tool]", body).forEach((b) => (b.onclick = () => window.App.go("tools", b.dataset.tool)));
   }
 
+  // ================================================================== COGNIÇÃO (macrossessão 16)
+  // Catálogo documentado (docs/COMPETENCIAS_COGNITIVAS.json, com nível e evidência) + estado lido agora do sistema.
+  // Nenhum número aqui é estimado: sem “porcentagem de inteligência”.
+  const NIVEL = ["Conceitual", "Experimental", "Implementada", "Integrada", "Validada", "Consolidada"];
+  async function secCognicao(body) {
+    body.innerHTML = `<h2>Cognição</h2><div class="skeleton" style="height:200px"></div>`;
+    let d; try { d = await api("/api/cognicao"); } catch (e) { body.innerHTML = `<h2>Cognição</h2><div class="notice notice--danger">${esc(e.message)}</div>`; return; }
+    const a = d.autoconhecimento, k = d.contagens, dg = d.diagnostico, cs = d.catalogo.competencias || [], co = d.consolidacao;
+    const inf = (l, v) => `<div class="set-row"><div class="lbl"><span>${l}</span></div><div class="val">${v}</div></div>`;
+    const areas = [...new Set(cs.map((c) => c.area))];
+    const mem = Object.entries(a.memorias_ativas || {}).map(([t, n]) => `${n} ${esc(t)}`).join(" · ") || "nenhuma";
+    const ind = Object.entries(a.indisponiveis || {});
+    const pend = co.duplicatas.length + co.vencidas.length + co.conflitos_de_relacoes.length + co.parados.length + co.pendencias_antigas.length;
+    body.innerHTML = `<h2>Cognição</h2><p class="muted">Como o Campanário compreende, lembra, raciocina, planeja, investiga e aprende. A cognição não é um agente: é o conjunto de competências que todos os agentes usam. Os níveis vêm do catálogo documentado, com evidência; os números abaixo são lidos agora. <a href="#" id="cogRefresh">Atualizar</a></p>
+      <div class="set-group"><h3>Estado agora</h3>${inf("Modelo", `${esc(a.modelo)} · ${a.servidor_respondendo ? "respondendo" : "sem resposta"} · contexto ${a.janela_de_contexto} · raciocínio ${esc(a.raciocinio_configurado)} · até ${a.limite_de_etapas} etapas (o agente pode ampliar numa resposta difícil)`)}
+        ${inf("Conhecimento", `${a.documentos} documento(s) · embeddings ${esc(a.embeddings)}`)}${inf("Memórias ativas", mem)}
+        ${inf("Estruturas", `${k.projetos} projeto(s) com ${k.itens_de_projeto} item(ns) · ${k.planos_ativos} plano(s) ativo(s)${k.planos_aguardando_aprovacao ? ` (${k.planos_aguardando_aprovacao} aguardando sua aprovação)` : ""} · ${k.investigacoes_abertas} investigação(ões) aberta(s) · ${k.relacoes} relação(ões)`)}
+        ${inf("Indisponível agora", ind.length ? ind.map(([f, r]) => `<div><code>${esc(f)}</code> — ${esc(r)}</div>`).join("") : "nada")}</div>
+      <div class="set-group"><h3>Revisão da memória</h3>${inf("Encontrado", pend ? `${co.duplicatas.length} duplicata(s) quase idêntica(s) · ${co.vencidas.length} com validade vencida · ${co.conflitos_de_relacoes.length} conflito(s) de relações · ${co.pendencias_antigas.length} pendência(s) antiga(s) · ${co.parados.length} plano(s)/investigação(ões) parado(s)` : "nada a revisar")}
+        ${co.duplicatas.length || co.vencidas.length ? inf("Aplicar", `<button class="btn btn--sm" id="cogApply">Arquivar duplicatas e marcar vencidas</button><div class="muted">Nada é apagado: o que for arquivado continua na tela Memória e pode ser restaurado.</div>`) : ""}</div>
+      <div class="set-group"><h3>Respostas recentes</h3>${inf("Analisadas", `${dg.respostas_analisadas} resposta(s) · ferramentas mais usadas: ${Object.entries(dg.usos_por_ferramenta || {}).sort((x, y) => y[1] - x[1]).slice(0, 6).map(([f, n]) => `${esc(f)} ${n}`).join(", ") || "nenhuma"}`)}
+        ${inf("Falhas por categoria", Object.keys(dg.falhas || {}).length ? Object.entries(dg.falhas).map(([c, f]) => `<div>${esc(c)} <strong>${f.n}</strong> <span class="muted">— ${esc(f.descricao)}</span></div>`).join("") : "nenhuma registrada")}</div>
+      ${areas.map((ar) => `<div class="set-group"><h3>${esc(ar)}</h3>${cs.filter((c) => c.area === ar).map((c) => `<div class="set-row cog-row"><div class="lbl"><span>${esc(c.nome)}</span><small>${esc(c.descricao)}</small></div>
+        <div class="val"><span class="tag${c.nivel >= 3 ? "" : " tag--warn"}" title="nível ${c.nivel} de 5">${c.nivel} · ${NIVEL[c.nivel] || ""}</span>${c.nivel !== c.nivel_inicial ? ` <span class="muted">(era ${c.nivel_inicial})</span>` : ""}
+        <details><summary>Evidências e limites</summary>${c.evidencias.map((x) => `<div>• ${esc(x)}</div>`).join("")}${c.limitacoes.map((x) => `<div class="muted">limite: ${esc(x)}</div>`).join("")}${c.proximos_passos.map((x) => `<div class="muted">próximo: ${esc(x)}</div>`).join("")}</details></div></div>`).join("")}</div>`).join("")}
+      <p class="muted">Escala: 0 conceitual · 1 experimental · 2 implementada · 3 integrada (no laço e na interface, com testes determinísticos) · 4 validada com modelo real em uso · 5 consolidada. Testes simulados não elevam nível.</p>`;
+    $("#cogRefresh").onclick = (e) => { e.preventDefault(); secCognicao(body); };
+    const ap = $("#cogApply");
+    if (ap) ap.onclick = async () => {
+      if (!(await dialog({ title: "Aplicar a revisão?", text: "Duplicatas são arquivadas (não apagadas) e memórias vencidas ficam marcadas como desatualizadas.", confirm: "Aplicar" }))) return;
+      try { const r = await api("/api/cognicao/consolidar", { json: { aplicar: true } }); toast(`${r.feitos.arquivadas} arquivada(s), ${r.feitos.desatualizadas} marcada(s).`, "ok"); secCognicao(body); } catch (e) { toast(e.message, "error"); }
+    };
+  }
+
   // ================================================================== ATIVIDADE E AUDITORIA
   async function secAtividade(body) {
     body.innerHTML = `<h2>Atividade e auditoria</h2><p class="muted">Execuções de rotinas (com cada passo, fontes e falhas). As ferramentas usadas em cada resposta ficam no próprio balão da conversa (“atividade”), sem poluir o chat.</p>
@@ -261,6 +351,6 @@
     $("#routineNew").onclick = () => routineSheet(null);
   }
 
-  window.Atividades = { init, loadTasks, loadRoutines, loadNews, secCentral, secAtividade, setRunning };
+  window.Atividades = { init, loadTasks, loadPlans, loadRoutines, loadNews, secCentral, secCognicao, secAtividade, setRunning };
   document.addEventListener("DOMContentLoaded", init);
 })();

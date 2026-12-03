@@ -375,4 +375,35 @@ def parse_file(path: str | Path, prefer_docling: bool = True, progress: Progress
     if ext in (".md", ".txt", ".markdown"):
         text = path.read_text(encoding="utf-8", errors="replace")
         return ParsedDocument(path.name, str(path), "markdown", _split_markdown(text))
+    if ext in (".html", ".htm", ".xhtml"):
+        from .formatos import html_para_markdown, ler_texto
+        titulo, md = html_para_markdown(ler_texto(path))
+        doc = ParsedDocument(path.name, str(path), "html", _split_markdown(md))
+        if titulo:
+            doc.stats["titulo"] = titulo
+        return doc
+    if ext == ".epub":
+        from .formatos import epub_capitulos
+        doc = ParsedDocument(path.name, str(path), "epub")
+        for i, (titulo, md) in enumerate(epub_capitulos(path), 1):
+            # cada capitulo conta como uma "pagina": as citacoes apontam para o capitulo
+            for blk in _split_markdown(md, page=i):
+                blk.section = blk.section or titulo or f"capitulo {i}"
+                doc.blocks.append(blk)
+        if not doc.blocks:
+            doc.warnings.append("EPUB sem texto extraivel (pode ser so imagens ou protegido por DRM)")
+        return doc
+    if ext == ".json":
+        import json as _json
+        from .formatos import json_para_markdown, ler_texto
+        try:
+            dado = _json.loads(ler_texto(path))
+        except ValueError as exc:
+            raise ValueError(f"JSON invalido: {exc}") from None
+        md, tabelas = json_para_markdown(dado, path.stem)
+        doc = ParsedDocument(path.name, str(path), "json", _split_markdown(md))
+        for nome, df in tabelas[:30]:
+            df.columns = [str(c) for c in df.columns]
+            doc.blocks.append(Block("table", df_to_markdown(df), None, nome, df, title=nome))
+        return doc
     raise ValueError(f"formato nao suportado: {ext}")

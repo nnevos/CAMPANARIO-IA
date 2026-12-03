@@ -356,7 +356,15 @@ class KnowledgeStore:
         return bool(self.db.execute("SELECT 1 FROM chunks WHERE doc_id=? AND page IS NOT NULL LIMIT 1",
                                     (doc_id,)).fetchone())
 
-    def search(self, query: str, k: int = 8, doc_id: int | None = None) -> list[Hit]:
+    def search(self, query: str, k: int = 8, doc_id: int | None = None, modo: str = "hibrido") -> list[Hit]:
+        """modo: hibrido (BM25 + significado, RRF), literal (frase exata: citacoes, falas, nomes compostos) ou
+        conceito (so significado; sem embeddings, cai para o lexical). A escolha e do modelo, conforme a pergunta."""
+        if modo == "literal":
+            return self._literal(query, k, doc_id)
+        if modo == "conceito" and self.embedder:
+            sem = self._semantic(query, k, doc_id)
+            if sem:
+                return sem
         lexical = self._bm25(query, k * 3, doc_id)
         semantic = self._semantic(query, k * 3, doc_id) if self.embedder else []
         if not semantic:
@@ -370,6 +378,29 @@ class KnowledgeStore:
         for s, h in out:
             h.score = round(s, 5)
         return [h for _, h in out]
+
+    def _literal(self, query: str, k: int, doc_id: int | None) -> list[Hit]:
+        """Frase exata (sem acento/caixa): FTS5 por frase e confirmacao por substring no texto dobrado."""
+        alvo = " ".join(re.findall(r"\w+", fold(query)))
+        if not alvo:
+            return []
+        sql = """SELECT c.*, d.name doc, bm25(chunks_fts, 1.0, 0.5) s FROM chunks_fts f
+                 JOIN chunks c ON c.id=f.chunk_id JOIN documents d ON d.id=c.doc_id
+                 WHERE chunks_fts MATCH ?""" + (" AND c.doc_id=?" if doc_id else "") + " ORDER BY s LIMIT ?"
+        try:
+            rows = self.db.execute(sql, (f'"{alvo}"', doc_id, k * 4) if doc_id else (f'"{alvo}"', k * 4)).fetchall()
+        except sqlite3.OperationalError:
+            rows = []
+        out = [_hit(r, 1.0) for r in rows if alvo in " ".join(re.findall(r"\w+", fold(r["text"])))]
+        if not out:                                    # tokenizacao diferente: varredura por substring
+            q = "SELECT c.*, d.name doc FROM chunks c JOIN documents d ON d.id=c.doc_id" + \
+                (" WHERE c.doc_id=?" if doc_id else "")
+            for r in self.db.execute(q, (doc_id,) if doc_id else ()):
+                if alvo in " ".join(re.findall(r"\w+", fold(r["text"]))):
+                    out.append(_hit(r, 1.0))
+                    if len(out) >= k:
+                        break
+        return out[:k]
 
     def _bm25(self, query: str, k: int, doc_id: int | None) -> list[Hit]:
         terms = _terms(query)

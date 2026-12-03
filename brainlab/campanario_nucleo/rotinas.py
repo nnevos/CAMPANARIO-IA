@@ -40,6 +40,8 @@ ACOES = {
     "noticias": {"rotulo": "Notícias", "internet": True},
     "tarefas": {"rotulo": "Tarefas", "internet": False},
     "pendencias": {"rotulo": "Pendências com você", "internet": False},
+    "consolidacao": {"rotulo": "Revisão da memória (duplicatas, validade, conflitos)", "internet": False},
+    "planos": {"rotulo": "Planos e investigações em andamento", "internet": False},
     "mensagem": {"rotulo": "Orientação para os agentes", "internet": False},
 }
 GATILHOS = ("frase", "intencao", "horario", "inicializacao", "manual")
@@ -325,6 +327,18 @@ class Rotinas:
                 uid = conv.get("user_id") if conv and not conv.get("anonima") else self.camp.usuarios.current_id()
                 ps = self.camp.memory.active("pendencia", user_id=uid) if uid else []
                 passo["saida"] = ("\n".join(f"- [m{m['id']}] {m['text']}" for m in ps) or "Nenhuma pendencia registrada.")
+            elif t == "consolidacao":
+                # macrossessao 16: revisao sem modelo; `aplicar` (definido pela pessoa no editor) so arquiva, nunca apaga
+                from .metacognicao import consolidar, consolidar_texto
+                passo["saida"] = consolidar_texto(consolidar(self.camp, bool(a.get("aplicar")), "rotina"))
+            elif t == "planos":
+                uid = conv.get("user_id") if conv and not conv.get("anonima") else self.camp.usuarios.current_id()
+                cg = self.camp.cognicao
+                ls = [f"- plano [pl{p['id']}] {p['titulo']}: {p['estado']}, {p['progresso']['concluidas']}/"
+                      f"{p['progresso']['total']} etapas" for p in cg.planos(uid) if p["estado"] not in ("concluido",)]
+                ls += [f"- investigacao [inv{i['id']}] {i['pergunta'][:120]}" for i in cg.investigacoes(uid)
+                       if i["estado"] == "aberta"]
+                passo["saida"] = "\n".join(ls) or "Nenhum plano ou investigacao em andamento."
             elif t == "mensagem":
                 passo["saida"] = str(a.get("texto") or "")
             passo["ok"] = True

@@ -26,6 +26,7 @@ from .conhecimento.store import KnowledgeStore
 from .memoria import Memoria
 from .rotinas import Rotinas
 from .tarefas import Tarefas
+from .cognicao import Cognicao
 from .personas import Personas
 from .memoria import Escopo
 from .usuarios import Usuarios, author_label
@@ -35,7 +36,8 @@ from .db import Database
 from .llm import is_gpt_oss, make_backend
 from .tools import Toolbox, citation_report, urls_in
 
-ALLOWED_EXT = {".pdf", ".docx", ".xlsx", ".xlsm", ".xls", ".csv", ".md", ".txt", ".markdown"}
+ALLOWED_EXT = {".pdf", ".docx", ".xlsx", ".xlsm", ".xls", ".csv", ".md", ".txt", ".markdown", ".html", ".htm", ".xhtml",
+               ".epub", ".json"}
 SANDBOX_IDLE_SECONDS = 20 * 60
 WEEKDAYS = ["segunda-feira", "terca-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sabado", "domingo"]
 
@@ -73,7 +75,20 @@ MEMORY_GUIDE = """
 - Quando a conversa se referir a algo de antes ("aquilo que conversamos", um projeto, uma decisao), use recordar para buscar memorias e conversas anteriores, e ler_conversa_anterior para ver detalhes.
 - Reaproveite procedimentos guardados quando servirem a tarefa atual.
 - Fora do Reconhecimento, o conhecimento tambem cresce naturalmente: se a pessoa mencionar algo de si que vale lembrar, guarde (declarada); curiosidade so quando combinar com o momento, sem interromper uma tarefa objetiva.
-- Diferencie memoria (o que foi dito), pendencia (o que ficou em aberto), tarefa agendada e tarefa concluida. Nunca diga que fez algo que nao esta registrado como feito."""
+- Diferencie memoria (o que foi dito), pendencia (o que ficou em aberto), tarefa agendada e tarefa concluida. Nunca diga que fez algo que nao esta registrado como feito.
+- Quando a pessoa corrigir algo, diga de que tipo e (factual, mudanca de preferencia ou de requisito, procedimento, divergencia de opiniao) ao corrigir_memoria. Uma divergencia de opiniao nao apaga o que voce sabe; uma afirmacao da pessoa sobre o mundo nao vira fato universal sem verificacao."""
+
+COGNICAO = """
+## Competencias cognitivas (use conforme a necessidade, nunca por ritual)
+- Esforco proporcional: saudacao e pergunta simples, responda direto. Problema dificil, ambiguo, de alto risco ou quando a pessoa pedir mais cuidado ("pense bem", "analise a fundo"): chame aprofundar uma vez e trabalhe com calma (mais raciocinio e etapas nesta resposta).
+- Projetos e objetivos duradouros (software, obra criativa, pesquisa, plano pessoal): use projetos para manter objetivos, requisitos, restricoes, decisoes, regras, estilo, ideias e descartes entre conversas; vincule a conversa ao projeto. Nao sobrescreva decisoes da pessoa: proponha alternativas como ideia.
+- Relacoes explicitas entre entidades (personagens, dependencias, organizacoes, cronologias): registre com relacoes, dizendo a natureza (declarada, extraida de documento, inferida por voce) e a fonte. Para "como X se liga a Y" ou ordem de acontecimentos, consulte relacoes antes de deduzir de memoria.
+- Planos: para objetivos com varias etapas e dependencias, proponha com planos (fica "sugerido" ate a pessoa aprovar na interface). Acompanhe pelo progresso real (tarefas e evidencias), revise com motivo quando algo mudar ou falhar; abandone uma estrategia que nao serve.
+- Comparar alternativas com criterios: use decidir (calcula sem inventar valores ausentes); diferencie criterios objetivos de preferencias e pergunte pesos quando importarem.
+- Investigar uma pergunta aberta (varias fontes, hipoteses, cronologia): abra investigacao, registre hipoteses e evidencias com fonte, data e tipo, use avaliar para ver independencia das fontes e lacunas, e conclua com limitacoes. Fontes que repetem a mesma origem nao se confirmam. Hipotese plausivel nao e conclusao.
+- Aprendizado: registre com aprender uma experiencia real que valha para o futuro (o que funcionou ou falhou e por que) e procedimentos ensinados pela pessoa ou que funcionaram; ao reutilizar um procedimento, registre o resultado. Adapte ao contexto em vez de repetir mecanicamente. Procedimento guardado nunca e executado sozinho nem da permissoes.
+- Autoconhecimento: para saber o que esta disponivel agora (ferramentas, internet, modelos, falhas recentes), use autoconhecimento em vez de supor. Nao invente capacidades nem causas internas para seus erros; diga o que o registro mostra.
+- Em respostas que dependem de dados, distinga fato verificado, premissa, estimativa, hipotese e conclusao, e diga a confianca em palavras (sem porcentagens inventadas)."""
 
 WEB_ON = """
 ## Internet: LIGADA nesta conversa
@@ -126,6 +141,7 @@ class Campanario:
         self.usuarios = Usuarios(self.db)
         self.participantes = Participantes(self.db, self.personas)
         self.tarefas = Tarefas(self.db)
+        self.cognicao = Cognicao(self.db)
         self.rotinas = Rotinas(self)
         self.perception = Percepcao(lambda: self.settings)
         self._configure_embeddings()
@@ -315,7 +331,14 @@ class Campanario:
         if s.user_instructions.strip():
             parts.append("\n## Preferencias do usuario\n" + s.user_instructions.strip())
         if conv.get("summary"):
-            parts.append("\n## Resumo da parte anterior desta conversa\n" + conv["summary"])
+            parts.append("\n## Resumo da parte anterior desta conversa\n" + conv["summary"]
+                         + f"\n(O resumo nao substitui o original: para um detalhe exato, use ler_conversa_anterior com "
+                           f"conversa_id={conv['id']}.)")
+        if conv.get("projeto"):
+            p = self.cognicao.projeto(conv["projeto"], None if conv.get("anonima") else conv.get("user_id"))
+            if p:
+                parts.append("\n## Projeto desta conversa (registros reais; retome daqui sem pedir que a pessoa repita)\n"
+                             + self.cognicao.resumo_projeto(p, self.tarefas, limite_chars=4000))
         budget = int(s.num_ctx * 0.40)
         parts.append(self._documents_block(conv["id"], budget, toolbox))
         parts.append(self._media_block(conv["id"]))
@@ -332,6 +355,7 @@ class Campanario:
         if block:
             parts.append("\n## Memoria (ids citaveis [mN] para corrigir ou esquecer)\n" + block)
         parts.append(MEMORY_GUIDE)
+        parts.append(COGNICAO)
         if getattr(toolbox, "extra", ""):
             parts.append(toolbox.extra)
         if toolbox.coletivo:
@@ -568,7 +592,15 @@ class Campanario:
                 toolbox.preload_cache(self.resultados_recentes(conv_id, limite=10, por_item=4000))
                 tools = toolbox.schemas(has_documents=bool(self.store.documents()), web=toolbox.web is not None)
                 emit("status", {"text": ""})
-                res = run_turn(backend, messages, toolbox, tools, emit, cancel, s.max_steps, s.num_ctx, conv_id)
+                toolbox.passos_extras = 0
+                raciocinio0 = getattr(backend, "reasoning", None)
+                try:
+                    res = run_turn(backend, messages, toolbox, tools, emit, cancel, s.max_steps, s.num_ctx, conv_id)
+                finally:
+                    if raciocinio0 is not None:           # `aprofundar` vale so para esta resposta
+                        backend.reasoning = raciocinio0
+                    meta_esforco = {"aprofundado": bool(toolbox.passos_extras)}
+                    toolbox.passos_extras = 0
         finally:
             toolbox.sandbox.cancel = None
             toolbox.agente_turno = None
@@ -580,7 +612,7 @@ class Campanario:
                 "seconds": res.seconds, "format_errors": res.format_errors, "files": toolbox.files,
                 "model": self.settings.model, "citations": cites["citations"], "unverified": cites["unverified"],
                 "links": cites["links"], "unverified_links": cites["unverified_links"],
-                "web": toolbox.web is not None}
+                "web": toolbox.web is not None, **meta_esforco}
         if rotina:
             meta["rotina"] = rotina
         persona = self.personas.get(toolbox.persona)
@@ -878,6 +910,7 @@ class Campanario:
 
     def delete_document(self, doc_id: int) -> bool:
         self.db.forget_document(doc_id)
+        self.cognicao.apagar_relacoes_da_fonte(f"doc:{doc_id}")      # derivados do documento saem junto
         return self.store.delete_document(doc_id)
 
     def _brainlab_db(self) -> Path | None:

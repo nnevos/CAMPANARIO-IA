@@ -69,10 +69,16 @@ def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Em
     turn_start = len(messages)
     nudged = False
     try:
-        for step in range(max_steps):
+        step = 0
+        while True:
+            # esforco adaptativo: a ferramenta `aprofundar` pode ampliar o limite de etapas DENTRO do turno
+            limite = max_steps + int(getattr(toolbox, "passos_extras", 0) or 0)
+            if step >= limite:
+                break
             if cancel is not None and cancel.is_set():
                 raise Cancelled()
-            last = step == max_steps - 1
+            last = step == limite - 1
+            step += 1
             if last:
                 messages.append({"role": "user", "content": "(sistema) Limite de etapas desta resposta atingido. "
                                  "Responda agora ao usuario com o que ja obteve, dizendo o que ficou faltando."})

@@ -10,6 +10,8 @@ Tipos (o modelo escolhe):
 - episodio     acontecimentos e experiencias marcantes (resumo de algo que aconteceu)
 - persona      memoria individual de um agente (coluna `persona`): gostos, opinioes, experiencias; nunca vira fato
 - relacao      memoria relacional de um agente sobre outro participante (`about` = usuario:N ou agente:slug)
+- experiencia  (macrossessao 16) registro de uma experiencia REAL de trabalho: situacao, estrategia, resultado e
+               licao, com a conversa de origem como evidencia. Global (compartilhada), com o agente autor; `dados` JSON.
 - pendencia    (sessao 15) algo em aberto com a pessoa: pergunta sem resposta, compromisso ou proximo passo combinado.
                NAO e tarefa agendada nem trabalho feito; some quando for resolvida (esquecida) ou corrigida.
 
@@ -32,7 +34,7 @@ import re
 import time
 import unicodedata
 
-KINDS = ("usuario", "fato", "procedimento", "episodio", "persona", "relacao", "pendencia")
+KINDS = ("usuario", "fato", "procedimento", "episodio", "persona", "relacao", "pendencia", "experiencia")
 PESSOAIS = ("usuario", "episodio", "pendencia")             # tem dono (perfil)
 DO_AGENTE = ("persona", "relacao")             # tem dono (agente)
 USER_ALWAYS = 40          # memorias do usuario sempre presentes (as mais usadas/recentes)
@@ -54,6 +56,9 @@ _MIGRATIONS = {
     "author": "ALTER TABLE memories ADD COLUMN author TEXT DEFAULT ''",
     "natureza": "ALTER TABLE memories ADD COLUMN natureza TEXT DEFAULT 'declarada'",
     "topico": "ALTER TABLE memories ADD COLUMN topico TEXT DEFAULT ''",
+    "dados": "ALTER TABLE memories ADD COLUMN dados TEXT DEFAULT ''",
+    "valido_ate": "ALTER TABLE memories ADD COLUMN valido_ate REAL",
+    "projeto": "ALTER TABLE memories ADD COLUMN projeto INTEGER",
 }
 NATUREZAS = ("declarada", "inferida")
 _FTS = """
@@ -156,6 +161,23 @@ def _origem(m: dict) -> str:
             "anterior": " (registrada antes dos perfis; confirme antes de afirmar)"}.get(a, "")
 
 
+def _extra(m: dict, agente: str = "") -> str:
+    """Rotulos que mudam como a memoria deve ser usada: validade, historico de uso de procedimento, autoria."""
+    out = []
+    if m.get("valido_ate") and m["valido_ate"] < time.time():
+        out.append("validade vencida em " + time.strftime("%d/%m/%Y", time.localtime(m["valido_ate"]))
+                   + ": pode estar desatualizada")
+    d = m.get("dados") or {}
+    if m["kind"] == "procedimento" and d.get("usos"):
+        out.append(f"usado {d['usos']}x: {d.get('sucessos', 0)} sucesso(s), {d.get('falhas', 0)} falha(s)"
+                   + (f"; ultimo: {d['ultimo_resultado'][:80]}" if d.get("ultimo_resultado") else ""))
+    if m["kind"] in ("experiencia", "procedimento") and (m.get("author") or "").startswith("agente:"):
+        out.append("sua" if agente and m["author"] == f"agente:{agente}" else f"de {m['author'][7:]}")
+    if d.get("correcao"):
+        out.append(f"corrigida ({d['correcao']})")
+    return f" ({'; '.join(out)})" if out else ""
+
+
 def migrate(c) -> None:
     """Colunas novas da memoria e indices FTS5 (memorias e mensagens). Idempotente; chamado ao abrir o banco."""
     cols = {r[1] for r in c.execute("PRAGMA table_info(memories)")}
@@ -183,7 +205,8 @@ class Memoria:
     # ---------------------------------------------------------------- escrita
     def add(self, text: str, kind: str = "usuario", persona: str = "", source_conv: int | None = None,
             supersedes: int | None = None, user_id: int | None = -1, about: str = "", author: str = "",
-            natureza: str = "declarada", topico: str = "") -> dict:
+            natureza: str = "declarada", topico: str = "", dados: dict | None = None,
+            valido_ate: float | None = None, projeto: int | None = None) -> dict:
         """Guarda. Duplicata exata (mesmo texto normalizado, mesmo tipo/persona) nao e repetida.
         Devolve {id, status: novo|ja_existia, similares: [...]} - o modelo decide se algo similar deve ser corrigido."""
         text = " ".join(str(text).split())[:1000]
@@ -215,8 +238,9 @@ class Memoria:
         now = time.time()
         cur = self.db.execute(
             "INSERT INTO memories(text, created, updated, kind, persona, status, supersedes, source_conv, user_id, about, "
-            "author, natureza, topico) VALUES(?,?,?,?,?,'ativa',?,?,?,?,?,?,?)",
-            (text, now, now, kind, persona, supersedes, source_conv, user_id, about, author or "usuario", natureza, topico))
+            "author, natureza, topico, dados, valido_ate, projeto) VALUES(?,?,?,?,?,'ativa',?,?,?,?,?,?,?,?,?,?)",
+            (text, now, now, kind, persona, supersedes, source_conv, user_id, about, author or "usuario", natureza, topico,
+             json.dumps(dados, ensure_ascii=False) if dados else "", valido_ate, projeto))
         mid = cur.lastrowid
         if supersedes:
             self.db.execute("UPDATE memories SET status='substituida', updated=? WHERE id=?", (now, supersedes))
@@ -228,14 +252,38 @@ class Memoria:
         r = self.db.execute("SELECT value FROM app_meta WHERE key='usuario_atual'").fetchone()
         return int(r[0]) if r and str(r[0]).isdigit() else None
 
-    def correct(self, mem_id: int, new_text: str, source_conv: int | None = None, author: str = "") -> dict:
+    def correct(self, mem_id: int, new_text: str, source_conv: int | None = None, author: str = "",
+                tipo_correcao: str = "", dados: dict | None = None) -> dict:
+        """Nova versao (a antiga fica no historico como 'substituida'). `tipo_correcao` registra a natureza da mudanca:
+        factual (estava errado), preferencia/requisito (mudou com o tempo), procedimento, opiniao (divergencia)."""
         old = self.get(mem_id)
         if not old or old["status"] != "ativa":
             raise ValueError(f"memoria {mem_id} nao existe ou ja foi substituida")
         nat = "declarada" if author == "usuario" else (old.get("natureza") or "declarada")
+        d = dict(dados if dados is not None else (old.get("dados") or {}))
+        if tipo_correcao:
+            d["correcao"] = tipo_correcao
+            d["corrigido_em"] = time.time()
         return self.add(new_text, old["kind"], old["persona"], source_conv, supersedes=mem_id, user_id=old["user_id"],
                         about=old["about"] or "", author=author or old["author"] or "", natureza=nat,
-                        topico=old.get("topico") or "")
+                        topico=old.get("topico") or "", dados=d or None, valido_ate=old.get("valido_ate"),
+                        projeto=old.get("projeto"))
+
+    def set_status(self, mem_id: int, status: str) -> dict:
+        """Ciclo de vida reversivel: ativa <-> arquivada | desatualizada (nunca apaga; apagar e `delete`)."""
+        if status not in ("ativa", "arquivada", "desatualizada"):
+            raise ValueError("status: ativa, arquivada ou desatualizada")
+        m = self.get(mem_id)
+        if not m or m["status"] == "substituida":
+            raise ValueError(f"memoria {mem_id} nao existe ou foi substituida por outra versao")
+        self.db.execute("UPDATE memories SET status=?, updated=? WHERE id=?", (status, time.time(), mem_id))
+        self.db.commit()
+        return self.get(mem_id)
+
+    def set_dados(self, mem_id: int, dados: dict) -> None:
+        self.db.execute("UPDATE memories SET dados=?, updated=? WHERE id=?",
+                        (json.dumps(dados, ensure_ascii=False), time.time(), mem_id))
+        self.db.commit()
 
     def confirm(self, mem_id: int) -> dict:
         """A pessoa confirmou na interface uma memoria importada/antiga: passa a autor 'usuario' (volta ao contexto)."""
@@ -270,6 +318,10 @@ class Memoria:
     def _row(r) -> dict:
         d = dict(r)
         d.pop("vec", None)
+        try:
+            d["dados"] = json.loads(d.get("dados") or "{}") or {}
+        except ValueError:
+            d["dados"] = {}
         return d
 
     def active(self, kind: str | None = None, persona: str | None = None, escopo: Escopo | None = None,
@@ -391,7 +443,7 @@ class Memoria:
             rel = [m for m in self.active("relacao", esc.agent) if esc.ve(m) and (m["about"] in pres or not pres)]
             rel = rel[-AGENT_ALWAYS:]
         abertas = [m for m in self.active("pendencia") if esc.ve(m)] if esc.user_id else []
-        kinds = ("fato", "procedimento", "episodio")
+        kinds = ("fato", "procedimento", "episodio", "experiencia")
         relevant = self.search(query, RELEVANT, kinds=kinds, escopo=esc) if query.strip() else []
         total = self.db.execute("SELECT COUNT(*) FROM memories WHERE status='ativa'").fetchone()[0]
         lines = []
@@ -411,7 +463,7 @@ class Memoria:
             lines += [f"- [m{m['id']} sobre {m['about']}] {m['text']}" for m in rel]
         if relevant:
             lines.append("Lembrancas relacionadas a esta mensagem:")
-            lines += [f"- [m{m['id']} {m['kind']}] {m['text']}{_origem(m)}" for m in relevant]
+            lines += [f"- [m{m['id']} {m['kind']}] {m['text']}{_origem(m)}{_extra(m, esc.agent)}" for m in relevant]
         shown = [m["id"] for m in shown_users + abertas[-15:] + own + rel + relevant]
         if pendentes:
             lines.append(f"(Ha {len(pendentes)} memoria(s) antiga(s) sobre a pessoa ainda nao confirmada(s) por ela; nao "

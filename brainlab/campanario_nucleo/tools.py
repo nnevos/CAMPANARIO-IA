@@ -72,6 +72,7 @@ class Toolbox:
         self.tarefas = None                  # sessao 15: Tarefas (definida pelo servico)
         self.rotinas = None                  # sessao 15: Rotinas (definida pelo servico)
         self.camp = None                     # sessao 15: servico (so para leituras de diagnostico)
+        self.passos_extras: int = 0          # macrossessao 16: etapas extras pedidas por aprofundar
 
     def escopo(self):
         from .memoria import Escopo
@@ -133,7 +134,10 @@ class Toolbox:
                 "Atualiza uma memoria que ficou errada ou desatualizada (ids [mN] do contexto ou de recordar). "
                 "A versao antiga fica no historico, fora do contexto.",
                 {"memoria_id": {"type": "integer", "description": "Numero N de [mN]."},
-                 "nova_informacao": {"type": "string", "description": "Texto correto e completo."}},
+                 "nova_informacao": {"type": "string", "description": "Texto correto e completo."},
+                 "tipo_correcao": {"type": "string", "enum": ["factual", "preferencia", "requisito", "procedimento", "opiniao"],
+                                   "description": "factual = estava errado; preferencia/requisito = mudou com o tempo; "
+                                                  "opiniao = divergencia (nao e erro)."}},
                 ["memoria_id", "nova_informacao"]),
             _fn("esquecer_memoria", "Apaga uma memoria (quando o usuario pedir ou quando ela nao fizer mais sentido).",
                 {"memoria_id": {"type": "integer", "description": "Numero N de [mN]."}}, ["memoria_id"]),
@@ -258,7 +262,10 @@ class Toolbox:
                     "ids citaveis [dN:cM], tabelas tN e a procedencia (origem, data). Reformule com sinonimos se a "
                     "primeira busca nao trouxer o que precisa.",
                     {"consulta": {"type": "string", "description": "Termos ou pergunta a procurar."},
-                     "documento_id": {"type": "integer", "description": "Opcional: restringe a um documento."}},
+                     "documento_id": {"type": "integer", "description": "Opcional: restringe a um documento."},
+                     "modo": {"type": "string", "enum": ["hibrido", "literal", "conceito"],
+                              "description": "hibrido (padrao: palavras + significado); literal = frase exata (citacao, "
+                                             "fala, nome composto); conceito = por significado, mesmo sem as palavras."}},
                     ["consulta"]),
                 _fn("ler_documento",
                     "Le um documento em sequencia: pela pagina, a partir de um trecho (com o contexto ao redor) ou "
@@ -276,7 +283,89 @@ class Toolbox:
                 _fn("listar_documentos", "Lista os documentos importados com ids, paginas, tabelas e secoes principais.",
                     {}, []),
             ]
+        if self.camp is not None and getattr(self.camp, "cognicao", None) is not None:
+            tools += self._schemas_cognicao()
         return tools
+
+    def _schemas_cognicao(self) -> list[dict]:
+        S, I, A, O = {"type": "string"}, {"type": "integer"}, {"type": "array"}, {"type": "object"}
+        return [
+            _fn("aprofundar",
+                "Aumenta o esforco desta resposta: mais raciocinio e mais etapas de ferramentas. Use uma vez, so quando o "
+                "problema for dificil, ambiguo, de alto risco ou quando a pessoa pedir analise cuidadosa. Nao use para "
+                "perguntas simples.", {"motivo": {**S, "description": "Por que este problema pede mais esforco."}},
+                ["motivo"]),
+            _fn("autoconhecimento",
+                "Le o estado REAL do sistema agora: modelo, raciocinio, internet, ferramentas indisponiveis e por que, "
+                "documentos, memorias, estruturas cognitivas e falhas registradas nas respostas recentes. Use antes de "
+                "afirmar o que voce pode ou nao fazer, ou para diagnosticar um erro.", {}, []),
+            _fn("projetos",
+                "Projetos e objetivos duradouros (software, obra criativa, pesquisa, plano pessoal). Acoes: listar; ver "
+                "(estado completo: itens, tarefas, planos, conversas, relacoes); criar (nome, descricao); item (tipo e "
+                "texto; para revisar um item passe `substitui` com o id antigo e o motivo: a versao anterior fica no "
+                "historico); status_item (resolvido/descartado/ativo); estado (ativo/pausado/concluido/arquivado); "
+                "vincular (liga esta conversa ao projeto); historico (versoes de um item).",
+                {"acao": {**S, "enum": ["listar", "ver", "criar", "item", "status_item", "estado", "vincular", "historico"]},
+                 "projeto": {**S, "description": "Nome ou id do projeto."}, "nome": S, "descricao": S,
+                 "tipo": {**S, "enum": ["objetivo", "requisito", "restricao", "decisao", "regra", "estilo", "referencia",
+                                         "arquivo", "envolvido", "dependencia", "pendencia", "ideia", "proximo_passo",
+                                         "descoberta", "descartado", "nota"]},
+                 "texto": S, "item_id": I, "substitui": I, "motivo": S, "estado": S}, ["acao"]),
+            _fn("relacoes",
+                "Conhecimento relacional entre entidades (pessoas, personagens, conceitos, organizacoes, lugares, eventos, "
+                "projetos, documentos). Acoes: adicionar (sujeito, relacao, objeto, natureza declarada|extraida|inferida, "
+                "fonte, evidencia, quando = data do fato, contexto = obra/versao/projeto para separar ficcao e versoes); "
+                "consultar (entidade: relacoes diretas); caminho (de, para: cadeia que liga duas entidades); cronologia "
+                "(ordena relacoes datadas; opcional entidade/contexto); conflitos (mesma relacao com valores diferentes); "
+                "status (relacao_id + status ativa|substituida|contestada|desatualizada).",
+                {"acao": {**S, "enum": ["adicionar", "consultar", "caminho", "cronologia", "conflitos", "status"]},
+                 "sujeito": S, "relacao": S, "objeto": S, "natureza": {**S, "enum": ["declarada", "extraida", "inferida"]},
+                 "fonte": S, "evidencia": S, "quando": S, "contexto": S, "entidade": S, "de": S, "para": S,
+                 "relacao_id": I, "status": S}, ["acao"]),
+            _fn("planos",
+                "Planos hierarquicos para objetivos com varias etapas. Acoes: criar (titulo, objetivo, criterio de "
+                "conclusao, etapas = lista de {titulo, criterio?, depende?: [numeros das etapas irmas, 1 = primeira], "
+                "subetapas?: [...]}, projeto opcional) - fica SUGERIDO ate a pessoa aprovar na interface; ver (estado, "
+                "progresso real, etapas prontas e bloqueadas); listar; revisar (motivo obrigatorio; adicionar etapas e/ou "
+                "cancelar ids); etapa (etapa_id + estado; concluida exige evidencia; etapas ligadas a tarefas seguem a "
+                "tarefa); estado (em_execucao/concluido/interrompido, so depois de aprovado).",
+                {"acao": {**S, "enum": ["criar", "ver", "listar", "revisar", "etapa", "estado"]}, "plano_id": I,
+                 "titulo": S, "objetivo": S, "criterio": S, "etapas": {**A, "items": O}, "projeto": S, "motivo": S,
+                 "adicionar": {**A, "items": O}, "cancelar": {**A, "items": I}, "etapa_id": I, "estado": S,
+                 "evidencia": S}, ["acao"]),
+            _fn("decidir",
+                "Apoio a decisao multicriterio, calculado: soma ponderada normalizada, alternativas dominadas e "
+                "sensibilidade aos pesos. Valores ausentes ficam ausentes (nao invente). Use quando a pessoa comparar "
+                "opcoes por varios criterios.",
+                {"alternativas": {**A, "items": S},
+                 "criterios": {**A, "items": O, "description": "[{nome, peso?, sentido: maior|menor, tipo: "
+                                                                "objetivo|subjetivo}]"},
+                 "valores": {**O, "description": "{alternativa: {criterio: numero}} - so valores conhecidos."}},
+                ["alternativas", "criterios", "valores"]),
+            _fn("investigacao",
+                "Investigacao de uma pergunta aberta, persistente entre conversas. Acoes: abrir (pergunta, escopo "
+                "local|externa); hipotese (texto; ou hipotese_id + estado aberta|sustentada|enfraquecida|descartada|"
+                "confirmada + motivo); evidencia (texto, fonte, url, data, tipo primaria|secundaria, origem = fonte "
+                "original quando um texto reproduz outro, hipotese_id, posicao favor|contra|neutra); evento (quando, "
+                "descricao, fonte: cronologia); avaliar (independencia das fontes, lacunas, cronologia); ver (tudo); "
+                "listar; concluir (conclusao + limitacoes).",
+                {"acao": {**S, "enum": ["abrir", "hipotese", "evidencia", "evento", "avaliar", "ver", "listar", "concluir"]},
+                 "investigacao_id": I, "pergunta": S, "escopo": S, "texto": S, "hipotese_id": I, "estado": S, "motivo": S,
+                 "fonte": S, "url": S, "data": S, "tipo": S, "origem": S, "posicao": S, "quando": S, "descricao": S,
+                 "conclusao": S, "limitacoes": S, "projeto": S}, ["acao"]),
+            _fn("aprender",
+                "Aprendizado duradouro a partir de experiencia real. Acoes: experiencia (situacao, estrategia, resultado, "
+                "licao; registra o que funcionou ou falhou nesta conversa); procedimento (objetivo, passos, contexto de "
+                "aplicacao, ferramentas, criterio de conclusao, limitacoes; ensinado pela pessoa ou que funcionou); "
+                "resultado_procedimento (memoria_id, sucesso true/false, observacao: ao reutilizar um procedimento); "
+                "buscar (consulta: experiencias e procedimentos parecidos com a situacao atual); consolidar (relatorio "
+                "de duplicatas, validade vencida, conflitos; aplicar=true arquiva duplicatas, nunca apaga).",
+                {"acao": {**S, "enum": ["experiencia", "procedimento", "resultado_procedimento", "buscar", "consolidar"]},
+                 "situacao": S, "estrategia": S, "resultado": S, "licao": S, "objetivo": S, "passos": {**A, "items": S},
+                 "contexto": S, "ferramentas": {**A, "items": S}, "criterio": S, "limitacoes": S, "memoria_id": I,
+                 "sucesso": {"type": "boolean"}, "observacao": S, "consulta": S, "aplicar": {"type": "boolean"}},
+                ["acao"]),
+        ]
 
     # ---------------------------------------------------------------- despacho
     def call(self, name: str, args: dict, conv_id: int | None = None) -> str:
@@ -286,7 +375,8 @@ class Toolbox:
         if fn is None:
             raise ToolError(f"ferramenta inexistente: {name}. Disponiveis: executar_codigo, salvar_arquivo, salvar_documento, lembrar, "
                             "corrigir_memoria, esquecer_memoria, recordar, ler_conversa_anterior, registrar_tratamento, ver_imagem, transcrever_audio, "
-                            "guardar_conhecimento, buscar_documentos, ler_documento, abrir_tabela, listar_documentos"
+                            "guardar_conhecimento, buscar_documentos, ler_documento, abrir_tabela, listar_documentos, aprofundar, "
+                            "autoconhecimento, projetos, relacoes, planos, decidir, investigacao, aprender"
                             + (", pesquisar_web, buscar_noticias, consultar_clima, ler_pagina." if self.web else "."))
         if name in ("pesquisar_web", "ler_pagina", "buscar_noticias", "consultar_clima") and not self.web:
             raise ToolError("a internet esta desligada nesta conversa. Responda com o que tem e diga ao usuario que "
@@ -321,6 +411,238 @@ class Toolbox:
             k = self.chave_cache(r["ferramenta"], r["args"])
             if k and k not in self.cache and r.get("quando"):
                 self.cache[k] = {"saida": r["saida"], "quem": r["agente"], "quando": r["quando"]}
+
+    # ---------------------------------------------------------------- cognicao (macrossessao 16)
+    def _proj_id(self, ref) -> int | None:
+        if ref in (None, ""):
+            return None
+        p = self.camp.cognicao.projeto(ref, self.user_id)
+        if not p:
+            raise ToolError(f"projeto '{ref}' nao encontrado; use projetos acao=listar ou crie com acao=criar")
+        return p["id"]
+
+    def _t_aprofundar(self, motivo: str = "") -> str:
+        b = self.camp.backend
+        if getattr(self, "passos_extras", 0):
+            return "O esforco desta resposta ja esta ampliado."
+        self.passos_extras = 16
+        antes = getattr(b, "reasoning", "?")
+        if hasattr(b, "reasoning"):
+            b.reasoning = "alto"
+        return (f"Esforco ampliado nesta resposta: raciocinio {antes} -> alto e +16 etapas. Motivo: {motivo}. Decomponha, "
+                "verifique o que for verificavel com ferramentas e entregue uma resposta completa (o raciocinio nao pode "
+                "consumir o espaco da resposta).")
+
+    def _t_autoconhecimento(self) -> str:
+        from .metacognicao import autoconhecimento, autoconhecimento_texto, diagnostico
+        return autoconhecimento_texto(autoconhecimento(self.camp, self), diagnostico(self.camp, 150))
+
+    def _t_projetos(self, acao: str, projeto: str = "", nome: str = "", descricao: str = "", tipo: str = "nota",
+                    texto: str = "", item_id: int | None = None, substitui: int | None = None, motivo: str = "",
+                    estado: str = "") -> str:
+        cg = self.camp.cognicao
+        try:
+            if acao == "listar":
+                ps = cg.projetos(self.user_id)
+                return "\n".join(f"[p{p['id']}] {p['nome']} ({p['estado']}) - {p['descricao'][:120]}" for p in ps) \
+                    or "Nenhum projeto registrado."
+            if acao == "criar":
+                p = cg.criar_projeto(nome or projeto, descricao, self.user_id, self._autor())
+                return f"Projeto criado: [p{p['id']}] {p['nome']}. Registre objetivos, requisitos e decisoes com acao=item."
+            pid = self._proj_id(projeto) if acao != "status_item" or projeto else None
+            if acao == "ver":
+                return cg.resumo_projeto(cg.projeto(pid, self.user_id), self.tarefas, limite_chars=8000)
+            if acao == "item":
+                it = cg.item(pid, tipo, texto, self._autor(), self.conv_id, substitui, motivo)
+                return f"Item [i{it['id']}] ({it['tipo']}) registrado" + (f", substituindo i{substitui}" if substitui else "") + "."
+            if acao == "status_item":
+                it = cg.mudar_item(int(item_id), estado or "resolvido", motivo)
+                return f"Item i{it['id']} agora {it['status']}."
+            if acao == "estado":
+                p = cg.atualizar_projeto(pid, estado=estado or None, descricao=descricao or None)
+                return f"Projeto {p['nome']}: {p['estado']}."
+            if acao == "vincular":
+                cg.vincular(self.conv_id, pid)
+                return "Conversa vinculada ao projeto: o estado dele passa a vir no contexto das proximas respostas."
+            if acao == "historico":
+                h = cg.historico_item(int(item_id or substitui))
+                return "\n".join(f"[i{i['id']}] {time.strftime('%d/%m/%Y', time.localtime(i['criado']))} {i['status']}: "
+                                 f"{i['texto']}" + (f" (motivo: {i['motivo']})" if i["motivo"] else "") for i in h)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from None
+        raise ToolError("acao invalida")
+
+    def _t_relacoes(self, acao: str, sujeito: str = "", relacao: str = "", objeto: str = "", natureza: str = "declarada",
+                    fonte: str = "", evidencia: str = "", quando: str = "", contexto: str = "", entidade: str = "",
+                    de: str = "", para: str = "", relacao_id: int | None = None, status: str = "") -> str:
+        cg = self.camp.cognicao
+        fmt = cg._rel_txt
+        try:
+            if acao == "adicionar":
+                pessoal = natureza == "declarada" and not fonte
+                r = cg.relacionar(sujeito, relacao, objeto, natureza, fonte or (f"conversa {self.conv_id}" if self.conv_id else ""),
+                                  evidencia, quando, contexto, self.user_id if pessoal else None, self._autor())
+                out = ("Ja registrada: " if r.get("ja_existia") else "Registrada: ") + fmt(r)
+                if r.get("conflitos"):
+                    out += "\nATENCAO, mesma relacao com outro valor no mesmo contexto (pode ser legitimo, mudanca no " \
+                           "tempo ou erro; confira): " + "; ".join(fmt(x) for x in r["conflitos"])
+                return out
+            if acao == "consultar":
+                rs = cg.relacoes_de(entidade or sujeito, self.user_id, contexto=contexto or None)
+                return "\n".join(fmt(r) for r in rs) or f"Nenhuma relacao registrada para '{entidade or sujeito}'."
+            if acao == "caminho":
+                cad = cg.caminho(de, para, self.user_id)
+                if cad is None:
+                    return f"Nenhuma cadeia de relacoes registradas liga '{de}' a '{para}' (ate 4 saltos). Isso nao prova " \
+                           "que nao exista ligacao: so que nao esta registrada."
+                return "Cadeia registrada:\n" + "\n".join(fmt(r) for r in cad)
+            if acao == "cronologia":
+                cr = cg.cronologia_relacoes(entidade, contexto, self.user_id)
+                out = "\n".join(cr["linhas"]) or "Nenhuma relacao datada."
+                return out + (("\nSem data interpretavel: " + "; ".join(cr["sem_data"])) if cr["sem_data"] else "")
+            if acao == "conflitos":
+                cs = cg.conflitos(self.user_id)
+                return "\n".join(f"{c['sujeito']} {c['relacao']} ({c['contexto'] or 'sem contexto'}): "
+                                 + " | ".join(fmt(v) for v in c["valores"]) for c in cs) or "Nenhum conflito registrado."
+            if acao == "status":
+                return "Atualizada: " + fmt(cg.mudar_relacao(int(relacao_id), status))
+        except ValueError as exc:
+            raise ToolError(str(exc)) from None
+        raise ToolError("acao invalida")
+
+    def _t_planos(self, acao: str, plano_id: int | None = None, titulo: str = "", objetivo: str = "", criterio: str = "",
+                  etapas: list | None = None, projeto: str = "", motivo: str = "", adicionar: list | None = None,
+                  cancelar: list | None = None, etapa_id: int | None = None, estado: str = "", evidencia: str = "") -> str:
+        cg = self.camp.cognicao
+        try:
+            if acao == "criar":
+                p = cg.criar_plano(titulo, objetivo, etapas or [], criterio, self._proj_id(projeto), self.user_id,
+                                   self._autor(), self.conv_id)
+                return cg.resumo_plano(p["id"]) + "\n(Plano SUGERIDO: a pessoa aprova em Tarefas > Planos. Nao diga que " \
+                                                 "esta aprovado nem em execucao.)"
+            if acao == "listar":
+                return "\n".join(f"[pl{p['id']}] {p['titulo']} ({p['estado']}; {p['progresso']['concluidas']}/"
+                                 f"{p['progresso']['total']})" for p in cg.planos(self.user_id)) or "Nenhum plano."
+            if acao == "ver":
+                return cg.resumo_plano(int(plano_id))
+            if acao == "revisar":
+                cg.revisar_plano(int(plano_id), motivo, self._autor(), adicionar, cancelar)
+                return cg.resumo_plano(int(plano_id))
+            if acao == "etapa":
+                e = cg.etapa(int(etapa_id), estado, self._autor(), evidencia)
+                return f"Etapa e{e['id']}: {e['estado']}.\n" + cg.resumo_plano(e["plano"])
+            if acao == "estado":
+                cg.mudar_plano(int(plano_id), estado, self._autor(), motivo)
+                return cg.resumo_plano(int(plano_id))
+        except (ValueError, TypeError, IndexError) as exc:
+            raise ToolError(str(exc)) from None
+        raise ToolError("acao invalida")
+
+    def _t_decidir(self, alternativas: list, criterios: list, valores: dict) -> str:
+        from .metacognicao import decidir, decidir_texto
+        try:
+            return decidir_texto(decidir(alternativas, criterios, valores or {}))
+        except (ValueError, TypeError) as exc:
+            raise ToolError(str(exc)) from None
+
+    def _t_investigacao(self, acao: str, investigacao_id: int | None = None, pergunta: str = "", escopo: str = "local",
+                        texto: str = "", hipotese_id: int | None = None, estado: str = "", motivo: str = "",
+                        fonte: str = "", url: str = "", data: str = "", tipo: str = "", origem: str = "",
+                        posicao: str = "neutra", quando: str = "", descricao: str = "", conclusao: str = "",
+                        limitacoes: str = "", projeto: str = "") -> str:
+        cg = self.camp.cognicao
+        iid = int(investigacao_id) if investigacao_id else None
+        try:
+            if acao == "abrir":
+                if escopo == "externa" and not self.web:
+                    escopo = "local"
+                inv = cg.abrir_investigacao(pergunta, escopo, self._proj_id(projeto), self.user_id, self._autor(), self.conv_id)
+                return (f"Investigacao [inv{inv['id']}] aberta (escopo {inv['escopo']}"
+                        + ("" if self.web else "; internet desligada: so fontes locais") + "). Registre hipoteses e "
+                        "evidencias conforme pesquisar; use avaliar para ver lacunas.")
+            if acao == "listar":
+                return "\n".join(f"[inv{i['id']}] {i['pergunta'][:140]} ({i['estado']})"
+                                 for i in cg.investigacoes(self.user_id)) or "Nenhuma investigacao."
+            if iid is None:
+                raise ToolError("informe investigacao_id")
+            if acao == "hipotese":
+                h = cg.hipotese(iid, texto, hipotese_id, estado, motivo)
+                return f"Hipotese [h{h['id']}] {h['estado']}: {h['texto']}"
+            if acao == "evidencia":
+                if url and url not in self.seen_urls and not fonte:
+                    fonte = "(link nao lido nesta conversa)"
+                e = cg.evidencia(iid, texto, fonte, url, data, tipo, origem, hipotese_id, posicao)
+                return f"Evidencia [ev{e['id']}] registrada ({e['posicao']}, {e['tipo']})."
+            if acao == "evento":
+                e = cg.evento(iid, quando, descricao, fonte)
+                return f"Evento registrado na cronologia: {e['quando']} - {e['descricao']}"
+            if acao == "avaliar":
+                return cg.avaliar(iid)
+            if acao == "ver":
+                return cg.detalhes_investigacao(iid)
+            if acao == "concluir":
+                cg.concluir_investigacao(iid, conclusao, limitacoes)
+                return cg.avaliar(iid)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from None
+        raise ToolError("acao invalida")
+
+    def _t_aprender(self, acao: str, situacao: str = "", estrategia: str = "", resultado: str = "", licao: str = "",
+                    objetivo: str = "", passos: list | None = None, contexto: str = "", ferramentas: list | None = None,
+                    criterio: str = "", limitacoes: str = "", memoria_id: int | None = None, sucesso: bool | None = None,
+                    observacao: str = "", consulta: str = "", aplicar: bool = False) -> str:
+        mem = self._need_memory()
+        try:
+            if acao == "experiencia":
+                if not (situacao and resultado):
+                    raise ToolError("experiencia precisa de situacao e resultado reais desta conversa")
+                d = {"situacao": situacao, "estrategia": estrategia, "resultado": resultado, "licao": licao,
+                     "evidencia": {"conversa": self.conv_id}}
+                txt = f"Experiencia: {situacao} | estrategia: {estrategia} | resultado: {resultado}" + \
+                      (f" | licao: {licao}" if licao else "")
+                r = mem.add(txt, "experiencia", source_conv=self.conv_id, author=self._autor(), dados=d,
+                            natureza="declarada", topico=(contexto or "")[:40])
+                return f"Experiencia registrada [m{r['id']}] com a conversa {self.conv_id} como evidencia." + \
+                    (f" Parecidas: {', '.join('m' + str(x['id']) for x in r['similares'])}" if r.get("similares") else "")
+            if acao == "procedimento":
+                if not (objetivo and passos):
+                    raise ToolError("procedimento precisa de objetivo e passos")
+                d = {"objetivo": objetivo, "contexto": contexto, "passos": [str(p) for p in passos],
+                     "ferramentas": [str(f) for f in ferramentas or []], "criterio": criterio, "limitacoes": limitacoes,
+                     "versao": 1, "usos": 0, "sucessos": 0, "falhas": 0}
+                txt = f"Procedimento para {objetivo}" + (f" (quando: {contexto})" if contexto else "") + ": " + \
+                      " ; ".join(f"{i + 1}) {p}" for i, p in enumerate(d["passos"])) + \
+                      (f" | concluido quando: {criterio}" if criterio else "") + (f" | limites: {limitacoes}" if limitacoes else "")
+                if memoria_id:
+                    old = mem.get(int(memoria_id)) or {}
+                    od = old.get("dados") or {}
+                    d.update({k: od.get(k, 0) for k in ("usos", "sucessos", "falhas")})
+                    d["versao"] = int(od.get("versao", 1)) + 1
+                    r = mem.correct(int(memoria_id), txt, self.conv_id, self._autor(), "procedimento", d)
+                    return f"Procedimento atualizado para a versao {d['versao']} [m{r['id']}] (anterior no historico)."
+                r = mem.add(txt, "procedimento", source_conv=self.conv_id, author=self._autor(), dados=d)
+                return f"Procedimento registrado [m{r['id']}]. Ele nao executa nada sozinho nem concede permissoes."
+            if acao == "resultado_procedimento":
+                m = mem.get(int(memoria_id or 0))
+                if not m or m["kind"] != "procedimento":
+                    raise ToolError("memoria_id nao e um procedimento")
+                d = dict(m.get("dados") or {})
+                d["usos"] = int(d.get("usos", 0)) + 1
+                d["sucessos" if sucesso else "falhas"] = int(d.get("sucessos" if sucesso else "falhas", 0)) + 1
+                d["ultimo_resultado"] = (("sucesso: " if sucesso else "falha: ") + observacao)[:300]
+                mem.set_dados(m["id"], d)
+                return f"Resultado registrado: {d['usos']} uso(s), {d.get('sucessos', 0)} sucesso(s), {d.get('falhas', 0)} falha(s)."
+            if acao == "buscar":
+                rs = mem.search(consulta or situacao or objetivo, 8, kinds=("experiencia", "procedimento"), escopo=self.escopo())
+                from .memoria import _extra
+                return "\n".join(f"[m{m['id']} {m['kind']}] {m['text']}{_extra(m, self.persona)}" for m in rs) or \
+                    "Nenhuma experiencia ou procedimento parecido registrado."
+            if acao == "consolidar":
+                from .metacognicao import consolidar, consolidar_texto
+                return consolidar_texto(consolidar(self.camp, bool(aplicar), self._autor()))
+        except ValueError as exc:
+            raise ToolError(str(exc)) from None
+        raise ToolError("acao invalida")
 
     # ---------------------------------------------------------------- implementacoes
     def _t_executar_codigo(self, codigo: str = "", **kw) -> str:
@@ -471,11 +793,11 @@ class Toolbox:
             raise ToolError("memoria indisponivel")
         return self.memory
 
-    def _t_corrigir_memoria(self, memoria_id, nova_informacao: str) -> str:
+    def _t_corrigir_memoria(self, memoria_id, nova_informacao: str, tipo_correcao: str = "") -> str:
         mid = int(str(memoria_id).lstrip("[m").rstrip("]"))
         self._memoria_visivel(mid)
         try:
-            r = self._need_memory().correct(mid, nova_informacao, self.conv_id, author=self._autor())
+            r = self._need_memory().correct(mid, nova_informacao, self.conv_id, author=self._autor(), tipo_correcao=tipo_correcao)
         except ValueError as exc:
             raise ToolError(str(exc)) from None
         return f"memoria [m{mid}] atualizada; nova versao [m{r['id']}] (a anterior fica no historico)."
@@ -681,8 +1003,11 @@ class Toolbox:
             out.append(f"[{h.chunk_id}] {where}{tab}\n{h.text}")
         return "\n\n".join(out)
 
-    def _t_buscar_documentos(self, consulta: str, documento_id: int | None = None) -> str:
-        hits = self.store.search(consulta, k=6, doc_id=int(documento_id) if documento_id else None)
+    def _t_buscar_documentos(self, consulta: str, documento_id: int | None = None, modo: str = "hibrido") -> str:
+        hits = self.store.search(consulta, k=6, doc_id=int(documento_id) if documento_id else None,
+                                 modo=modo if modo in ("literal", "conceito") else "hibrido")
+        if not hits and modo == "literal":
+            return ("Frase exata nao encontrada nos documentos. Tente o modo hibrido (palavras soltas) ou conceito.")
         if not hits:
             return ("Nenhum trecho encontrado para essa consulta. Tente outros termos, sinonimos, ou leia o documento "
                     "com ler_documento.")

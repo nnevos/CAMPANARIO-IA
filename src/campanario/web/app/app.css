@@ -484,3 +484,18 @@ pre.diag{margin:0;padding:12px;border-radius:var(--r-2);background:var(--bg-1);b
 .msg:has(+ .msg-cont){margin-bottom:10px}
 .msg-cont .avatar{visibility:hidden}
 .msg-cont .who{display:none}
+/* planos, projetos e investigações (macrossessão 16) */
+.plan-card{padding:var(--sp-4);margin-bottom:var(--sp-3);display:grid;gap:var(--sp-3)}
+.plan-head{display:flex;gap:var(--sp-3);align-items:flex-start;flex-wrap:wrap}
+.plan-steps{display:grid;gap:4px;font-size:var(--fs-sm)}
+.plan-step{display:flex;gap:var(--sp-2);align-items:baseline;color:var(--text-2)}
+.plan-step.is-ready{color:var(--text-1)}
+.plan-mark{font:var(--fs-xs)/1 var(--font-mono);width:1.2em;text-align:center;color:var(--text-3)}
+.plan-mark[data-state="concluida"]{color:var(--accent)}
+.plan-crit{margin:0;font-size:var(--fs-xs)}
+.plan-rev summary{cursor:pointer;color:var(--text-3);font-size:var(--fs-xs)}
+.plan-rev div{font-size:var(--fs-xs);margin-top:4px}
+.plan-pre{white-space:pre-wrap;font:var(--fs-xs)/1.55 var(--font-mono);color:var(--text-2);margin:0}
+.cog-row .lbl small{display:block;color:var(--text-3);font-size:var(--fs-xs);margin-top:2px;max-width:46ch}
+.cog-row .val details{margin-top:6px;font-size:var(--fs-xs);color:var(--text-2)}
+.cog-row .val summary{cursor:pointer;color:var(--text-3)}

@@ -97,6 +97,8 @@ class FakeOllama(BaseHTTPRequestHandler):
             return self._stream(call("executar_codigo", {"codigo": (
                 "import matplotlib.pyplot as plt\nplt.bar(['jan', 'fev', 'mar'], [10, 14, 9])\n"
                 "plt.title('Vendas')\nprint(salvar_grafico('vendas.png'))")}))
+        if "aprofunde" in user and d.get("tools") and not tool_msgs:
+            return self._stream(call("aprofundar", {"motivo": "problema dificil"}))
         if "busque" in user and d.get("tools") and not tool_msgs:
             return self._stream(call("buscar_documentos", {"consulta": "prazo de entrega"}))
         if "arquivo" in user and d.get("tools") and not tool_msgs:

@@ -26,7 +26,7 @@ STATIC = Path(__file__).parent / "static"
 
 # Versao do contrato da API do nucleo. A interface e o lancador comparam com a deles: um servidor antigo ainda aberto
 # (que serve os arquivos novos do disco sem as rotas novas) e detectado em vez de responder "Not Found" (sessao 13).
-API_VERSION = 15            # 15: /api/sobre, memoria com natureza/topico/pendencia, fuso; 14: sem conversa neutra (409 sem agente), /api/interlocutor, conversa nova com integrantes
+API_VERSION = 16            # 16: /api/cognicao, /api/planos, /api/projetos, /api/investigacoes; 15: /api/sobre, memoria com natureza/topico/pendencia, fuso; 14: sem conversa neutra (409 sem agente), /api/interlocutor, conversa nova com integrantes
 
 
 class MessageIn(BaseModel):
@@ -73,6 +73,22 @@ class TarefaIn(BaseModel):
     pai: int | None = None
     responsavel: str | None = None
     evidencia: str | None = None
+
+
+class PlanoEstadoIn(BaseModel):
+    estado: str | None = None
+    motivo: str = ""
+    materializar: bool = False
+
+
+class ProjetoIn(BaseModel):
+    nome: str | None = None
+    descricao: str | None = None
+    estado: str | None = None
+
+
+class ConsolidarIn(BaseModel):
+    aplicar: bool = False
 
 
 class SobreIn(BaseModel):
@@ -432,6 +448,85 @@ def create_router(camp: Campanario) -> APIRouter:
     @r.get("/api/tarefas/{tid}/historico")
     def historico_tarefa(tid: int):
         return camp.tarefas.historico(tid)
+
+    # ------------------------------------------------------------ cognicao (macrossessao 16)
+    def _catalogo() -> dict:
+        p = Path(__file__).resolve().parents[2] / "docs" / "COMPETENCIAS_COGNITIVAS.json"
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {"competencias": [], "aviso": "catalogo indisponivel nesta instalacao"}
+
+    @r.get("/api/cognicao")
+    def cognicao():
+        """Central cognitiva: catalogo (documentado, com nivel e evidencia) + estado REAL lido agora."""
+        from .metacognicao import autoconhecimento, consolidar, diagnostico
+        return {"catalogo": _catalogo(), "contagens": camp.cognicao.contagens(),
+                "autoconhecimento": autoconhecimento(camp), "diagnostico": diagnostico(camp, 200),
+                "consolidacao": consolidar(camp, aplicar=False)}
+
+    @r.post("/api/cognicao/consolidar")
+    def cognicao_consolidar(body: ConsolidarIn):
+        from .metacognicao import consolidar
+        return consolidar(camp, aplicar=body.aplicar, autor="usuario")
+
+    @r.get("/api/planos")
+    def planos():
+        uid = camp.usuarios.current_id()
+        out = []
+        for p in camp.cognicao.planos(uid):
+            pr = camp.cognicao.progresso(p["id"])
+            out.append({**p, "etapas": camp.cognicao.etapas(p["id"]),
+                        "prontas": [e["id"] for e in pr["prontas"]], "bloqueadas": [e["id"] for e in pr["bloqueadas"]],
+                        "revisoes": [dict(x) for x in camp.db.db.execute(
+                            "SELECT * FROM plano_revisoes WHERE plano=? ORDER BY id DESC LIMIT 20", (p["id"],))]})
+        return {"planos": out}
+
+    @r.put("/api/planos/{plid}")
+    def plano_estado(plid: int, body: PlanoEstadoIn):
+        """So aqui (a pessoa, na interface) um plano e aprovado. Materializar cria uma tarefa por etapa-folha."""
+        if not camp.cognicao.plano(plid):
+            raise HTTPException(404, "plano inexistente")
+        try:
+            if body.estado:
+                camp.cognicao.mudar_plano(plid, body.estado, "usuario", body.motivo)
+            n = camp.cognicao.materializar(plid, camp.tarefas, camp.usuarios.current_id()) if body.materializar else 0
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        return {**camp.cognicao.plano(plid), "tarefas_criadas": n}
+
+    @r.get("/api/projetos")
+    def projetos():
+        uid = camp.usuarios.current_id()
+        out = []
+        for p in camp.cognicao.projetos(uid):
+            itens = camp.cognicao.itens(p["id"])
+            out.append({**p, "itens": itens, "conversas": [dict(x) for x in camp.db.db.execute(
+                "SELECT id, title FROM conversations WHERE projeto=? ORDER BY updated DESC LIMIT 20", (p["id"],))]})
+        return {"projetos": out}
+
+    @r.get("/api/projetos/{pid}")
+    def projeto(pid: int):
+        p = camp.cognicao.projeto(pid, camp.usuarios.current_id())
+        if not p:
+            raise HTTPException(404, "projeto inexistente")
+        return {**p, "resumo": camp.cognicao.resumo_projeto(p, camp.tarefas, limite_chars=20000),
+                "itens": camp.cognicao.itens(pid, todos=True)}
+
+    @r.put("/api/projetos/{pid}")
+    def editar_projeto(pid: int, body: ProjetoIn):
+        if not camp.cognicao.projeto(pid, camp.usuarios.current_id()):
+            raise HTTPException(404, "projeto inexistente")
+        try:
+            return camp.cognicao.atualizar_projeto(pid, "usuario", **body.model_dump(exclude_none=True))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+
+    @r.get("/api/investigacoes")
+    def investigacoes():
+        uid = camp.usuarios.current_id()
+        return {"investigacoes": [{**i, "detalhes": camp.cognicao.detalhes_investigacao(i["id"])}
+                                  for i in camp.cognicao.investigacoes(uid)]}
 
     # ------------------------------------------------------------ Sobre voce (sessao 15)
     @r.get("/api/sobre")

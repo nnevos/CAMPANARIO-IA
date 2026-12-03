@@ -344,7 +344,7 @@
   // ================================================================== CONFIGURAÇÕES
   const SECTIONS = [
     ["geral", "Geral", "settings"], ["modelo", "Modelo de IA", "spark"], ["internet", "Internet", "globe"], ["documentos", "Documentos", "library"],
-    ["voz", "Voz", "mic"], ["perfis", "Pessoas e perfis", "user"], ["dados", "Dados e histórico", "folder"], "-", ["central", "Central do Sistema", "pulse"], ["atividade", "Atividade e auditoria", "history"], ["emergencia", "Emergência", "shield"], ["sistema", "Avançado", "settings"],
+    ["voz", "Voz", "mic"], ["perfis", "Pessoas e perfis", "user"], ["dados", "Dados e histórico", "folder"], "-", ["central", "Central do Sistema", "pulse"], ["cognicao", "Cognição", "spark"], ["atividade", "Atividade e auditoria", "history"], ["emergencia", "Emergência", "shield"], ["sistema", "Avançado", "settings"],
   ];
   const C = { section: "geral", cfg: null, status: null, product: null };
 
@@ -360,7 +360,7 @@
       C.status = window.App.status;
     } catch (e) { body.innerHTML = `<div class="notice notice--danger">${icon("alert")}<div>Configurações indisponíveis: ${esc(e.message)}</div></div>`; return; }
     ({ geral: secGeral, modelo: secModelo, internet: secInternet, documentos: secDocs, voz: secVoz, perfis: secPerfis, dados: secDados, sistema: secSistema,
-      central: (b) => window.Atividades.secCentral(b), atividade: (b) => window.Atividades.secAtividade(b),
+      central: (b) => window.Atividades.secCentral(b), cognicao: (b) => window.Atividades.secCognicao(b), atividade: (b) => window.Atividades.secAtividade(b),
       emergencia: (b) => { b.innerHTML = `<h2>Emergência</h2><p class="muted">Contatos, planos e suprimentos — disponível offline. O Campanário nunca aciona serviços de emergência sozinho.</p><div class="frame-inline">${frameHTML("emergencia", "Emergência")}</div>`; } }[C.section] || secGeral)(body);
   }
 

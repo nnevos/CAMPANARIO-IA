@@ -67,6 +67,11 @@ class Toolbox:
         self.user_id: int | None = None      # perfil da conversa (None = sessao anonima)
         self.presentes: list[str] = []       # outros participantes ('usuario:N', 'agente:slug')
         self.cache: dict = {}                # sessao 15: (ferramenta, args) -> {saida, quem, quando}; compartilhado
+        self.extra: str = ""                 # sessao 15: contexto extra do turno (ex.: resultado de uma rotina)
+        self.fuso: str = ""                  # sessao 15: fuso configurado
+        self.tarefas = None                  # sessao 15: Tarefas (definida pelo servico)
+        self.rotinas = None                  # sessao 15: Rotinas (definida pelo servico)
+        self.camp = None                     # sessao 15: servico (so para leituras de diagnostico)
 
     def escopo(self):
         from .memoria import Escopo
@@ -142,6 +147,38 @@ class Toolbox:
                  "inicio": {"type": "integer", "description": "Opcional: indice da mensagem para continuar."}},
                 ["conversa_id"]),
         ]
+        if self.tarefas is not None:          # sessao 15: tarefas e rotinas (mesmo sistema da interface)
+            tools += [
+                _fn("diagnostico_sistema",
+                    "Le o estado REAL deste computador e do Campanario (CPU, RAM, GPU/VRAM, temperaturas quando o "
+                    "sistema informa, disco, modelo e servidor, dependencias). So leitura. Valores indisponiveis vem "
+                    "marcados: nunca os estime.", {}, []),
+                _fn("tarefas",
+                    "Lista, cria ou atualiza tarefas da pessoa (as mesmas da tela Tarefas). Estados: aberta, "
+                    "em_andamento, aguardando, revisao, concluida, cancelada. Voce NAO conclui tarefas: quando terminar "
+                    "algo, marque 'revisao' com a evidencia; quem confirma a conclusao e a pessoa. Prioridade: baixa, "
+                    "normal, alta, urgente. Prazo: AAAA-MM-DD. Subtarefa: `pai`. Delegar a um agente: `responsavel`.",
+                    {"operacao": {"type": "string", "enum": ["listar", "criar", "atualizar"]},
+                     "id": {"type": "integer", "description": "Para atualizar: numero N de [tN]."},
+                     "titulo": {"type": "string"}, "descricao": {"type": "string"}, "projeto": {"type": "string"},
+                     "prioridade": {"type": "string", "enum": ["baixa", "normal", "alta", "urgente"]},
+                     "prazo": {"type": "string", "description": "AAAA-MM-DD"},
+                     "estado": {"type": "string", "enum": ["aberta", "em_andamento", "aguardando", "revisao", "cancelada"]},
+                     "pai": {"type": "integer"}, "responsavel": {"type": "string", "description": "'' (a pessoa) ou nome do agente"},
+                     "evidencia": {"type": "string", "description": "Para revisao: o que foi feito e onde esta."}},
+                    ["operacao"]),
+                _fn("rotinas",
+                    "Rotinas automaticas do Campanario (as mesmas da tela Rotinas). listar: mostra as rotinas e o "
+                    "historico; executar: roda uma rotina agora e devolve os resultados reais para voce apresentar; "
+                    "criar: cria uma rotina nova a pedido da pessoa (acoes: data_hora, clima, noticias, tarefas, "
+                    "pendencias, mensagem; gatilhos: frase, intencao, horario HH:MM com dias 0-6, inicializacao, manual). "
+                    "Permissao de internet de uma rotina so a pessoa concede, na tela Rotinas.",
+                    {"operacao": {"type": "string", "enum": ["listar", "executar", "criar"]},
+                     "rotina": {"type": "string", "description": "Nome ou id (executar)."},
+                     "definicao": {"type": "object", "description": "Para criar: {nome, descricao, gatilhos:[...], "
+                                   "condicoes:{janela:[HH:MM,HH:MM], uma_vez_por_dia, dias}, acoes:[{tipo, ...}]}"}},
+                    ["operacao"]),
+            ]
         if self.user_id:                     # sessao 14: tratamento real da pessoa no perfil (nao em sessao anonima)
             tools.append(_fn(
                 "registrar_tratamento",
@@ -464,6 +501,66 @@ class Toolbox:
             out += [f"- conversa {c['conversa']} \"{c['titulo']}\" ({_date(c['data'])}, {c['papel']}): {c['trecho']}"
                     for c in convs]
         return "\n".join(out) if out else "nada encontrado nas memorias nem nas conversas anteriores."
+
+    def _t_diagnostico_sistema(self, **_kw) -> str:
+        from . import sistema
+        if self.camp is None:
+            raise ToolError("diagnostico indisponivel neste contexto")
+        return sistema.texto(sistema.diagnostico(self.camp))
+
+    def _t_tarefas(self, operacao: str = "listar", id: int | None = None, **campos) -> str:
+        autor = self._autor()
+        if campos.get("responsavel"):
+            alvo = str(campos["responsavel"]).strip().lower()
+            row = self.db.db.execute("SELECT slug FROM personas WHERE lower(slug)=? OR lower(nome)=?", (alvo, alvo)).fetchone()
+            campos["responsavel"] = f"agente:{row[0]}" if row else ""
+        campos = {k: v for k, v in campos.items() if k in ("titulo", "descricao", "projeto", "prioridade", "prazo",
+                                                           "estado", "pai", "responsavel", "evidencia")}
+        try:
+            if operacao == "criar":
+                t = self.tarefas.criar(campos.pop("titulo", ""), autor=autor, user_id=self.user_id, **campos)
+                return f"tarefa criada: [t{t['id']}] {t['titulo']} ({t['estado']}). A pessoa ve e edita em Tarefas."
+            if operacao == "atualizar":
+                if not id:
+                    raise ToolError("informe o id da tarefa ([tN])")
+                pedido = campos.get("estado")
+                t = self.tarefas.atualizar(int(id), autor=autor, **campos)
+                aviso = " (concluir cabe a pessoa: ficou em revisao)" if pedido == "concluida" else ""
+                return f"tarefa [t{t['id']}] atualizada: {t['titulo']} ({t['estado']}){aviso}."
+            from . import tempo
+            return self.tarefas.resumo(self.user_id, tempo.agora(self.fuso).date().isoformat())
+        except (ValueError, KeyError) as exc:
+            raise ToolError(f"tarefa: {exc}") from None
+
+    def _t_rotinas(self, operacao: str = "listar", rotina: str = "", definicao: dict | None = None, **_kw) -> str:
+        R = self.rotinas
+        if operacao == "criar":
+            try:
+                r = R.criar(dict(definicao or {}), internet_autorizada=False)
+            except (ValueError, TypeError) as exc:
+                raise ToolError(f"rotina invalida: {exc}") from None
+            precisa = any(a["tipo"] in ("clima", "noticias") for a in r["acoes"])
+            return (f"rotina criada: {r['nome']} (id {r['id']}). " +
+                    ("Ela usa internet: a pessoa precisa autorizar em Rotinas para esses passos funcionarem." if precisa else ""))
+        rs = R.list()
+        if operacao == "executar":
+            alvo = str(rotina or "").strip().lower()
+            r = next((x for x in rs if str(x["id"]) == alvo or x["nome"].lower() == alvo), None)
+            if not r:
+                raise ToolError(f"rotina nao encontrada: {rotina}. Existentes: {', '.join(x['nome'] for x in rs)}")
+            try:
+                out = R.executar(r["id"], conv_id=self.conv_id, gatilho="pedido na conversa", apresentar=False)
+            except RuntimeError as exc:
+                raise ToolError(str(exc)) from None
+            return R.contexto(r, out["passos"]) + f"\n(execucao {out['execucao']}: {out['status']})"
+        linhas = []
+        for x in rs:
+            ult = x["ultima_execucao"]
+            from . import tempo
+            linhas.append(f"- {x['id']}: {x['nome']} ({'ativa' if x['ativa'] else 'desativada'}; internet "
+                          f"{'autorizada' if x['internet'] else 'nao autorizada'}; ultima execucao "
+                          f"{tempo.data_curta(ult, self.fuso) if ult else 'nunca'}) — {x['descricao']}")
+        return "\n".join(linhas) or "Nenhuma rotina."
 
     def _t_registrar_tratamento(self, tratamento: str) -> str:
         from .usuarios import Usuarios

@@ -84,8 +84,29 @@ interlocutor conversacional.
     fatos. Selecionado não significa obrigado a responder nem N chamadas ao modelo.
 - Decisões: `ARCHITECTURE_REVIEW.md` §17–20.
 
+## Convivência, atualidade e rotinas (desde a sessão 15)
+- **Conversa entre agentes sem botão:** o coordenador recebe a situação ("já respondida", quem falou, o que foi
+  dito) e decide continuar ou parar; resultados de ferramentas são compartilhados entre as falas (cache da caixa de
+  ferramentas). Não recrie botões do tipo "Deixar conversarem" nem gatilhos artificiais equivalentes.
+- **Tempo:** `tempo.py` + `Settings.fuso`; o prompt recebe data, hora, dia da semana e fuso reais.
+- **Atualidade:** notícias e clima só por ferramenta (`buscar_noticias`, `consultar_clima`, `atualidades.py`), com
+  data por item e fonte; o que não foi encontrado é dito como não encontrado, nunca completado pelo modelo.
+- **Rotinas** (`rotinas.py`): motor geral (gatilhos, condições, ações reutilizáveis, agentes, histórico). Gatilhos
+  de frase ou intenção são decididos pelo modelo (`detectar`), nunca por regex. Internet **por rotina**, autorizada só
+  pela pessoa; um agente nunca cria rotina com internet. "Bom dia" é só a rotina de referência, editável.
+- **Tarefas** (`tarefas.py`): um agente nunca conclui uma tarefa: pede "revisão" e a pessoa confirma.
+- **Central do Sistema** (`sistema.py`): só valores lidos do sistema; o que não pode ser lido é "indisponível".
+- **Novidades e versão — obrigação permanente:** toda entrega que mude o produto atualiza `CHANGELOG.json`
+  (estruturado, escrito à mão, item com `tipo` novo/melhoria/correcao/removido) **e** `VERSAO.json`, com a versão
+  mais recente do CHANGELOG igual à instalada (o teste `test_sessao15_produto` confere). A tela Novidades lê esse
+  arquivo; nunca gere o histórico por IA.
+- **Navegação:** Ambiente (Conversas, Agentes, Conhecimento, Sobre você) · Atividades (Tarefas, Rotinas,
+  Navegação, Arquivos) · Sistema (Novidades, Configurações). Notas e Calculadoras saíram da navegação; as notas
+  antigas migram para o Conhecimento sem apagar os originais (`/api/produto/migracao`).
+- Decisões: `ARCHITECTURE_REVIEW.md` §21.
+
 ## Antes de começar
-Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.md` (seções 13–20) e, conforme o trabalho, `ARCHITECTURE.md` (Brain Lab),
+Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.md` (seções 13–21) e, conforme o trabalho, `ARCHITECTURE.md` (Brain Lab),
 `VALIDATION_PROTOCOL.md`, `DEVELOPMENT_ROADMAP.md`, `TECHNOLOGY_MAP.md`. Atualize o PROGRESS ao final de cada sessão.
 
 ## Onde está o quê
@@ -106,6 +127,8 @@ Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.
   Sessão 12: `fala.py` (motor de fala), `dependencias.py` (instalação automática), `usuarios.py` (perfis/autoria),
   `coletivo.py` (participantes e coordenador), `reflexao.py` (evolução dos agentes); voz própria em `voice25.py`.
   Sessão 14: `coletivo.situacao`/`preencher_padrao`, `service.SemInterlocutor`, rota `/api/interlocutor`, Reconhecimento.
+  Sessão 15: `tempo.py`, `atualidades.py`, `rotinas.py`, `tarefas.py`, `sistema.py`; interface `js/atividades.js`
+  (Tarefas, Rotinas, Novidades, Central do Sistema); `CHANGELOG.json` + `VERSAO.json` na raiz.
 - `brainlab/campanario_lab/` — Brain Lab (referência). `brainlab/viability/` — kit da sessão 8.
 - Testes: `cd brainlab && python -m pytest -q` (núcleo) e, na raiz, `python -m pytest -q tests` (produto; há falhas
   antigas registradas no PROGRESS: não aumente a lista). Não remova testes existentes.

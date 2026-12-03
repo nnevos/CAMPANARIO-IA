@@ -67,7 +67,7 @@ class FakeOllama(BaseHTTPRequestHandler):
             return self._json({"message": {"role": "assistant", "content": f"Vejo um quadrado vermelho "
                                f"({len(msgs[-1]['images'][0])} bytes b64). Texto visivel: 'PLACA 42'."}, "done": True})
         system = msgs[0]["content"] if msgs and msgs[0]["role"] == "system" else ""
-        if system.startswith("Voce coordena a vez de falar"):
+        if system.startswith(("Voce coordena a vez de falar", "Voce decide se a mensagem da pessoa aciona")):
             return self._json({"message": {"role": "assistant", "content": FakeOllama.coord.pop(0) if FakeOllama.coord
                                else '{"proximo": null}'}, "done": True})
         if "Releia o trecho de conversa" in system:

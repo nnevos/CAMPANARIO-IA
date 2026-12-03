@@ -7,9 +7,9 @@
 <meta name="application-name" content="CAMPANARIO">
 <title>Campanário</title>
 <link rel="icon" href="/favicon.ico" type="image/svg+xml">
-<link rel="stylesheet" href="/app/ds/tokens.css?v=3.0.0">
-<link rel="stylesheet" href="/app/ds/components.css?v=3.0.0">
-<link rel="stylesheet" href="/app/app.css?v=3.0.0">
+<link rel="stylesheet" href="/app/ds/tokens.css?v=3.1.0">
+<link rel="stylesheet" href="/app/ds/components.css?v=3.1.0">
+<link rel="stylesheet" href="/app/app.css?v=3.1.0">
 </head>
 <body>
 <div class="boot" id="boot" aria-hidden="true"><div class="boot-mark"></div><strong>CAMPANÁRIO</strong><small>SISTEMA DE INTELIGÊNCIA PESSOAL</small></div>
@@ -19,12 +19,19 @@
   <nav class="rail" aria-label="Navegação principal">
     <button class="rail-brand" data-nav="chat" title="Campanário" aria-label="Campanário: conversas"></button>
     <div class="rail-items">
+      <span class="rail-group">Ambiente</span>
       <button class="rail-item" data-nav="chat" aria-label="Conversas"><span class="rail-ic" data-ic="chat"></span><span class="rail-label">Conversas</span></button>
+      <button class="rail-item" data-nav="agents" aria-label="Agentes"><span class="rail-ic" data-ic="spark"></span><span class="rail-label">Agentes</span></button>
+      <button class="rail-item" data-nav="library" aria-label="Conhecimento"><span class="rail-ic" data-ic="library"></span><span class="rail-label">Conhecimento</span></button>
       <button class="rail-item" data-nav="about" aria-label="Sobre você"><span class="rail-ic" data-ic="user"></span><span class="rail-label">Sobre você</span></button>
-      <button class="rail-item" data-nav="library" aria-label="Biblioteca"><span class="rail-ic" data-ic="library"></span><span class="rail-label">Biblioteca</span></button>
-      <button class="rail-item" data-nav="memory" aria-label="Memória"><span class="rail-ic" data-ic="memory"></span><span class="rail-label">Memória</span></button>
-      <button class="rail-item" data-nav="tools" aria-label="Ferramentas"><span class="rail-ic" data-ic="tools"></span><span class="rail-label">Ferramentas</span></button>
-      <button class="rail-item rail-item--settings" data-nav="settings" aria-label="Configurações"><span class="rail-ic" data-ic="settings"></span><span class="rail-label">Ajustes</span></button>
+      <span class="rail-group">Atividades</span>
+      <button class="rail-item" data-nav="tasks" aria-label="Tarefas"><span class="rail-ic" data-ic="task"></span><span class="rail-label">Tarefas</span></button>
+      <button class="rail-item" data-nav="routines" aria-label="Rotinas"><span class="rail-ic" data-ic="activity"></span><span class="rail-label">Rotinas</span></button>
+      <button class="rail-item" data-nav="map" aria-label="Navegação"><span class="rail-ic" data-ic="map"></span><span class="rail-label">Navegação</span></button>
+      <button class="rail-item" data-nav="files" aria-label="Arquivos"><span class="rail-ic" data-ic="folder"></span><span class="rail-label">Arquivos</span></button>
+      <span class="rail-group rail-group--end">Sistema</span>
+      <button class="rail-item" data-nav="news" aria-label="Novidades"><span class="rail-ic" data-ic="info"></span><span class="rail-label">Novidades</span></button>
+      <button class="rail-item rail-item--settings" data-nav="settings" aria-label="Configurações"><span class="rail-ic" data-ic="settings"></span><span class="rail-label">Config.</span></button>
     </div>
     <button class="rail-status" id="railStatus" data-nav="settings" data-section="sistema" title="Estado do sistema"><span class="dot" id="statusDot"></span></button>
   </nav>
@@ -113,13 +120,62 @@
     </div>
   </section>
 
+  <!-- ===================================================================== AGENTES (sessão 15) -->
+  <section class="view view-page" id="view-agents" aria-label="Agentes" hidden>
+    <div class="page page--narrow"><div id="agentsBody"></div></div>
+  </section>
+
+  <!-- ===================================================================== TAREFAS (sessão 15) -->
+  <section class="view view-page" id="view-tasks" aria-label="Tarefas" hidden>
+    <div class="page page--narrow">
+      <header class="page-head">
+        <div><div class="eyebrow eyebrow--accent">Tarefas</div><h1 class="title-display">O que precisa ser feito</h1>
+          <p class="muted">Suas tarefas e as delegadas aos agentes. Um agente nunca conclui uma tarefa sozinho: ele marca “em revisão” e você confirma.</p></div>
+      </header>
+      <form class="mem-add" id="taskForm" autocomplete="off"><input class="input" id="taskTitle" placeholder="Nova tarefa" aria-label="Nova tarefa" required>
+        <input class="input" id="taskDue" type="date" aria-label="Prazo" style="width:auto">
+        <select class="select" id="taskPri" aria-label="Prioridade" style="width:auto"><option value="normal">Normal</option><option value="alta">Alta</option><option value="urgente">Urgente</option><option value="baixa">Baixa</option></select>
+        <button class="btn btn--primary">Adicionar</button></form>
+      <div class="toolbar"><div class="seg" id="taskFilter" role="group" aria-label="Filtro"></div></div>
+      <div id="taskMigr"></div>
+      <div id="taskList"></div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== ROTINAS (sessão 15) -->
+  <section class="view view-page" id="view-routines" aria-label="Rotinas" hidden>
+    <div class="page page--narrow">
+      <header class="page-head">
+        <div><div class="eyebrow eyebrow--accent">Rotinas</div><h1 class="title-display">Automações locais</h1>
+          <p class="muted">Sequências que o sistema executa por frase, horário, inicialização ou quando você pede; os agentes apresentam o resultado. Rodam só com o Campanário aberto. Internet é autorizada por rotina.</p></div>
+        <div class="page-actions"><button class="btn btn--primary" id="routineNew"><span data-ic="plus"></span>Nova rotina</button></div>
+      </header>
+      <div id="routineList"></div>
+      <h2 class="section-title">Histórico de execuções</h2>
+      <div id="routineHist"></div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== NAVEGAÇÃO / ARQUIVOS (recursos locais) -->
+  <section class="view view-page view-frame" id="view-map" aria-label="Navegação" hidden><div class="tool-frame-body" id="mapBody"></div></section>
+  <section class="view view-page view-frame" id="view-files" aria-label="Arquivos" hidden><div class="tool-frame-body" id="filesBody"></div></section>
+
+  <!-- ===================================================================== NOVIDADES (sessão 15) -->
+  <section class="view view-page" id="view-news" aria-label="Novidades" hidden>
+    <div class="page page--narrow">
+      <header class="page-head"><div><div class="eyebrow eyebrow--accent">Novidades</div><h1 class="title-display">O que mudou</h1>
+        <p class="muted" id="newsVersion"></p></div></header>
+      <div id="newsBody"></div>
+    </div>
+  </section>
+
   <!-- ===================================================================== BIBLIOTECA -->
   <section class="view view-page" id="view-library" aria-label="Biblioteca" hidden>
     <div class="page">
       <header class="page-head">
-        <div><div class="eyebrow eyebrow--accent">Biblioteca</div><h1 class="title-display">Documentos e conhecimento</h1>
+        <div><div class="eyebrow eyebrow--accent">Conhecimento</div><h1 class="title-display">Documentos e conhecimento</h1>
           <p class="muted">Arquivos, páginas da web e notas que o Campanário consulta em qualquer conversa, inclusive offline. Guardar aqui não treina o modelo: é consulta, com origem e data.</p></div>
-        <div class="page-actions"><button class="btn" id="libSavePage"><span data-ic="link"></span>Salvar página</button><button class="btn btn--primary" id="libImport"><span data-ic="plus"></span>Importar arquivos</button></div>
+        <div class="page-actions"><button class="btn btn--ghost" data-nav="memory">Memória do sistema</button><button class="btn" id="libSavePage"><span data-ic="link"></span>Salvar página</button><button class="btn btn--primary" id="libImport"><span data-ic="plus"></span>Importar arquivos</button></div>
       </header>
       <div class="toolbar"><label class="search grow"><span data-ic="search"></span><input class="input" id="libSearch" type="search" placeholder="Filtrar por nome ou origem"></label>
         <div class="seg" id="libFilter" role="group" aria-label="Tipo"></div></div>
@@ -132,7 +188,7 @@
   <section class="view view-page" id="view-memory" aria-label="Memória" hidden>
     <div class="page page--narrow">
       <header class="page-head">
-        <div><div class="eyebrow eyebrow--accent">Memória</div><h1 class="title-display">O que o Campanário lembra</h1>
+        <div><button class="btn btn--ghost btn--sm" data-nav="library"><span data-ic="back"></span>Conhecimento</button><div class="eyebrow eyebrow--accent">Memória do sistema</div><h1 class="title-display">O que o Campanário lembra</h1>
           <p class="muted">O que vale para todas as conversas: o que o Campanário sabe sobre você, conhecimentos curtos, métodos que funcionaram e acontecimentos marcantes. A cada mensagem ele busca aqui o que for relevante — e você pode revisar, corrigir ou apagar tudo.</p></div>
       </header>
       <form class="mem-add" id="memForm"><input class="input" id="memInput" placeholder="Acrescentar algo para lembrar (ex.: Prefiro respostas objetivas)" aria-label="Nova memória">
@@ -171,11 +227,12 @@
 <div class="toasts" id="toasts"></div>
 <div class="dropzone" id="dropzone" hidden><div>Solte para anexar a esta conversa</div></div>
 
-<script src="/app/js/markdown.js?v=3.0.0"></script>
-<script src="/app/js/ui.js?v=3.0.0"></script>
-<script src="/app/js/chat.js?v=3.0.0"></script>
-<script src="/app/js/voz.js?v=3.0.0"></script>
-<script src="/app/js/views.js?v=3.0.0"></script>
-<script src="/app/js/main.js?v=3.0.0"></script>
+<script src="/app/js/markdown.js?v=3.1.0"></script>
+<script src="/app/js/ui.js?v=3.1.0"></script>
+<script src="/app/js/chat.js?v=3.1.0"></script>
+<script src="/app/js/voz.js?v=3.1.0"></script>
+<script src="/app/js/views.js?v=3.1.0"></script>
+<script src="/app/js/atividades.js?v=3.1.0"></script>
+<script src="/app/js/main.js?v=3.1.0"></script>
 </body>
 </html>

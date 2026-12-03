@@ -297,6 +297,12 @@
     body.innerHTML = `<iframe src="/ferramentas/embutido?embed=1#${encodeURIComponent(id)}" title="${esc(t.title)}"></iframe>`;
   }
 
+  // Recursos locais como páginas próprias (sessão 15): mapa nativo; arquivos/emergência pela central de utilidades.
+  const frameHTML = (id, title) => `<iframe src="/ferramentas/embutido?embed=1#${encodeURIComponent(id)}" title="${esc(title)}"></iframe>`;
+  function mountFrame(body, id, title) { if (!body.dataset.tool) { body.innerHTML = frameHTML(id, title); body.dataset.tool = id; } }
+  function mountMapView() { const b = $("#mapBody"); if (!b.dataset.tool) { b.dataset.tool = "mapa"; mountMap(b); } }
+  async function loadAgents() { await secPersonas($("#agentsBody")); }
+
   let mapScripts = null;
   function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.body.appendChild(s); }); }
   async function mountMap(body) {
@@ -338,7 +344,7 @@
   // ================================================================== CONFIGURAÇÕES
   const SECTIONS = [
     ["geral", "Geral", "settings"], ["modelo", "Modelo de IA", "spark"], ["internet", "Internet", "globe"], ["documentos", "Documentos", "library"],
-    ["voz", "Voz", "mic"], ["personas", "Agentes", "spark"], ["perfis", "Pessoas e perfis", "user"], ["dados", "Dados e histórico", "folder"], "-", ["sistema", "Sistema (avançado)", "pulse"],
+    ["voz", "Voz", "mic"], ["perfis", "Pessoas e perfis", "user"], ["dados", "Dados e histórico", "folder"], "-", ["central", "Central do Sistema", "pulse"], ["atividade", "Atividade e auditoria", "history"], ["emergencia", "Emergência", "shield"], ["sistema", "Avançado", "settings"],
   ];
   const C = { section: "geral", cfg: null, status: null, product: null };
 
@@ -353,7 +359,9 @@
       [C.cfg, C.product] = await Promise.all([api("/api/config"), api("/api/produto")]);
       C.status = window.App.status;
     } catch (e) { body.innerHTML = `<div class="notice notice--danger">${icon("alert")}<div>Configurações indisponíveis: ${esc(e.message)}</div></div>`; return; }
-    ({ geral: secGeral, modelo: secModelo, internet: secInternet, documentos: secDocs, voz: secVoz, personas: secPersonas, perfis: secPerfis, dados: secDados, sistema: secSistema }[C.section] || secGeral)(body);
+    ({ geral: secGeral, modelo: secModelo, internet: secInternet, documentos: secDocs, voz: secVoz, perfis: secPerfis, dados: secDados, sistema: secSistema,
+      central: (b) => window.Atividades.secCentral(b), atividade: (b) => window.Atividades.secAtividade(b),
+      emergencia: (b) => { b.innerHTML = `<h2>Emergência</h2><p class="muted">Contatos, planos e suprimentos — disponível offline. O Campanário nunca aciona serviços de emergência sozinho.</p><div class="frame-inline">${frameHTML("emergencia", "Emergência")}</div>`; } }[C.section] || secGeral)(body);
   }
 
   const row = (label, hint, ctl) => `<div class="set-row"><div class="lbl"><span>${label}</span>${hint ? `<small>${hint}</small>` : ""}</div><div class="ctl">${ctl}</div></div>`;
@@ -703,7 +711,7 @@
   }
 
   window.Views = {
-    init, loadLibrary, loadMemory, loadAbout, renderToolsHome, openTool, loadSettings,
+    init, loadLibrary, loadMemory, loadAbout, loadAgents, mountFrame, mountMapView, renderToolsHome, openTool, loadSettings,
     refreshLibraryIfOpen() { if ($("#shell").dataset.view === "library") loadLibrary(); },
     leaveLibrary() { L.open = false; },
   };

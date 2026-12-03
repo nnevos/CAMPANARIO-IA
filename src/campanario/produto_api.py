@@ -47,6 +47,78 @@ def produto() -> dict:
     }
 
 
+def changelog() -> dict:
+    try:
+        return json.loads((project_root() / "CHANGELOG.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"versoes": []}
+
+
+@router.get("/novidades")
+def novidades() -> dict:
+    """Historico de atualizacoes (CHANGELOG.json, escrito a mao; nada gerado por IA) e a versao instalada.
+    `coerente` = a versao instalada (VERSAO.json, que vai junto no ZIP) e a mais recente do historico."""
+    instalada = product_version().get("version", "")
+    hist = changelog().get("versoes", [])
+    return {"instalada": instalada, "nucleo": core_version(), "versoes": hist,
+            "coerente": bool(hist) and hist[0].get("versao") == instalada}
+
+
+def _utilidades():
+    from campanario.utilities.integration import service
+    return service()
+
+
+@router.get("/migracao")
+def migracao() -> dict:
+    """O que existe nas ferramentas antigas (Notas e Tarefas) e ainda nao foi trazido. Nada e apagado de la."""
+    try:
+        util = _utilidades()
+        notas = util.list_records("notes", {}).get("items", [])
+        tarefas = util.list_records("tasks", {}).get("items", [])
+    except Exception as exc:  # noqa: BLE001
+        return {"disponivel": False, "erro": f"{type(exc).__name__}: {exc}", "notas": 0, "tarefas": 0}
+    camp = core.get()
+    camp.db.db.execute("CREATE TABLE IF NOT EXISTS legacy_imports(kind TEXT, source_id TEXT, target_id INTEGER, "
+                       "created REAL)")
+    feitas = {(r[0], r[1]) for r in camp.db.db.execute("SELECT kind, source_id FROM legacy_imports")}
+    tar_feitas = {r[0] for r in camp.db.db.execute("SELECT origem FROM tarefas WHERE origem LIKE 'legado:%'")}
+    return {"disponivel": True,
+            "notas": sum(1 for n in notas if ("nota_utilidades", str(n.get("id"))) not in feitas),
+            "tarefas": sum(1 for t in tarefas if f"legado:{t.get('id')}" not in tar_feitas)}
+
+
+@router.post("/migracao")
+def migrar() -> dict:
+    """Traz as notas antigas para o Conhecimento (como notas, com data) e as tarefas antigas para Tarefas.
+    Idempotente; os originais continuam onde estavam (backup natural)."""
+    import time
+    try:
+        util = _utilidades()
+        notas = util.list_records("notes", {}).get("items", [])
+        tarefas = util.list_records("tasks", {}).get("items", [])
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(503, f"ferramentas antigas indisponiveis: {exc}") from exc
+    camp = core.get()
+    camp.db.db.execute("CREATE TABLE IF NOT EXISTS legacy_imports(kind TEXT, source_id TEXT, target_id INTEGER, "
+                       "created REAL)")
+    feitas = {(r[0], r[1]) for r in camp.db.db.execute("SELECT kind, source_id FROM legacy_imports")}
+    n_notas = 0
+    for n in notas:
+        sid = str(n.get("id"))
+        if ("nota_utilidades", sid) in feitas:
+            continue
+        titulo = str(n.get("title") or "Nota").strip()[:200]
+        corpo = str(n.get("content") or n.get("body") or n.get("text") or "").strip()
+        texto = f"# {titulo}\n\n{corpo}\n\n_(nota trazida das ferramentas antigas; criada em {n.get('created', '?')})_"
+        r = camp.store.add_text(titulo, texto, "nota", None, time.time(), {"origem": "notas antigas", "id": sid})
+        camp.db.db.execute("INSERT INTO legacy_imports VALUES(?,?,?,?)", ("nota_utilidades", sid, r.get("doc_id"), time.time()))
+        n_notas += 1
+    camp.db.db.commit()
+    n_tar = camp.tarefas.importar_legado(tarefas, camp.usuarios.current_id())
+    return {"notas": n_notas, "tarefas": n_tar}
+
+
 @router.get("/legado")
 def legado() -> dict:
     try:

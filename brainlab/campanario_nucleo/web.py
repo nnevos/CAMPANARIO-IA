@@ -47,6 +47,34 @@ class MemoryIn(BaseModel):
     topico: str | None = None
 
 
+class RotinaIn(BaseModel):
+    nome: str | None = None
+    descricao: str | None = None
+    ativa: bool | None = None
+    gatilhos: list | None = None
+    condicoes: dict | None = None
+    acoes: list | None = None
+    agentes: list | None = None
+    internet: bool | None = None          # autorizacao da propria pessoa, pela interface
+    perdidas: str | None = None
+
+
+class ExecutarIn(BaseModel):
+    conversa: int | None = None
+
+
+class TarefaIn(BaseModel):
+    titulo: str | None = None
+    descricao: str | None = None
+    projeto: str | None = None
+    prioridade: str | None = None
+    prazo: str | None = None
+    estado: str | None = None
+    pai: int | None = None
+    responsavel: str | None = None
+    evidencia: str | None = None
+
+
 class SobreIn(BaseModel):
     tratamento: str | None = None
     descricao: str | None = None
@@ -306,6 +334,104 @@ def create_router(camp: Campanario) -> APIRouter:
             raise HTTPException(404, "perfil inexistente") from None
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
+
+    # ------------------------------------------------------------ rotinas (sessao 15)
+    @r.get("/api/rotinas")
+    def rotinas():
+        from .rotinas import ACOES, GATILHOS
+        return {"rotinas": camp.rotinas.list(), "acoes": ACOES, "gatilhos": GATILHOS,
+                "executando": camp.rotinas.estado()}
+
+    @r.post("/api/rotinas")
+    def nova_rotina(body: RotinaIn):
+        try:
+            return camp.rotinas.criar(body.model_dump(exclude_none=True), internet_autorizada=bool(body.internet))
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(400, str(exc)) from None
+
+    @r.put("/api/rotinas/{rid}")
+    def editar_rotina(rid: int, body: RotinaIn):
+        try:
+            return camp.rotinas.atualizar(rid, body.model_dump(exclude_none=True), internet_autorizada=body.internet)
+        except KeyError:
+            raise HTTPException(404, "rotina inexistente") from None
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(400, str(exc)) from None
+
+    @r.delete("/api/rotinas/{rid}")
+    def apagar_rotina(rid: int):
+        if not camp.rotinas.apagar(rid):
+            raise HTTPException(404, "rotina inexistente")
+        return {"ok": True}
+
+    @r.post("/api/rotinas/{rid}/executar")
+    def executar_rotina(rid: int, body: ExecutarIn | None = None):
+        if not camp.rotinas.get(rid):
+            raise HTTPException(404, "rotina inexistente")
+        if rid in camp.rotinas.executando:
+            raise HTTPException(409, "esta rotina ja esta em execucao")
+        cid = body.conversa if body else None
+        if cid is not None:
+            if not camp.db.conversation(cid):
+                raise HTTPException(404, "conversa inexistente")
+            if cid in camp.cancels:
+                raise HTTPException(409, "esta conversa ainda esta respondendo")
+        return _sse(lambda emit: camp.rotinas.executar(rid, emit, conv_id=cid, gatilho="manual"))
+
+    @r.post("/api/rotinas/{rid}/parar")
+    def parar_rotina(rid: int):
+        return {"ok": camp.rotinas.parar(rid)}
+
+    @r.get("/api/rotinas/{rid}/execucoes")
+    def execucoes_rotina(rid: int):
+        return camp.rotinas.execucoes(rid)
+
+    @r.get("/api/atividade")
+    def atividade(limite: int = 60):
+        """Historico de rotinas executadas (auditoria), mais recente primeiro."""
+        nomes = {x["id"]: x["nome"] for x in camp.rotinas.list()}
+        return [{**e, "nome": nomes.get(e["rotina"], f"rotina {e['rotina']} (apagada)")}
+                for e in camp.rotinas.execucoes(None, max(1, min(limite, 300)))]
+
+    @r.get("/api/sistema")
+    def sistema_diag():
+        """Central do Sistema: so valores reais; o que nao puder ser lido vem como 'indisponivel'."""
+        from . import sistema
+        return sistema.diagnostico(camp)
+
+    # ------------------------------------------------------------ tarefas (sessao 15)
+    @r.get("/api/tarefas")
+    def tarefas():
+        from . import tempo
+        return {"tarefas": camp.tarefas.listar(camp.usuarios.current_id(), tempo.agora(camp.settings.fuso).date().isoformat()),
+                "agentes": [{"slug": p["slug"], "nome": p["nome"]} for p in camp.personas.list()]}
+
+    @r.post("/api/tarefas")
+    def nova_tarefa(body: TarefaIn):
+        d = body.model_dump(exclude_none=True)
+        try:
+            return camp.tarefas.criar(d.pop("titulo", ""), autor="usuario", user_id=camp.usuarios.current_id(), **d)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+
+    @r.put("/api/tarefas/{tid}")
+    def editar_tarefa(tid: int, body: TarefaIn):
+        try:
+            return camp.tarefas.atualizar(tid, autor="usuario", **body.model_dump(exclude_none=True))
+        except KeyError:
+            raise HTTPException(404, "tarefa inexistente") from None
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+
+    @r.delete("/api/tarefas/{tid}")
+    def apagar_tarefa(tid: int):
+        if not camp.tarefas.apagar(tid):
+            raise HTTPException(404, "tarefa inexistente")
+        return {"ok": True}
+
+    @r.get("/api/tarefas/{tid}/historico")
+    def historico_tarefa(tid: int):
+        return camp.tarefas.historico(tid)
 
     # ------------------------------------------------------------ Sobre voce (sessao 15)
     @r.get("/api/sobre")

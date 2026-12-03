@@ -13,12 +13,6 @@
     executar_codigo: "calc", buscar_documentos: "search", ler_documento: "file", abrir_tabela: "file", listar_documentos: "library",
     salvar_arquivo: "download", lembrar: "memory", corrigir_memoria: "memory", esquecer_memoria: "trash", recordar: "history", ler_conversa_anterior: "history", ver_imagem: "image", transcrever_audio: "wave", pesquisar_web: "globe", ler_pagina: "link", guardar_conhecimento: "note",
   };
-  const SUGGESTIONS = [
-    ["Cálculo", "Quanto rende R$ 10.000 a 1% ao mês por 3 anos, com aportes mensais de R$ 500?"],
-    ["Planejamento", "Monte um plano de estudos de 4 semanas para aprender estatística básica."],
-    ["Explicação", "Explique a diferença entre juros simples e compostos com um exemplo."],
-    ["Documento", "Resuma os pontos principais do documento que vou anexar e liste os prazos."],
-  ];
   const PAGE = 80;
 
   const S = {
@@ -121,10 +115,9 @@
     const offlineNote = !st ? "" : !st.server_ok
       ? `<div class="notice notice--warn" style="text-align:left;margin-top:14px">${icon("alert")}<div><strong>Servidor de modelos não encontrado.</strong> Abra o Ollama (ou rode o START.bat) para os agentes responderem. Ferramentas, biblioteca e memória continuam disponíveis.</div></div>`
       : !st.model_ok ? `<div class="notice notice--warn" style="text-align:left;margin-top:14px">${icon("alert")}<div><strong>O modelo ${esc(st.model)} não está instalado.</strong> <a href="#" data-goto-model>Baixar ou escolher outro modelo</a>.</div></div>` : "";
-    const tele = `<div class="telemetry"><span>CORE / LOCAL NODE</span><i></i><span>${ready ? "ONLINE" : st ? "PARCIAL" : "…"}</span></div>`;
     // Sessão 14: sem agentes existe um ambiente funcional, mas não existe interlocutor conversacional.
     if (S.personasOk && !S.personas.length) {
-      return `<div class="welcome welcome--empty">${tele}
+      return `<div class="welcome welcome--empty">
         <div class="sigil-halo" data-state="idle">${sigil(118, "offline")}</div>
         <h1>Seu Campanário está vazio</h1>
         <p>Crie seu primeiro agente para começar a conversar. O Campanário é o sistema — competências, ferramentas, memória e documentos —; quem conversa com você são os agentes que moram nele.</p>
@@ -138,14 +131,13 @@
         <p class="welcome-note">Biblioteca, Memória, Ferramentas e Ajustes continuam disponíveis sem agentes.</p>
       </div>`;
     }
-    return `<div class="welcome">${tele}
+    // Sessão 15: tela limpa — marca, título, integrantes e o campo de mensagem. Estado do sistema fica na lateral
+    // (ponto de status) e em Configurações › Central do Sistema; Reconhecimento fica em Sobre você e no menu do perfil.
+    return `<div class="welcome">
       <div class="sigil-halo" data-state="idle">${sigil(118, ready ? "idle" : "offline")}</div>
       <h1>${S.conv ? "Conversa sem mensagens" : "Nova conversa"}</h1>
-      <p>Os agentes conversam com você; o Campanário fornece as competências — conhecimento, cálculos executando código, os seus documentos${S.web ? ", pesquisa na internet" : ""} e entregas completas.</p>
       ${S.conv ? "" : pickerHTML()}
       ${offlineNote}
-      <div class="suggestions">${SUGGESTIONS.map(([k, t]) => `<button class="suggestion" data-suggest="${esc(t)}"><span class="eyebrow">${esc(k)}</span>${esc(t)}</button>`).join("")}</div>
-      <button class="btn btn--ghost btn--sm" data-reconhecimento>${icon("spark", "ic--sm")}Reconhecimento — conhecer os agentes e ser conhecido(a)</button>
     </div>`;
   }
   // Seletor "quem participa" da conversa nova: todos os habilitados vêm marcados; nenhum é obrigado a responder.
@@ -175,7 +167,7 @@
     $("[data-pick-all]", pk).onclick = () => set(S.personas.map((p) => p.slug));
     $("[data-pick-none]", pk).onclick = () => set([]);
     $("[data-pick-new]", pk).onclick = () => quickAgentSheet();
-    $("[data-pick-ident]", pk).onclick = (e) => { e.preventDefault(); window.App.go("settings", "personas"); };
+    $("[data-pick-ident]", pk).onclick = (e) => { e.preventDefault(); window.App.go("agents"); };
   }
   function refreshPicker() {
     const pk = $("#picker"); if (!pk) return;
@@ -206,7 +198,7 @@
     };
     f.onsubmit = (e) => { e.preventDefault(); go(); };
     $("[data-ok]", sh.foot).onclick = go;
-    $("[data-full]", sh.foot).onclick = () => { sh.close(); window.App.go("settings", "personas"); };
+    $("[data-full]", sh.foot).onclick = () => { sh.close(); window.App.go("agents"); };
     setTimeout(() => f.nome.focus(), 80);
   }
 
@@ -409,7 +401,7 @@
       if (b("mute")) b("mute").onclick = () => setMuted(slug, el.dataset.muted !== "1");
       if (b("more")) b("more").onclick = (e) => { e.stopPropagation(); partMenu(e.currentTarget, slug); };
     });
-    $('[data-act="create"]', sh.foot).onclick = () => { sh.close(); window.App.go("settings", "personas"); };
+    $('[data-act="create"]', sh.foot).onclick = () => { sh.close(); window.App.go("agents"); };
     $('[data-act="quick"]', sh.foot).onclick = () => quickAgentSheet();
   }
   function partMenu(anchor, slug) {
@@ -424,7 +416,7 @@
       const vm = window.Voz.voiceMuted(slug);
       items.push({ label: vm ? "Voltar a falar em voz alta" : "Sem voz (só texto)", icon: "volume", action: () => { window.Voz.muteAgent(slug, !vm); renderParts(); toast(vm ? `${p.nome} volta a falar em voz alta.` : `${p.nome} continua na conversa, só por texto.`, "", 2000); } });
     }
-    items.push("-", { label: "Ver e editar identidade…", icon: "edit", action: () => window.App.go("settings", "personas") },
+    items.push("-", { label: "Ver e editar identidade…", icon: "edit", action: () => window.App.go("agents") },
       { label: "Remover da conversa", icon: "trash", action: () => setMember(slug, false) });
     menu(anchor, items);
   }
@@ -561,9 +553,8 @@
     $("#input").focus();
   }
   function bindWelcome() {
-    $$("[data-suggest]").forEach((b) => (b.onclick = () => { $("#input").value = b.dataset.suggest; autosize(); $("#input").focus(); }));
     const gm = $("[data-goto-model]"); if (gm) gm.onclick = (e) => { e.preventDefault(); window.App.go("settings", "modelo"); };
-    const gp = $("[data-goto-personas]"); if (gp) gp.onclick = (e) => { e.preventDefault(); window.App.go("settings", "personas"); };
+    const gp = $("[data-goto-personas]"); if (gp) gp.onclick = (e) => { e.preventDefault(); window.App.go("agents"); };
     const rc = $("[data-reconhecimento]"); if (rc) rc.onclick = () => reconhecimento();
     const qa = $("#quickAgent");
     if (qa) qa.onsubmit = async (e) => {
@@ -878,6 +869,18 @@
         if (ev === "round_end") {
           if (B && !B.finished && !B.draft) { B.el.remove(); all.pop(); }
           if (!(d.falas || []).length) toast("Ninguém tinha algo a acrescentar agora.", "", 2200);
+          return;
+        }
+        if (ev === "rotina") {                       // sessão 15: rotina acionada (indicador real do backend)
+          const st = $("#composerStatus");
+          if (d.fase === "fim") {
+            st.textContent = "";
+            if (d.status === "parcial") toast(`Rotina ${d.nome}: alguns passos não foram obtidos (veja em Rotinas).`, "", 4000);
+            else if (d.status === "erro") sysMessage(`Rotina ${d.nome} não concluiu: ${d.erro || "erro"}`);
+          } else {
+            st.textContent = `Rotina ${d.nome} em execução${d.passo ? " · " + d.passo : ""}`;
+            if (B && !B.draft) B.setLabel(`Rotina ${d.nome}${d.passo ? ": " + d.passo : ""}…`);
+          }
           return;
         }
         const b = B;

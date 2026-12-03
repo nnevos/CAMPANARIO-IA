@@ -947,6 +947,53 @@ O motor legado do celular (`chat/`, gateway) responde sempre por um agente do pr
   - a distinção explícita entre opinião própria e fato ainda é fraca, e fica para medir no uso normal, sem regra
     específica.
 
+## 21. Decisão (sessão 15): convivência, atualidade verificável, rotinas e reorganização do ambiente
+
+Ordem seguida: conversa coletiva → Reconhecimento → informação atual → rotinas → interface → recursos locais →
+ferramentas operacionais. O núcleo cognitivo (laço único `run_turn`) **não** foi reconstruído: tudo entrou como
+contexto, ferramenta ou serviço local ao lado do laço.
+
+### 21.1 Causas encontradas (auditoria lida no código e reproduzida em teste)
+- **Respostas duplicadas entre agentes:** o coordenador era permissivo e não sabia que a pergunta já tinha sido
+  respondida; cada agente refazia a mesma consulta. Correção: `coletivo.situacao` informa "já respondida", quem falou
+  e o que foi dito; a última fala encerra a rodada sem chamada extra ao coordenador; resultados de ferramentas
+  cacheáveis são compartilhados na caixa de ferramentas (TTL 30 min) e listados como `resultados_recentes`.
+- **Dependência do botão "Deixar conversarem":** removido; a continuação é decidida pelo coordenador com a situação
+  real (mesma chamada curta, JSON). Sem mecanismo artificial substituto.
+- **"Hoje" desatualizado:** cache de páginas de 3 dias, nenhuma ferramenta de notícias, nenhum dado de data por item e
+  o prompt só com a data. Correção: `tempo.py` (data, hora, dia da semana, fuso real via zoneinfo); cache de páginas
+  de 2 h com aviso de idade da cópia; `atualidades.py` (Google News RSS + `ddgs.news`, janela "hoje" no fuso
+  configurado, seções período/anteriores/sem data, agrupamento do mesmo fato por sobreposição de termos) e clima
+  Open-Meteo. O que não foi encontrado é declarado; o modelo não completa notícias pelo conhecimento interno.
+- **Reconhecimento que não continuava:** memória sem natureza/tópico. Correção: `natureza` (declarada/inferida),
+  `topico`, tipo `pendencia`; `reconhecimento_block` mostra o que já se sabe e o que falta; página "Sobre você".
+
+### 21.2 Rotinas (motor geral, não uma função "Bom dia")
+`rotinas.py`: gatilhos (frase, intenção, horário, inicialização, manual), condições (janela, dias, uma vez por dia),
+ações reutilizáveis (data_hora, clima, noticias, tarefas, pendencias, mensagem), agentes responsáveis, política para
+execuções perdidas, histórico com cada passo. Frase/intenção são avaliadas **pelo modelo** (`detectar`, uma chamada
+curta e só quando há candidatas cujas condições valem), nunca por regex — citações e textos colados não acionam.
+Agendador local (thread, 30 s) só com o app aberto. A execução coleta dados por código determinístico e os agentes
+apresentam (uma rodada normal com bloco de contexto extra), sem multiplicar chamadas. **Internet por rotina**: só a
+pessoa autoriza (interface); a ferramenta `rotinas` dos agentes cria sempre sem internet; a configuração global e a
+das conversas não mudam. Sem autorização, a ação vira passo com falha explicada (status "parcial").
+
+### 21.3 Recursos locais e sistema
+- `tarefas.py`: estados, prioridade, prazo, subtarefas, projeto, delegação a agente e histórico; um agente que pede
+  "concluída" recebe "revisão" (só a pessoa conclui).
+- `sistema.py`: Central do Sistema com psutil/nvidia-smi; o que não pode ser lido aparece como "indisponível (motivo)".
+- Novidades: `CHANGELOG.json` estruturado e `VERSAO.json`; a tela só lê (sem IA) e acusa incoerência de versão.
+- Notas e Calculadoras saíram da navegação; `/api/produto/migracao` traz notas para o Conhecimento e tarefas antigas
+  para Tarefas, idempotente e sem apagar os originais. Emergência ficou em Configurações (sem acionamento automático
+  de serviços). Mapa e Arquivos viraram páginas próprias (reaproveitando os módulos existentes).
+- Navegação: Ambiente · Atividades · Sistema; Agentes saiu de Ajustes e virou página.
+
+### 21.4 Limites honestos
+- Notícias e clima reais **não foram executados** neste ambiente: o proxy bloqueia os hosts (403). Os testes usam
+  respostas gravadas (determinísticos). Precisam de validação no uso normal com internet autorizada.
+- A dinâmica do grupo foi validada com coordenador simulado (`FakeOllama`); a qualidade real depende do gpt-oss:20b.
+- O agendador só roda com o Campanário aberto (sem serviço do sistema operacional, por decisão: local e reversível).
+
 ## Fontes consultadas nesta sessão [P]
 
 Sessão 10: documentação do `ddgs` (github.com/deedy5/ddgs), do `trafilatura` (trafilatura.readthedocs.io) e da API JSON do SearXNG (docs.searxng.org).

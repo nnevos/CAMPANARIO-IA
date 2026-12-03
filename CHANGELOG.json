@@ -1,0 +1,34 @@
+{
+  "formato": "Historico de atualizacoes do Campanario. A primeira entrada TEM de ser a versao de VERSAO.json (verificado por teste). Escrito a mao a cada etapa entregue; a interface (Novidades) so exibe, nada e gerado por IA.",
+  "versoes": [
+    {
+      "versao": "3.1.0",
+      "data": "2026-12-03",
+      "titulo": "Convivência, rotinas e informação atual verificável",
+      "itens": [
+        {"tipo": "novo", "area": "Conversas", "texto": "Os agentes conversam entre si sem botão: cada um vê o que os outros disseram de fato, pode complementar, discordar, perguntar ou ficar em silêncio; ninguém responde de novo o que já foi respondido."},
+        {"tipo": "novo", "area": "Conversas", "texto": "Resultados de pesquisas, leituras e cálculos são compartilhados entre os agentes da conversa (sem buscas repetidas)."},
+        {"tipo": "removido", "area": "Conversas", "texto": "Botão “Deixar conversarem” removido; telemetria, sugestões e atalhos redundantes saíram da tela de Nova conversa."},
+        {"tipo": "melhoria", "area": "Agentes", "texto": "Iniciativa por nível (Reservado, Equilibrado, Participativo): influencia a propensão a participar, não um número de falas."},
+        {"tipo": "novo", "area": "Sobre você", "texto": "Página Sobre você: tratamento, o que os agentes sabem (declarado × inferido, por assunto, com origem e data), pendências em aberto, relação com cada agente e conversas de Reconhecimento; corrigir, confirmar e apagar."},
+        {"tipo": "melhoria", "area": "Reconhecimento", "texto": "Reconhecimento persistente: continua até você encerrar, aprofunda assuntos em vez de questionário e sabe o que já foi conversado."},
+        {"tipo": "novo", "area": "Tempo", "texto": "Relógio real com fuso configurável, período do dia e tempo desde a sua última mensagem."},
+        {"tipo": "novo", "area": "Atualidade", "texto": "Notícias com data de publicação, veículo e link de cada item; “hoje” respeita o fuso; itens antigos ou sem data ficam separados; o mesmo fato em vários veículos é agrupado. Clima pelo Open-Meteo."},
+        {"tipo": "correcao", "area": "Atualidade", "texto": "Páginas guardadas valiam por 3 dias (notícias antigas podiam parecer de hoje); agora 2 horas, e a cópia mostra a data."},
+        {"tipo": "novo", "area": "Rotinas", "texto": "Motor de rotinas: gatilhos por frase/intenção (decididos pelo modelo), horário, inicialização e manual; condições; ações reutilizáveis; internet autorizada por rotina; histórico, interrupção e execuções perdidas. Rotina de referência “Bom dia”."},
+        {"tipo": "novo", "area": "Tarefas", "texto": "Tarefas com prioridade, prazo, subtarefas, projeto, delegação a agentes e estados distintos; um agente nunca conclui uma tarefa sozinho (fica em revisão até você confirmar)."},
+        {"tipo": "novo", "area": "Sistema", "texto": "Central do Sistema com valores reais (CPU, RAM, GPU/VRAM, temperaturas quando disponíveis, disco, modelo, dependências) e Novidades a partir deste histórico."},
+        {"tipo": "melhoria", "area": "Navegação", "texto": "Navegação reorganizada em Ambiente, Atividades e Sistema."}
+      ]
+    },
+    {
+      "versao": "3.0.0",
+      "data": "2026-11-20",
+      "titulo": "Reintegração: núcleo cognitivo + interface Dark Matter unificada",
+      "itens": [
+        {"tipo": "novo", "area": "Produto", "texto": "Campanário original com a inteligência substituída pelo núcleo e interface Dark Matter unificada."},
+        {"tipo": "novo", "area": "Agentes", "texto": "Agentes com identidade, memória individual e relacional, conversa coletiva e Reconhecimento; o Campanário é o sistema, não um interlocutor."}
+      ]
+    }
+  ]
+}

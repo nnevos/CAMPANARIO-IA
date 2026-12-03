@@ -24,6 +24,8 @@ from .config import Settings, data_dir
 from .conhecimento.ingest import df_to_markdown
 from .conhecimento.store import KnowledgeStore
 from .memoria import Memoria
+from .rotinas import Rotinas
+from .tarefas import Tarefas
 from .personas import Personas
 from .memoria import Escopo
 from .usuarios import Usuarios, author_label
@@ -123,6 +125,8 @@ class Campanario:
         self.personas = Personas(self.db)
         self.usuarios = Usuarios(self.db)
         self.participantes = Participantes(self.db, self.personas)
+        self.tarefas = Tarefas(self.db)
+        self.rotinas = Rotinas(self)
         self.perception = Percepcao(lambda: self.settings)
         self._configure_embeddings()
         self.files_root = self.root / "arquivos"
@@ -198,7 +202,8 @@ class Campanario:
                 "brainlab_library": bool(self._brainlab_db() and not self.store.documents()),
                 "vision_model": self.perception.vision_model() if version else "",
                 "vision_models": self.perception.vision_models() if version else [],
-                "stt": self.perception.stt_available(), "fala": self.perception.stt_status()}
+                "stt": self.perception.stt_available(), "fala": self.perception.stt_status(),
+                "rotinas": self.rotinas.estado()}
 
     def voice_prompt(self, conv_id: int | None = None) -> str:
         """Dica de vocabulario para o reconhecimento de fala: nomes de quem pode ser chamado (sem instrucoes)."""
@@ -218,6 +223,7 @@ class Campanario:
                 conv = self.db.conversation(conv_id) or {}
                 tb.user_id = None if conv.get("anonima") else conv.get("user_id")
                 tb.persona = conv.get("persona") or ""
+                tb.tarefas, tb.rotinas, tb.camp = self.tarefas, self.rotinas, self
                 self.toolboxes[conv_id] = tb
             self._reap()
             return tb
@@ -229,6 +235,7 @@ class Campanario:
                 tb.sandbox.close()        # libera o processo; o historico de proveniencia da conversa fica
 
     def close(self) -> None:
+        self.rotinas.parar_agendador()
         with self._title_cv:
             self._closing = True
             self._title_cv.notify_all()
@@ -325,6 +332,8 @@ class Campanario:
         if block:
             parts.append("\n## Memoria (ids citaveis [mN] para corrigir ou esquecer)\n" + block)
         parts.append(MEMORY_GUIDE)
+        if getattr(toolbox, "extra", ""):
+            parts.append(toolbox.extra)
         if toolbox.coletivo:
             parts.append(toolbox.coletivo)
         else:
@@ -472,6 +481,13 @@ class Campanario:
             if conv["title"] in ("", "Nova conversa") and conv.get("title_source") != "usuario":
                 self.db.rename(conv_id, _title(text), "provisorio")
             emit("user_saved", {"id": user_id})
+        if not regenerate and not para:
+            cands = self.rotinas.candidatas_conversa()   # so rotinas cujas condicoes valem agora (ex.: manha, 1x/dia)
+            if cands:
+                with self.gpu_lock:
+                    r = self.rotinas.detectar(text, cands, self._coord_chat)
+                if r:
+                    return self.rotinas.executar(r["id"], emit, conv_id=conv_id, gatilho="mensagem da pessoa")
         ps = self.participantes.list(conv_id)
         if len(ps) >= 2 or para:
             return self.rodada(conv_id, emit, para=para, somente=somente)
@@ -509,7 +525,8 @@ class Campanario:
         return out
 
     def _turno(self, conv_id: int, emit, cancel, agente: str, grupo: str = "",
-               presentes: list[str] | None = None) -> dict:
+               presentes: list[str] | None = None, extra: str = "", rotina: dict | None = None,
+               passos: list[dict] | None = None) -> dict:
         """Uma fala de um agente (sozinho ou no grupo). Toda resposta conversacional tem um agente responsavel: nao
         existe turno do Campanario neutro (sessao 14)."""
         if not agente or not self.personas.get(agente):
@@ -522,6 +539,7 @@ class Campanario:
         toolbox.agente_turno = agente
         toolbox.persona = agente
         toolbox.coletivo = grupo
+        toolbox.extra = extra
         toolbox.user_id = None if conv.get("anonima") else conv.get("user_id")
         toolbox.presentes = presentes if presentes is not None else (
             [f"usuario:{toolbox.user_id}"] if toolbox.user_id else [])
@@ -555,13 +573,16 @@ class Campanario:
             toolbox.sandbox.cancel = None
             toolbox.agente_turno = None
             toolbox.coletivo = ""
+            toolbox.extra = ""
         cites = citation_report(res.answer, toolbox.seen, toolbox.seen_urls)
-        meta = {"status": res.status, "error": res.error, "steps": res.steps, "thinking": res.thinking,
+        meta = {"status": res.status, "error": res.error, "steps": (passos or []) + res.steps, "thinking": res.thinking,
                 "calls": res.calls, "tokens_in": res.tokens_in, "tokens_out": res.tokens_out,
                 "seconds": res.seconds, "format_errors": res.format_errors, "files": toolbox.files,
                 "model": self.settings.model, "citations": cites["citations"], "unverified": cites["unverified"],
                 "links": cites["links"], "unverified_links": cites["unverified_links"],
                 "web": toolbox.web is not None}
+        if rotina:
+            meta["rotina"] = rotina
         persona = self.personas.get(toolbox.persona)
         content = res.answer
         if persona:
@@ -618,7 +639,8 @@ class Campanario:
                 "tabela):\n" + "\n".join(linhas))
 
     def rodada(self, conv_id: int, emit, para: list[str] | None = None, espontaneo: bool = False,
-               somente: bool = False) -> dict:
+               somente: bool = False, extra: str = "", rotina: dict | None = None,
+               passos: list[dict] | None = None) -> dict:
         """Uma rodada do grupo (sessao 15: conversa encadeada). O coordenador escolhe quem fala (ou ninguem); cada fala
         e um turno normal do laco, com o historico ATUALIZADO (cada agente ve o que os anteriores disseram de fato) e os
         resultados de ferramentas compartilhados. Uma fala pode motivar outra, entre agentes, sem nova mensagem da
@@ -687,7 +709,10 @@ class Campanario:
                 grupo += self._bloco_resultados(resultados)
                 presentes = ([f"usuario:{conv['user_id']}"] if conv.get("user_id") and not conv.get("anonima") else []) + \
                     [f"agente:{a['agente']}" for a in todos if a["agente"] != slug]
-                out = self._turno(conv_id, emit, cancel, agente=slug, grupo=grupo, presentes=presentes)
+                primeira = not falas
+                out = self._turno(conv_id, emit, cancel, agente=slug, grupo=grupo, presentes=presentes,
+                                  extra=extra if primeira else "", rotina=rotina if primeira else None,
+                                  passos=passos if primeira else None)
                 falas.append({"agente": slug, "id": out["id"], "funcao": d["funcao"]})
                 rodada.append(slug)
                 ultimo = slug
@@ -701,6 +726,20 @@ class Campanario:
         emit("round_end", fim)
         return fim
 
+    def apresentar_rotina(self, conv_id: int, emit, apresentador: str, extra: str, rotina: dict,
+                          passos: list[dict], cancel) -> list[str]:
+        """Os agentes apresentam o resultado de uma rotina (o sistema nunca fala). Com grupo, o responsavel abre e os
+        outros so entram se tiverem algo a acrescentar (coordenacao normal)."""
+        if len(self.participantes.list(conv_id)) >= 2:
+            fim = self.rodada(conv_id, emit, para=[apresentador], extra=extra, rotina=rotina, passos=passos)
+            return [f["agente"] for f in fim["falas"]]
+        self.cancels[conv_id] = cancel
+        try:
+            self._turno(conv_id, emit, cancel, agente=apresentador, extra=extra, rotina=rotina, passos=passos)
+        finally:
+            self.cancels.pop(conv_id, None)
+        return [apresentador]
+
     def continuar(self, conv_id: int, emit) -> dict:
         """Os agentes seguem conversando sem nova mensagem da pessoa (so se houver algo que valha dizer)."""
         situ = self.participantes.situacao(conv_id)
@@ -713,6 +752,8 @@ class Campanario:
         """Tarefas de segundo plano do aplicativo: titulos de conversas antigas que ainda nao tem um."""
         self.background = True
         threading.Thread(target=self.queue_pending_titles, daemon=True).start()
+        self.rotinas.semear()                     # rotina de referencia Bom dia (uma vez; editavel e removivel)
+        self.rotinas.iniciar_agendador()          # rotinas por horario/inicializacao (so com o aplicativo aberto)
 
     def queue_title(self, conv_id: int) -> bool:
         """Agenda a geracao do titulo. Nao roda durante uma resposta: espera a GPU ficar livre."""

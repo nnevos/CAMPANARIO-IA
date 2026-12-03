@@ -2,22 +2,36 @@
 "use strict";
 (function () {
   const { $, $$, api, esc, icon, sigil, toast } = UI;
-  const VIEWS = { chat: "conversas", about: "sobre", library: "biblioteca", memory: "memoria", tools: "ferramentas", settings: "ajustes" };
-  const FROM_HASH = Object.fromEntries(Object.entries(VIEWS).map(([k, v]) => [v, k]));
+  // Sessão 15: Ambiente (Conversas, Agentes, Conhecimento, Sobre você) · Atividades (Tarefas, Rotinas, Navegação,
+  // Arquivos) · Sistema (Novidades, Configurações). "memory" é subpágina do Conhecimento; "tools" só hospeda recursos
+  // antigos abertos a partir das Configurações (emergência, backups, histórico de operações).
+  const VIEWS = { chat: "conversas", agents: "agentes", library: "conhecimento", memory: "memoria", about: "sobre",
+    tasks: "tarefas", routines: "rotinas", map: "navegacao", files: "arquivos", news: "novidades", tools: "ferramentas",
+    settings: "configuracoes" };
+  const FROM_HASH = { ...Object.fromEntries(Object.entries(VIEWS).map(([k, v]) => [v, k])), biblioteca: "library", ajustes: "settings" };
+  const RAIL_OF = { memory: "library", tools: "settings" };
 
   function go(view, section) {
+    if (view === "settings" && section === "personas") { view = "agents"; section = undefined; }
+    if (view === "tools" && ({ mapa: "map", arquivos: "files", tarefas: "tasks" })[section]) { view = { mapa: "map", arquivos: "files", tarefas: "tasks" }[section]; section = undefined; }
     if (!VIEWS[view]) view = "chat";
     const shell = $("#shell");
     const prev = shell.dataset.view;
     shell.dataset.view = view;
     for (const v of Object.keys(VIEWS)) $(`#view-${v}`).hidden = v !== view;
-    $$(".rail-item").forEach((b) => b.setAttribute("aria-current", b.dataset.nav === view ? "page" : "false"));
+    $$(".rail-item").forEach((b) => b.setAttribute("aria-current", b.dataset.nav === (RAIL_OF[view] || view) ? "page" : "false"));
     if (prev === "library" && view !== "library") Views.leaveLibrary();
     const hash = "#" + VIEWS[view] + (section ? "/" + section : "");
     if (location.hash !== hash && !(view === "chat" && !location.hash)) history.replaceState(null, "", hash);
     if (view === "library") Views.loadLibrary();
     else if (view === "memory") Views.loadMemory();
     else if (view === "about") Views.loadAbout();
+    else if (view === "agents") Views.loadAgents();
+    else if (view === "tasks") Atividades.loadTasks();
+    else if (view === "routines") Atividades.loadRoutines();
+    else if (view === "news") Atividades.loadNews();
+    else if (view === "map") Views.mountMapView();
+    else if (view === "files") Views.mountFrame($("#filesBody"), "arquivos", "Arquivos do computador");
     else if (view === "tools") { if (section) Views.openTool(section); else Views.renderToolsHome(); }
     else if (view === "settings") Views.loadSettings(section);
     else if (view === "chat") setTimeout(() => $("#input").focus(), 0);
@@ -50,6 +64,7 @@
     $("#modelName").textContent = st.model || "sem modelo";
     $("#modelChip").title = ok ? `Modelo em uso: ${st.model}` : st.server_ok ? `${st.model} não está instalado` : "Servidor de modelos não encontrado";
     $("#railStatus").title = ok ? "Sistema pronto" : "Atenção: " + $("#modelChip").title;
+    if (window.Atividades) Atividades.setRunning(st.rotinas || []);
     Chat.setStatus(st);
     return st;
   }

@@ -44,7 +44,10 @@ Decisões e causas: `ARCHITECTURE_REVIEW.md` §18 (regressões) e §19 (recusas)
 - **Produto:** 1405 passaram, com as mesmas 25 falhas antigas e nenhuma nova (mais 3 em `test_iniciar_versao.py`).
 - **Interface no Chromium** com modelo simulado: o fluxo completo de integrantes passou, todas as mutações HTTP
   retornaram 200 e não houve erros no console.
-- **Modelo real (CPU):** RESULTADO_REAL_PROGRESS
+- **Modelo real (gpt-oss-20b em CPU, mesmos pedidos do núcleo):** "quantos agentes há?"
+  - **neutra:** a9706dd errou 3/3 ("um agente: eu, o Campanário"); a versão nova acertou 3/3;
+  - **grupo:** a9706dd acertou 1/3; a versão nova acertou 3/3 ("dois: Morgana e Todd");
+  - detalhes em §18.3.
 
 ## Sessão 12 (03/12/2026) — comunicação, agentes como habitantes, conversa coletiva, pessoas e memória
 

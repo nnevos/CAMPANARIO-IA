@@ -809,7 +809,16 @@ havia gestão clara de quem integra a conversa; a pessoa era tratada por um sobr
   - silenciar; remover; recarregar a página e reabrir (persistiu); voltar ao neutro; agente novo Iris;
   - aviso de servidor antigo;
   - todas as mutações HTTP retornaram 200, sem erros no console.
-- **Modelo real (gpt-oss-20b GGUF oficial, CPU):** RESULTADO_REAL_AQUI
+- **Modelo real (gpt-oss-20b GGUF oficial, llama.cpp em CPU, template oficial; 3 sementes):** os pedidos
+  **exatos** que o núcleo envia (prompt e ferramentas capturados) foram reexecutados nas duas versões:
+
+  | Caso | a9706dd (antes) | sessão 13 (depois) |
+  |---|---|---|
+  | neutra: "Quantos agentes há nesta conversa? Você é um deles?" | **3/3 erradas**: "há apenas um agente: eu, o Campanario" (o defeito relatado, reproduzido) | **3/3 corretas**: "não há agentes… eu não sou um agente, sou o sistema" |
+  | grupo (turno de Morgana, Todd presente): "Quantos agentes estão nesta conversa, e quem são?" | 1/3 correta; 2/3 contam a pessoa como agente ("três agentes") | **3/3 corretas**: "dois: Morgana (eu) e Todd"; a pessoa não é agente |
+
+  Ressalva: numa semente, a resposta chamou a pessoa de "moderador do Campanário". A contagem estava certa, mas o
+  papel foi inventado. Isso é texto livre do modelo, não algo que o sistema afirma.
 - **Não executado:**
   - a conversa coletiva longa com o modelo real (rodadas espontâneas, discordância, retomada de assunto) e a voz
     em grupo: exigem GPU e o Ollama do usuário. Em CPU, cada fala leva minutos;

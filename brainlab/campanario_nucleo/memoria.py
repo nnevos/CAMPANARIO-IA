@@ -8,7 +8,13 @@ Tipos (o modelo escolhe):
 - fato         conhecimento curto e duradouro (conceitos, relacoes); textos longos vao para a base de conhecimento
 - procedimento metodos e estrategias que funcionaram, licoes de correcoes do usuario
 - episodio     acontecimentos e experiencias marcantes (resumo de algo que aconteceu)
-- persona      memoria individual de uma persona (coluna `persona`); nunca vira fato geral
+- persona      memoria individual de um agente (coluna `persona`): gostos, opinioes, experiencias; nunca vira fato
+- relacao      memoria relacional de um agente sobre outro participante (`about` = usuario:N ou agente:slug)
+
+Escopos (sessao 12, ver `Escopo`): fato e procedimento sao globais; usuario e episodio pertencem a um perfil
+(`user_id`); persona e relacao pertencem a um agente e, se forem sobre uma pessoa, so aparecem quando ela esta na
+conversa. Toda memoria registra o autor (`author`: usuario, agente:slug, campanario, reflexao:slug, importado,
+anterior) e a conversa de origem.
 Memoria de trabalho = contexto da conversa (historico + resumo); memoria episodica tambem inclui as conversas
 anteriores, pesquisaveis por `recordar` e legiveis por `ler_conversa_anterior`.
 """
@@ -20,9 +26,12 @@ import re
 import time
 import unicodedata
 
-KINDS = ("usuario", "fato", "procedimento", "episodio", "persona")
+KINDS = ("usuario", "fato", "procedimento", "episodio", "persona", "relacao")
+PESSOAIS = ("usuario", "episodio")             # tem dono (perfil)
+DO_AGENTE = ("persona", "relacao")             # tem dono (agente)
 USER_ALWAYS = 40          # memorias do usuario sempre presentes (as mais usadas/recentes)
 RELEVANT = 8              # demais memorias, recuperadas pela mensagem atual
+AGENT_ALWAYS = 30         # memoria individual e relacional do agente que fala (identidade em formacao)
 
 _MIGRATIONS = {
     "kind": "ALTER TABLE memories ADD COLUMN kind TEXT DEFAULT 'usuario'",
@@ -34,6 +43,9 @@ _MIGRATIONS = {
     "uses": "ALTER TABLE memories ADD COLUMN uses INTEGER DEFAULT 0",
     "last_used": "ALTER TABLE memories ADD COLUMN last_used REAL",
     "vec": "ALTER TABLE memories ADD COLUMN vec TEXT",
+    "user_id": "ALTER TABLE memories ADD COLUMN user_id INTEGER",
+    "about": "ALTER TABLE memories ADD COLUMN about TEXT DEFAULT ''",
+    "author": "ALTER TABLE memories ADD COLUMN author TEXT DEFAULT ''",
 }
 _FTS = """
 CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(text, content='memories', content_rowid='id',
@@ -89,6 +101,42 @@ def _cos(a, b) -> float:
     return num / den if den else 0.0
 
 
+class Escopo:
+    """Quem esta vendo: o perfil da conversa (None = anonimo) e o agente que fala ('' = Campanario neutro).
+    `todos=True` e a visao administrativa (tela Memoria): ve tudo."""
+
+    def __init__(self, user_id: int | None = None, agent: str = "", todos: bool = False):
+        self.user_id, self.agent, self.todos = user_id, agent or "", todos
+
+    @property
+    def anonimo(self) -> bool:
+        return not self.user_id
+
+    def ve(self, m: dict) -> bool:
+        if self.todos:
+            return True
+        k = m["kind"]
+        if k in PESSOAIS:
+            return bool(self.user_id) and m.get("user_id") == self.user_id
+        if k == "persona":
+            return bool(self.agent) and m["persona"] == self.agent
+        if k == "relacao":
+            if not self.agent or m["persona"] != self.agent:
+                return False
+            about = m.get("about") or ""
+            return not about.startswith("usuario:") or about == f"usuario:{self.user_id}"
+        return True
+
+
+TODOS = Escopo(todos=True)
+
+
+def _origem(m: dict) -> str:
+    a = m.get("author") or ""
+    return {"importado": " (importada do Campanario anterior; confirme antes de afirmar)",
+            "anterior": " (registrada antes dos perfis; confirme antes de afirmar)"}.get(a, "")
+
+
 def migrate(c) -> None:
     """Colunas novas da memoria e indices FTS5 (memorias e mensagens). Idempotente; chamado ao abrir o banco."""
     cols = {r[1] for r in c.execute("PRAGMA table_info(memories)")}
@@ -115,26 +163,38 @@ class Memoria:
 
     # ---------------------------------------------------------------- escrita
     def add(self, text: str, kind: str = "usuario", persona: str = "", source_conv: int | None = None,
-            supersedes: int | None = None) -> dict:
+            supersedes: int | None = None, user_id: int | None = -1, about: str = "", author: str = "") -> dict:
         """Guarda. Duplicata exata (mesmo texto normalizado, mesmo tipo/persona) nao e repetida.
         Devolve {id, status: novo|ja_existia, similares: [...]} - o modelo decide se algo similar deve ser corrigido."""
         text = " ".join(str(text).split())[:1000]
         if not text:
             raise ValueError("informacao vazia")
         kind = kind if kind in KINDS else "usuario"
-        if kind != "persona":
+        if kind not in DO_AGENTE:
             persona = ""
+        elif kind == "relacao" and not persona:
+            raise ValueError("memoria de relacao sem agente")
+        if kind != "relacao":
+            about = ""
+        if user_id == -1:                       # padrao (tela Memoria, API): o perfil atual escolhido na interface
+            user_id = self.current_user()
+        if kind in PESSOAIS and not user_id:
+            raise ValueError("sessao anonima ou sem perfil: memorias pessoais nao sao guardadas")
+        if kind not in PESSOAIS and not (kind == "relacao" and about.startswith("usuario:")):
+            user_id = None
         norm = _fold(text)
         similar = []
-        for m in self.search(text, limit=6, kinds=None, persona=persona or None, touch=False):
+        scope = Escopo(user_id, persona)
+        for m in self.search(text, limit=6, kinds=None, escopo=scope, touch=False):
             if _fold(m["text"]) == norm and m["kind"] == kind:
                 return {"id": m["id"], "status": "ja_existia", "similares": []}
             if _overlap(text, m["text"]) >= 0.5 and m["id"] != supersedes:
                 similar.append(m)
         now = time.time()
         cur = self.db.execute(
-            "INSERT INTO memories(text, created, updated, kind, persona, status, supersedes, source_conv) "
-            "VALUES(?,?,?,?,?,'ativa',?,?)", (text, now, now, kind, persona, supersedes, source_conv))
+            "INSERT INTO memories(text, created, updated, kind, persona, status, supersedes, source_conv, user_id, about, "
+            "author) VALUES(?,?,?,?,?,'ativa',?,?,?,?,?)",
+            (text, now, now, kind, persona, supersedes, source_conv, user_id, about, author or "usuario"))
         mid = cur.lastrowid
         if supersedes:
             self.db.execute("UPDATE memories SET status='substituida', updated=? WHERE id=?", (now, supersedes))
@@ -142,11 +202,16 @@ class Memoria:
         self._embed([(mid, text)])
         return {"id": mid, "status": "novo", "similares": similar[:4]}
 
-    def correct(self, mem_id: int, new_text: str, source_conv: int | None = None) -> dict:
+    def current_user(self) -> int | None:
+        r = self.db.execute("SELECT value FROM app_meta WHERE key='usuario_atual'").fetchone()
+        return int(r[0]) if r and str(r[0]).isdigit() else None
+
+    def correct(self, mem_id: int, new_text: str, source_conv: int | None = None, author: str = "") -> dict:
         old = self.get(mem_id)
         if not old or old["status"] != "ativa":
             raise ValueError(f"memoria {mem_id} nao existe ou ja foi substituida")
-        return self.add(new_text, old["kind"], old["persona"], source_conv, supersedes=mem_id)
+        return self.add(new_text, old["kind"], old["persona"], source_conv, supersedes=mem_id, user_id=old["user_id"],
+                        about=old["about"] or "", author=author or old["author"] or "")
 
     def delete(self, mem_id: int) -> bool:
         """Apaga de verdade (privacidade), inclusive versoes anteriores dessa memoria."""
@@ -173,15 +238,20 @@ class Memoria:
         d.pop("vec", None)
         return d
 
-    def active(self, kind: str | None = None, persona: str | None = None) -> list[dict]:
+    def active(self, kind: str | None = None, persona: str | None = None, escopo: Escopo | None = None,
+               user_id: int | None = None) -> list[dict]:
         sql, args = "SELECT * FROM memories WHERE status='ativa'", []
+        if user_id is not None:
+            sql += " AND user_id=?"
+            args.append(user_id)
         if kind:
             sql += " AND kind=?"
             args.append(kind)
         if persona is not None:
             sql += " AND persona=?"
             args.append(persona)
-        return [self._row(r) for r in self.db.execute(sql + " ORDER BY id", args)]
+        rows = [self._row(r) for r in self.db.execute(sql + " ORDER BY id", args)]
+        return [m for m in rows if escopo.ve(m)] if escopo else rows
 
     def history(self, mem_id: int) -> list[dict]:
         out, cur = [], mem_id
@@ -194,7 +264,7 @@ class Memoria:
         return out
 
     def search(self, query: str, limit: int = 8, kinds=None, persona: str | None = None,
-               touch: bool = True) -> list[dict]:
+               touch: bool = True, escopo: Escopo | None = None) -> list[dict]:
         """Memorias ativas mais relevantes para `query` (BM25 + similaridade de embeddings, se disponivel)."""
         q = fts_query(query)
         scores: dict[int, float] = {}
@@ -220,7 +290,9 @@ class Memoria:
                 continue
             if kinds and m["kind"] not in kinds:
                 continue
-            if persona is not None and m["kind"] == "persona" and m["persona"] != persona:
+            if persona is not None and m["kind"] in DO_AGENTE and m["persona"] != persona:
+                continue
+            if escopo and not escopo.ve(m):
                 continue
             out.append(m)
             if len(out) >= limit:
@@ -247,39 +319,60 @@ class Memoria:
             pass
 
     # ---------------------------------------------------------------- contexto
-    def context_block(self, query: str, persona: str = "") -> tuple[str, list[int]]:
-        """Bloco para o prompt: memorias do usuario (limitadas) + as relevantes para a mensagem atual."""
-        users = self.active("usuario")
+    def context_block(self, query: str, persona: str = "", escopo: Escopo | None = None,
+                      presentes: list[str] | None = None) -> tuple[str, list[int]]:
+        """Bloco para o prompt, so com o que o `escopo` pode ver:
+        - memorias pessoais do perfil da conversa (limitadas a USER_ALWAYS);
+        - do agente que fala: a memoria individual (gostos, opinioes, experiencias) e as relacoes com quem esta
+          presente (`presentes`: 'usuario:N' e 'agente:slug');
+        - as demais (fatos, procedimentos, episodios) recuperadas pela mensagem atual."""
+        esc = escopo or Escopo(self.current_user(), persona)
+        users = [m for m in self.active("usuario") if esc.ve(m)] if esc.user_id else []
         users.sort(key=lambda m: (m["uses"] or 0, m["updated"] or 0), reverse=True)
         shown_users = users[:USER_ALWAYS]
         if len(users) > USER_ALWAYS:          # muitas: completa com as relevantes para a mensagem
-            extra = [m for m in self.search(query, 10, kinds=("usuario",), touch=False) if m not in shown_users]
+            extra = [m for m in self.search(query, 10, kinds=("usuario",), touch=False, escopo=esc)
+                     if m not in shown_users]
             shown_users = shown_users[: USER_ALWAYS - len(extra)] + extra
-        kinds = ("fato", "procedimento", "episodio") + (("persona",) if persona else ())
-        relevant = self.search(query, RELEVANT, kinds=kinds, persona=persona) if query.strip() else []
+        own, rel = [], []
+        if esc.agent:
+            own = sorted(self.active("persona", esc.agent), key=lambda m: (m["uses"] or 0, m["updated"] or 0),
+                         reverse=True)[:AGENT_ALWAYS]
+            pres = set(presentes or [])
+            rel = [m for m in self.active("relacao", esc.agent) if esc.ve(m) and (m["about"] in pres or not pres)]
+            rel = rel[-AGENT_ALWAYS:]
+        kinds = ("fato", "procedimento", "episodio")
+        relevant = self.search(query, RELEVANT, kinds=kinds, escopo=esc) if query.strip() else []
         total = self.db.execute("SELECT COUNT(*) FROM memories WHERE status='ativa'").fetchone()[0]
         lines = []
         if shown_users:
-            lines.append("Sobre o usuario:")
-            lines += [f"- [m{m['id']}] {m['text']}" for m in sorted(shown_users, key=lambda m: m["id"])]
+            lines.append("Sobre a pessoa desta conversa (perfil ativo):")
+            lines += [f"- [m{m['id']}] {m['text']}{_origem(m)}" for m in sorted(shown_users, key=lambda m: m["id"])]
+        if own:
+            lines.append("Sua memoria individual (gostos, opinioes e experiencias que voce formou):")
+            lines += [f"- [m{m['id']}] {m['text']}" for m in sorted(own, key=lambda m: m["id"])]
+        if rel:
+            lines.append("Suas relacoes com quem esta aqui (baseadas em conversas reais):")
+            lines += [f"- [m{m['id']} sobre {m['about']}] {m['text']}" for m in rel]
         if relevant:
             lines.append("Lembrancas relacionadas a esta mensagem:")
             lines += [f"- [m{m['id']} {m['kind']}] {m['text']}" for m in relevant]
-        shown = [m["id"] for m in shown_users] + [m["id"] for m in relevant]
+        shown = [m["id"] for m in shown_users + own + rel + relevant]
         if not lines and not total:
             return "", []
-        rest = total - len(shown)
-        lines.append(f"(Ha {total} memorias guardadas{'; ' + str(rest) + ' nao mostradas' if rest > 0 else ''}. "
-                     "Use recordar para buscar memorias e conversas anteriores quando o assunto pedir.)")
+        lines.append("(Use recordar para buscar outras memorias e conversas anteriores quando o assunto pedir.)")
         return "\n".join(lines), shown
 
     # ---------------------------------------------------------------- memoria episodica: conversas anteriores
-    def search_conversations(self, query: str, exclude_conv: int | None = None, limit: int = 6) -> list[dict]:
+    def search_conversations(self, query: str, exclude_conv: int | None = None, limit: int = 6,
+                             escopo: Escopo | None = None) -> list[dict]:
+        """Conversas anteriores em que o termo aparece. Com escopo: so as do mesmo perfil (nunca as anonimas nem as
+        de outras pessoas)."""
         q = fts_query(query)
         if not q:
             return []
         rows = self.db.execute(
-            "SELECT m.id, m.conv_id, m.role, m.created, snippet(messages_fts, 0, '«', '»', ' … ', 18) AS snip "
+            "SELECT m.id, m.conv_id, m.role, m.author, m.created, snippet(messages_fts, 0, '«', '»', ' … ', 18) AS snip "
             "FROM messages_fts JOIN messages m ON m.id = messages_fts.rowid "
             "WHERE messages_fts MATCH ? ORDER BY bm25(messages_fts) LIMIT 80", (q,)).fetchall()
         out, seen = [], set()
@@ -289,9 +382,12 @@ class Memoria:
             conv = self.dbo.conversation(r["conv_id"])
             if not conv:
                 continue
+            if escopo and not escopo.todos and (not escopo.user_id or conv.get("user_id") != escopo.user_id):
+                continue
             seen.add(r["conv_id"])
             out.append({"conversa": r["conv_id"], "titulo": conv["title"], "data": r["created"],
-                        "papel": r["role"], "trecho": r["snip"]})
+                        "papel": r["role"], "autor": r["author"] if "author" in r.keys() else "",
+                        "trecho": r["snip"]})
             if len(out) >= limit:
                 break
         return out

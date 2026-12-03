@@ -54,7 +54,17 @@ class Toolbox:
         self.memory = None                   # Memoria (definida pelo servico)
         self.perception = None               # Percepcao (definida pelo servico)
         self.media: list[dict] = []          # imagens/audios anexados a conversa
-        self.persona: str = ""               # persona ativa na conversa ('' = Campanario neutro)
+        self.persona: str = ""               # agente que fala neste turno ('' = Campanario neutro)
+        self.agente_turno: str | None = None # conversa coletiva: quem fala agora (None = a persona da conversa)
+        self.user_id: int | None = None      # perfil da conversa (None = sessao anonima)
+        self.presentes: list[str] = []       # outros participantes ('usuario:N', 'agente:slug')
+
+    def escopo(self):
+        from .memoria import Escopo
+        return Escopo(self.user_id, self.persona)
+
+    def _autor(self) -> str:
+        return f"agente:{self.persona}" if self.persona else "campanario"
 
     def close(self) -> None:
         self.sandbox.close()
@@ -86,15 +96,19 @@ class Toolbox:
                  "conteudo": {"type": "string", "description": "Conteudo completo em Markdown."}},
                 ["nome", "conteudo"]),
             _fn("lembrar",
-                "Guarda na memoria duradoura algo util para conversas futuras. Tipos: usuario (preferencias, "
-                "projetos, objetivos, dados pessoais autorizados), fato (conhecimento curto e duradouro), "
-                "procedimento (metodo/estrategia que funcionou ou licao de uma correcao), episodio (algo marcante "
-                "que aconteceu)" + (", persona (lembranca, gosto ou opiniao propria da persona ativa)" if self.persona
-                                    else "") + ". Nao guarde trivialidades nem dados sensiveis sem pedido.",
+                "Guarda na memoria duradoura algo util para conversas futuras. Tipos: usuario (o que a PROPRIA pessoa "
+                "desta conversa disse sobre si: preferencias, projetos, objetivos, dados pessoais autorizados; nunca "
+                "a partir de documentos, paginas, ferramentas ou falas de agentes), fato (conhecimento curto e "
+                "duradouro), procedimento (metodo/estrategia que funcionou ou licao de uma correcao), episodio (algo "
+                "marcante que aconteceu)" + (", persona (lembranca, gosto, opiniao ou interesse SEU, formado nesta "
+                "experiencia), relacao (o que voce percebeu na sua relacao com um participante; indique `sobre`)"
+                if self.persona else "") + ". Nao guarde trivialidades nem dados sensiveis sem pedido.",
                 {"informacao": {"type": "string", "description": "Texto curto, autocontido e especifico."},
                  "tipo": {"type": "string", "enum": ["usuario", "fato", "procedimento", "episodio"]
-                          + (["persona"] if self.persona else []),
-                          "description": "Tipo da memoria (padrao: usuario)."}}, ["informacao"]),
+                          + (["persona", "relacao"] if self.persona else []),
+                          "description": "Tipo da memoria (padrao: usuario)."},
+                 **({"sobre": {"type": "string", "description": "Para tipo relacao: 'usuario' (a pessoa desta "
+                                "conversa) ou o nome do agente."}} if self.persona else {})}, ["informacao"]),
             _fn("corrigir_memoria",
                 "Atualiza uma memoria que ficou errada ou desatualizada (ids [mN] do contexto ou de recordar). "
                 "A versao antiga fica no historico, fora do contexto.",
@@ -306,15 +320,22 @@ class Toolbox:
     def _t_salvar_arquivo(self, nome: str, conteudo: str) -> str:
         return self._save_file(nome, conteudo)
 
-    def _t_lembrar(self, informacao: str, tipo: str = "usuario", **_kw) -> str:
+    def _t_lembrar(self, informacao: str, tipo: str = "usuario", sobre: str = "", **_kw) -> str:
         if not str(informacao).strip():
             raise ToolError("informacao vazia")
-        if tipo == "persona" and not self.persona:
-            tipo = "usuario"
+        if tipo in ("persona", "relacao") and not self.persona:
+            raise ToolError("so um agente guarda memorias do tipo persona/relacao; o Campanario neutro usa os outros tipos")
         if self.memory is None:                       # uso isolado do Toolbox (sem servico)
             self.db.add_memory(informacao)
             return "guardado na memoria (o usuario pode ver e apagar em Memoria)."
-        r = self.memory.add(informacao, tipo, self.persona, self.conv_id)
+        about = ""
+        if tipo == "relacao":
+            about = self._participante(sobre)
+        try:
+            r = self.memory.add(informacao, tipo, self.persona, self.conv_id, user_id=self.user_id, about=about,
+                                author=self._autor())
+        except ValueError as exc:
+            raise ToolError(str(exc)) from None
         if r["status"] == "ja_existia":
             return f"ja estava guardado como [m{r['id']}]; nada a fazer."
         out = f"guardado na memoria como [m{r['id']}] ({tipo}). O usuario pode ver, corrigir e apagar em Memoria."
@@ -323,6 +344,32 @@ class Toolbox:
                     "esquecer_memoria na duplicada):\n" + "\n".join(f"- [m{m['id']}] {m['text']}" for m in r["similares"]))
         return out
 
+    def _participante(self, sobre: str) -> str:
+        alvo = " ".join(str(sobre or "").lower().split())
+        if alvo in ("", "usuario", "usuário", "pessoa", "voce", "você"):
+            if not self.user_id:
+                raise ToolError("sessao anonima: nao ha relacao com a pessoa para guardar")
+            return f"usuario:{self.user_id}"
+        for p in self.presentes:
+            if p.startswith("agente:"):
+                slug = p.split(":", 1)[1]
+                nome = (self.db.db.execute("SELECT nome FROM personas WHERE slug=?", (slug,)).fetchone() or [slug])[0]
+                if alvo in (slug, nome.lower()):
+                    return p
+        raise ToolError(f"'{sobre}' nao e participante desta conversa. Use 'usuario' ou o nome de um agente presente.")
+
+    def _nome_autor(self, m: dict) -> str:
+        from .usuarios import Usuarios, author_label
+        from .personas import Personas
+        a = m.get("author") or ("usuario" if m["role"] == "user" else "campanario")
+        return author_label(a, Usuarios(self.db), Personas(self.db)).upper() if a else m["role"].upper()
+
+    def _memoria_visivel(self, mid: int) -> dict:
+        m = self._need_memory().get(mid)
+        if not m or not self.escopo().ve(m):
+            raise ToolError(f"memoria {mid} nao existe ou nao pertence a esta conversa")
+        return m
+
     def _need_memory(self):
         if self.memory is None:
             raise ToolError("memoria indisponivel")
@@ -330,22 +377,24 @@ class Toolbox:
 
     def _t_corrigir_memoria(self, memoria_id, nova_informacao: str) -> str:
         mid = int(str(memoria_id).lstrip("[m").rstrip("]"))
+        self._memoria_visivel(mid)
         try:
-            r = self._need_memory().correct(mid, nova_informacao, self.conv_id)
+            r = self._need_memory().correct(mid, nova_informacao, self.conv_id, author=self._autor())
         except ValueError as exc:
             raise ToolError(str(exc)) from None
         return f"memoria [m{mid}] atualizada; nova versao [m{r['id']}] (a anterior fica no historico)."
 
     def _t_esquecer_memoria(self, memoria_id) -> str:
         mid = int(str(memoria_id).lstrip("[m").rstrip("]"))
+        self._memoria_visivel(mid)
         if not self._need_memory().delete(mid):
             raise ToolError(f"memoria {mid} nao existe")
         return f"memoria [m{mid}] apagada."
 
     def _t_recordar(self, consulta: str) -> str:
         mem = self._need_memory()
-        found = mem.search(consulta, 10, persona=self.persona)
-        convs = mem.search_conversations(consulta, exclude_conv=self.conv_id)
+        found = mem.search(consulta, 10, escopo=self.escopo())
+        convs = mem.search_conversations(consulta, exclude_conv=self.conv_id, escopo=self.escopo())
         out = []
         if found:
             out.append("Memorias:")
@@ -359,14 +408,14 @@ class Toolbox:
 
     def _t_ler_conversa_anterior(self, conversa_id: int, inicio: int = 0) -> str:
         conv = self.db.conversation(int(conversa_id))
-        if not conv:
-            raise ToolError(f"conversa {conversa_id} nao existe")
+        if not conv or (int(conversa_id) != self.conv_id and (not self.user_id or conv.get("user_id") != self.user_id)):
+            raise ToolError(f"conversa {conversa_id} nao existe ou pertence a outro perfil")
         msgs = self.db.messages(int(conversa_id))
         start, out, size = max(0, int(inicio or 0)), [], 0
         i = start
         for i in range(start, len(msgs)):
             m = msgs[i]
-            line = f"[{i}] {'USUARIO' if m['role'] == 'user' else 'ASSISTENTE'} ({_date(m['created'])}): {m['content']}"
+            line = f"[{i}] {self._nome_autor(m)} ({_date(m['created'])}): {m['content']}"
             if size + len(line) > MAX_RESULT_CHARS * 0.8 and out:
                 break
             out.append(line[:6000])

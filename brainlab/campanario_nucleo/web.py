@@ -67,6 +67,15 @@ class UrlIn(BaseModel):
     url: str
 
 
+class PerfilIn(BaseModel):
+    nome: str | None = None
+    descricao: str | None = None
+
+
+class PerfilAtual(BaseModel):
+    id: int | None = None
+
+
 def _sse(gen_target) -> StreamingResponse:
     """Roda `gen_target(emit)` numa thread e transmite os eventos como SSE."""
     q: queue.Queue = queue.Queue()
@@ -196,17 +205,58 @@ def create_router(camp: Campanario) -> APIRouter:
         return pulls[job]
 
     # ------------------------------------------------------------ conversas
+    def _perfil(perfil: str):
+        return "*" if perfil == "todos" else camp.usuarios.current_id()
+
     @r.get("/api/conversas")
-    def conversas(q: str = "", arquivadas: bool = False, limite: int = 0, inicio: int = 0):
-        return camp.db.conversations(q, arquivadas, max(0, min(limite, 500)), max(0, inicio))
+    def conversas(q: str = "", arquivadas: bool = False, limite: int = 0, inicio: int = 0, perfil: str = "atual"):
+        return camp.db.conversations(q, arquivadas, max(0, min(limite, 500)), max(0, inicio), user=_perfil(perfil))
 
     @r.get("/api/conversas-contagem")
-    def contagem():
-        return {"ativas": camp.db.count_conversations(False), "arquivadas": camp.db.count_conversations(True)}
+    def contagem(perfil: str = "atual"):
+        u = _perfil(perfil)
+        return {"ativas": camp.db.count_conversations(False, u), "arquivadas": camp.db.count_conversations(True, u)}
 
     @r.post("/api/conversas")
-    def nova():
-        return camp.db.create_conversation()
+    def nova(anonima: bool = False):
+        return camp.db.create_conversation(anonima=anonima)
+
+    # ------------------------------------------------------------ perfis (sessao 12)
+    @r.get("/api/usuarios")
+    def usuarios():
+        return {"perfis": camp.usuarios.list(), "atual": camp.usuarios.current_id()}
+
+    @r.post("/api/usuarios")
+    def novo_usuario(body: PerfilIn):
+        try:
+            return camp.usuarios.create(body.nome or "", body.descricao or "")
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+
+    @r.put("/api/usuarios/atual")
+    def usuario_atual(body: PerfilAtual):
+        try:
+            return {"atual": camp.usuarios.set_current(body.id)}
+        except KeyError:
+            raise HTTPException(404, "perfil inexistente") from None
+
+    @r.put("/api/usuarios/{uid}")
+    def editar_usuario(uid: int, body: PerfilIn):
+        try:
+            return camp.usuarios.update(uid, body.nome, body.descricao)
+        except KeyError:
+            raise HTTPException(404, "perfil inexistente") from None
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+
+    @r.delete("/api/usuarios/{uid}")
+    def apagar_usuario(uid: int, esquecer: bool = True):
+        try:
+            if not camp.usuarios.delete(uid, esquecer):
+                raise HTTPException(404, "perfil inexistente")
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        return {"ok": True, "atual": camp.usuarios.current_id()}
 
     @r.get("/api/conversas/{cid}")
     def conversa(cid: int):
@@ -484,8 +534,10 @@ def create_router(camp: Campanario) -> APIRouter:
 
     # ------------------------------------------------------------ memoria
     @r.get("/api/memorias")
-    def memorias():
-        return camp.memory.active()
+    def memorias(perfil: int | None = None, agente: str | None = None, tipo: str | None = None):
+        """Inspecao: todas as memorias ativas (com dono, autor e origem), com filtros opcionais."""
+        out = camp.memory.active(tipo or None, agente if agente is not None else None, user_id=perfil)
+        return out
 
     @r.post("/api/memorias")
     def nova_memoria(body: MemoryIn):

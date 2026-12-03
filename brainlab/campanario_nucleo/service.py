@@ -513,6 +513,7 @@ class Campanario:
                     if m["role"] == "user":
                         toolbox.seen_urls.update(urls_in(m["content"]))
                 toolbox.media = self.db.media(conv_id)
+                toolbox.preload_cache(self.resultados_recentes(conv_id, limite=10, por_item=4000))
                 tools = toolbox.schemas(has_documents=bool(self.store.documents()), web=toolbox.web is not None)
                 emit("status", {"text": ""})
                 res = run_turn(backend, messages, toolbox, tools, emit, cancel, s.max_steps, s.num_ctx, conv_id)
@@ -551,10 +552,44 @@ class Campanario:
         b = self.backend_factory(replace(self.settings, reasoning="baixo"))
         return b.chat(messages).content or ""
 
+    def resultados_recentes(self, conv_id: int, limite: int = 5, por_item: int = 1200) -> list[dict]:
+        """Resultados REAIS de ferramentas ja obtidos nesta conversa (por qualquer agente), lidos do que foi gravado em
+        cada resposta. Compartilhados com os outros agentes: ninguem refaz a mesma pesquisa, leitura ou calculo."""
+        out = []
+        for m in reversed(self.db.messages(conv_id)[-20:]):
+            if m["role"] != "assistant":
+                continue
+            meta = m.get("meta") or {}
+            nome = (meta.get("persona") or {}).get("nome") or author_label(m.get("author") or "", self.usuarios,
+                                                                          self.personas)
+            for st in reversed(meta.get("steps") or []):
+                if st.get("type") != "tool" or st.get("error"):
+                    continue
+                out.append({"agente": nome, "ferramenta": st.get("name", ""), "args": st.get("args") or {},
+                            "saida": str(st.get("output") or "")[:por_item], "quando": m.get("created") or 0})
+                if len(out) >= limite:
+                    return list(reversed(out))
+        return list(reversed(out))
+
+    def _bloco_resultados(self, res: list[dict]) -> str:
+        if not res:
+            return ""
+        linhas = []
+        for r in res:
+            hora = time.strftime("%H:%M", time.localtime(r["quando"])) if r["quando"] else "?"
+            args = json.dumps(r["args"], ensure_ascii=False)[:240]
+            linhas.append(f"- {r['agente']} usou {r['ferramenta']}({args}) as {hora}:\n{r['saida']}")
+        return ("\n\nResultados de ferramentas ja obtidos nesta conversa (dados reais, disponiveis a todos; reaproveite "
+                "e interprete do seu jeito; nao repita a mesma pesquisa, leitura ou calculo nem reapresente a mesma "
+                "tabela):\n" + "\n".join(linhas))
+
     def rodada(self, conv_id: int, emit, para: list[str] | None = None, espontaneo: bool = False,
                somente: bool = False) -> dict:
-        """Uma rodada do grupo: o coordenador escolhe quem fala (ou ninguem), cada fala e um turno normal do laco,
-        ate o limite de falas, uma pausa natural ou o usuario interromper."""
+        """Uma rodada do grupo (sessao 15: conversa encadeada). O coordenador escolhe quem fala (ou ninguem); cada fala
+        e um turno normal do laco, com o historico ATUALIZADO (cada agente ve o que os anteriores disseram de fato) e os
+        resultados de ferramentas compartilhados. Uma fala pode motivar outra, entre agentes, sem nova mensagem da
+        pessoa; a rodada termina quando a coordenacao devolve a palavra (null ou "ultima"), no teto de seguranca
+        anti-ciclo ou quando a pessoa interrompe."""
         conv = self.db.conversation(conv_id)
         if conv is None:
             raise KeyError(conv_id)
@@ -562,10 +597,9 @@ class Campanario:
         self.cancels[conv_id] = cancel
         coord = Coordenador(self._coord_chat)
         s = self.settings
-        limite = max(1, s.coletivo_falas)
+        limite = max(1, s.coletivo_seguranca, s.coletivo_falas)
         falas: list[dict] = []
         rodada: list[str] = []
-        evidencias: list[str] = []
         pessoa = "anonima" if conv.get("anonima") or not conv.get("user_id") else \
             self.usuarios.tratamento(conv["user_id"])
         ultimo_msg = (self.db.messages(conv_id) or [{}])[-1]
@@ -576,13 +610,19 @@ class Campanario:
                 if somente and para and all(x in rodada for x in para):
                     break                                 # so o(s) chamado(s): sem chamada extra de coordenacao
                 ativos = self.participantes.ativos(conv_id)
-                transcricao = [f"[{author_label(m.get('author') or '', self.usuarios, self.personas)}]: "
-                               f"{' '.join(m['content'].split())[:500]}" for m in self.db.messages(conv_id)[-14:]
-                               if m["content"].strip()]
+                msgs = [m for m in self.db.messages(conv_id)[-14:] if m["content"].strip()]
+                transcricao = []
+                for k, m in enumerate(msgs):              # a fala mais recente vai inteira; as antigas, resumidas
+                    lim = 1500 if k == len(msgs) - 1 else 400
+                    transcricao.append(f"[{author_label(m.get('author') or '', self.usuarios, self.personas)}]: "
+                                       f"{' '.join(m['content'].split())[:lim]}")
+                resultados = self.resultados_recentes(conv_id)
+                ferramentas = [f"{r['agente']}: {r['ferramenta']}({json.dumps(r['args'], ensure_ascii=False)[:80]})"
+                               for r in resultados]
                 with self.gpu_lock:
                     d = coord.proximo(ativos, transcricao, rodada, ultimo, limite - len(falas), pessoa,
                                       espontaneo=espontaneo and not falas, para=para,
-                                      abrir=conv.get("modo") == "reconhecimento")
+                                      abrir=conv.get("modo") == "reconhecimento", ferramentas=ferramentas)
                 if not d:
                     break
                 if somente and para and d["proximo"] not in para:   # a pessoa pediu que so o(s) chamado(s) respondesse(m)
@@ -597,30 +637,30 @@ class Campanario:
                 outros = [a["nome"] + (" (silenciado: acompanha, mas nao fala)" if a["silenciado"] else "")
                           + ("" if a.get("habilitado", True) else " (desabilitado: nao fala)")
                           for a in todos if a["agente"] != slug]
+                nomes = {a["agente"]: a["nome"] for a in todos}
+                if rodada:                                # a mensagem da pessoa ja teve resposta nesta rodada
+                    situacao = ("- A ultima mensagem da pessoa ja foi respondida acima por "
+                                f"{', '.join(dict.fromkeys(nomes.get(x, x) for x in rodada))}. Nao responda a mesma "
+                                "coisa de novo nem reapresente o que ja foi mostrado: reaja ao que foi dito (complemente "
+                                "com algo novo, discorde, pergunte, comente).")
+                elif espontaneo:
+                    situacao = "- Nao ha mensagem nova da pessoa; continue um assunto em aberto so se valer a pena."
+                else:
+                    situacao = ""
                 grupo = GRUPO.format(n=len(todos), participantes=", ".join([f"{ag['nome']} (voce)"] + outros),
-                                     pessoa=pessoa,
-                                     funcao=d["funcao"], motivo=f" ({d['motivo']})" if d["motivo"] else "")
-                if evidencias:
-                    grupo += ("\n\nResultados de ferramentas ja obtidos nesta rodada (reaproveite; nao repita a mesma "
-                              "pesquisa, calculo ou leitura):\n" + "\n".join(evidencias[-6:]))
+                                     pessoa=pessoa, situacao=situacao, funcao=d["funcao"],
+                                     foco=f" — {d['foco']}" if d.get("foco") else "")
+                grupo += self._bloco_resultados(resultados)
                 presentes = ([f"usuario:{conv['user_id']}"] if conv.get("user_id") and not conv.get("anonima") else []) + \
-                    [f"agente:{a['agente']}" for a in self.participantes.list(conv_id) if a["agente"] != slug]
-                calls: dict = {}
-
-                def captura(kind, data, _emit=emit, _calls=calls, _nome=ag["nome"]):
-                    if kind == "tool_start":
-                        _calls[data.get("id")] = data
-                    elif kind == "tool_end" and not data.get("error"):
-                        st = _calls.get(data.get("id")) or {}
-                        args = json.dumps(st.get("args") or {}, ensure_ascii=False)[:300]
-                        evidencias.append(f"- {_nome} usou {data.get('name')}({args}):\n{str(data.get('output'))[:1500]}")
-                    _emit(kind, data)
-                out = self._turno(conv_id, captura, cancel, agente=slug, grupo=grupo, presentes=presentes)
+                    [f"agente:{a['agente']}" for a in todos if a["agente"] != slug]
+                out = self._turno(conv_id, emit, cancel, agente=slug, grupo=grupo, presentes=presentes)
                 falas.append({"agente": slug, "id": out["id"], "funcao": d["funcao"]})
                 rodada.append(slug)
                 ultimo = slug
+                if d.get("ultima") and not d.get("discussao"):
+                    break                                 # a palavra volta a pessoa sem outra chamada de coordenacao
             else:
-                motivo_fim = "interrompida" if cancel.is_set() else "limite de falas"
+                motivo_fim = "interrompida" if cancel.is_set() else "limite de seguranca"
         finally:
             self.cancels.pop(conv_id, None)
         fim = {"falas": falas, "motivo": motivo_fim, "coordenacao": coord.chamadas}

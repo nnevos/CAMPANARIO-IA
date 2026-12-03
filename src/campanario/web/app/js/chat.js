@@ -307,11 +307,9 @@
       const st = S.partState[p.agente] || (p.silenciado ? "silenciado" : "idle");
       return `<button class="part" data-part-slug="${esc(p.agente)}" data-slug="${esc(p.agente)}" data-accent="${esc(p.acento || "ciano")}" data-state="${st}" data-muted="${p.silenciado ? 1 : 0}" title="${esc(p.nome)}${p.silenciado ? " (silenciado)" : ""}">
         <span class="part-av">${initials(p)}</span><span class="part-name">${esc(p.nome)}</span><span class="part-state">${STATE_LABEL[st] || ""}</span></button>`;
-    }).join("") + `<button class="icon-btn icon-btn--sm" id="partAdd" title="Integrantes da conversa" aria-label="Integrantes da conversa">${icon("plus", "ic--sm")}</button>` +
-      (S.conv && ps.some((p) => !p.silenciado) ? `<button class="btn btn--ghost btn--sm" id="partGo" title="Deixar os agentes continuarem a conversa entre si (só falam se tiverem algo a acrescentar)">${icon("spark", "ic--sm")}Deixar conversarem</button>` : "");
+    }).join("") + `<button class="icon-btn icon-btn--sm" id="partAdd" title="Integrantes da conversa" aria-label="Integrantes da conversa">${icon("plus", "ic--sm")}</button>`;
     $$(".part", bar).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); partMenu(b, b.dataset.slug); }));
     $("#partAdd").onclick = () => membersPanel();
-    const go = $("#partGo"); if (go) go.onclick = () => continueGroup();
     S.para = S.para.filter((s) => ps.some((p) => p.agente === s));
     renderPara();
     if (S.membersSheet && S.membersSheet.el.isConnected) fillMembers(S.membersSheet);
@@ -403,7 +401,7 @@
       <div class="eyebrow" style="margin:18px 0 8px">Disponíveis</div>
       <div class="member-list">${avail.length ? avail.map((p) => row(p, false)).join("") : (S.personas.length ? `<div class="muted member-empty">Todos os agentes existentes já estão na conversa.</div>` : `<div class="muted member-empty">Seu Campanário ainda não tem agentes.</div>`)}</div>`;
     sh.foot.hidden = false;
-    sh.foot.innerHTML = `<button class="btn btn--ghost" data-act="quick">${icon("plus", "ic--sm")}Criar agente</button><button class="btn btn--ghost" data-act="create">${icon("edit", "ic--sm")}Editar agentes…</button><span class="grow"></span>${S.conv && ps.some((p) => !p.silenciado) ? `<button class="btn btn--ghost" data-act="go">${icon("spark", "ic--sm")}Deixar conversarem</button>` : ""}`;
+    sh.foot.innerHTML = `<button class="btn btn--ghost" data-act="quick">${icon("plus", "ic--sm")}Criar agente</button><button class="btn btn--ghost" data-act="create">${icon("edit", "ic--sm")}Editar agentes…</button>`;
     $$(".member", sh.body).forEach((el) => {
       const slug = el.dataset.partSlug;
       const b = (a) => $(`[data-act="${a}"]`, el);
@@ -413,7 +411,6 @@
     });
     $('[data-act="create"]', sh.foot).onclick = () => { sh.close(); window.App.go("settings", "personas"); };
     $('[data-act="quick"]', sh.foot).onclick = () => quickAgentSheet();
-    const go = $('[data-act="go"]', sh.foot); if (go) go.onclick = () => { sh.close(); continueGroup(); };
   }
   function partMenu(anchor, slug) {
     const p = parts().find((x) => x.agente === slug); if (!p) return;

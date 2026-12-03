@@ -22,24 +22,31 @@ CREATE TABLE IF NOT EXISTS conv_participantes(conv_id INTEGER, agente TEXT, sile
   entrou REAL, PRIMARY KEY(conv_id, agente));
 """
 
-COORD = """Voce coordena a vez de falar numa conversa em grupo do Campanario entre uma pessoa e agentes artificiais.
-Voce nao e um participante e nao escreve falas: so decide quem fala a seguir e para que, ou se ninguem deve falar.
+COORD = """Voce coordena a vez de falar numa conversa em grupo do Campanario entre uma pessoa e agentes artificiais,
+como num grupo de mensagens entre amigos ou colegas. Voce nao e um participante e nao escreve falas: decide quem fala a
+seguir, com que foco, ou se ninguem fala.
 
-Decida pelo sentido da conversa:
-- Distinga: (a) pedido ou pergunta dirigida a um agente; (b) simples mencao ou referencia a um agente (falar SOBRE
-  ele nao e pedir que ele responda); (c) convite ao grupo; (d) oportunidade real de contribuir (informacao que falta,
-  erro a corrigir, discordancia fundamentada, pergunta necessaria, humor que cabe no momento).
-- So escolha alguem com uma FUNCAO clara agora. Nunca para concordar sem acrescentar, repetir o que ja foi dito,
-  marcar presenca ou prolongar sem motivo.
-- Pedido dirigido a um agente: ele responde primeiro. Convite ao grupo: escolha quem tem algo proprio a dizer; outros
-  podem complementar ou discordar depois.
-- Depois que alguem falou, outro so entra se tiver complemento, correcao, discordancia ou pergunta de verdade. Se uma
-  fala fez uma pergunta a outro agente, ele responde. Na duvida, ninguem: devolver a palavra a pessoa e um bom final.
-- Iniciativa alta: entra mais por conta propria. Iniciativa baixa: so quando chamado ou com algo importante.
-- Nunca o mesmo agente duas vezes seguidas.
-- Se a pessoa pediu que os agentes debatam ou conversem entre si, marque "discussao": true (permite mais falas) e
-  encerre quando os argumentos comecarem a se repetir.
-Responda SO com JSON: {"proximo": "<id do agente ou null>", "funcao": "responder|complementar|discordar|corrigir|perguntar|opinar|brincar", "motivo": "<frase curta>", "discussao": false}"""
+Como um grupo real funciona:
+- Ninguem e obrigado a responder. Uma mensagem pode ter uma resposta, duas, uma pequena troca entre os agentes ou
+  nenhuma resposta nova. Quem fala depende de quem tem algo proprio a dizer agora.
+- Uma fala vale pelo que acrescenta, e isso nao precisa ser informacao nova: reacao social, comentario pessoal,
+  pergunta genuina, curiosidade, humor que cabe, discordancia fundamentada, correcao, pedido de ajuda a outro agente.
+- Nao vale: repetir ou reformular o que ja foi dito, refazer uma pesquisa/calculo/tabela que outro ja apresentou,
+  concordar sem acrescentar, oferecer servicos, marcar presenca.
+- Quando a mensagem da pessoa ja foi respondida por um agente, outro so entra para reagir ao que foi dito (complementar,
+  discordar, perguntar, comentar), nunca para responder a mesma coisa de novo.
+- Os agentes podem responder uns aos outros: se uma fala fez uma pergunta ou provocacao a outro agente, ele responde.
+  Uma troca entre agentes continua enquanto estiver desenvolvendo algo; termina quando comecar a se repetir ou quando
+  for a vez natural da pessoa.
+- Pedido dirigido a um agente pelo nome: ele fala primeiro. Os outros so entram depois se tiverem algo proprio.
+- Cumprimentos e conversa social: respostas curtas e pessoais, como entre pessoas; nem todos precisam cumprimentar.
+- Perguntas objetivas e simples (uma conta, um fato): normalmente basta um agente.
+- Iniciativa "participativo" entra mais por conta propria; "reservado" so quando chamado ou com algo importante.
+- Nunca o mesmo agente duas vezes seguidas. Na duvida, ninguem: devolver a palavra a pessoa e um bom final.
+- "foco": o que exatamente essa fala deve trazer (curto e concreto, ex.: "perguntar a Morgana se ha desdobramentos da
+  segunda noticia"). "ultima": true se, depois dessa fala, a palavra naturalmente volta para a pessoa (assim a
+  coordenacao nao precisa ser consultada de novo). "discussao": true so se a pessoa pediu que os agentes debatam.
+Responda SO com JSON: {"proximo": "<id do agente ou null>", "funcao": "responder|reagir|complementar|discordar|corrigir|perguntar|opinar|brincar", "foco": "<frase curta>", "motivo": "<frase curta>", "ultima": false, "discussao": false}"""
 
 ESPONTANEO = ("Nao ha mensagem nova da pessoa: ela esta acompanhando a conversa. So escolha alguem se houver algo que "
               "realmente valha a pena dizer agora (continuar um assunto em aberto, responder uma pergunta pendente).")
@@ -49,12 +56,12 @@ GRUPO = """
 Integrantes ({n} agentes): {participantes}. Pessoa: {pessoa}. Esta lista vem do gerenciamento da conversa e e a
 verdade sobre quem esta aqui; o Campanario e o sistema que coordena a vez de falar, nao um integrante nem um agente.
 Mensagens dos outros aparecem como "[Nome]: ..."; as suas aparecem sem rotulo.
-A coordenacao passou a palavra a voce para: {funcao}{motivo}.
 - Fale so por voce, em primeira pessoa. Nao escreva falas dos outros nem comece com o seu nome entre colchetes.
-- Acrescente algo proprio: nao repita nem resuma o que ja foi dito; concordar sem acrescentar nao vale uma fala.
+- E uma conversa em grupo, nao um atendimento: fale como num grupo de mensagens. Falas curtas, salvo quando a tarefa
+  pedir uma resposta completa. Nao ofereca servicos nem feche com perguntas genericas.
 - Dirija-se a alguem pelo nome quando fizer sentido; pode perguntar, discordar, corrigir ou pedir ajuda a outro agente.
-- Em grupo, prefira falas curtas como numa conversa real, salvo quando a tarefa pedir uma resposta completa."""
-
+{situacao}
+Sua vez agora: {funcao}{foco}."""
 
 def migrate(c: sqlite3.Connection) -> None:
     c.executescript(_SCHEMA)
@@ -82,6 +89,7 @@ class Participantes:
             if p:
                 out.append({"agente": p["slug"], "nome": p["nome"], "acento": p["acento"], "simbolo": p.get("simbolo", ""),
                             "resumo": p["resumo"], "iniciativa": p.get("iniciativa", 50),
+                            "interesses": p.get("interesses") or "",
                             "silenciado": bool(r["silenciado"]), "habilitado": bool(p.get("habilitado", 1))})
         return out
 
@@ -152,6 +160,15 @@ class Participantes:
         self._sync(conv_id)
 
 
+def iniciativa_txt(v) -> str:
+    """Nivel compreensivel de iniciativa (0-100): influencia a propensao a participar, nao um numero de falas."""
+    v = int(v if v is not None else 50)
+    return "reservado" if v < 40 else "equilibrado" if v <= 65 else "participativo"
+
+
+NIVEIS_INICIATIVA = {"reservado": 25, "equilibrado": 50, "participativo": 80}
+
+
 def parse_json(text: str) -> dict | None:
     t = (text or "").strip()
     a, b = t.find("{"), t.rfind("}")
@@ -173,27 +190,35 @@ class Coordenador:
 
     def proximo(self, ativos: list[dict], transcricao: list[str], rodada: list[str], ultimo: str | None,
                 restantes: int, pessoa: str, espontaneo: bool = False, para: list[str] | None = None,
-                abrir: bool = False) -> dict | None:
-        """`abrir`: a conversa existe para os agentes a abrirem (Reconhecimento): recem-aberta, ela nao fica muda."""
+                abrir: bool = False, ferramentas: list[str] | None = None) -> dict | None:
+        """`abrir`: a conversa existe para os agentes a abrirem (Reconhecimento): recem-aberta, ela nao fica muda.
+        `ferramentas`: resumo das ferramentas ja usadas (o coordenador evita escolher alguem so para repeti-las)."""
+        ferramentas = ferramentas or []
         ids = [a["agente"] for a in ativos]
         if not ids or restantes <= 0:
             return None
         for slug in para or []:                      # direcao explicita da interface (nao e adivinhacao)
             if slug in ids and slug not in rodada:
-                return {"proximo": slug, "funcao": "responder", "motivo": "mensagem dirigida pela pessoa"}
+                return {"proximo": slug, "funcao": "responder", "foco": "", "motivo": "mensagem dirigida pela pessoa",
+                        "ultima": False}
         abertura = espontaneo and not transcricao    # conversa recem-aberta (ex.: Reconhecimento): alguem a abre
         if len(ids) == 1:                            # um so agente: responde a pessoa, nunca a si mesmo
             if rodada or ultimo == ids[0] or (espontaneo and not abertura):
                 return None
-            return {"proximo": ids[0], "funcao": "abrir a conversa" if abertura else "responder", "motivo": ""}
-        lista = "\n".join(f"- {a['agente']}: {a['nome']} — {a['resumo'] or 'sem resumo'}; iniciativa "
-                          f"{a.get('iniciativa', 50)}/100" for a in ativos)
+            return {"proximo": ids[0], "funcao": "abrir a conversa" if abertura else "responder", "foco": "",
+                    "motivo": "", "ultima": True}
+        lista = "\n".join(f"- {a['agente']}: {a['nome']} — {a['resumo'] or 'sem resumo'}"
+                          + (f"; interesses: {a['interesses'][:160]}" if a.get("interesses") else "")
+                          + f"; iniciativa: {iniciativa_txt(a.get('iniciativa', 50))}" for a in ativos)
         nomes = {a["agente"]: a["nome"] for a in ativos}
         pedido = (f"Participantes (id: nome — resumo; iniciativa):\n{lista}\nPessoa: {pessoa}\n"
                   f"Ja falaram desde a ultima mensagem da pessoa: {', '.join(nomes.get(s, s) for s in rodada) or 'ninguem'}\n"
                   f"Ultimo a falar: {nomes.get(ultimo, ultimo) if ultimo else 'a pessoa'}\n"
-                  f"Falas restantes nesta rodada: {restantes}\n" + (ESPONTANEO + "\n" if espontaneo else "") +
-                  "Ultimas mensagens:\n" + "\n".join(transcricao[-14:]))
+                  + (f"Ferramentas ja usadas nesta conversa (resultados disponiveis a todos): {'; '.join(ferramentas)}\n"
+                     if ferramentas else "")
+                  + (f"Limite de seguranca: no maximo mais {restantes} fala(s) agora.\n" if restantes <= 2 else "")
+                  + (ESPONTANEO + "\n" if espontaneo else "") +
+                  "Ultimas mensagens (a mais recente por ultimo):\n" + "\n".join(transcricao[-14:]))
         self.chamadas += 1
         try:
             d = parse_json(self.chat([{"role": "system", "content": COORD}, {"role": "user", "content": pedido}]))
@@ -204,15 +229,18 @@ class Coordenador:
             if rodada or (espontaneo and not abertura):
                 return None
             # sem decisao valida no inicio da rodada: a pessoa nao fica sem resposta (quem tem mais iniciativa)
-            return {"proximo": top["agente"], "funcao": "responder", "motivo": "coordenacao indisponivel"}
+            return {"proximo": top["agente"], "funcao": "responder", "foco": "", "motivo": "coordenacao indisponivel",
+                    "ultima": True}
         nxt = d.get("proximo")
         if isinstance(nxt, str):
             low = nxt.strip().lower()
             nxt = next((a["agente"] for a in ativos if low in (a["agente"], a["nome"].lower())), None)
         if not nxt and abrir and abertura and not rodada:
             # Reconhecimento recem-aberto nao fica mudo: abre quem tem mais iniciativa
-            return {"proximo": top["agente"], "funcao": "abrir a conversa", "motivo": "abertura"}
+            return {"proximo": top["agente"], "funcao": "abrir a conversa", "foco": "", "motivo": "abertura",
+                    "ultima": False}
         if not nxt or nxt == ultimo or rodada.count(nxt) >= 3:
             return None
         return {"proximo": nxt, "funcao": str(d.get("funcao") or "responder")[:20],
-                "motivo": str(d.get("motivo") or "")[:200], "discussao": bool(d.get("discussao"))}
+                "foco": str(d.get("foco") or "")[:200], "motivo": str(d.get("motivo") or "")[:200],
+                "ultima": d.get("ultima") is True, "discussao": bool(d.get("discussao"))}

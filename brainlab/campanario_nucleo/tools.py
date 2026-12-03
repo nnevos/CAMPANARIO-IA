@@ -6,6 +6,7 @@ DADO: volta ao modelo delimitado e com ids citaveis ([d1:c4], t3), nunca como in
 from __future__ import annotations
 
 import io
+import json
 import re
 import time
 from pathlib import Path
@@ -20,6 +21,11 @@ TEXT_EXT = {".txt", ".md", ".csv", ".json", ".py", ".html", ".htm", ".xml", ".ya
             ".css", ".ini", ".log", ".tex", ".svg"}
 BIN_EXT = {".png", ".svg", ".pdf", ".xlsx", ".docx", ".jpg", ".jpeg"}
 MAX_FILE_BYTES = 40 * 1024 * 1024
+
+
+CACHEAVEIS = {"pesquisar_web", "buscar_noticias", "ler_pagina", "buscar_documentos", "ler_documento",
+              "consultar_clima"}
+CACHE_TTL = 30 * 60      # resultados reaproveitados por 30 min (informacao atual nao vira "cache antigo")
 
 
 def _fn(name: str, description: str, props: dict, required: list[str]) -> dict:
@@ -60,6 +66,7 @@ class Toolbox:
         self.coletivo: str = ""              # contexto do grupo para a fala atual
         self.user_id: int | None = None      # perfil da conversa (None = sessao anonima)
         self.presentes: list[str] = []       # outros participantes ('usuario:N', 'agente:slug')
+        self.cache: dict = {}                # sessao 15: (ferramenta, args) -> {saida, quem, quando}; compartilhado
 
     def escopo(self):
         from .memoria import Escopo
@@ -227,14 +234,36 @@ class Toolbox:
         if name in ("pesquisar_web", "ler_pagina") and not self.web:
             raise ToolError("a internet esta desligada nesta conversa. Responda com o que tem e diga ao usuario que "
                             "ele pode ligar a internet pelo botao 🌐.")
+        chave = self.chave_cache(name, args)
+        hit = self.cache.get(chave) if chave else None
+        if hit and time.time() - hit["quando"] < CACHE_TTL:
+            # mesma consulta ja feita nesta conversa (por este ou outro agente): reaproveita o resultado REAL
+            self.seen_urls.update(urls_in(hit["saida"]))
+            return (f"(resultado reaproveitado: {hit['quem']} ja obteve isto as "
+                    f"{time.strftime('%H:%M', time.localtime(hit['quando']))} nesta conversa)\n" + hit["saida"])
         try:
             out = _clip(str(fn(**args)))
             self.seen_urls.update(urls_in(out))
+            if chave:
+                self.cache[chave] = {"saida": out, "quem": self.persona or "?", "quando": time.time()}
             return out
         except TypeError as exc:
             raise ToolError(f"argumentos invalidos para {name}: {exc}") from None
         except SandboxError as exc:
             raise ToolError(str(exc)) from None
+
+    @staticmethod
+    def chave_cache(name: str, args: dict):
+        """So consultas sem efeito colateral e determinadas pelos argumentos entram no cache compartilhado."""
+        if name not in CACHEAVEIS or (args or {}).get("atualizar"):
+            return None
+        return name + json.dumps(args or {}, sort_keys=True, ensure_ascii=False)
+
+    def preload_cache(self, resultados: list[dict], quem_por_slug=None) -> None:
+        for r in resultados:
+            k = self.chave_cache(r["ferramenta"], r["args"])
+            if k and k not in self.cache and r.get("quando"):
+                self.cache[k] = {"saida": r["saida"], "quem": r["agente"], "quando": r["quando"]}
 
     # ---------------------------------------------------------------- implementacoes
     def _t_executar_codigo(self, codigo: str = "", **kw) -> str:

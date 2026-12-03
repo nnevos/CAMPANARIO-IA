@@ -6,6 +6,7 @@
   // ================================================================== BIBLIOTECA
   const KIND = { arquivo: ["Arquivo", "file"], web: ["Página web", "globe"], nota: ["Nota", "note"], gerado: ["Gerado", "download"] };
   const L = { filter: "todos", query: "", docs: [], files: [], imports: [], open: false };
+  const nivelIni = (v) => { v = v ?? 50; return v < 40 ? 25 : v <= 65 ? 50 : 80; };
 
   async function loadLibrary() {
     L.open = true;
@@ -433,7 +434,7 @@
       ${f("pFala", "Jeito de falar", v.fala, "Tom, ritmo, vocabulário, humor.", 3)}
       ${f("pInsp", "Inspiração (opcional)", v.inspiracao, "Ex.: um personagem de ficção", 0, "O agente se inspira, mas sabe que não é o personagem.")}
       <div class="field"><label>Temperamento</label>${TRAITS.map(([k, t]) => `<div class="trait-row"><span>${t}</span><input type="range" min="0" max="100" step="5" data-trait="${k}" value="${tr[k] ?? 50}" ${tr[k] === undefined ? 'data-unset="1"' : ""}><output>${tr[k] ?? "—"}</output></div>`).join("")}<span class="hint">Só os traços que você mexer entram na identidade.</span></div>` : ""}
-      <div class="field"><label for="pIni">Iniciativa na conversa</label><div class="trait-row"><span>Puxa assunto e entra sem ser chamado</span><input type="range" id="pIni" min="0" max="100" step="5" value="${v.iniciativa ?? 50}"><output>${v.iniciativa ?? 50}</output></div></div>
+      <div class="field"><label for="pIni">Iniciativa na conversa</label><select class="select" id="pIni">${[[25, "Reservado — fala quando tem algo próprio a acrescentar"], [50, "Equilibrado"], [80, "Participativo — puxa assunto, reage e pergunta com mais frequência"]].map(([n, t]) => `<option value="${n}" ${nivelIni(v.iniciativa) === n ? "selected" : ""}>${t}</option>`).join("")}</select><span class="hint">Influencia a propensão a participar, não um número fixo de falas.</span></div>
       <div class="field"><label for="pAcento">Cor</label><select class="select" id="pAcento">${ACCENTS.map(([k, t]) => `<option value="${k}" ${v.acento === k ? "selected" : ""}>${t}</option>`).join("")}</select></div>
       ${f("pSimb", "Símbolo (até 2 caracteres)", v.simbolo, "Ex.: ✦ ou IR")}
       <div class="field"><label for="pVoz">Voz</label><select class="select" id="pVoz"><option value="">Automática (uma voz própria e estável)</option></select>

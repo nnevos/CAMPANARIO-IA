@@ -62,7 +62,8 @@ def test_rodada_com_dois_agentes_autoria_e_fim_natural(camp):
 
 
 def test_limite_de_falas_e_ninguem_duas_vezes_seguidas(camp):
-    camp.update_settings({"coletivo_falas": 3})
+    # sessao 15: o teto e de seguranca (anti-ciclo), nao uma cota; aqui reduzido a 3 para o teste
+    camp.update_settings({"coletivo_falas": 3, "coletivo_seguranca": 3})
     cid = _grupo(camp, "morgana", "todd")
     _coord({"proximo": "morgana"}, {"proximo": "morgana"}, {"proximo": "todd"})   # 2a decisao invalida (repetida)
     events, emit = _collect()
@@ -70,16 +71,16 @@ def test_limite_de_falas_e_ninguem_duas_vezes_seguidas(camp):
     assert [f["agente"] for f in fim["falas"]] == ["morgana"]           # repeticao encerra a rodada
     _coord({"proximo": "todd"}, {"proximo": "morgana"}, {"proximo": "todd"}, {"proximo": "morgana"})
     fim = camp.send(cid, "continuem", _collect()[1])
-    assert len(fim["falas"]) == 3 and fim["motivo"] == "limite de falas"
+    assert len(fim["falas"]) == 3 and fim["motivo"] == "limite de seguranca"
 
 
 def test_discussao_pedida_amplia_o_limite(camp):
-    camp.update_settings({"coletivo_falas": 2, "coletivo_discussao": 5})
+    camp.update_settings({"coletivo_falas": 2, "coletivo_seguranca": 2, "coletivo_discussao": 5})
     cid = _grupo(camp, "morgana", "todd")
     _coord({"proximo": "morgana", "discussao": True}, {"proximo": "todd"}, {"proximo": "morgana"},
            {"proximo": "todd"}, {"proximo": "morgana"}, {"proximo": "todd"})
     fim = camp.send(cid, "Debatam entre vocês: café coado ou expresso?", _collect()[1])
-    assert len(fim["falas"]) == 5 and fim["motivo"] == "limite de falas"
+    assert len(fim["falas"]) == 5 and fim["motivo"] == "limite de seguranca"
 
 
 def test_mensagem_dirigida_pela_interface_dispensa_coordenacao(camp):
@@ -165,3 +166,43 @@ def test_api_do_grupo(camp):
     _coord({"proximo": None})
     assert "event: round_end" in cl.post(f"/api/conversas/{cid}/continuar").text
     assert [p["agente"] for p in cl.delete(f"/api/conversas/{cid}/participantes/todd").json()] == ["morgana"]
+
+
+# ---------------------------------------------------------------- sessao 15: convivencia
+def test_quem_responde_por_ultimo_encerra_sem_nova_coordenacao(camp):
+    cid = _grupo(camp, "morgana", "todd")
+    _coord({"proximo": "todd", "funcao": "responder", "ultima": True}, {"proximo": "morgana"})
+    fim = camp.send(cid, "Bom dia!", _collect()[1])
+    assert [f["agente"] for f in fim["falas"]] == ["todd"] and fim["coordenacao"] == 1
+
+
+def test_segundo_agente_sabe_que_a_mensagem_ja_foi_respondida(camp):
+    cid = _grupo(camp, "morgana", "todd")
+    _coord({"proximo": "morgana"}, {"proximo": "todd", "funcao": "reagir", "foco": "o que Morgana disse"}, {"proximo": None})
+    camp.send(cid, "Que dia bonito hoje", _collect()[1])
+    req_todd = [r for r in FakeOllama.requests if "## Persona ativa: Todd" in r["messages"][0]["content"]][-1]
+    sysp = req_todd["messages"][0]["content"]
+    assert "ja foi respondida" in sysp and "Morgana" in sysp and "reagir" in sysp and "o que Morgana disse" in sysp
+    coord = [r for r in FakeOllama.requests if r["messages"][0]["content"].startswith("Voce coordena")]
+    assert "[Morgana]" in coord[1]["messages"][1]["content"]      # a coordenacao ve a fala real de Morgana
+
+
+def test_cache_de_ferramentas_compartilhado_entre_agentes(tmp_path):
+    from campanario_nucleo.db import Database
+    from campanario_nucleo.tools import Toolbox
+    tb = Toolbox(store=None, db=Database(tmp_path / "x.sqlite3"), files_dir=tmp_path / "arq")
+    try:
+        assert Toolbox.chave_cache("executar_codigo", {"codigo": "1"}) is None          # efeito/calculo: nao cacheia
+        assert Toolbox.chave_cache("ler_pagina", {"url": "u", "atualizar": True}) is None  # pedido de atualizar
+        import time as _t
+        tb.preload_cache([{"ferramenta": "buscar_documentos", "args": {"consulta": "x"}, "saida": "TRECHO REAL",
+                           "agente": "Morgana", "quando": _t.time()}])
+        out = tb.call("buscar_documentos", {"consulta": "x"})
+        assert out.startswith("(resultado reaproveitado: Morgana") and "TRECHO REAL" in out
+        tb.preload_cache([{"ferramenta": "buscar_documentos", "args": {"consulta": "velho"}, "saida": "ANTIGO",
+                           "agente": "Todd", "quando": _t.time() - 7200}])
+        import pytest
+        with pytest.raises(AttributeError):        # fora do prazo: consulta de novo (aqui sem base, logo falha)
+            tb.call("buscar_documentos", {"consulta": "velho"})
+    finally:
+        tb.close()

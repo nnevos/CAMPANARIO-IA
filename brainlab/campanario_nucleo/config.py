@@ -40,6 +40,7 @@ class Settings:
     stt_device: str = "auto"                # fala: auto | cuda | cpu (falha de CUDA cai para CPU sozinha)
     coletivo_falas: int = 3                 # grupo: falas de agentes por mensagem da pessoa (sem pedido de debate)
     coletivo_discussao: int = 8             # grupo: limite quando a pessoa pede que os agentes debatam
+    coletivo_seguranca: int = 6             # sessao 15: teto de seguranca de falas encadeadas (anti-ciclo), nao uma cota
     reflexao: bool = True                   # agentes refletem sobre conversas reais e guardam o que formaram
     stt_beam: int = 5                       # fala: feixe da transcricao (1 = mais rapido, 5 = mais preciso)
 

@@ -61,6 +61,7 @@ class Percepcao:
         self._vision_cache: tuple[float, str, list[str]] = (0.0, "", [])
         self._stt = None
         self._stt_lock = threading.Lock()
+        self._run_lock = threading.Lock()          # um uso por vez do modelo de fala (ferramenta e voz compartilham)
 
     # ---------------------------------------------------------------- visao
     def _url(self) -> str:
@@ -118,6 +119,17 @@ class Percepcao:
             raise RuntimeError(f"o modelo de visao {model} falhou: {r.text[:300]}")
         text = (r.json().get("message") or {}).get("content", "").strip()
         return f"[observacao visual por {model}]\n{text}" if text else "(o modelo de visao nao respondeu)"
+
+    def transcribe_text(self, path: Path, language: str | None = "pt") -> dict:
+        """Transcricao rapida de uma fala curta (conversa por voz): so o texto, sem medidas acusticas."""
+        if not self.stt_available():
+            raise RuntimeError("reconhecimento de fala local nao instalado (faster-whisper).")
+        model = self._stt_model()
+        with self._run_lock:
+            segments, info = model.transcribe(str(path), language=language or None, vad_filter=True, beam_size=1,
+                                              condition_on_previous_text=False)
+            text = " ".join(s.text.strip() for s in segments).strip()
+        return {"text": text, "idioma": info.language}
 
     # ---------------------------------------------------------------- audio
     @staticmethod
@@ -182,7 +194,9 @@ class Percepcao:
 
         samples = decode_audio(str(path), sampling_rate=16000)
         model = self._stt_model()
-        segments, info = model.transcribe(samples, language=language or None, vad_filter=True, beam_size=5)
+        with self._run_lock:
+            segments, info = model.transcribe(samples, language=language or None, vad_filter=True, beam_size=5)
+            segments = list(segments)
         segs = [{"inicio": round(sg.start, 1), "fim": round(sg.end, 1), "texto": sg.text.strip()} for sg in segments]
         return {"idioma": info.language, "confianca_idioma": round(info.language_probability, 2),
                 "segmentos": segs, "acustica": self.acoustics(samples)}

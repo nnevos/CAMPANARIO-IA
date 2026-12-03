@@ -91,3 +91,26 @@ def test_api_de_midia(camp):
     assert len(client.get(f"/api/conversas/{cid}").json()["media"]) == 1
     client.delete(f"/api/conversas/{cid}")
     assert camp.db.media(cid) == []
+
+
+def test_rota_de_voz_transcreve_e_nao_guarda_audio(camp, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from campanario_nucleo.web import create_app
+
+    client = TestClient(create_app(camp))
+    monkeypatch.setattr(Percepcao, "stt_available", staticmethod(lambda: False))
+    r = client.post("/api/voz/transcrever", content=b"RIFF", headers={"Content-Type": "audio/wav"})
+    assert r.status_code == 503 and "faster-whisper" in r.json()["detail"]
+    assert client.post("/api/voz/transcrever", content=b"x", headers={"Content-Type": "text/plain"}).status_code == 415
+    seen = {}
+
+    def fake(self, path, language="pt"):
+        seen.update(exists=path.exists(), language=language, data=path.read_bytes())
+        return {"text": "ola", "idioma": "pt"}
+
+    monkeypatch.setattr(Percepcao, "stt_available", staticmethod(lambda: True))
+    monkeypatch.setattr(Percepcao, "transcribe_text", fake)
+    r = client.post("/api/voz/transcrever?idioma=auto", content=b"RIFFdados", headers={"Content-Type": "audio/wav"})
+    assert r.json() == {"text": "ola", "idioma": "pt"} and seen == {"exists": True, "language": None, "data": b"RIFFdados"}
+    assert list((camp.root / "tmp").glob("voz-*")) == []           # a gravacao e apagada logo apos transcrever

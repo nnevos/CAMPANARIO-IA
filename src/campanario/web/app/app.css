@@ -326,3 +326,15 @@ pre.diag{margin:0;padding:12px;border-radius:var(--r-2);background:var(--bg-1);b
 /* personas (sessao 11) */
 .persona-dot{display:inline-block;width:12px;height:12px;border-radius:var(--r-pill);background:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 #personaBtn[aria-pressed="true"]{color:var(--accent);border-color:var(--accent-line);background:var(--accent-soft)}
+/* conversa por voz contínua (sessao 11) */
+.voice-panel{display:flex;align-items:center;gap:14px;margin-bottom:10px;padding:10px 12px 10px 14px;border:1px solid var(--accent-line);
+  border-radius:14px;background:var(--accent-soft)}
+.voice-panel[hidden]{display:none}
+.voice-orb{display:grid;place-items:center;width:40px;height:40px;color:var(--accent)}
+.voice-main{flex:1;display:grid;gap:6px;min-width:0}
+.voice-label{font-size:var(--fs-sm);color:var(--text-1)}
+.voice-level{display:block;height:4px;border-radius:var(--r-pill);background:var(--bg-4);overflow:hidden}
+.voice-level i{display:block;height:100%;width:calc(var(--lvl,0)*100%);background:var(--accent);transition:width 80ms linear}
+.voice-panel[data-state="pausado"]{border-color:var(--line-2);background:var(--bg-2)}
+.voice-panel[data-state="pausado"] .voice-level i{width:0}
+#voiceBtn[aria-pressed="true"]{color:var(--accent);background:var(--accent-soft)}

@@ -9,10 +9,11 @@
 Diretrizes permanentes: `CLAUDE.md` › "Desenvolvimento contínuo".
 
 ### Próxima tarefa (retomada)
-Etapa 5 (Conversa por voz contínua): modo de voz na interface principal com VAD no navegador (detecção de fala,
-fim de turno), transcrição local (`POST /api/voz/transcrever`, faster-whisper), resposta falada progressiva (frase a
-frase, enquanto o texto chega), interrupção pelo usuário (barge-in), cancelamento de eco (`echoCancellation` do
-getUserMedia + pausa da escuta enquanto fala) e estados visíveis (ouvindo, pensando, falando).
+Marco da sessão 11: suíte completa do produto, ARCHITECTURE_REVIEW §16 (quatro cérebros e decisões), ROADMAP
+(Auto Forge desenhado; pendências de execução e percepção) e relatório consolidado. Depois:
+- **Execução:** aprovação de ações externas (ferramenta → pedido na interface → confirmação), tarefas agendadas e
+  em segundo plano.
+- **Auto Forge:** branch/worktree isolada, testes, diff para aprovação e reversão.
 
 ### Etapas concluídas
 1. **Memória** (`campanario_nucleo/memoria.py`, no mesmo SQLite):
@@ -93,7 +94,31 @@ getUserMedia + pausa da escuta enquanto fala) e estados visíveis (ouvindo, pens
      - Ajustes › Personas para criar, editar e remover.
    - **Testes:** `tests/test_personas.py`, 4 determinísticos. Navegador validado com o modelo falso. O estilo real
      depende do modelo e não foi medido.
-   - **Pendentes:** voz própria por persona (depende da etapa 5) e expressividade adaptativa.
+   - **Pendentes:** expressividade adaptativa e uma interface para escolher a voz de cada persona. A voz por
+     persona já funciona pela API de voz.
+5. **Conversa por voz contínua** (`src/campanario/web/app/js/voz.js`, botão de onda no compositor):
+   - **Escuta contínua com VAD:** energia com piso de ruído adaptativo, início após 140 ms de fala (300 ms enquanto o
+     Campanário fala) e fim de turno após 800 ms de silêncio.
+   - **Áudio:** captura PCM com 350 ms de pré-gravação, depois WAV 16 kHz mono enviado a `POST /api/voz/transcrever`
+     do núcleo. Usa a mesma instância do faster-whisper que `transcrever_audio`, em uso serializado. O áudio é apagado
+     logo após a transcrição. O ditado do microfone também passou a usar essa rota.
+   - **Resposta falada progressiva:** frase a frase enquanto o texto chega (`Chat.S.onEvent`). Usa a TTS local do
+     produto (`/api/v1/voice/speak`), agora com voz neutra `campanario` e qualquer persona. Sem TTS local, usa só
+     vozes locais do sistema (`localService`). Markdown, código, links e citações não são lidos.
+   - **Barge-in:** falar durante a resposta para a voz e a geração e abre um novo turno.
+   - **Eco:** `echoCancellation`/`noiseSuppression` do navegador, mais limiar e início mais exigentes durante a fala.
+   - **Estados visíveis:** ouvindo, ouvindo você, entendendo, pensando, falando e pausado, com nível do microfone e
+     sigilo animado. Botões Pausar e Encerrar; Esc encerra. O estado é emitido como evento `voz:estado`.
+   - **Testes:**
+     - nucleus: 1 determinístico (rota, 415/503, áudio apagado);
+     - Chromium com microfone falso (arquivo WAV), transcrição SIMULADA e TTS simulada: VAD → WAV de 2,41 s → envio →
+       fala em 2 frases → interrupção pela fala seguinte em 9,6 s → novo turno. Sem erros no console.
+     - Reconhecimento e síntese reais não foram testados (sem faster-whisper/piper e sem modelo no ambiente).
+   - **Limites:**
+     - O VAD é por energia: ruído forte e constante pode disparar turnos. Um VAD neural (Silero via onnxruntime-web
+       empacotado) fica no roadmap.
+     - Usa `ScriptProcessorNode` (obsoleto, mas suportado); migrar para AudioWorklet.
+     - O cancelamento de eco depende do navegador e do hardware.
 
 ## Estado atual (sessão 10b — 03/12/2026): reintegração, redesign UI/UX e consolidação do produto
 

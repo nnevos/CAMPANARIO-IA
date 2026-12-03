@@ -65,6 +65,12 @@
       <div class="composer-wrap">
         <div class="banner" id="banner" hidden></div>
         <div class="attach-row" id="attachRow" hidden></div>
+        <div class="voice-panel" id="voicePanel" hidden data-state="ouvindo" role="status" aria-live="polite">
+          <span class="voice-orb" id="voiceOrb"></span>
+          <div class="voice-main"><span class="voice-label" id="voiceLabel">Ouvindo…</span><span class="voice-level" id="voiceLevel"><i></i></span></div>
+          <button type="button" class="btn btn--sm" id="voicePause" aria-pressed="false" title="Pausar a escuta">Pausar</button>
+          <button type="button" class="btn btn--sm" id="voiceEnd" title="Encerrar a conversa por voz (Esc)">Encerrar</button>
+        </div>
         <form class="composer" id="composer" autocomplete="off">
           <textarea id="input" rows="1" placeholder="Mensagem para o Campanário…" aria-label="Mensagem"></textarea>
           <div class="composer-bar">
@@ -72,6 +78,7 @@
             <button type="button" class="pill-toggle" id="personaBtn" aria-haspopup="menu" title="Persona desta conversa (opcional)"><span data-ic="spark"></span><span id="personaLabel">Campanário</span></button>
             <button type="button" class="pill-toggle" id="webBtn" aria-pressed="false" title="Internet nesta conversa"><span data-ic="globe"></span><span id="webLabel">Offline</span></button>
             <button type="button" class="icon-btn" id="micBtn" hidden title="Ditado por voz (transcrição local)" aria-label="Ditado por voz"><span data-ic="mic"></span></button>
+            <button type="button" class="icon-btn" id="voiceBtn" hidden aria-pressed="false" title="Conversa por voz contínua: fale naturalmente, interrompa quando quiser (tudo local)" aria-label="Conversa por voz"><span data-ic="wave"></span></button>
             <span class="composer-status" id="composerStatus" aria-live="polite"></span>
             <button type="submit" class="send-btn" id="sendBtn" aria-label="Enviar" title="Enviar (Enter)"><span data-ic="send"></span></button>
             <button type="button" class="send-btn send-btn--stop" id="stopBtn" hidden aria-label="Parar" title="Parar (Esc)"><span data-ic="stop"></span></button>
@@ -149,6 +156,7 @@
 <script src="/app/js/markdown.js?v=3.0.0"></script>
 <script src="/app/js/ui.js?v=3.0.0"></script>
 <script src="/app/js/chat.js?v=3.0.0"></script>
+<script src="/app/js/voz.js?v=3.0.0"></script>
 <script src="/app/js/views.js?v=3.0.0"></script>
 <script src="/app/js/main.js?v=3.0.0"></script>
 </body>

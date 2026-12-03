@@ -12,7 +12,7 @@ import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import APIRouter, FastAPI, File, HTTPException, UploadFile
+from fastapi import APIRouter, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 from pydantic import BaseModel
@@ -295,6 +295,29 @@ def create_router(camp: Campanario) -> APIRouter:
             raise HTTPException(404, "persona inexistente")
         camp.db.set_persona(cid, body.persona)
         return {"persona": body.persona}
+
+    # ------------------------------------------------------------ voz: fala curta -> texto (local)
+    @r.post("/api/voz/transcrever")
+    async def voz_transcrever(request: Request, idioma: str = "pt"):
+        ctype = request.headers.get("content-type", "")
+        if not any(x in ctype for x in ("audio/", "application/octet-stream")):
+            raise HTTPException(415, "envie o audio no corpo (audio/wav, audio/webm...)")
+        data = await request.body()
+        if not data or len(data) > 15_000_000:
+            raise HTTPException(413, "audio vazio ou acima de 15 MB")
+        if not camp.perception.stt_available():
+            raise HTTPException(503, "reconhecimento de fala local nao instalado (pip install faster-whisper)")
+        suffix = ".wav" if "wav" in ctype else ".webm" if "webm" in ctype else ".ogg" if "ogg" in ctype else ".bin"
+        tmp = camp.root / "tmp"
+        tmp.mkdir(parents=True, exist_ok=True)
+        path = tmp / f"voz-{uuid.uuid4().hex}{suffix}"      # apagado logo apos a transcricao: nenhum audio fica guardado
+        try:
+            path.write_bytes(data)
+            return await run_in_threadpool(camp.perception.transcribe_text, path, idioma if idioma != "auto" else None)
+        except RuntimeError as exc:
+            raise HTTPException(503, str(exc)) from None
+        finally:
+            path.unlink(missing_ok=True)
 
     # ------------------------------------------------------------ personas (opcionais)
     @r.get("/api/personas")

@@ -434,6 +434,7 @@
       const resp = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : "{}" });
       if (!resp.ok) { let m = resp.statusText; try { m = (await resp.json()).detail; } catch (_) { /* sem JSON */ } throw new Error(m); }
       await readSSE(resp, (ev, d) => {
+        if (S.onEvent) S.onEvent(ev, d);                 // conversa por voz: fala a resposta enquanto ela chega
         if (ev === "thinking") {
           if (!think) { think = document.createElement("div"); think.className = "act-think"; log.appendChild(think); }
           think.textContent += d.delta;
@@ -643,7 +644,7 @@
       $("#composerStatus").innerHTML = `<span class="spinner"></span><span>Transcrevendo…</span>`;
       try {
         const blob = new Blob(chunks, { type: chunks[0]?.type || "audio/webm" });
-        const r = await fetch("/api/v1/voice/transcribe", { method: "POST", headers: { "Content-Type": blob.type }, body: blob });
+        const r = await fetch("/api/voz/transcrever?idioma=pt", { method: "POST", headers: { "Content-Type": blob.type }, body: blob });
         const j = await r.json();
         if (!r.ok) throw new Error(j.detail || r.statusText);
         const inp = $("#input"); inp.value = (inp.value ? inp.value + " " : "") + (j.text || ""); autosize(); inp.focus();
@@ -720,7 +721,8 @@
   window.Chat = {
     init, loadConvs, newChat, openConv, loadPersonas, renderWeb, renderHeader, welcomeHTML, bindWelcome, S, uploadFiles,
     setStatus(st) { S.status = st; if (!S.conv && $(".welcome")) { $("#messages").innerHTML = welcomeHTML(); bindWelcome(); } },
-    setVoice(v) { $("#micBtn").hidden = !(v && v.stt && window.MediaRecorder); },
+    send, stop,
+    setVoice(v) { $("#micBtn").hidden = !(v && v.stt && window.MediaRecorder); window.Voz && window.Voz.available(v); },
     attachDoc: async (id, name) => {
       window.App.go("chat");
       const conv = await ensureConv();

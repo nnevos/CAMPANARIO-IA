@@ -23,6 +23,8 @@ _CONFIG_PATH = Path(os.getenv("CAMPANARIO_VOICE_CONFIG", str(Path.home() / ".cam
 _CONFIG_LOCK = threading.RLock()
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 _DEFAULTS = {
+    # voz neutra do Campanario (sem persona); personas sem voz propria tambem usam esta
+    "campanario": {"engine": "piper", "language": "pt_BR", "model_path": str(_PROJECT_ROOT / "vozes" / "dii_pt-BR.onnx")},
     "morgana": {"engine": "piper", "language": "pt_BR", "model_path": str(_PROJECT_ROOT / "vozes" / "dii_pt-BR.onnx")},
     "todd": {"engine": "piper", "language": "pt_BR", "model_path": str(_PROJECT_ROOT / "vozes" / "pt-BR-razo-medium.onnx")},
 }
@@ -139,7 +141,7 @@ def _tts_model():
 @lru_cache(maxsize=2)
 def _voice_state(agent: str):
     model = _tts_model()
-    voice = os.getenv("CAMPANARIO_VOICE_" + agent.upper(), "alba" if agent == "morgana" else "marius")
+    voice = os.getenv("CAMPANARIO_VOICE_" + agent.upper().replace("-", "_"), "marius" if agent == "todd" else "alba")
     return model.get_state_for_audio_prompt(voice)
 
 
@@ -217,12 +219,13 @@ def preview(payload: SpeakRequest):
 
 @router.post("/speak")
 def speak(payload: SpeakRequest):
-    if payload.agent not in {"morgana", "todd"}:
+    if not re.fullmatch(r"[a-z0-9-]{1,40}", payload.agent or ""):
         raise HTTPException(422, "Agente desconhecido")
     clean_text = _speech_text(payload.text)
     if not clean_text:
         raise HTTPException(422, "Nenhum texto pronunciavel para gerar audio")
-    engine_settings = _settings()[payload.agent]
+    all_settings = _settings()
+    engine_settings = all_settings.get(payload.agent) or all_settings["campanario"]
     engine = engine_settings["engine"]
     try:
         # Do not run concurrent synthesizers on a shared GPU/model instance.

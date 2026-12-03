@@ -76,6 +76,7 @@
     $$("[data-nav]").forEach((b) => (b.onclick = () => go(b.dataset.nav, b.dataset.section)));
     window.addEventListener("hashchange", routeFromHash);
     Chat.init();
+    Voz.init();
     Views.init();
     const [cfg, product] = await Promise.all([api("/api/config").catch(() => null), api("/api/produto").catch(() => null)]);
     if (cfg) Chat.S.webDefault = !!cfg.internet_default;

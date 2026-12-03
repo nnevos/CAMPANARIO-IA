@@ -170,3 +170,13 @@ def test_resultado_reaproveitado_conta_como_lido(camp, tmp_path):
     tb.seen.clear()
     assert "reaproveitado" in tb.call("buscar_documentos", {"consulta": "prazo de entrega"}) and tb.seen
     assert out
+
+
+def test_ajuste_de_contexto_desconta_os_esquemas_das_ferramentas():
+    from campanario_nucleo.agent import _fit
+    msgs = [{"role": "system", "content": "s"}, {"role": "user", "content": "u"},
+            {"role": "tool", "content": "x" * 9000}, {"role": "assistant", "content": "a"}, {"role": "user", "content": "b"}]
+    _fit(msgs, 2, 4096)                          # 9000/3.2 ~ 2800 tokens < 80% de 4096: nada muda
+    assert len(msgs[2]["content"]) == 9000
+    _fit(msgs, 2, 4096, reserva=1500)            # com os esquemas (1500) passa do limite: encurta o resultado antigo
+    assert len(msgs[2]["content"]) < 1000

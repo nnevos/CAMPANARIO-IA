@@ -9,6 +9,7 @@ quando o servidor rejeita o formato da chamada (contada), ajuste do contexto den
 """
 from __future__ import annotations
 
+import json
 import re
 import time
 from collections.abc import Callable
@@ -61,10 +62,11 @@ class TurnResult:
     revisao_citacoes: list = field(default_factory=list)   # citacoes sem leitura que motivaram a revisao (se houve)
 
 
-def _fit(messages: list[dict], turn_start: int, num_ctx: int) -> None:
+def _fit(messages: list[dict], turn_start: int, num_ctx: int, reserva: int = 0) -> None:
     """Dentro do turno: se o contexto passar de 80% da janela, encurta os resultados de ferramenta mais antigos
-    (mantendo o inicio, onde costumam estar ids e cabecalhos). Nunca toca no historico nem nas instrucoes."""
-    limit = int(num_ctx * 0.8)
+    (mantendo o inicio, onde costumam estar ids e cabecalhos). Nunca toca no historico nem nas instrucoes.
+    `reserva`: tokens que tambem ocupam a janela e nao estao nas mensagens (os esquemas das ferramentas)."""
+    limit = int(num_ctx * 0.8) - reserva
     if messages_tokens(messages) <= limit:
         return
     for m in messages[turn_start:-2]:
@@ -81,6 +83,7 @@ def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Em
     t0 = time.monotonic()
     turn_start = len(messages)
     nudged = False
+    reserva_ferramentas = est_tokens(json.dumps(tools, ensure_ascii=False)) if tools else 0
     revisado = False          # uma unica revisao de proveniencia por turno (limitada; nunca um portao)
     try:
         step = 0
@@ -96,7 +99,7 @@ def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Em
             if last:
                 messages.append({"role": "user", "content": "(sistema) Limite de etapas desta resposta atingido. "
                                  "Responda agora ao usuario com o que ja obteve, dizendo o que ficou faltando."})
-            _fit(messages, turn_start, num_ctx)
+            _fit(messages, turn_start, num_ctx, reserva_ferramentas)
             reply = _chat(backend, messages, None if last else (tools or None), emit, cancel, res)
             res.calls += 1
             res.tokens_in += reply.tokens_in

@@ -234,3 +234,24 @@ Arquivos:
 - **Configurações**: Central do Sistema (valores reais ou "indisponível"), Atividade e auditoria, Emergência
   (`.frame-inline`) e Avançado. Agentes virou página própria; Memória é subpágina do Conhecimento.
 
+
+## Macrossessão 16 — Cognição na interface (sem assistente paralelo)
+- **Configurações › Cognição** (`Atividades.secCognicao`, `/api/cognicao`):
+  - estado lido agora: modelo, contexto, raciocínio e limite de etapas, documentos e embeddings, memórias por
+    tipo, estruturas, e o que está indisponível e por quê;
+  - revisão da memória, com o botão "Arquivar duplicatas e marcar vencidas" (diálogo; nada é apagado);
+  - falhas das respostas recentes por categoria;
+  - catálogo de competências por área, com nível 0–5, "era N" quando mudou e um `<details>` com evidências,
+    limites e próximos passos.
+
+  Nenhuma porcentagem de inteligência.
+- **Tarefas › Planos** (`#planList`, `.plan-card`, `.plan-step`, `.plan-mark[data-state]`, `.progress`):
+  - Aprovar só aparece em plano sugerido (a única aprovação possível é a da pessoa);
+  - Iniciar, Concluir, Interromper e Criar tarefas (quando há etapa-folha sem tarefa);
+  - etapas recuadas por nível, "tarefa" e "aguarda etapa anterior" como etiquetas, e histórico de revisões em
+    `<details>`.
+- **Tarefas › Projetos**: linha com estado (seletor), contagem de itens por tipo, conversas vinculadas, e "Ver" (folha
+  larga com o resumo completo, `.plan-pre`).
+- **Tarefas › Investigações**: pergunta, estado, escopo e conclusão; "Ver" abre hipóteses, evidências, avaliação de
+  independência e cronologia.
+- Importação aceita também `.html`, `.htm`, `.epub` e `.json`.

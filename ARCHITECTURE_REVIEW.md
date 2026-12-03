@@ -994,6 +994,60 @@ das conversas não mudam. Sem autorização, a ação vira passo com falha expli
 - A dinâmica do grupo foi validada com coordenador simulado (`FakeOllama`); a qualidade real depende do gpt-oss:20b.
 - O agendador só roda com o Campanário aberto (sem serviço do sistema operacional, por decisão: local e reversível).
 
+## 22. Decisão (macrossessão 16): Cérebro de Cognição sem camadas novas
+
+Referência completa: `docs/ARQUITETURA_COGNITIVA.md`. Catálogo: `docs/COMPETENCIAS_COGNITIVAS.json`.
+
+### 22.1 Auditoria (estado encontrado)
+**Já existia:**
+- busca híbrida BM25 + embeddings (RRF);
+- memória tipada com FTS5, escopos, histórico de correções, natureza e tópico;
+- resumo progressivo com originais recuperáveis;
+- reflexão dos agentes, coordenador do grupo, rotinas e tarefas.
+
+**Faltava:**
+- esforço adaptativo (o raciocínio era fixo por configuração);
+- projetos;
+- conhecimento relacional;
+- planos e investigações persistentes;
+- apoio à decisão;
+- experiências e procedimentos estruturados;
+- consolidação;
+- metacognição funcional (autoconhecimento lido do sistema, diagnóstico de falhas);
+- modos de busca;
+- ingestão de HTML, EPUB e JSON.
+
+### 22.2 Decisões
+1. **Tudo como ferramenta do laço único**, uma por área com parâmetro `acao`: `aprofundar`, `autoconhecimento`,
+   `projetos`, `relacoes`, `planos`, `decidir`, `investigacao`, `aprender`. Isso mantém o esquema compacto (cerca de
+   2,5 mil tokens) e não cria orquestrador.
+2. **Esforço adaptativo decidido pelo próprio modelo** (`aprofundar`): raciocínio alto e +16 etapas só naquela
+   resposta, com restauração em `finally`. Foi rejeitado um classificador de esforço antes da resposta, porque seria
+   uma inferência extra obrigatória.
+3. **SQLite em vez de banco de grafo.** Kùzu foi arquivado (out/2025); Graphiti exige Neo4j ou FalkorDB; LightRAG
+   exige extração por LLM na ingestão. Para a escala pessoal, BFS em Python sobre a tabela `relacoes` basta.
+4. **Cálculos determinísticos** onde há resposta verificável: decisão multicritério (com intervalo para valor
+   ausente, nunca invenção), independência de fontes, progresso de planos, consolidação.
+5. **Supervisão:**
+   - o agente não aprova plano (`ValueError` no núcleo; só `PUT /api/planos/{id}` da pessoa);
+   - etapa concluída por agente exige evidência;
+   - procedimentos não executam nem concedem permissão;
+   - consolidação só arquiva;
+   - investigação "externa" vira "local" sem internet autorizada.
+6. **Privacidade:** apagar documento apaga as relações `doc:N`. Relações declaradas sem fonte são do perfil
+   (`user_id`); as extraídas de documentos são globais, como os documentos.
+7. **Interface sem assistente paralelo:**
+   - Configurações › Cognição (estado real, revisão da memória, falhas recentes, catálogo com nível e evidência);
+   - Tarefas ganhou Planos (aprovar, iniciar, concluir, criar tarefas), Projetos e Investigações.
+8. **Contrato:** `API_VERSION` 16 (`/api/cognicao`, `/api/cognicao/consolidar`, `/api/planos`, `/api/projetos`,
+   `/api/investigacoes`).
+
+### 22.3 Riscos
+- **Prompt maior:** cerca de 2,5 mil tokens de esquemas. Monitorar `prompt_eval` perto do `num_ctx`.
+- **Uso excessivo ou escasso das ferramentas pelo modelo:** medir em uso real. Corrigir só as descrições, nunca
+  com regra por frase.
+- **Consolidação por Jaccard:** não pega paráfrases (M16.2).
+
 ## Fontes consultadas nesta sessão [P]
 
 Sessão 10: documentação do `ddgs` (github.com/deedy5/ddgs), do `trafilatura` (trafilatura.readthedocs.io) e da API JSON do SearXNG (docs.searxng.org).

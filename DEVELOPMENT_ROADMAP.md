@@ -2,6 +2,39 @@
 
 Regra: **não se avança de fase sem cumprir o critério de saída medido com modelo real.**
 
+## Roteiro em macrossessões (desde a macrossessão 16)
+As sessões 01–15 formaram a **Fundação** (versão 3.1.0). Daqui em diante o desenvolvimento segue por cérebro
+(conjunto de competências do mesmo sistema, não agentes nem processos separados). Subdivisões (16.1, 16.2, …) são
+permitidas; **avançar depende de maturidade medida, não de número de sessões.**
+
+| Macro | Foco | Estado |
+|---|---|---|
+| Fundação (01–15) | laço único, núcleo, produto, memória, agentes, rotinas, tarefas | ✔ concluída (3.1.0) |
+| **M16 — Cognição** | compreensão, conhecimento, memória, raciocínio, planejamento, decisão, investigação, criatividade, aprendizado, metacognição | ◐ **16.1 entregue (3.2.0)**: estruturas e ferramentas integradas, testadas deterministicamente; validação com modelo real parcial. Continua em 16.2 |
+| M17 — Execução | agir com segurança: arquivos, aplicativos, automações, sandbox de SO, fila de aprovação | ⏳ não iniciar antes de fechar M16 |
+| M18 — Percepção | visão, áudio, eventos, documentos visuais, sensores | ⏳ |
+| M19 — Comunicação | voz natural, STT com VAD neural, tom, multimodalidade de saída | ⏳ |
+| M20 — Integração | os quatro cérebros em tarefas completas de ponta a ponta | ⏳ |
+| Expansões posteriores | Auto Forge avançado, Mobile, Modo Patrulha, integração ambiental | ⏳ não antecipar |
+
+### M16 — critérios para encerrar a Cognição
+Catálogo `docs/COMPETENCIAS_COGNITIVAS.json` (nível 0–5 por evidência). Encerrar M16 exige, no mínimo:
+- competências estruturais (contexto, recuperação, memória, esforço adaptativo, integração) em **nível 4**
+  (validadas com o gpt-oss:20b em uso normal no Windows);
+- planejamento, decisão, investigação e aprendizado experiencial em nível 4 em pelo menos um cenário real cada;
+- nenhuma regressão nas suítes; latência de pergunta simples sem aumento perceptível.
+
+### M16.2 — próximo (pendências registradas)
+| Item | Observação |
+|---|---|
+| Validação real no Windows | uso normal com gpt-oss:20b na GPU: aprofundar, projetos, planos, decidir, investigação, aprender (roteiro no PROGRESS) |
+| Seleção de ferramentas pelo modelo | medir se o modelo usa as novas ferramentas quando cabe e **não** as usa em perguntas simples; ajustar descrições, nunca regras por frase |
+| Edição de itens de projeto na interface | hoje só leitura + estado do projeto |
+| Paráfrases na consolidação | usar embeddings (quando ligados) além do Jaccard, mantendo só arquivamento |
+| Extração relacional opcional na ingestão | só com ganho medido; custo de inferência na máquina de referência |
+| Calibração de confiança | medir respostas sob incerteza; sem porcentagens inventadas |
+| Aprendizado paramétrico | só investigado; nenhum ajuste de pesos em produção sem pedido explícito e dados autorizados |
+
 | Fase | Objetivo | Entregas | Critério de saída | Estado |
 |---|---|---|---|---|
 | **1. Fundação cognitiva** | o laço compreende, investiga, analisa e conclui sobre documentos e dados | Brain Lab, contratos, verificação, sandbox de processo, avaliação | VALIDATION_PROTOCOL §6 | ◐ mecânica pronta; **falta a avaliação real** |

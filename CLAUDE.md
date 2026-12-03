@@ -105,8 +105,55 @@ interlocutor conversacional.
   antigas migram para o Conhecimento sem apagar os originais (`/api/produto/migracao`).
 - Decisões: `ARCHITECTURE_REVIEW.md` §21.
 
+## Roteiro em macrossessões e Cognição (desde a macrossessão 16)
+- **Roteiro:** Fundação (sessões 01–15, versão 3.1.0) → **M16 Cognição** → M17 Execução → M18 Percepção →
+  M19 Comunicação → M20 Integração → expansões posteriores (Auto Forge avançado, Mobile, Modo Patrulha,
+  integração ambiental).
+  - Subdivisões (16.1, 16.2…) são permitidas; avançar depende de maturidade medida, não de número de sessões.
+  - Não avance para a macrossessão seguinte nem antecipe expansões sem pedido explícito.
+  - Critérios: `DEVELOPMENT_ROADMAP.md`.
+- **A Cognição não é um agente.** É o conjunto de competências que todos os agentes usam. Nunca crie um agente
+  "Cognitivo" nem reintroduza o Campanário como interlocutor.
+- **Competências cognitivas são ferramentas do laço único**, uma por área com `acao`: `aprofundar`,
+  `autoconhecimento`, `projetos`, `relacoes`, `planos`, `decidir`, `investigacao`, `aprender`.
+  - Estruturas em `cognicao.py`; cálculos e revisões em `metacognicao.py`.
+  - Nada é obrigatório: o modelo decide quando usar.
+- **Esforço adaptativo:** só o modelo amplia (`aprofundar`), uma vez por resposta, com restauração garantida. Nunca
+  crie classificador de esforço nem inferência extra obrigatória por mensagem.
+- **Supervisão:**
+  - só a pessoa aprova planos;
+  - etapa concluída por agente exige evidência;
+  - procedimentos e experiências nunca executam nada nem concedem permissões;
+  - a consolidação só arquiva ou marca, nunca apaga;
+  - investigação externa só com internet autorizada;
+  - nenhum ajuste de pesos em produção.
+- **Sem inventar:**
+  - valor ausente fica ausente (a decisão mostra um intervalo);
+  - a mesma origem não é corroboração;
+  - confiança é qualitativa (sem porcentagens);
+  - níveis do catálogo só sobem com evidência (testes simulados não contam).
+- **Catálogo persistente:** `docs/COMPETENCIAS_COGNITIVAS.json`. Atualize nível, evidências e limitações a cada
+  entrega cognitiva. Arquitetura e pesquisa: `docs/ARQUITETURA_COGNITIVA.md`. Decisões: `ARCHITECTURE_REVIEW.md`
+  §22.
+
+## Eficiência de trabalho (tokens) — sem reduzir a qualidade
+- **Contexto:**
+  - recupere só o contexto relevante (grep e trechos, não arquivos inteiros);
+  - não releia o que já foi lido nem refaça investigações concluídas;
+  - use os documentos persistentes (PROGRESS, catálogo, ARCHITECTURE_REVIEW) como memória de desenvolvimento.
+- **Implementação e testes:**
+  - agrupe implementações relacionadas;
+  - rode testes direcionados durante o trabalho e as suítes completas nos checkpoints;
+  - prefira scripts determinísticos.
+- **Comunicação:**
+  - evite relatórios intermediários longos e benchmarks redundantes;
+  - não pare só para mostrar progresso;
+  - pergunte só em bloqueio real ou autorização necessária.
+- **Compactação:** preserve o essencial (estado, decisões, caminhos) e retome do último checkpoint commitado.
+- Economia de tokens não justifica reduzir a qualidade.
+
 ## Antes de começar
-Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.md` (seções 13–21) e, conforme o trabalho, `ARCHITECTURE.md` (Brain Lab),
+Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.md` (seções 13–22) e, conforme o trabalho, `ARCHITECTURE.md` (Brain Lab),
 `VALIDATION_PROTOCOL.md`, `DEVELOPMENT_ROADMAP.md`, `TECHNOLOGY_MAP.md`. Atualize o PROGRESS ao final de cada sessão.
 
 ## Onde está o quê
@@ -129,6 +176,9 @@ Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.
   Sessão 14: `coletivo.situacao`/`preencher_padrao`, `service.SemInterlocutor`, rota `/api/interlocutor`, Reconhecimento.
   Sessão 15: `tempo.py`, `atualidades.py`, `rotinas.py`, `tarefas.py`, `sistema.py`; interface `js/atividades.js`
   (Tarefas, Rotinas, Novidades, Central do Sistema); `CHANGELOG.json` + `VERSAO.json` na raiz.
+  M16: `cognicao.py` (projetos, relações, planos, investigações), `metacognicao.py` (decisão, consolidação,
+  diagnóstico, autoconhecimento), `conhecimento/formatos.py` (HTML/EPUB/JSON); interface Configurações › Cognição e
+  Tarefas › Planos/Projetos/Investigações (`js/atividades.js`); catálogo `docs/COMPETENCIAS_COGNITIVAS.json`.
 - `brainlab/campanario_lab/` — Brain Lab (referência). `brainlab/viability/` — kit da sessão 8.
 - Testes: `cd brainlab && python -m pytest -q` (núcleo) e, na raiz, `python -m pytest -q tests` (produto; há falhas
   antigas registradas no PROGRESS: não aumente a lista). Não remova testes existentes.

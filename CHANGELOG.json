@@ -2,6 +2,27 @@
   "formato": "Historico de atualizacoes do Campanario. A primeira entrada TEM de ser a versao de VERSAO.json (verificado por teste). Escrito a mao a cada etapa entregue; a interface (Novidades) so exibe, nada e gerado por IA.",
   "versoes": [
     {
+      "versao": "3.2.0",
+      "data": "2026-12-03",
+      "titulo": "Cérebro de Cognição: projetos, planos, decisão, investigação e aprendizado",
+      "itens": [
+        {"tipo": "novo", "area": "Cognição", "texto": "Esforço adaptativo: numa pergunta difícil, ou quando você pede cuidado, o agente pode aprofundar só aquela resposta (mais raciocínio e mais etapas). As perguntas simples continuam rápidas."},
+        {"tipo": "novo", "area": "Projetos", "texto": "Projetos duradouros: objetivos, requisitos, restrições, decisões, estilo, ideias e itens descartados ficam registrados com versões e motivo. Uma conversa ligada a um projeto já começa sabendo em que pé ele está."},
+        {"tipo": "novo", "area": "Planos", "texto": "Planos em etapas, com dependências e subetapas. Os agentes sugerem e só você aprova. As etapas podem virar tarefas, e o progresso vem do estado real delas."},
+        {"tipo": "novo", "area": "Decisão", "texto": "Comparação de opções por vários critérios, calculada: pesos, alternativas dominadas e o quanto o resultado depende dos pesos. Valores que faltam aparecem como faltando, nunca inventados."},
+        {"tipo": "novo", "area": "Investigação", "texto": "Investigações que continuam entre conversas: hipóteses, evidências com fonte e data, cronologia e conclusão com limitações. Duas notícias que repetem a mesma fonte original não contam como confirmação independente."},
+        {"tipo": "novo", "area": "Conhecimento", "texto": "Relações entre pessoas, personagens, conceitos e eventos, com fonte e natureza (declarada, extraída do documento ou inferida). Os agentes acham ligações indiretas, montam cronologias e apontam informações conflitantes."},
+        {"tipo": "novo", "area": "Conhecimento", "texto": "Importação de páginas HTML, livros EPUB (por capítulo) e arquivos JSON."},
+        {"tipo": "melhoria", "area": "Conhecimento", "texto": "Busca por frase exata (citações, falas) e busca por significado, além da busca combinada."},
+        {"tipo": "novo", "area": "Memória", "texto": "Experiências e procedimentos aprendidos no uso: o que funcionou, o que falhou e quantas vezes deu certo. Procedimentos nunca são executados sozinhos nem dão permissões."},
+        {"tipo": "melhoria", "area": "Memória", "texto": "Correções registram o tipo (estava errado, mudou de preferência, divergência de opinião) e memórias podem ter validade."},
+        {"tipo": "novo", "area": "Memória", "texto": "Revisão da memória: encontra duplicatas, validade vencida e conflitos. Ao aplicar, só arquiva (nada é apagado). Também está disponível como ação de rotina."},
+        {"tipo": "novo", "area": "Sistema", "texto": "Configurações › Cognição: o que o Campanário consegue fazer agora (lido do sistema), as falhas das respostas recentes por categoria e o catálogo de competências com nível e evidência."},
+        {"tipo": "novo", "area": "Tarefas", "texto": "A tela Tarefas mostra também planos (aprovar, iniciar, criar tarefas), projetos e investigações."},
+        {"tipo": "melhoria", "area": "Privacidade", "texto": "Ao apagar um documento, as relações extraídas dele também são apagadas."}
+      ]
+    },
+    {
       "versao": "3.1.0",
       "data": "2026-12-03",
       "titulo": "Convivência, rotinas e informação atual verificável",

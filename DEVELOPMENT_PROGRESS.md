@@ -4,6 +4,65 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
+## Macrossessão 16.1 (03/12/2026) — Cérebro de Cognição
+
+Decisões: `ARCHITECTURE_REVIEW.md` §22. Arquitetura, pesquisa e matriz: `docs/ARQUITETURA_COGNITIVA.md`.
+Catálogo vivo: `docs/COMPETENCIAS_COGNITIVAS.json`. Diretrizes: `CLAUDE.md` › "Roteiro em macrossessões e
+Cognição" e "Eficiência de trabalho". Versão: **3.2.0**; contrato da API **16**.
+
+### Próxima tarefa (retomada) — M16.2, sem avançar para a M17
+**Validar a Cognição no uso normal (Windows, gpt-oss:20b na GPU).** Abra pelo START.bat (contrato 16) e use em
+conversas reais, sem bateria de benchmark:
+1. **Esforço:** uma pergunta simples ("quanto é 15% de 240?") deve continuar rápida, sem "aprofundar". Um problema
+   difícil com "pense com cuidado" pode aprofundar (o balão mostra a atividade).
+2. **Projeto:** "quero que vocês acompanhem meu projeto X" → em Tarefas › Projetos ele aparece com os itens. Numa
+   conversa vinculada, o agente sabe em que pé está.
+3. **Plano:** "organize em etapas…" → fica *Sugerido*. Aprove em Tarefas › Planos e use "Criar tarefas"; ao concluir
+   as tarefas, o progresso do plano acompanha.
+4. **Decisão:** compare 3 opções com números → a ferramenta mostra ranking, dominadas e sensibilidade, sem inventar
+   valores.
+5. **Investigação:** com 🌐 ligado, "investigue a fundo…" → hipóteses e evidências com fonte e data, e a avaliação
+   aponta quando duas fontes repetem a mesma origem.
+6. **Revisão da memória:** Configurações › Cognição → confira duplicatas e falhas recentes.
+
+Registre o que falhar com as mensagens reais (balão "atividade"). Corrija só descrições de ferramentas e
+instruções, nunca com regra por frase. Depois: pendências M16.2 no ROADMAP.
+
+### O que foi feito
+- **Checkpoint inicial** c52ed19 (tags são recusadas pelo proxy).
+- **Núcleo** (7e08364):
+  - `cognicao.py`: projetos com itens versionados, relações com proveniência (caminho, cronologia, conflitos),
+    planos hierárquicos (só a pessoa aprova; estado vindo das tarefas) e investigações (independência das fontes);
+  - `metacognicao.py`: decisão multicritério com intervalo para valor ausente, consolidação que só arquiva,
+    diagnóstico por categoria e autoconhecimento lido do sistema;
+  - memória com tipo `experiencia`, `dados`, `valido_ate`, `projeto` e correção tipada;
+  - busca por modo (híbrido, literal, conceito);
+  - ingestão de HTML, EPUB e JSON;
+  - `aprofundar` estende o laço (`passos_extras`) e restaura o raciocínio em `finally`;
+  - rotinas ganharam as ações `consolidacao` e `planos`;
+  - apagar um documento apaga as relações `doc:N`.
+- **API 16:** `/api/cognicao`, `/api/cognicao/consolidar`, `/api/planos`, `/api/projetos`, `/api/investigacoes`.
+- **Interface:**
+  - Configurações › Cognição;
+  - Tarefas › Planos, Projetos e Investigações;
+  - capturas em `docs/capturas/m16_*.png`.
+
+### Validação (separada por tipo)
+- **Determinística:** `brainlab/tests/test_cognicao.py`, 13 testes. Núcleo **272 passed**. Produto: só as **25
+  falhas antigas** (nenhuma nova).
+- **Simulada** (Ollama falso, só o fluxo): `aprofundar` dentro de um turno real do serviço restaura o raciocínio e
+  marca `meta.aprofundado`. Isso não prova escolha do modelo.
+- **Navegador** (Playwright, Ollama falso):
+  - aprovar → "Aprovado";
+  - "Criar tarefas" → 4 tarefas, com as etapas marcadas "tarefa";
+  - folha do projeto com o resumo;
+  - Cognição com 19 competências;
+  - "Aplicar revisão" → "nada a revisar";
+  - celular sem estouro horizontal;
+  - 0 erros de console.
+- **Modelo real:** RESULTADOS_REAIS
+- **Não executado:** Windows, GPU, internet real (proxy), uso prolongado.
+
 ## Sessão 15 (03/12/2026) — convivência, Reconhecimento contínuo, atualidade verificável, rotinas e ambiente reorganizado
 
 Decisões, causas e limites: `ARCHITECTURE_REVIEW.md` §21. Diretrizes: `CLAUDE.md` › "Convivência, atualidade e

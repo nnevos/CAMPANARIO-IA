@@ -20,6 +20,34 @@ from .llm import Cancelled, Reply, ServerFormatError
 Emit = Callable[[str, dict], None]
 FORMAT_RETRIES = 2
 _CITACAO = re.compile(r"\bd\d+:c\d+\b")   # formato de id que o PROPRIO sistema gera (proveniencia, nao semantica)
+_ID_RESULTADO = re.compile(r"^\[(d\d+:c\d+)\]", re.M)   # ids que o formatador de resultados escreve
+CONSULTAS_AVISO = 6
+CONSULTAS = {"buscar_documentos", "ler_documento", "abrir_tabela", "listar_documentos", "recordar", "pesquisar_web",
+             "ler_pagina", "buscar_noticias", "ler_conversa_anterior"}        # a cada N consultas na mesma resposta, o resultado lembra o progresso (convergencia)
+
+
+def nota_de_convergencia(saida: str, vistos_turno: set, consultas: int, step: int, limite: int) -> str:
+    """Observacoes DETERMINISTICAS anexadas ao resultado de uma consulta: trechos repetidos e progresso. Nao decide
+    nada pelo modelo; da a ele o que precisa para reconhecer busca redundante e concluir na proporcao da tarefa."""
+    notas = []
+    ids = _ID_RESULTADO.findall(saida or "")
+    if ids:
+        repetidos = [i for i in ids if i in vistos_turno]
+        if len(repetidos) == len(ids):
+            notas.append("nenhum trecho novo: todos ja apareceram nesta resposta. Nao repita variacoes da mesma busca; "
+                         "leia em sequencia a partir de um trecho util (ler_documento inicio=N), mude de estrategia ou "
+                         "conclua com o que ja tem")
+        elif repetidos:
+            notas.append(f"{len(repetidos)} de {len(ids)} trechos ja tinham aparecido nesta resposta")
+        vistos_turno.update(ids)
+    if consultas and consultas % CONSULTAS_AVISO == 0:
+        notas.append(f"progresso: {consultas} consultas nesta resposta (etapa {step} de {limite}). Antes de buscar de "
+                     "novo, veja se o que ja leu basta: se basta, responda; se o pedido segue ambiguo, diga a "
+                     "interpretacao que vai usar ou pergunte; se falta algo especifico, busque so isso e marque o resto "
+                     "como pendente")
+    return ("\n(" + "; ".join(notas) + ".)") if notas else ""
+
+
 RECUPERACAO = ("\n(A chamada falhou. Corrija os argumentos e chame de novo, ou obtenha a informacao de outra "
                "forma; nao peca a pessoa para repetir o pedido. Se nao houver alternativa, termine a tarefa com o que ja "
                "obteve e diga o que faltou.)")
@@ -83,6 +111,8 @@ def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Em
     t0 = time.monotonic()
     turn_start = len(messages)
     nudged = False
+    vistos_turno: set = set()
+    consultas = 0
     reserva_ferramentas = est_tokens(json.dumps(tools, ensure_ascii=False)) if tools else 0
     revisado = False          # uma unica revisao de proveniencia por turno (limitada; nunca um portao)
     try:
@@ -124,7 +154,11 @@ def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Em
                                       "output": out[:4000], "error": bool(error), "seconds": sec})
                     emit("tool_end", {"id": call.id, "name": call.name, "output": out[:4000], "error": bool(error),
                                       "seconds": sec})
-                    messages.append(backend.tool_message(call, out + (RECUPERACAO if error else "")))
+                    extra = RECUPERACAO if error else ""
+                    if not error and call.name in CONSULTAS:
+                        consultas += 1
+                        extra = nota_de_convergencia(out, vistos_turno, consultas, step, limite)
+                    messages.append(backend.tool_message(call, out + extra))
                 continue
             answer = (reply.content or "").strip()
             if not any(ch.isalnum() for ch in answer):   # "{}" ou so pontuacao: chamada mal formada, nao resposta

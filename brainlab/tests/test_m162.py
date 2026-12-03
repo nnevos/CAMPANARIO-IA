@@ -180,3 +180,13 @@ def test_ajuste_de_contexto_desconta_os_esquemas_das_ferramentas():
     assert len(msgs[2]["content"]) == 9000
     _fit(msgs, 2, 4096, reserva=1500)            # com os esquemas (1500) passa do limite: encurta o resultado antigo
     assert len(msgs[2]["content"]) < 1000
+
+
+def test_nota_de_convergencia_busca_redundante_e_progresso():
+    from campanario_nucleo.agent import nota_de_convergencia
+    vistos: set = set()
+    a = "<<x>>\n[d1:c1] a\n\n[d1:c2] b"
+    assert nota_de_convergencia(a, vistos, 1, 2, 24) == "" and vistos == {"d1:c1", "d1:c2"}
+    assert "nenhum trecho novo" in nota_de_convergencia(a, vistos, 2, 3, 24)
+    assert "1 de 2 trechos" in nota_de_convergencia("[d1:c2] b\n\n[d1:c3] c", vistos, 3, 4, 24)
+    assert "progresso: 6 consultas" in nota_de_convergencia("Nenhum trecho encontrado", vistos, 6, 7, 24)

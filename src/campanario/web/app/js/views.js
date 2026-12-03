@@ -333,6 +333,12 @@
         ${row("Esforço de raciocínio", "Mais esforço: respostas mais cuidadosas, porém mais lentas.", `<select class="select" data-k="reasoning">${[["baixo", "Baixo"], ["medio", "Médio"], ["alto", "Alto"], ["desligado", "Desligado (modelos que permitem)"]].map(([v, t]) => `<option value="${v}" ${C.cfg.reasoning === v ? "selected" : ""}>${t}</option>`).join("")}</select>`)}
         ${row("Baixar modelo", "Usa o Ollama. Pode levar bastante tempo (o gpt-oss:20b tem ~13 GB).", `<div style="display:flex;gap:8px"><input class="input" id="pullName" value="${esc(C.cfg.model)}"><button class="btn" id="pullBtn">Baixar</button></div><div id="pullState" class="small muted" style="margin-top:6px"></div>`)}
       </div>
+      <div class="set-group"><h3>Visão e audição</h3>
+        ${info("Ver imagens", st.vision_model ? `<span class="badge badge--ok">${esc(st.vision_model)}</span>` : '<span class="muted">nenhum modelo de visão instalado (ex.: qwen2.5vl:7b ou gemma3:12b; baixe acima)</span>')}
+        ${info("Ouvir áudios", st.stt ? '<span class="badge badge--ok">faster-whisper</span>' : '<span class="muted">reconhecimento de fala não instalado (pip install faster-whisper)</span>')}
+        ${row("Modelo de visão", "Automático: o modelo principal, se ele enxerga; senão, o primeiro modelo de visão instalado. É carregado só quando uma imagem é vista e liberado em seguida.", `<input class="input" list="visionList" data-k="vision_model" value="${esc(C.cfg.vision_model || "auto")}" placeholder="auto | off | nome"><datalist id="visionList"><option value="auto"><option value="off">${(st.vision_models || []).map((m) => `<option value="${esc(m)}">`).join("")}</datalist>`)}
+        ${row("Modelo de fala", "Tamanho do Whisper local: tiny, base, small (padrão), medium, large-v3. Maior: mais preciso e mais lento.", `<select class="select" data-k="stt_model">${["tiny", "base", "small", "medium", "large-v3"].map((v) => `<option value="${v}" ${(C.cfg.stt_model || "small") === v ? "selected" : ""}>${v}</option>`).join("")}</select>`)}
+      </div>
       <details class="adv"><summary>${icon("down", "ic--sm")}Avançado: servidor, contexto e limites</summary>
       <div class="set-group">
         ${row("Tipo de servidor", "Ollama, ou compatível com OpenAI (llama.cpp, LM Studio, vLLM).", `<select class="select" data-k="backend"><option value="ollama" ${C.cfg.backend === "ollama" ? "selected" : ""}>Ollama</option><option value="openai" ${C.cfg.backend === "openai" ? "selected" : ""}>Compatível com OpenAI</option></select>`)}

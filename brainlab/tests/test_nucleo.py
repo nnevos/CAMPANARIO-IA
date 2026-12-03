@@ -30,6 +30,7 @@ class FakeOllama(BaseHTTPRequestHandler):
     log_message = lambda *a, **k: None  # noqa: E731
     requests: list = []
     fail_format_once = {"done": False}
+    vision: set = set()          # modelos que o /api/show declara com capacidade "vision"
 
     def _json(self, obj, code=200):
         body = json.dumps(obj).encode()
@@ -55,8 +56,14 @@ class FakeOllama(BaseHTTPRequestHandler):
 
     def do_POST(self):
         d = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/api/show":
+            caps = ["completion", "tools"] + (["vision"] if d.get("model") in FakeOllama.vision else [])
+            return self._json({"capabilities": caps})
         FakeOllama.requests.append(d)
         msgs = d["messages"]
+        if any(m.get("images") for m in msgs):
+            return self._json({"message": {"role": "assistant", "content": f"Vejo um quadrado vermelho "
+                               f"({len(msgs[-1]['images'][0])} bytes b64). Texto visivel: 'PLACA 42'."}, "done": True})
         user = _last_user(msgs)
         tool_msgs = [m for m in msgs[[i for i, m in enumerate(msgs) if m["role"] == "user"][-1]:] if m["role"] == "tool"]
         done = {"done": True, "done_reason": "stop", "prompt_eval_count": 120, "eval_count": 30}
@@ -97,6 +104,7 @@ class FakeOllama(BaseHTTPRequestHandler):
 def ollama():
     FakeOllama.requests = []
     FakeOllama.fail_format_once = {"done": False}
+    FakeOllama.vision = set()
     srv = ThreadingHTTPServer(("127.0.0.1", 0), FakeOllama)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{srv.server_address[1]}"

@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT, conv_i
   meta TEXT, created REAL);
 CREATE INDEX IF NOT EXISTS messages_conv ON messages(conv_id, id);
 CREATE TABLE IF NOT EXISTS conv_docs(conv_id INTEGER, doc_id INTEGER, PRIMARY KEY(conv_id, doc_id));
+CREATE TABLE IF NOT EXISTS conv_media(id INTEGER PRIMARY KEY AUTOINCREMENT, conv_id INTEGER, kind TEXT, name TEXT,
+  path TEXT, created REAL);
 CREATE TABLE IF NOT EXISTS memories(id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT, created REAL);
 CREATE TABLE IF NOT EXISTS web_cache(url TEXT PRIMARY KEY, final_url TEXT, title TEXT, text TEXT, meta TEXT,
   fetched_at REAL);
@@ -126,7 +128,7 @@ class Database:
         self.db.commit()
 
     def delete_conversation(self, conv_id: int) -> None:
-        for t in ("messages", "conv_docs"):
+        for t in ("messages", "conv_docs", "conv_media"):
             self.db.execute(f"DELETE FROM {t} WHERE conv_id=?", (conv_id,))
         self.db.execute("DELETE FROM conversations WHERE id=?", (conv_id,))
         self.db.commit()
@@ -163,6 +165,23 @@ class Database:
 
     def detach(self, conv_id: int, doc_id: int) -> None:
         self.db.execute("DELETE FROM conv_docs WHERE conv_id=? AND doc_id=?", (conv_id, doc_id))
+        self.db.commit()
+
+    def add_media(self, conv_id: int, kind: str, name: str, path: str) -> dict:
+        cur = self.db.execute("INSERT INTO conv_media(conv_id, kind, name, path, created) VALUES(?,?,?,?,?)",
+                              (conv_id, kind, name, path, time.time()))
+        self.db.commit()
+        return self.media_item(cur.lastrowid)
+
+    def media(self, conv_id: int) -> list[dict]:
+        return [dict(r) for r in self.db.execute("SELECT * FROM conv_media WHERE conv_id=? ORDER BY id", (conv_id,))]
+
+    def media_item(self, media_id: int) -> dict | None:
+        r = self.db.execute("SELECT * FROM conv_media WHERE id=?", (media_id,)).fetchone()
+        return dict(r) if r else None
+
+    def remove_media(self, media_id: int) -> None:
+        self.db.execute("DELETE FROM conv_media WHERE id=?", (media_id,))
         self.db.commit()
 
     def attached(self, conv_id: int) -> list[int]:

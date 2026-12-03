@@ -47,6 +47,8 @@ class Toolbox:
         self.files: list[dict] = []          # arquivos gravados no turno atual
         self.opened_tables: set[str] = set()
         self.memory = None                   # Memoria (definida pelo servico)
+        self.perception = None               # Percepcao (definida pelo servico)
+        self.media: list[dict] = []          # imagens/audios anexados a conversa
         self.persona: str = ""               # persona ativa na conversa ('' = Campanario neutro)
 
     def close(self) -> None:
@@ -110,6 +112,25 @@ class Toolbox:
              "fontes": {"type": "array", "items": {"type": "string"},
                         "description": "Enderecos (URLs) das paginas lidas e/ou ids de trechos locais [dN:cM]."}},
             ["titulo", "conteudo"]))
+        kinds = {m["kind"] for m in self.media}
+        if "imagem" in kinds:
+            tools.append(_fn(
+                "ver_imagem",
+                "Olha uma imagem anexada (foto, captura de tela, documento escaneado, grafico, mapa, diagrama) com um "
+                "modelo de visao local e responde a sua pergunta sobre ela: o que aparece, textos visiveis (OCR), "
+                "valores de graficos, relacoes espaciais, diferencas. Faca perguntas especificas; chame de novo para "
+                "outros detalhes ou para comparar imagens.",
+                {"imagem": {"type": "string", "description": "Nome ou id da imagem anexada."},
+                 "pergunta": {"type": "string", "description": "O que precisa saber da imagem."}},
+                ["imagem", "pergunta"]))
+        if "audio" in kinds:
+            tools.append(_fn(
+                "transcrever_audio",
+                "Transcreve um audio anexado (fala, com marcas de tempo e idioma) e mede caracteristicas acusticas "
+                "reais (duracao, volume ao longo do tempo, silencios, momentos mais altos).",
+                {"audio": {"type": "string", "description": "Nome ou id do audio anexado."},
+                 "idioma": {"type": "string", "description": "Opcional: codigo do idioma (ex.: pt). Padrao: detectar."}},
+                ["audio"]))
         if web:
             tools += [
                 _fn("pesquisar_web",
@@ -163,7 +184,7 @@ class Toolbox:
         fn = getattr(self, f"_t_{name}", None)
         if fn is None:
             raise ToolError(f"ferramenta inexistente: {name}. Disponiveis: executar_codigo, salvar_arquivo, lembrar, "
-                            "corrigir_memoria, esquecer_memoria, recordar, ler_conversa_anterior, "
+                            "corrigir_memoria, esquecer_memoria, recordar, ler_conversa_anterior, ver_imagem, transcrever_audio, "
                             "guardar_conhecimento, buscar_documentos, ler_documento, abrir_tabela, listar_documentos"
                             + (", pesquisar_web, ler_pagina." if self.web else "."))
         if name in ("pesquisar_web", "ler_pagina") and not self.web:
@@ -271,6 +292,41 @@ class Toolbox:
         head = f"Conversa {conversa_id} \"{conv['title']}\" ({len(msgs)} mensagens)."
         tail = f"\n(continua: inicio={i})" if i < len(msgs) else "\n(fim da conversa)"
         return head + "\n" + "\n\n".join(out) + tail
+
+    def _media(self, ref, kind: str) -> dict:
+        ref = str(ref).strip().strip("`")
+        items = [m for m in self.media if m["kind"] == kind]
+        for m in items:
+            if ref == str(m["id"]) or ref.lower() == m["name"].lower():
+                return m
+        if len(items) == 1:
+            return items[0]
+        raise ToolError(f"{kind} '{ref}' nao encontrado. Anexados: " + ", ".join(f"{m['name']} (id {m['id']})" for m in items))
+
+    def _t_ver_imagem(self, imagem, pergunta: str = "") -> str:
+        m = self._media(imagem, "imagem")
+        if self.perception is None:
+            raise ToolError("percepcao indisponivel")
+        try:
+            return self.perception.see(Path(m["path"]), pergunta)
+        except RuntimeError as exc:
+            raise ToolError(str(exc)) from None
+
+    def _t_transcrever_audio(self, audio, idioma: str | None = None) -> str:
+        m = self._media(audio, "audio")
+        if self.perception is None:
+            raise ToolError("percepcao indisponivel")
+        try:
+            r = self.perception.transcribe(Path(m["path"]), idioma)
+        except RuntimeError as exc:
+            raise ToolError(str(exc)) from None
+        ac = r["acustica"]
+        lines = [f"Audio {m['name']}: {ac['duracao_s']} s, idioma detectado {r['idioma']} "
+                 f"(confianca {r['confianca_idioma']}).", "Transcricao:"]
+        lines += [f"[{sg['inicio']:.1f}-{sg['fim']:.1f}s] {sg['texto']}" for sg in r["segmentos"]] or ["(nenhuma fala detectada)"]
+        lines.append(f"Acustica (medida): volume medio {ac['volume_medio_db']} dB; silencios (s): {ac['silencios_s']}; "
+                     f"momentos mais altos (s): {ac['momentos_mais_altos_s']}.")
+        return "\n".join(lines)
 
     def _t_listar_documentos(self) -> str:
         docs = self.store.documents()

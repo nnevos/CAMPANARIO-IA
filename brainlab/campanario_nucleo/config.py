@@ -35,6 +35,8 @@ class Settings:
     search_region: str = "br-pt"
     web_allow_private: bool = False         # so para testes: permite acessar enderecos locais
     auto_titles: bool = True                # titulos das conversas gerados pelo modelo, em segundo plano
+    vision_model: str = "auto"              # percepcao: auto (modelo instalado com capacidade de visao) | off | nome
+    stt_model: str = "small"                # percepcao/voz: modelo do faster-whisper (tiny, base, small, medium, turbo)
 
     @classmethod
     def load(cls, path: Path) -> Settings:

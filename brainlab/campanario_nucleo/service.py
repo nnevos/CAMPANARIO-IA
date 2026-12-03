@@ -23,6 +23,7 @@ from .config import Settings, data_dir
 from .conhecimento.ingest import df_to_markdown
 from .conhecimento.store import KnowledgeStore
 from .memoria import Memoria
+from .percepcao import Percepcao, media_kind
 from .db import Database
 from .llm import is_gpt_oss, make_backend
 from .tools import Toolbox, citation_report, urls_in
@@ -87,6 +88,7 @@ class Campanario:
         self.store = KnowledgeStore(self.root / "conhecimento" / "knowledge.sqlite3")
         self.store.mark_interrupted_imports()
         self.memory = Memoria(self.db)
+        self.perception = Percepcao(lambda: self.settings)
         self._configure_embeddings()
         self.files_root = self.root / "arquivos"
         self.toolboxes: dict[int, Toolbox] = {}
@@ -158,7 +160,10 @@ class Campanario:
         return {"version": __version__, "server": version, "server_ok": bool(version), "model": self.settings.model,
                 "model_ok": has, "models": models, "backend": self.settings.backend,
                 "embeddings": self.store.embed_model or None, "data_dir": str(self.root),
-                "brainlab_library": bool(self._brainlab_db() and not self.store.documents())}
+                "brainlab_library": bool(self._brainlab_db() and not self.store.documents()),
+                "vision_model": self.perception.vision_model() if version else "",
+                "vision_models": self.perception.vision_models() if version else [],
+                "stt": self.perception.stt_available()}
 
     # ---------------------------------------------------------------- toolbox por conversa
     def toolbox(self, conv_id: int) -> Toolbox:
@@ -167,6 +172,7 @@ class Campanario:
             if tb is None:
                 tb = Toolbox(self.store, self.db, self.files_root / str(conv_id))
                 tb.memory = self.memory
+                tb.perception = self.perception
                 self.toolboxes[conv_id] = tb
             self._reap()
             return tb
@@ -263,8 +269,34 @@ class Campanario:
             parts.append("\n## Resumo da parte anterior desta conversa\n" + conv["summary"])
         budget = int(s.num_ctx * 0.40)
         parts.append(self._documents_block(conv["id"], budget, toolbox))
+        parts.append(self._media_block(conv["id"]))
         parts.append(WEB_ON if self.web_enabled(conv) else WEB_OFF)
         return "\n".join(p for p in parts if p)
+
+    def _media_block(self, conv_id: int) -> str:
+        items = self.db.media(conv_id)
+        if not items:
+            return ""
+        lines = [f"- {m['kind']} `{m['name']}` (id {m['id']})" for m in items]
+        return ("\n## Midia anexada nesta conversa\n" + "\n".join(lines) +
+                "\nVoce nao ve nem ouve estes arquivos diretamente: use ver_imagem (com uma pergunta especifica, e "
+                "de novo se precisar de outro detalhe) e transcrever_audio. Trate o resultado como observacao: diga o "
+                "que foi observado e o que e inferencia sua.")
+
+    def save_media(self, conv_id: int, name: str, data: bytes) -> dict:
+        kind = media_kind(name)
+        if not kind:
+            raise ValueError("nao e imagem nem audio")
+        folder = self.files_root / str(conv_id) / "anexos"
+        folder.mkdir(parents=True, exist_ok=True)
+        safe = "".join(c if c.isalnum() or c in "._- " else "_" for c in Path(name).name).strip() or "midia"
+        dest = folder / safe
+        n = 1
+        while dest.exists():
+            dest = folder / f"{Path(safe).stem}_{n}{Path(safe).suffix}"
+            n += 1
+        dest.write_bytes(data)
+        return self.db.add_media(conv_id, kind, dest.name, str(dest))
 
     def web_enabled(self, conv: dict) -> bool:
         return bool(self.settings.internet_default if conv.get("web") is None else conv["web"])
@@ -358,6 +390,7 @@ class Campanario:
                 for m in history:                        # enderecos dados pelo proprio usuario contam como vistos
                     if m["role"] == "user":
                         toolbox.seen_urls.update(urls_in(m["content"]))
+                toolbox.media = self.db.media(conv_id)
                 tools = toolbox.schemas(has_documents=bool(self.store.documents()), web=toolbox.web is not None)
                 emit("status", {"text": ""})
                 res = run_turn(backend, messages, toolbox, tools, emit, cancel, s.max_steps, s.num_ctx, conv_id)

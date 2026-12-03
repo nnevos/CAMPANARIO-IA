@@ -6,12 +6,12 @@
 
   const TOOL_LABEL = {
     executar_codigo: "Cálculo / código", buscar_documentos: "Busca nos documentos", ler_documento: "Leitura de documento",
-    abrir_tabela: "Tabela", listar_documentos: "Lista de documentos", salvar_arquivo: "Arquivo gerado", lembrar: "Memória", corrigir_memoria: "Memória corrigida", esquecer_memoria: "Memória apagada", recordar: "Lembranças", ler_conversa_anterior: "Conversa anterior",
+    abrir_tabela: "Tabela", listar_documentos: "Lista de documentos", salvar_arquivo: "Arquivo gerado", lembrar: "Memória", corrigir_memoria: "Memória corrigida", esquecer_memoria: "Memória apagada", recordar: "Lembranças", ler_conversa_anterior: "Conversa anterior", ver_imagem: "Visão", transcrever_audio: "Audição",
     pesquisar_web: "Pesquisa na internet", ler_pagina: "Leitura de página", guardar_conhecimento: "Conhecimento guardado",
   };
   const TOOL_ICON = {
     executar_codigo: "calc", buscar_documentos: "search", ler_documento: "file", abrir_tabela: "file", listar_documentos: "library",
-    salvar_arquivo: "download", lembrar: "memory", corrigir_memoria: "memory", esquecer_memoria: "trash", recordar: "history", ler_conversa_anterior: "history", pesquisar_web: "globe", ler_pagina: "link", guardar_conhecimento: "note",
+    salvar_arquivo: "download", lembrar: "memory", corrigir_memoria: "memory", esquecer_memoria: "trash", recordar: "history", ler_conversa_anterior: "history", ver_imagem: "image", transcrever_audio: "wave", pesquisar_web: "globe", ler_pagina: "link", guardar_conhecimento: "note",
   };
   const SUGGESTIONS = [
     ["Cálculo", "Quanto rende R$ 10.000 a 1% ao mês por 3 anos, com aportes mensais de R$ 500?"],
@@ -172,7 +172,7 @@
     if (S.conv) return S.conv;
     const c = await api("/api/conversas", { method: "POST" });
     if (S.web) await api(`/api/conversas/${c.id}/internet`, { method: "PUT", json: { on: true } });
-    S.conv = { ...c, messages: [], attached: [], web: S.web };
+    S.conv = { ...c, messages: [], attached: [], media: [], web: S.web };
     for (const u of S.uploads) if (u.doc_id) await api(`/api/conversas/${c.id}/anexos/${u.doc_id}`, { method: "POST" });
     return S.conv;
   }
@@ -457,8 +457,11 @@
     const ids = new Set(attached.map((a) => a.id));
     const items = attached.map((a) => ({ name: a.name, doc_id: a.id, status: "ready" }))
       .concat(S.uploads.filter((u) => !u.doc_id || !ids.has(u.doc_id)));
-    row.hidden = !items.length;
-    row.innerHTML = items.map((u, i) => `<span class="chip ${u.status === "error" ? "chip--warn" : u.status === "ready" ? "chip--accent" : ""}" title="${esc(u.error || u.stage || "")}">
+    const media = (S.conv && S.conv.media) || [];
+    row.hidden = !items.length && !media.length;
+    row.innerHTML = media.map((m) => `<span class="chip chip--accent chip--media" title="${m.kind === "imagem" ? "Imagem" : "Áudio"} anexado: o Campanário ${m.kind === "imagem" ? "olha" : "ouve"} quando precisar">
+      ${m.kind === "imagem" ? `<img src="${m.url}" alt="" loading="lazy">` : icon("wave", "ic--sm")}<span>${esc(m.name)}</span>
+      <button data-unmedia="${m.id}" aria-label="Remover ${esc(m.name)}">${icon("x", "ic--sm")}</button></span>`).join("") + items.map((u, i) => `<span class="chip ${u.status === "error" ? "chip--warn" : u.status === "ready" ? "chip--accent" : ""}" title="${esc(u.error || u.stage || "")}">
       ${u.status === "processing" ? '<span class="spinner" style="width:12px;height:12px"></span>' : icon(u.status === "error" ? "alert" : "file", "ic--sm")}
       <span>${esc(u.name)}${u.status === "processing" ? ` · ${esc(u.stage || "processando")}${u.fraction ? " " + Math.round(u.fraction * 100) + "%" : ""}` : u.status === "error" ? " · falhou" : ""}</span>
       ${u.doc_id ? `<button data-detach="${u.doc_id}" aria-label="Remover anexo">${icon("x", "ic--sm")}</button>` : u.status === "error" ? `<button data-drop="${i}" aria-label="Dispensar">${icon("x", "ic--sm")}</button>` : ""}</span>`).join("");
@@ -468,11 +471,30 @@
       S.uploads = S.uploads.filter((u) => u.doc_id !== id);
       renderAttachments(); renderContext();
     }));
+    $$("[data-unmedia]", row).forEach((b) => (b.onclick = async () => {
+      const id = +b.dataset.unmedia;
+      try { await api(`/api/midia/${id}`, { method: "DELETE" }); } catch (e) { toast(e.message, "error"); return; }
+      S.conv.media = S.conv.media.filter((m) => m.id !== id);
+      renderAttachments(); renderContext();
+    }));
     $$("[data-drop]", row).forEach((b) => (b.onclick = () => { S.uploads = S.uploads.filter((u) => u.status !== "error"); renderAttachments(); }));
   }
 
+  const MEDIA_RE = /\.(png|jpe?g|webp|gif|bmp|mp3|wav|m4a|ogg|oga|opus|flac|webm|aac)$/i;
+  async function uploadMedia(f) {
+    let conv; try { conv = await ensureConv(); } catch (e) { toast(e.message, "error"); return; }
+    const fd = new FormData(); fd.append("file", f);
+    try {
+      const r = await fetch(`/api/documentos?conversa=${conv.id}`, { method: "POST", body: fd });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.detail || r.statusText);
+      S.conv.media = [...(S.conv.media || []), j.media];
+      renderAttachments(); renderContext(); loadConvs();
+    } catch (e) { toast(`${f.name}: ${e.message}`, "error"); }
+  }
   async function uploadFiles(files, attach = true) {
     for (const f of files) {
+      if (attach && MEDIA_RE.test(f.name)) { await uploadMedia(f); continue; }
       const fd = new FormData(); fd.append("file", f);
       const conv = attach ? S.conv : null;
       const u = { name: f.name, status: "processing", stage: "enviando" };
@@ -539,6 +561,7 @@
     }
     const sec = (title, inner, count) => `<div class="ctx-section"><div class="eyebrow"><span>${title}</span><span>${count ?? ""}</span></div>${inner}</div>`;
     body.innerHTML =
+      ((c.media || []).length ? sec("Imagens e áudios", c.media.map((m) => `<div class="ctx-item">${icon(m.kind === "imagem" ? "image" : "wave", "ic--sm")}<span>${esc(m.name)}</span></div>`).join(""), c.media.length) : "") +
       sec("Documentos anexados", (c.attached || []).map((a) => `<div class="ctx-item">${icon("file", "ic--sm")}<span>${esc(a.name)}</span></div>`).join("") || `<div class="ctx-empty">Nenhum. Use ${icon("clip", "ic--sm")} ou arraste arquivos.</div>`, (c.attached || []).length || "") +
       sec("Fontes consultadas", [...links.entries()].map(([u, ok]) => `<a class="ctx-item" href="${esc(u)}" target="_blank" rel="noopener" title="${esc(u)}">${icon(ok ? "link" : "alert", "ic--sm")}<span>${esc(u.replace(/^https?:\/\//, ""))}</span></a>`).join("") +
         (cites.size ? `<div class="ctx-item">${icon("library", "ic--sm")}<span>${cites.size} trecho(s) de documentos citados</span></div>` : "") || `<div class="ctx-empty">Nenhuma fonte externa nesta conversa.</div>`, links.size || "") +

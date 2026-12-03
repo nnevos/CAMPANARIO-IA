@@ -314,3 +314,7 @@ pre.diag{margin:0;padding:12px;border-radius:var(--r-2);background:var(--bg-1);b
   .map-view .metric-grid{grid-template-columns:1fr 1fr}
   .tool-frame-head #toolExternal{display:none}
 }
+
+/* anexos de midia (sessao 11) */
+.chip--media{padding-left:4px}
+.chip--media img{width:22px;height:22px;border-radius:var(--r-1);object-fit:cover;flex:none}

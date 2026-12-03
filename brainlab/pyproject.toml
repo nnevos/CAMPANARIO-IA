@@ -31,6 +31,7 @@ dependencies = [
 docling = ["docling>=2.50"]  # MIT - layout/tabelas/OCR de alta qualidade (baixa modelos na 1a execucao)
 dev = ["pytest>=8", "pytest-asyncio>=0.24", "reportlab>=4", "httpx>=0.27"]
 desktop = ["pywebview>=5.4,<7"]  # janela nativa opcional (campanario.app.desktop); o padrao abre no navegador
+voz = ["faster-whisper>=1.1"]  # MIT - transcricao local de audio (ferramenta transcrever_audio; baixa o modelo na 1a vez)
 
 [project.scripts]
 brainlab = "campanario_lab.cli:main"

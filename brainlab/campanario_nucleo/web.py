@@ -17,6 +17,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
+from .percepcao import media_kind
 from .service import ALLOWED_EXT, Campanario
 
 STATIC = Path(__file__).parent / "static"
@@ -203,7 +204,27 @@ def create_router(camp: Campanario) -> APIRouter:
         docs = {d["id"]: d["name"] for d in camp.store.documents()}
         return {**c, "web": camp.web_enabled(c), "messages": camp.db.messages(cid),
                 "attached": [{"id": i, "name": docs[i]} for i in camp.db.attached(cid) if i in docs],
+                "media": [_media_out(m) for m in camp.db.media(cid)],
                 "busy": cid in camp.cancels}
+
+    def _media_out(m: dict) -> dict:
+        return {"id": m["id"], "kind": m["kind"], "name": m["name"], "url": f"/api/midia/{m['id']}"}
+
+    @r.get("/api/midia/{mid}")
+    def midia(mid: int):
+        m = camp.db.media_item(mid)
+        if not m or not Path(m["path"]).exists():
+            raise HTTPException(404, "midia inexistente")
+        return FileResponse(m["path"], filename=m["name"])
+
+    @r.delete("/api/midia/{mid}")
+    def remover_midia(mid: int):
+        m = camp.db.media_item(mid)
+        if not m:
+            raise HTTPException(404, "midia inexistente")
+        camp.db.remove_media(mid)
+        Path(m["path"]).unlink(missing_ok=True)
+        return {"ok": True}
 
     @r.patch("/api/conversas/{cid}")
     def renomear(cid: int, body: TitleIn):
@@ -299,9 +320,17 @@ def create_router(camp: Campanario) -> APIRouter:
     @r.post("/api/documentos")
     async def enviar_documento(file: UploadFile = File(...), conversa: int | None = None):
         name = Path(file.filename or "").name
+        if media_kind(name):                       # imagem/audio: anexo da conversa, lido pelas ferramentas de percepcao
+            if not conversa or not camp.db.conversation(conversa):
+                raise HTTPException(400, "imagens e audios sao anexados a uma conversa")
+            data = await file.read()
+            if not data:
+                raise HTTPException(400, f"arquivo vazio: {name}")
+            m = camp.save_media(conversa, name, data)
+            return {"job": None, "name": m["name"], "status": "ready", "stage": "anexado", "media": _media_out(m)}
         if Path(name).suffix.lower() not in ALLOWED_EXT:
             raise HTTPException(400, f"formato nao suportado: {name or '(sem nome)'}. Aceitos: "
-                                     f"{', '.join(sorted(ALLOWED_EXT))}")
+                                     f"{', '.join(sorted(ALLOWED_EXT))}, imagens e audios")
         job = uuid.uuid4().hex[:8]
         dest = camp.root / "uploads" / job / name
         dest.parent.mkdir(parents=True, exist_ok=True)

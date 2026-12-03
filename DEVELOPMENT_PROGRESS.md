@@ -9,8 +9,8 @@
 Diretrizes permanentes: `CLAUDE.md` › "Desenvolvimento contínuo".
 
 ### Próxima tarefa (retomada)
-Etapa 2 (Percepção): imagens anexadas na conversa → ferramenta `ver_imagem` (modelo de visão local via Ollama);
-áudio → `transcrever_audio` (faster-whisper, se instalado).
+Etapa 3 (Execução): gráficos (matplotlib → PNG) e arquivos binários (xlsx, docx, pdf) gerados no sandbox e entregues
+na conversa, com imagens exibidas na própria resposta.
 
 ### Etapas concluídas
 1. **Memória** (`campanario_nucleo/memoria.py`, no mesmo SQLite):
@@ -30,6 +30,26 @@ Etapa 2 (Percepção): imagens anexadas na conversa → ferramenta `ver_imagem` 
    - **API:** `PUT /api/memorias/{id}` (corrigir) e `GET /api/memorias/{id}/historico`.
    - **Tela Memória:** tipo ao guardar, filtro por tipo, busca, corrigir, histórico e apagar.
    - **Testes:** `tests/test_memoria.py`, 8 determinísticos. O modelo real não foi testado.
+2. **Percepção** (`campanario_nucleo/percepcao.py`):
+   - **Anexos de mídia:** imagens e áudios enviados pelo clipe ou arrastados viram anexos da conversa (tabela
+     `conv_media`, arquivos em `arquivos/<conversa>/anexos/`). Não passam pela biblioteca de documentos.
+   - **`ver_imagem(imagem, pergunta)`:** usa um modelo de visão local do Ollama, detectado pela capacidade `vision`
+     que o próprio servidor informa. Pode ser o modelo principal, se ele enxerga, ou um auxiliar. O auxiliar é
+     descarregado logo após o uso (`keep_alive: 0`) para não disputar VRAM. O prompt pede que observação e inferência
+     sejam separadas, além de OCR, gráficos, diagramas e interfaces. A imagem é reduzida a no máximo 1600 px.
+   - **`transcrever_audio(audio, idioma?)`:** usa faster-whisper local (extra `voz` do pyproject), com VAD, marcas de
+     tempo e idioma. Mede também a acústica de verdade: duração, volume por segundo, silêncios e picos.
+   - **Ferramentas condicionais:** só são oferecidas quando há mídia daquele tipo na conversa. O prompt lista a mídia
+     anexada. Sem modelo de visão ou sem whisper, a ferramenta diz isso em vez de inventar.
+   - **API:** o upload em `/api/documentos?conversa=` aceita mídia; há `GET`/`DELETE /api/midia/{id}`; a conversa
+     traz `media`; `/api/estado` traz `vision_model`, `vision_models` e `stt`.
+   - **Interface:** chips com miniatura (imagem) ou onda (áudio), remoção, mídia listada no painel de contexto, e
+     Ajustes › Modelo de IA › "Visão e audição" para escolher os modelos de visão e de fala.
+   - **Testes:** `tests/test_percepcao.py`, 5 determinísticos com Ollama falso (que agora responde `/api/show`).
+     Navegador validado com o modelo falso. Visão e transcrição reais não foram testadas: o ambiente não tem
+     modelo de visão nem faster-whisper.
+   - **Limites (roadmap):** classificação de eventos sonoros (música, ruídos) exige outro modelo; vídeo, GPS e
+     sensores ainda não começaram.
 
 ## Estado atual (sessão 10b — 03/12/2026): reintegração, redesign UI/UX e consolidação do produto
 

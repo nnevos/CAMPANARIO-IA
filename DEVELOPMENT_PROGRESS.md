@@ -4,16 +4,26 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
-## Sessão 11 (em andamento) — desenvolvimento contínuo dos quatro cérebros
+## Sessão 11 (03/12/2026) — desenvolvimento contínuo dos quatro cérebros: etapas 1–5 concluídas
 
-Diretrizes permanentes: `CLAUDE.md` › "Desenvolvimento contínuo".
+Diretrizes permanentes: `CLAUDE.md` › "Desenvolvimento contínuo". Decisões: `ARCHITECTURE_REVIEW.md` §16.
+
+**Testes no marco:**
+- núcleo: 181 passaram (eram 159 antes da sessão);
+- produto: 1398 passaram, com as mesmas 25 falhas antigas de antes e nenhuma nova.
+- Validação com modelo, visão, whisper e TTS reais: **não executada** (sem GPU/Ollama no ambiente).
 
 ### Próxima tarefa (retomada)
-Marco da sessão 11: suíte completa do produto, ARCHITECTURE_REVIEW §16 (quatro cérebros e decisões), ROADMAP
-(Auto Forge desenhado; pendências de execução e percepção) e relatório consolidado. Depois:
-- **Execução:** aprovação de ações externas (ferramenta → pedido na interface → confirmação), tarefas agendadas e
-  em segundo plano.
-- **Auto Forge:** branch/worktree isolada, testes, diff para aprovação e reversão.
+**Execução · aprovação de ações externas.**
+- **Fluxo:** a ferramenta com efeito fora dos dados do app (abrir arquivo ou programa, comando no terminal, API
+  externa) não executa; ela registra um pedido (tabela `approvals`: ação, argumentos, motivo, conversa, estado).
+- **SSE e interface:** um evento `approval` mostra o pedido na conversa com Aprovar ou Recusar. Só a confirmação
+  real executa, e o resultado volta ao modelo como observação. Nada é afirmado sem confirmação.
+- **Registro:** todo pedido fica auditável.
+- **Depois:** tarefas agendadas e em segundo plano (fila genérica, interromper e retomar, logs) e o Auto Forge,
+  conforme o desenho do §16.
+- **Validar no uso normal (Windows):** memória, visão (ex.: `ollama pull qwen2.5vl:7b`), áudio e voz
+  (`pip install faster-whisper`), personas.
 
 ### Etapas concluídas
 1. **Memória** (`campanario_nucleo/memoria.py`, no mesmo SQLite):

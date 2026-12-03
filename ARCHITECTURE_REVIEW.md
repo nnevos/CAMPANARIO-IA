@@ -564,6 +564,68 @@ original, com mapa, ferramentas, voz e celular, e o novo, com a inteligência no
 
 **Testes:** determinísticos e simulados, mais Chromium real com modelo falso. O modelo real não foi executado.
 
+## 16. Decisão (sessão 11): quatro cérebros como competências do mesmo laço
+
+**Problema:** a missão pede um generalista com quatro cérebros (Cognitivo, Execução, Percepção, Comunicação), mais
+integração, Auto Forge e personas. Há dois riscos opostos. Um é recriar o legado: orquestradores, agentes por
+competência, regras por categoria. O outro é deixar o núcleo cego e mudo.
+
+**Decisão:** cada cérebro é um **conjunto de competências** do mesmo laço (`agent.run_turn`). Ele entra por um de
+três caminhos:
+- uma **ferramenta** (com esquema e descrição; o modelo decide quando usar);
+- **contexto** no prompt (só o relevante, nunca listas inteiras);
+- **interface** (entrada e saída de mídia).
+
+Não há roteador, classificador de intenção nem modelo por cérebro.
+
+| Cérebro | Competência (sessão 11) | Como entra | Infraestrutura reaproveitada |
+|---|---|---|---|
+| Cognitivo · memória | tipos (usuário, fato, procedimento, episódio, persona), duplicatas, correção com histórico, recuperação por relevância (FTS5/BM25 + embeddings), busca em conversas anteriores | contexto (até 40 do usuário + 8 relevantes) + ferramentas `lembrar`, `corrigir_memoria`, `esquecer_memoria`, `recordar`, `ler_conversa_anterior` | mesmo SQLite (FTS5 nativo), embedder da base de conhecimento |
+| Percepção | imagens (OCR, gráficos, diagramas, interfaces) por modelo de visão local; áudio com transcrição e medidas acústicas reais | ferramentas `ver_imagem` e `transcrever_audio`, só oferecidas quando há mídia; prompt separa observação de inferência | Ollama (`/api/show` → capacidade `vision`), faster-whisper (MIT), Pillow |
+| Execução | gráficos, planilhas, documentos .docx/.pdf | funções do sandbox (`salvar_grafico`, `salvar_planilha`) + ferramenta `salvar_documento` | sandbox de processo existente, matplotlib, openpyxl, python-docx, reportlab |
+| Comunicação | conversa por voz contínua (VAD, barge-in, fala progressiva) | interface (`voz.js`) sobre os eventos SSE existentes | faster-whisper (instância única), TTS local do produto (piper/xtts/pocket) |
+| Personalidade | personas opcionais com identidade, fala, acento e memória própria | bloco de identidade no prompt + `lembrar(tipo="persona")` | mesmo SQLite; tokens de acento do design system |
+
+**Gestão de recursos:**
+- o modelo de visão auxiliar é descarregado após cada uso (`keep_alive: 0`), sem disputar VRAM com o principal;
+- o whisper é carregado sob demanda, uma única instância compartilhada e serializada;
+- matplotlib é importado no filho antes dos limites de SO.
+
+**Segurança:**
+- o filho do sandbox continua sem gravar arquivos (limite 0 no Linux). Os binários são montados em memória e
+  entregues ao pai, que grava só na pasta da conversa e só com extensões permitidas;
+- `savefig`, `imread` e `imsave` só aceitam buffers;
+- a planilha é montada no pai, porque o openpyxl usa temporários;
+- o áudio de voz é apagado logo após a transcrição;
+- a persona nunca altera ferramentas, permissões ou fatos (regra fixa no bloco e teste de prompt idêntico ao
+  neutro).
+
+**Alternativas não adotadas:**
+- um agente por cérebro ou um orquestrador, que contrariam os princípios 2 e 3 e repetem o legado;
+- autorizar `io`/`openpyxl` direto no sandbox, que abriria caminho para ler e gravar arquivos;
+- um VAD neural agora (Silero exigiria empacotar onnxruntime-web): o VAD por energia adaptativa é suficiente para
+  começar e fica registrado como limite;
+- Web Speech `SpeechRecognition`, que envia áudio a servidores externos e violaria o princípio 7.
+
+**Auto Forge (desenho, não implementado):**
+1. Propõe só por ferramentas de engenharia, com escrita limitada a uma worktree git isolada (`git worktree add`),
+   nunca no diretório em uso.
+2. Executa os testes do núcleo e do produto na worktree, dentro do sandbox de processo ou de um container, e
+   compara o resultado com a linha de base.
+3. Apresenta o diff, os testes e a justificativa na interface. **Só o usuário aprova.** A aprovação vira um commit
+   numa branch própria; reverter é `git revert`.
+4. Proteções invioláveis, verificadas por caminho no aplicador e não pelo modelo: nenhum diff pode tocar
+   `sandbox/`, `personas.GUIDE`, aprovações, permissões ou o próprio Auto Forge. Um diff que toque esses caminhos é
+   recusado sem chegar ao usuário como opção.
+
+Pré-requisito (ROADMAP): fases 1–4 validadas com modelo real.
+
+**Testes:**
+- determinísticos e simulados para todas as etapas (núcleo de 159 para 181 testes; produto sem novas falhas);
+- Chromium real com modelo falso: anexos de mídia, gráfico na resposta, personas e voz contínua (microfone falso,
+  transcrição e TTS simuladas).
+- Modelo real, visão real, whisper real e TTS real **não** foram executados neste ambiente.
+
 ## Fontes consultadas nesta sessão [P]
 
 Sessão 10: documentação do `ddgs` (github.com/deedy5/ddgs), do `trafilatura` (trafilatura.readthedocs.io) e da API JSON do SearXNG (docs.searxng.org).

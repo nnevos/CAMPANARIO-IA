@@ -6,13 +6,13 @@ Regra: **não se avança de fase sem cumprir o critério de saída medido com mo
 |---|---|---|---|---|
 | **1. Fundação cognitiva** | o laço compreende, investiga, analisa e conclui sobre documentos e dados | Brain Lab, contratos, verificação, sandbox de processo, avaliação | VALIDATION_PROTOCOL §6 | ◐ mecânica pronta; **falta a avaliação real** |
 | 1b. Robustez cognitiva | contexto e pesquisa | subtarefas com contexto próprio; resumo de passos; Docling validado; embeddings medidos; ferramenta de pesquisa web/offline (SearXNG/Kiwix/GPT Researcher) com ledger | ganho medido nos casos de recuperação/pesquisa sem regressão | ⏳ |
-| **2. Execução** | operar de forma real e segura | sandbox de SO (Docker/WSL2 ou Job Objects), ferramentas WRITE (gerar arquivos, planilhas), fila de aprovação, registro auditável | testes de fuga do sandbox; tarefas "gere a planilha X" verificáveis; zero escrita sem aprovação | ⏳ |
+| **2. Execução** | operar de forma real e segura | sandbox de SO (Docker/WSL2 ou Job Objects), ferramentas WRITE (gerar arquivos, planilhas), fila de aprovação, registro auditável | testes de fuga do sandbox; tarefas "gere a planilha X" verificáveis; zero escrita sem aprovação | ◐ S11: gráficos, xlsx, docx e pdf gerados com segurança; falta aprovação, agendamento e sandbox de SO |
 | 3. Integração Cognição+Execução | tarefas completas | planos com várias etapas, artefatos verificáveis | suíte de tarefas ponta a ponta | ⏳ |
-| **4. Memória** | aprender com a experiência | armazenamento com proveniência, consolidação (ADD/UPDATE/INVALIDATE), `recall`, fila de revisão, biblioteca de estratégias | casos de memória: lembrar, atualizar, detectar contradição, não promover hipótese a fato | ⏳ |
-| 5. Percepção e Comunicação | multimodal e voz | OCR/visão como ferramentas; STT/TTS (faster-whisper/Piper); Wyoming | latência de voz; observações com origem | ⏳ |
-| 6. Personas | Morgana/Todd e futuras | registro de persona, expressão sobre `Answer`, memória própria | as personas passam nos mesmos testes factuais que o modo neutro | ⏳ |
+| **4. Memória** | aprender com a experiência | armazenamento com proveniência, consolidação (ADD/UPDATE/INVALIDATE), `recall`, fila de revisão, biblioteca de estratégias | casos de memória: lembrar, atualizar, detectar contradição, não promover hipótese a fato | ◐ S11: tipos, correção com histórico, duplicatas, recuperação por relevância e episódica; falta medir com modelo real |
+| 5. Percepção e Comunicação | multimodal e voz | OCR/visão como ferramentas; STT/TTS (faster-whisper/Piper); Wyoming | latência de voz; observações com origem | ◐ S11: `ver_imagem`, `transcrever_audio`, voz contínua com barge-in; falta medir latência real, VAD neural, eventos sonoros, vídeo e sensores |
+| 6. Personas | Morgana/Todd e futuras | registro de persona, expressão sobre `Answer`, memória própria | as personas passam nos mesmos testes factuais que o modo neutro | ◐ S11: registro, persona por conversa, memória própria, acento; falta o teste factual com modelo real |
 | 7. Remoto e dispositivos | celular, RPi, ESP32 | VPN, autenticação por dispositivo, MQTT | permissões por dispositivo; modo degradado | ⏳ |
-| 8. Auto Forge | autoevolução controlada | ferramentas de engenharia + worktree em container + comparação de avaliações + aprovação | só depois de 1–4 aprovadas; nenhuma mudança sem testes, avaliação e aprovação | ⏳ |
+| 8. Auto Forge | autoevolução controlada | ferramentas de engenharia + worktree em container + comparação de avaliações + aprovação | só depois de 1–4 aprovadas; nenhuma mudança sem testes, avaliação e aprovação | ⏳ desenhado em ARCHITECTURE_REVIEW §16 |
 
 ## Próximos passos imediatos (em ordem)
 1. **Rodar a avaliação controlada no Windows** com 3 modelos (qwen3:14b, qwen2.5-coder:14b, qwen3:8b) e enviar o
@@ -27,14 +27,25 @@ Regra: **não se avança de fase sem cumprir o critério de saída medido com mo
 | Item | Depende de | Observação |
 |---|---|---|
 | Conversa do celular (gateway/Field) usando o núcleo | trabalho de integração | hoje usa o mecanismo antigo; ver Ajustes › Sistema |
-| Personas Morgana/Todd (acentos dourado/vermelho, vozes neurais, Central de Cérebros, Forja) | fase 6 (e 8 para a Forja) | tokens `--persona-*` prontos; nada é exibido como funcional |
+| Personas: escolha de voz por persona na interface, expressividade adaptativa; Central de Cérebros e Forja antigas | fase 6 (e 8 para a Forja) | personas já funcionam (S11); voz por persona só pela API de voz |
 | Níveis operacionais da Patrulha | fase 2/7 (execução, dispositivos) | sem efeito real no núcleo; não reintegrados |
 | Casos e Rotinas na interface nova | fase 3/4 | disponíveis na central completa |
-| Ouvir respostas com voz neural neutra (Piper) | fase 5 | hoje: voz do sistema |
+| Ouvir respostas com voz neural neutra (Piper) | fase 5 | conversa por voz usa a TTS local (`campanario`); o botão "Ouvir" da resposta ainda usa a voz do sistema |
 | Reescrever as utilidades embutidas com os componentes novos | uso real | hoje: embutidas com tokens Dark Matter |
 | Categorias de conversas | uso real | busca + arquivo cobrem o uso atual |
 | Retirar `/classico` | algumas semanas de uso sem reversão | mantido só para reversão |
 | Importar a biblioteca de documentos do legado para o núcleo | uso real | conversas e memórias já são importáveis |
+
+## Sessão 11 — pendências registradas
+| Item | Observação |
+|---|---|
+| Aprovação de ações externas | fila de pedidos na interface (ferramenta → pedido → confirmação → execução), com registro; pré-requisito para ferramentas de sistema, apps e APIs |
+| Tarefas agendadas e em segundo plano | reaproveitar a fila de títulos (`queue_title`) como fila genérica; interromper e retomar; logs |
+| VAD neural e AudioWorklet | Silero VAD empacotado (sem CDN); `ScriptProcessorNode` → AudioWorklet |
+| Eventos sonoros | classificação (ex.: modelo pequeno estilo YAMNet/PANNs) como ferramenta de percepção |
+| Vídeo, GPS e sensores | entram como ferramentas de percepção que devolvem observações com origem |
+| Isolamento do sandbox no Windows | hoje não há limite de gravação de SO (mesmo risco residual do pandas); Job Objects ou container |
+| Validação com modelo real | memória, visão, whisper, TTS, personas: medir no uso normal (Windows + Ollama) |
 
 ## Riscos monitorados
 | Risco | Sinal | Resposta |

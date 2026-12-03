@@ -47,6 +47,9 @@ Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.
   (`tools.py`), serviço, contexto e títulos automáticos (`service.py`), rotas (`web.py`: `create_router`), internet
   opcional (`web_acesso.py`), base de conhecimento (`conhecimento/store.py`), sandbox (`sandbox/`, processos
   `spawn`: todo lançador precisa da guarda `if __name__ == "__main__"`).
+  Sessão 11: `memoria.py` (memória com tipos, FTS5), `percepcao.py` (visão/áudio), `documentos_saida.py`
+  (docx/pdf), `sandbox/arquivos.py` (gráficos e planilhas do sandbox), `personas.py` (personas opcionais);
+  interface `js/voz.js` (conversa por voz contínua). Decisões: ARCHITECTURE_REVIEW §16.
 - `brainlab/campanario_lab/` — Brain Lab (referência). `brainlab/viability/` — kit da sessão 8.
 - Testes: `cd brainlab && python -m pytest -q` (núcleo) e, na raiz, `python -m pytest -q tests` (produto; há falhas
   antigas registradas no PROGRESS: não aumente a lista). Não remova testes existentes.

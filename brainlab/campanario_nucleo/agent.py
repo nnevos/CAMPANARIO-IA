@@ -124,6 +124,8 @@ def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Em
                     messages.append(backend.tool_message(call, out + (RECUPERACAO if error else "")))
                 continue
             answer = (reply.content or "").strip()
+            if not any(ch.isalnum() for ch in answer):   # "{}" ou so pontuacao: chamada mal formada, nao resposta
+                answer = ""
             if not answer and not nudged:
                 # gpt-oss as vezes encerra so com raciocinio (sem canal final): pede a resposta uma vez
                 nudged = True

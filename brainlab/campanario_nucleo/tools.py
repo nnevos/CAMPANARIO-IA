@@ -386,10 +386,14 @@ class Toolbox:
         if hit and time.time() - hit["quando"] < CACHE_TTL:
             # mesma consulta ja feita nesta conversa (por este ou outro agente): reaproveita o resultado REAL
             self.seen_urls.update(urls_in(hit["saida"]))
+            self.seen.update(_IDS_SAIDA.findall(hit["saida"]))      # trechos reaproveitados tambem foram lidos
             return (f"(resultado reaproveitado: {hit['quem']} ja obteve isto as "
                     f"{time.strftime('%H:%M', time.localtime(hit['quando']))} nesta conversa)\n" + hit["saida"])
+        args, ignorados = _args_aceitos(fn, args or {})
         try:
             out = _clip(str(fn(**args)))
+            if ignorados:          # argumento inventado pelo modelo: ignora e avisa, em vez de falhar a etapa
+                out = f"(argumentos ignorados, nao existem nesta ferramenta: {', '.join(ignorados)})\n" + out
             self.seen_urls.update(urls_in(out))
             if chave:
                 self.cache[chave] = {"saida": out, "quem": self.persona or "?", "quando": time.time()}
@@ -1227,6 +1231,22 @@ def _date(ts, prefix: str = "") -> str:
     import datetime as dt
 
     return (prefix + " " if prefix else "") + dt.datetime.fromtimestamp(float(ts)).strftime("%d/%m/%Y")
+
+
+_IDS_SAIDA = re.compile(r"^\[(d\d+:c\d+)\]", re.M)
+
+
+def _args_aceitos(fn, args: dict) -> tuple[dict, list[str]]:
+    """Separa os argumentos que a ferramenta aceita dos que o modelo inventou (ex.: {"mood": ...})."""
+    import inspect
+    try:
+        params = inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return args, []
+    if any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values()):
+        return args, []
+    ok = {k: v for k, v in args.items() if k in params}
+    return ok, sorted(k for k in args if k not in params)
 
 
 def citation_report(answer: str, seen: set[str], seen_urls: set[str] | None = None) -> dict:

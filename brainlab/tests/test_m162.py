@@ -153,3 +153,20 @@ def test_resposta_vazia_permite_chamar_a_ferramenta_em_vez_de_forcar_resposta(ca
     aviso, com_ferramentas = vistos[1]
     assert "chame a ferramenta agora" in aviso and "pendente" in aviso and com_ferramentas
     assert res.answer == "pronto" and res.steps[-1]["name"] == "listar_documentos"
+
+
+def test_argumento_inventado_e_ignorado_com_aviso(camp, tmp_path):
+    _doc(camp, tmp_path)
+    tb = camp.toolbox(camp.db.create_conversation()["id"])
+    out = tb.call("listar_documentos", {"mood": "requested"})       # visto com o gpt-oss real
+    assert out.startswith("(argumentos ignorados, nao existem nesta ferramenta: mood)") and "regras.md" in out
+
+
+def test_resultado_reaproveitado_conta_como_lido(camp, tmp_path):
+    _doc(camp, tmp_path)
+    c = camp.db.create_conversation()["id"]
+    tb = camp.toolbox(c)
+    out = tb.call("buscar_documentos", {"consulta": "prazo de entrega"})
+    tb.seen.clear()
+    assert "reaproveitado" in tb.call("buscar_documentos", {"consulta": "prazo de entrega"}) and tb.seen
+    assert out

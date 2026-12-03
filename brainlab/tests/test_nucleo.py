@@ -31,6 +31,8 @@ class FakeOllama(BaseHTTPRequestHandler):
     requests: list = []
     fail_format_once = {"done": False}
     vision: set = set()          # modelos que o /api/show declara com capacidade "vision"
+    coord: list = []             # respostas roteirizadas do coordenador do grupo (sessao 12), em ordem
+    reflexao: list = []          # respostas roteirizadas da reflexao dos agentes
 
     def _json(self, obj, code=200):
         body = json.dumps(obj).encode()
@@ -64,6 +66,13 @@ class FakeOllama(BaseHTTPRequestHandler):
         if any(m.get("images") for m in msgs):
             return self._json({"message": {"role": "assistant", "content": f"Vejo um quadrado vermelho "
                                f"({len(msgs[-1]['images'][0])} bytes b64). Texto visivel: 'PLACA 42'."}, "done": True})
+        system = msgs[0]["content"] if msgs and msgs[0]["role"] == "system" else ""
+        if system.startswith("Voce coordena a vez de falar"):
+            return self._json({"message": {"role": "assistant", "content": FakeOllama.coord.pop(0) if FakeOllama.coord
+                               else '{"proximo": null}'}, "done": True})
+        if "Releia o trecho de conversa" in system:
+            return self._json({"message": {"role": "assistant", "content": FakeOllama.reflexao.pop(0)
+                               if FakeOllama.reflexao else '{"memorias": []}'}, "done": True})
         user = _last_user(msgs)
         tool_msgs = [m for m in msgs[[i for i, m in enumerate(msgs) if m["role"] == "user"][-1]:] if m["role"] == "tool"]
         done = {"done": True, "done_reason": "stop", "prompt_eval_count": 120, "eval_count": 30}
@@ -101,6 +110,10 @@ class FakeOllama(BaseHTTPRequestHandler):
             return self._stream(say(f"Resultado:| {obs.strip()[:200]}{cite}"))
         if "cite" in user:
             return self._stream(say("Conforme o anexo [d1:c1] e tambem [d9:c9]."))
+        if "## Conversa em grupo" in system:
+            nome = system.split("## Persona ativa: ", 1)[1].split(" ", 1)[0]
+            reuso = " (reaproveitei o calculo)" if "Resultados de ferramentas ja obtidos" in system else ""
+            return self._stream(say(f"[{nome}]: Aqui é {nome}.| Ponto novo{reuso}."))
         return self._stream(say("Olá!| Tudo bem por aqui."))
 
 
@@ -109,6 +122,8 @@ def ollama():
     FakeOllama.requests = []
     FakeOllama.fail_format_once = {"done": False}
     FakeOllama.vision = set()
+    FakeOllama.coord = []
+    FakeOllama.reflexao = []
     srv = ThreadingHTTPServer(("127.0.0.1", 0), FakeOllama)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{srv.server_address[1]}"

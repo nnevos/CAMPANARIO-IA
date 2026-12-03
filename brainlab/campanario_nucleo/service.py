@@ -12,6 +12,7 @@ Gestao de contexto (sem limite uniforme de tamanho de resposta):
 from __future__ import annotations
 
 import datetime as dt
+import json
 import shutil
 import threading
 import time
@@ -25,7 +26,8 @@ from .conhecimento.store import KnowledgeStore
 from .memoria import Memoria
 from .personas import Personas
 from .memoria import Escopo
-from .usuarios import Usuarios
+from .usuarios import Usuarios, author_label
+from .coletivo import GRUPO, Coordenador, Participantes
 from .percepcao import Percepcao, media_kind
 from .db import Database
 from .llm import is_gpt_oss, make_backend
@@ -93,6 +95,7 @@ class Campanario:
         self.memory = Memoria(self.db)
         self.personas = Personas(self.db)
         self.usuarios = Usuarios(self.db)
+        self.participantes = Participantes(self.db, self.personas)
         self.perception = Percepcao(lambda: self.settings)
         self._configure_embeddings()
         self.files_root = self.root / "arquivos"
@@ -270,18 +273,11 @@ class Campanario:
         return "\n".join(out), ids
 
     def system_prompt(self, conv: dict, toolbox: Toolbox) -> str:
+        """Ordem pensada para o cache de prefixo do servidor: a parte comum a todos os agentes vem antes; identidade,
+        memoria do agente e contexto do grupo vem no fim (sao o que muda de um agente para outro)."""
         s = self.settings
         parts = [SYSTEM.format(today=_today())]
-        agent = toolbox.agente_turno if toolbox.agente_turno is not None else (conv.get("persona") or "")
-        parts.append(self.personas.prompt_block(agent))     # opcional; '' = Campanario neutro
         parts.append(self.usuarios.prompt_block(conv))
-        last_user = next((m["content"] for m in reversed(self.db.messages(conv["id"])) if m["role"] == "user"), "")
-        esc = Escopo(None if conv.get("anonima") else conv.get("user_id"), agent)
-        block, _ids = self.memory.context_block(last_user, escopo=esc, presentes=toolbox.presentes)
-        if block:
-            parts.append("\n## Memoria (guardada por voce ou pelo usuario; ids citaveis [mN] para corrigir ou esquecer)\n"
-                         + block)
-        parts.append(MEMORY_GUIDE)
         if s.user_instructions.strip():
             parts.append("\n## Preferencias do usuario\n" + s.user_instructions.strip())
         if conv.get("summary"):
@@ -290,6 +286,16 @@ class Campanario:
         parts.append(self._documents_block(conv["id"], budget, toolbox))
         parts.append(self._media_block(conv["id"]))
         parts.append(WEB_ON if self.web_enabled(conv) else WEB_OFF)
+        agent = toolbox.agente_turno if toolbox.agente_turno is not None else (conv.get("persona") or "")
+        parts.append(self.personas.prompt_block(agent))     # opcional; '' = Campanario neutro
+        last_user = next((m["content"] for m in reversed(self.db.messages(conv["id"])) if m["role"] == "user"), "")
+        esc = Escopo(None if conv.get("anonima") else conv.get("user_id"), agent)
+        block, _ids = self.memory.context_block(last_user, escopo=esc, presentes=toolbox.presentes)
+        if block:
+            parts.append("\n## Memoria (ids citaveis [mN] para corrigir ou esquecer)\n" + block)
+        parts.append(MEMORY_GUIDE)
+        if toolbox.coletivo:
+            parts.append(toolbox.coletivo)
         return "\n".join(p for p in parts if p)
 
     def _media_block(self, conv_id: int) -> str:
@@ -334,7 +340,7 @@ class Campanario:
             files = m["meta"].get("files") or []
             if files:
                 content += "\n(arquivos gerados: " + ", ".join(f["name"] for f in files) + ")"
-            out.append({"role": m["role"], "content": content, "_id": m["id"]})
+            out.append({"role": m["role"], "content": content, "_id": m["id"], "author": m.get("author") or ""})
         return out
 
     def _maybe_compact(self, conv: dict, system: str, emit) -> dict:
@@ -355,8 +361,9 @@ class Campanario:
         if not old:
             return conv
         emit("status", {"text": "Resumindo a parte antiga da conversa para caber no contexto..."})
-        transcript = "\n\n".join(f"{'USUARIO' if m['role'] == 'user' else 'ASSISTENTE'}: {m['content']}"
-                                 for m in old)
+        transcript = "\n\n".join(
+            f"{author_label(m.get('author') or '', self.usuarios, self.personas).upper() if m.get('author') else ('USUARIO' if m['role'] == 'user' else 'ASSISTENTE')}: {m['content']}"
+            for m in old)
         limit = int(usable * 0.8 * 3.2)
         if len(transcript) > limit:
             transcript = transcript[-limit:]
@@ -371,8 +378,9 @@ class Campanario:
         return conv
 
     # ---------------------------------------------------------------- conversa
-    def send(self, conv_id: int, text: str, emit, regenerate: bool = False) -> dict:
-        """Recebe a mensagem do usuario, roda o laco e grava a resposta. emit(evento, dados) recebe o streaming."""
+    def send(self, conv_id: int, text: str, emit, regenerate: bool = False, para: list[str] | None = None) -> dict:
+        """Recebe a mensagem do usuario, roda o laco e grava a resposta. emit(evento, dados) recebe o streaming.
+        Com dois ou mais agentes na conversa (ou `para` explicito), vira uma rodada coletiva (coletivo.py)."""
         conv = self.db.conversation(conv_id)
         if conv is None:
             raise KeyError(conv_id)
@@ -383,14 +391,41 @@ class Campanario:
             if conv["title"] in ("", "Nova conversa") and conv.get("title_source") != "usuario":
                 self.db.rename(conv_id, _title(text), "provisorio")
             emit("user_saved", {"id": user_id})
+        if len(self.participantes.list(conv_id)) >= 2:
+            return self.rodada(conv_id, emit, para=para)
         cancel = threading.Event()
         self.cancels[conv_id] = cancel
+        try:
+            return self._turno(conv_id, emit, cancel)
+        finally:
+            self.cancels.pop(conv_id, None)
+
+    def _historico_grupo(self, conv: dict, agente: str) -> list[dict]:
+        """Historico visto por um agente no grupo: as proprias falas como assistant; pessoa e outros agentes como
+        mensagens rotuladas com o nome do autor (ele nao confunde as falas dos outros com as suas)."""
+        out = []
+        for m in self._history(conv):
+            a = m.get("author") or ""
+            if m["role"] == "assistant" and a == f"agente:{agente}":
+                out.append({"role": "assistant", "content": m["content"], "_id": m["_id"]})
+            else:
+                out.append({"role": "user", "content": f"[{author_label(a, self.usuarios, self.personas)}]: {m['content']}",
+                            "_id": m["_id"]})
+        return out
+
+    def _turno(self, conv_id: int, emit, cancel, agente: str | None = None, grupo: str = "",
+               presentes: list[str] | None = None) -> dict:
+        """Uma fala: do Campanario neutro, da persona da conversa ou (agente=slug) de um agente no grupo."""
+        conv = self.db.conversation(conv_id)
         toolbox = self.toolbox(conv_id)
         toolbox.files = []
         toolbox.conv_id = conv_id
-        toolbox.persona = conv.get("persona") or ""
+        toolbox.agente_turno = agente
+        toolbox.persona = agente if agente is not None else (conv.get("persona") or "")
+        toolbox.coletivo = grupo
         toolbox.user_id = None if conv.get("anonima") else conv.get("user_id")
-        toolbox.presentes = [f"usuario:{toolbox.user_id}"] if toolbox.user_id else []
+        toolbox.presentes = presentes if presentes is not None else (
+            [f"usuario:{toolbox.user_id}"] if toolbox.user_id else [])
         toolbox.web = self.web_config() if self.web_enabled(conv) else None
         toolbox.sandbox.cancel = cancel
         try:
@@ -405,10 +440,10 @@ class Campanario:
                 except Exception as exc:  # noqa: BLE001 - sem resumo, o laco ainda encurta o que precisar
                     emit("status", {"text": f"Nao foi possivel resumir a conversa antiga: {exc}"})
                 system = self.system_prompt(conv, toolbox)
-                history = self._history(conv)
+                history = self._historico_grupo(conv, agente) if agente else self._history(conv)
                 messages = [{"role": "system", "content": system}] + [
                     {"role": m["role"], "content": m["content"]} for m in history]
-                for m in history:                        # enderecos dados pelo proprio usuario contam como vistos
+                for m in self._history(conv):            # enderecos dados pelo proprio usuario contam como vistos
                     if m["role"] == "user":
                         toolbox.seen_urls.update(urls_in(m["content"]))
                 toolbox.media = self.db.media(conv_id)
@@ -416,8 +451,9 @@ class Campanario:
                 emit("status", {"text": ""})
                 res = run_turn(backend, messages, toolbox, tools, emit, cancel, s.max_steps, s.num_ctx, conv_id)
         finally:
-            self.cancels.pop(conv_id, None)
             toolbox.sandbox.cancel = None
+            toolbox.agente_turno = None
+            toolbox.coletivo = ""
         cites = citation_report(res.answer, toolbox.seen, toolbox.seen_urls)
         meta = {"status": res.status, "error": res.error, "steps": res.steps, "thinking": res.thinking,
                 "calls": res.calls, "tokens_in": res.tokens_in, "tokens_out": res.tokens_out,
@@ -426,15 +462,102 @@ class Campanario:
                 "links": cites["links"], "unverified_links": cites["unverified_links"],
                 "web": toolbox.web is not None}
         persona = self.personas.get(toolbox.persona)
+        content = res.answer
         if persona:
             meta["persona"] = {"slug": persona["slug"], "nome": persona["nome"], "acento": persona["acento"]}
-        content = res.answer
+            if persona.get("simbolo"):
+                meta["persona"]["simbolo"] = persona["simbolo"]
+            label = f"[{persona['nome']}]:"
+            if agente and content.lstrip().startswith(label):     # o modelo repetiu o rotulo do grupo
+                content = content.lstrip()[len(label):].lstrip()
         msg_id = self.db.add_message(conv_id, "assistant", content, meta)
-        out = {"id": msg_id, "content": content, "meta": meta}
+        out = {"id": msg_id, "content": content, "meta": meta,
+               "author": f"agente:{persona['slug']}" if persona else "campanario"}
         emit("done", out)
         if content.strip():
             self.queue_title(conv_id)
+            if persona:
+                self.queue_reflection(conv_id, persona["slug"])
         return out
+
+    # ---------------------------------------------------------------- conversa coletiva
+    def _coord_chat(self, messages: list[dict]) -> str:
+        from dataclasses import replace
+        b = self.backend_factory(replace(self.settings, reasoning="baixo"))
+        return b.chat(messages).content or ""
+
+    def rodada(self, conv_id: int, emit, para: list[str] | None = None, espontaneo: bool = False) -> dict:
+        """Uma rodada do grupo: o coordenador escolhe quem fala (ou ninguem), cada fala e um turno normal do laco,
+        ate o limite de falas, uma pausa natural ou o usuario interromper."""
+        conv = self.db.conversation(conv_id)
+        if conv is None:
+            raise KeyError(conv_id)
+        cancel = threading.Event()
+        self.cancels[conv_id] = cancel
+        coord = Coordenador(self._coord_chat)
+        s = self.settings
+        limite = max(1, s.coletivo_falas)
+        falas: list[dict] = []
+        rodada: list[str] = []
+        evidencias: list[str] = []
+        pessoa = "anonima" if conv.get("anonima") or not conv.get("user_id") else \
+            (self.usuarios.get(conv["user_id"]) or {}).get("nome", "?")
+        ultimo_msg = (self.db.messages(conv_id) or [{}])[-1]
+        ultimo = (ultimo_msg.get("author") or "").split(":", 1)[1] if (ultimo_msg.get("author") or "").startswith("agente:") else None
+        motivo_fim = "pausa natural"
+        try:
+            while len(falas) < limite and not cancel.is_set():
+                ativos = self.participantes.ativos(conv_id)
+                transcricao = [f"[{author_label(m.get('author') or '', self.usuarios, self.personas)}]: "
+                               f"{' '.join(m['content'].split())[:500]}" for m in self.db.messages(conv_id)[-14:]
+                               if m["content"].strip()]
+                with self.gpu_lock:
+                    d = coord.proximo(ativos, transcricao, rodada, ultimo, limite - len(falas), pessoa,
+                                      espontaneo=espontaneo and not falas, para=para)
+                if not d:
+                    break
+                if d.get("discussao"):
+                    limite = max(limite, s.coletivo_discussao)
+                slug = d["proximo"]
+                ag = next(a for a in ativos if a["agente"] == slug)
+                emit("turn_start", {"agente": slug, "nome": ag["nome"], "acento": ag["acento"],
+                                    "simbolo": ag.get("simbolo", ""), "funcao": d["funcao"], "motivo": d["motivo"]})
+                outros = [a["nome"] + (" (silenciado)" if a["silenciado"] else "")
+                          for a in self.participantes.list(conv_id) if a["agente"] != slug]
+                grupo = GRUPO.format(participantes=", ".join([f"{pessoa} (pessoa)", f"{ag['nome']} (voce)"] + outros),
+                                     funcao=d["funcao"], motivo=f" ({d['motivo']})" if d["motivo"] else "")
+                if evidencias:
+                    grupo += ("\n\nResultados de ferramentas ja obtidos nesta rodada (reaproveite; nao repita a mesma "
+                              "pesquisa, calculo ou leitura):\n" + "\n".join(evidencias[-6:]))
+                presentes = ([f"usuario:{conv['user_id']}"] if conv.get("user_id") and not conv.get("anonima") else []) + \
+                    [f"agente:{a['agente']}" for a in self.participantes.list(conv_id) if a["agente"] != slug]
+                calls: dict = {}
+
+                def captura(kind, data, _emit=emit, _calls=calls, _nome=ag["nome"]):
+                    if kind == "tool_start":
+                        _calls[data.get("id")] = data
+                    elif kind == "tool_end" and not data.get("error"):
+                        st = _calls.get(data.get("id")) or {}
+                        args = json.dumps(st.get("args") or {}, ensure_ascii=False)[:300]
+                        evidencias.append(f"- {_nome} usou {data.get('name')}({args}):\n{str(data.get('output'))[:1500]}")
+                    _emit(kind, data)
+                out = self._turno(conv_id, captura, cancel, agente=slug, grupo=grupo, presentes=presentes)
+                falas.append({"agente": slug, "id": out["id"], "funcao": d["funcao"]})
+                rodada.append(slug)
+                ultimo = slug
+            else:
+                motivo_fim = "interrompida" if cancel.is_set() else "limite de falas"
+        finally:
+            self.cancels.pop(conv_id, None)
+        fim = {"falas": falas, "motivo": motivo_fim, "coordenacao": coord.chamadas}
+        emit("round_end", fim)
+        return fim
+
+    def continuar(self, conv_id: int, emit) -> dict:
+        """Os agentes seguem conversando sem nova mensagem da pessoa (so se houver algo que valha dizer)."""
+        if not self.participantes.list(conv_id):
+            raise ValueError("a conversa nao tem agentes")
+        return self.rodada(conv_id, emit, espontaneo=True)
 
     # ---------------------------------------------------------------- titulos automaticos
     def start_background(self) -> None:
@@ -447,11 +570,21 @@ class Campanario:
         conv = self.db.conversation(conv_id)
         if not self.background or not conv or conv.get("title_source") not in (None, "provisorio") or not self.settings.auto_titles:
             return False
+        return self._enqueue(conv_id)
+
+    def queue_reflection(self, conv_id: int, slug: str) -> bool:
+        """Agenda a reflexao de um agente sobre a conversa (evolucao por experiencia), com a GPU livre."""
+        from . import reflexao
+        if not self.background or not self.settings.reflexao or not reflexao.pendente(self, conv_id, slug):
+            return False
+        return self._enqueue(("reflexao", conv_id, slug))
+
+    def _enqueue(self, item) -> bool:
         with self._title_cv:
-            if conv_id not in self._title_queue:
-                self._title_queue.append(conv_id)
+            if item not in self._title_queue:
+                self._title_queue.append(item)
             if self._title_thread is None or not self._title_thread.is_alive():
-                self._title_thread = threading.Thread(target=self._title_worker, daemon=True, name="titulos")
+                self._title_thread = threading.Thread(target=self._title_worker, daemon=True, name="segundo-plano")
                 self._title_thread.start()
             self._title_cv.notify_all()
         return True
@@ -482,8 +615,12 @@ class Campanario:
                 time.sleep(0.5)
             with self.gpu_lock:
                 try:
-                    self.generate_title(conv_id)
-                except Exception:  # noqa: BLE001 - sem titulo gerado, fica o provisorio
+                    if isinstance(conv_id, tuple):
+                        from . import reflexao
+                        reflexao.refletir(self, conv_id[1], conv_id[2], self._coord_chat)
+                    else:
+                        self.generate_title(conv_id)
+                except Exception:  # noqa: BLE001 - sem titulo/reflexao, segue (nada e inventado no lugar)
                     pass
 
     def generate_title(self, conv_id: int) -> str | None:

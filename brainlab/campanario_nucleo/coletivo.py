@@ -1,0 +1,179 @@
+"""Conversa coletiva (sessao 12): varios agentes e uma pessoa no mesmo canal, como num grupo.
+
+Principios:
+- O Campanario COORDENA a vez de falar, mas nao e uma personalidade a mais: a coordenacao e uma chamada curta ao
+  mesmo modelo, que devolve JSON {proximo, funcao, motivo, discussao}. Nada de regex ou palavras-chave decide quem
+  fala (principio 3): distinguir mencao, pedido direto, convite ao grupo e oportunidade e trabalho do modelo.
+- Cada fala de agente e um turno normal do laco unico (`agent.run_turn`), com as mesmas ferramentas e o mesmo modelo;
+  so muda o bloco de identidade/memoria do agente e o contexto do grupo.
+- Economia: com um so agente ativo nao ha chamada de coordenacao; direcao explicita da interface (`para`) dispensa a
+  primeira decisao; ha limite de falas por rodada; ninguem fala duas vezes seguidas; resultados de ferramentas de uma
+  fala sao repassados as seguintes (nao se repete pesquisa, calculo ou leitura).
+- Participantes por conversa (`conv_participantes`): entrar, sair, silenciar, trocar a qualquer momento.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+import time
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS conv_participantes(conv_id INTEGER, agente TEXT, silenciado INTEGER DEFAULT 0,
+  entrou REAL, PRIMARY KEY(conv_id, agente));
+"""
+
+COORD = """Voce coordena a vez de falar numa conversa em grupo do Campanario entre uma pessoa e agentes artificiais.
+Voce nao e um participante e nao escreve falas: so decide quem fala a seguir e para que, ou se ninguem deve falar.
+
+Decida pelo sentido da conversa:
+- Distinga: (a) pedido ou pergunta dirigida a um agente; (b) simples mencao ou referencia a um agente (falar SOBRE
+  ele nao e pedir que ele responda); (c) convite ao grupo; (d) oportunidade real de contribuir (informacao que falta,
+  erro a corrigir, discordancia fundamentada, pergunta necessaria, humor que cabe no momento).
+- So escolha alguem com uma FUNCAO clara agora. Nunca para concordar sem acrescentar, repetir o que ja foi dito,
+  marcar presenca ou prolongar sem motivo.
+- Pedido dirigido a um agente: ele responde primeiro. Convite ao grupo: escolha quem tem algo proprio a dizer; outros
+  podem complementar ou discordar depois.
+- Depois que alguem falou, outro so entra se tiver complemento, correcao, discordancia ou pergunta de verdade. Se uma
+  fala fez uma pergunta a outro agente, ele responde. Na duvida, ninguem: devolver a palavra a pessoa e um bom final.
+- Iniciativa alta: entra mais por conta propria. Iniciativa baixa: so quando chamado ou com algo importante.
+- Nunca o mesmo agente duas vezes seguidas.
+- Se a pessoa pediu que os agentes debatam ou conversem entre si, marque "discussao": true (permite mais falas) e
+  encerre quando os argumentos comecarem a se repetir.
+Responda SO com JSON: {"proximo": "<id do agente ou null>", "funcao": "responder|complementar|discordar|corrigir|perguntar|opinar|brincar", "motivo": "<frase curta>", "discussao": false}"""
+
+ESPONTANEO = ("Nao ha mensagem nova da pessoa: ela esta acompanhando a conversa. So escolha alguem se houver algo que "
+              "realmente valha a pena dizer agora (continuar um assunto em aberto, responder uma pergunta pendente).")
+
+GRUPO = """
+## Conversa em grupo
+Participantes: {participantes}. Mensagens dos outros aparecem como "[Nome]: ..."; as suas aparecem sem rotulo.
+O Campanario coordena a vez de falar (ele nao e um participante) e passou a palavra a voce para: {funcao}{motivo}.
+- Fale so por voce, em primeira pessoa. Nao escreva falas dos outros nem comece com o seu nome entre colchetes.
+- Acrescente algo proprio: nao repita nem resuma o que ja foi dito; concordar sem acrescentar nao vale uma fala.
+- Dirija-se a alguem pelo nome quando fizer sentido; pode perguntar, discordar, corrigir ou pedir ajuda a outro agente.
+- Em grupo, prefira falas curtas como numa conversa real, salvo quando a tarefa pedir uma resposta completa."""
+
+
+def migrate(c: sqlite3.Connection) -> None:
+    c.executescript(_SCHEMA)
+    if not c.execute("SELECT 1 FROM app_meta WHERE key='participantes_migrados'").fetchone():
+        now = time.time()                         # conversa com persona (sessao 11) = conversa com um participante
+        for r in c.execute("SELECT id, persona FROM conversations WHERE COALESCE(persona,'')<>''").fetchall():
+            c.execute("INSERT OR IGNORE INTO conv_participantes(conv_id, agente, entrou) VALUES(?,?,?)", (r[0], r[1], now))
+        c.execute("INSERT INTO app_meta(key, value) VALUES('participantes_migrados', '1')")
+    c.commit()
+
+
+class Participantes:
+    def __init__(self, db, personas):
+        self.db, self.personas = db, personas
+
+    @property
+    def c(self):
+        return self.db.db
+
+    def list(self, conv_id: int) -> list[dict]:
+        out = []
+        for r in self.c.execute("SELECT agente, silenciado, entrou FROM conv_participantes WHERE conv_id=? "
+                                "ORDER BY entrou, agente", (conv_id,)):
+            p = self.personas.get(r["agente"])
+            if p:
+                out.append({"agente": p["slug"], "nome": p["nome"], "acento": p["acento"], "simbolo": p.get("simbolo", ""),
+                            "resumo": p["resumo"], "iniciativa": p.get("iniciativa", 50),
+                            "silenciado": bool(r["silenciado"])})
+        return out
+
+    def ativos(self, conv_id: int) -> list[dict]:
+        return [p for p in self.list(conv_id) if not p["silenciado"]]
+
+    def _sync(self, conv_id: int) -> None:
+        """Compatibilidade: com exatamente um participante, `conversations.persona` e esse agente."""
+        ps = self.list(conv_id)
+        self.c.execute("UPDATE conversations SET persona=? WHERE id=?", (ps[0]["agente"] if len(ps) == 1 else "", conv_id))
+        self.c.commit()
+
+    def add(self, conv_id: int, slug: str) -> list[dict]:
+        if not self.personas.get(slug):
+            raise KeyError(slug)
+        self.c.execute("INSERT OR IGNORE INTO conv_participantes(conv_id, agente, entrou) VALUES(?,?,?)",
+                       (conv_id, slug, time.time()))
+        self._sync(conv_id)
+        return self.list(conv_id)
+
+    def remove(self, conv_id: int, slug: str) -> list[dict]:
+        self.c.execute("DELETE FROM conv_participantes WHERE conv_id=? AND agente=?", (conv_id, slug))
+        self._sync(conv_id)
+        return self.list(conv_id)
+
+    def mute(self, conv_id: int, slug: str, on: bool) -> list[dict]:
+        self.c.execute("UPDATE conv_participantes SET silenciado=? WHERE conv_id=? AND agente=?",
+                       (1 if on else 0, conv_id, slug))
+        self.c.commit()
+        return self.list(conv_id)
+
+    def set_only(self, conv_id: int, slug: str) -> None:
+        """API antiga (persona por conversa): substitui os participantes por um so (ou nenhum)."""
+        self.c.execute("DELETE FROM conv_participantes WHERE conv_id=?", (conv_id,))
+        if slug:
+            self.c.execute("INSERT INTO conv_participantes(conv_id, agente, entrou) VALUES(?,?,?)", (conv_id, slug, time.time()))
+        self._sync(conv_id)
+
+
+def parse_json(text: str) -> dict | None:
+    t = (text or "").strip()
+    a, b = t.find("{"), t.rfind("}")
+    if a < 0 or b <= a:
+        return None
+    try:
+        d = json.loads(t[a:b + 1])
+    except ValueError:
+        return None
+    return d if isinstance(d, dict) else None
+
+
+class Coordenador:
+    """Decide quem fala a seguir. `chat(messages) -> texto` e o mesmo modelo, com raciocinio leve."""
+
+    def __init__(self, chat):
+        self.chat = chat
+        self.chamadas = 0
+
+    def proximo(self, ativos: list[dict], transcricao: list[str], rodada: list[str], ultimo: str | None,
+                restantes: int, pessoa: str, espontaneo: bool = False, para: list[str] | None = None) -> dict | None:
+        ids = [a["agente"] for a in ativos]
+        if not ids or restantes <= 0:
+            return None
+        for slug in para or []:                      # direcao explicita da interface (nao e adivinhacao)
+            if slug in ids and slug not in rodada:
+                return {"proximo": slug, "funcao": "responder", "motivo": "mensagem dirigida pela pessoa"}
+        if len(ids) == 1:                            # um so agente: responde a pessoa, nunca a si mesmo
+            if rodada or espontaneo or ultimo == ids[0]:
+                return None
+            return {"proximo": ids[0], "funcao": "responder", "motivo": ""}
+        lista = "\n".join(f"- {a['agente']}: {a['nome']} — {a['resumo'] or 'sem resumo'}; iniciativa "
+                          f"{a.get('iniciativa', 50)}/100" for a in ativos)
+        nomes = {a["agente"]: a["nome"] for a in ativos}
+        pedido = (f"Participantes (id: nome — resumo; iniciativa):\n{lista}\nPessoa: {pessoa}\n"
+                  f"Ja falaram desde a ultima mensagem da pessoa: {', '.join(nomes.get(s, s) for s in rodada) or 'ninguem'}\n"
+                  f"Ultimo a falar: {nomes.get(ultimo, ultimo) if ultimo else 'a pessoa'}\n"
+                  f"Falas restantes nesta rodada: {restantes}\n" + (ESPONTANEO + "\n" if espontaneo else "") +
+                  "Ultimas mensagens:\n" + "\n".join(transcricao[-14:]))
+        self.chamadas += 1
+        try:
+            d = parse_json(self.chat([{"role": "system", "content": COORD}, {"role": "user", "content": pedido}]))
+        except Exception:  # noqa: BLE001 - coordenacao indisponivel
+            d = None
+        if d is None:
+            if rodada or espontaneo:
+                return None
+            # sem decisao valida no inicio da rodada: a pessoa nao fica sem resposta (quem tem mais iniciativa)
+            top = max(ativos, key=lambda a: a.get("iniciativa", 50))
+            return {"proximo": top["agente"], "funcao": "responder", "motivo": "coordenacao indisponivel"}
+        nxt = d.get("proximo")
+        if isinstance(nxt, str):
+            low = nxt.strip().lower()
+            nxt = next((a["agente"] for a in ativos if low in (a["agente"], a["nome"].lower())), None)
+        if not nxt or nxt == ultimo or rodada.count(nxt) >= 3:
+            return None
+        return {"proximo": nxt, "funcao": str(d.get("funcao") or "responder")[:20],
+                "motivo": str(d.get("motivo") or "")[:200], "discussao": bool(d.get("discussao"))}

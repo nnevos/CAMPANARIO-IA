@@ -56,6 +56,7 @@ class Toolbox:
         self.media: list[dict] = []          # imagens/audios anexados a conversa
         self.persona: str = ""               # agente que fala neste turno ('' = Campanario neutro)
         self.agente_turno: str | None = None # conversa coletiva: quem fala agora (None = a persona da conversa)
+        self.coletivo: str = ""              # contexto do grupo para a fala atual
         self.user_id: int | None = None      # perfil da conversa (None = sessao anonima)
         self.presentes: list[str] = []       # outros participantes ('usuario:N', 'agente:slug')
 

@@ -46,6 +46,8 @@ class Database:
         migrate_personas(self.db)
         from .usuarios import migrate as migrate_usuarios       # sessao 12: perfis, autoria e escopos
         migrate_usuarios(self.db)
+        from .coletivo import migrate as migrate_coletivo       # sessao 12: participantes por conversa
+        migrate_coletivo(self.db)
 
     @property
     def db(self) -> sqlite3.Connection:
@@ -132,7 +134,12 @@ class Database:
         self.db.commit()
 
     def set_persona(self, conv_id: int, slug: str) -> None:
+        """Conversa com um agente so (ou nenhum): substitui os participantes."""
         self.db.execute("UPDATE conversations SET persona=? WHERE id=?", (slug or "", conv_id))
+        self.db.execute("DELETE FROM conv_participantes WHERE conv_id=?", (conv_id,))
+        if slug:
+            self.db.execute("INSERT INTO conv_participantes(conv_id, agente, entrou) VALUES(?,?,?)",
+                            (conv_id, slug, time.time()))
         self.db.commit()
 
     def set_web(self, conv_id: int, on: bool) -> None:

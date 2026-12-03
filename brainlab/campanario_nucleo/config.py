@@ -38,6 +38,9 @@ class Settings:
     vision_model: str = "auto"              # percepcao: auto (modelo instalado com capacidade de visao) | off | nome
     stt_model: str = "auto"                 # fala: auto (GPU: large-v3-turbo; CPU: small) | tiny/base/small/medium/turbo
     stt_device: str = "auto"                # fala: auto | cuda | cpu (falha de CUDA cai para CPU sozinha)
+    coletivo_falas: int = 3                 # grupo: falas de agentes por mensagem da pessoa (sem pedido de debate)
+    coletivo_discussao: int = 8             # grupo: limite quando a pessoa pede que os agentes debatam
+    reflexao: bool = True                   # agentes refletem sobre conversas reais e guardam o que formaram
     stt_beam: int = 5                       # fala: feixe da transcricao (1 = mais rapido, 5 = mais preciso)
 
     @classmethod

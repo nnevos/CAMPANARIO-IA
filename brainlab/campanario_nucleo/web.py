@@ -25,6 +25,7 @@ STATIC = Path(__file__).parent / "static"
 
 class MessageIn(BaseModel):
     content: str
+    para: list[str] | None = None          # conversa em grupo: agentes a quem a pessoa dirigiu a mensagem
 
 
 class TitleIn(BaseModel):
@@ -48,6 +49,21 @@ class PersonaIn(BaseModel):
     identidade: str | None = None
     fala: str | None = None
     acento: str | None = None
+    valores: str | None = None
+    motivacoes: str | None = None
+    interesses: str | None = None
+    desgostos: str | None = None
+    inspiracao: str | None = None
+    modo: str | None = None
+    simbolo: str | None = None
+    tracos: dict | None = None
+    iniciativa: int | None = None
+    voz: dict | None = None
+
+
+class ParticipanteIn(BaseModel):
+    agente: str
+    silenciado: bool | None = None
 
 
 class PersonaSel(BaseModel):
@@ -267,7 +283,7 @@ def create_router(camp: Campanario) -> APIRouter:
         return {**c, "web": camp.web_enabled(c), "messages": camp.db.messages(cid),
                 "attached": [{"id": i, "name": docs[i]} for i in camp.db.attached(cid) if i in docs],
                 "media": [_media_out(m) for m in camp.db.media(cid)],
-                "busy": cid in camp.cancels}
+                "busy": cid in camp.cancels, "participantes": camp.participantes.list(cid)}
 
     def _media_out(m: dict) -> dict:
         return {"id": m["id"], "kind": m["kind"], "name": m["name"], "url": f"/api/midia/{m['id']}"}
@@ -322,7 +338,41 @@ def create_router(camp: Campanario) -> APIRouter:
             raise HTTPException(400, "mensagem vazia")
         if cid in camp.cancels:
             raise HTTPException(409, "esta conversa ainda esta respondendo")
-        return _sse(lambda emit: camp.send(cid, body.content, emit))
+        return _sse(lambda emit: camp.send(cid, body.content, emit, para=body.para))
+
+    # ------------------------------------------------------------ conversa em grupo (sessao 12)
+    @r.get("/api/conversas/{cid}/participantes")
+    def participantes(cid: int):
+        if not camp.db.conversation(cid):
+            raise HTTPException(404, "conversa inexistente")
+        return camp.participantes.list(cid)
+
+    @r.post("/api/conversas/{cid}/participantes")
+    def entrar(cid: int, body: ParticipanteIn):
+        if not camp.db.conversation(cid):
+            raise HTTPException(404, "conversa inexistente")
+        try:
+            return camp.participantes.add(cid, body.agente)
+        except KeyError:
+            raise HTTPException(404, "agente inexistente") from None
+
+    @r.patch("/api/conversas/{cid}/participantes/{slug}")
+    def silenciar(cid: int, slug: str, body: ParticipanteIn):
+        return camp.participantes.mute(cid, slug, bool(body.silenciado))
+
+    @r.delete("/api/conversas/{cid}/participantes/{slug}")
+    def sair(cid: int, slug: str):
+        return camp.participantes.remove(cid, slug)
+
+    @r.post("/api/conversas/{cid}/continuar")
+    def continuar(cid: int):
+        if not camp.db.conversation(cid):
+            raise HTTPException(404, "conversa inexistente")
+        if cid in camp.cancels:
+            raise HTTPException(409, "esta conversa ainda esta respondendo")
+        if not camp.participantes.list(cid):
+            raise HTTPException(400, "a conversa nao tem agentes")
+        return _sse(lambda emit: camp.continuar(cid, emit))
 
     @r.post("/api/conversas/{cid}/refazer")
     def refazer(cid: int):

@@ -1048,6 +1048,67 @@ Referência completa: `docs/ARQUITETURA_COGNITIVA.md`. Catálogo: `docs/COMPETEN
   com regra por frase.
 - **Consolidação por Jaccard:** não pega paráfrases (M16.2).
 
+## 23. Decisão (macrossessão 16.2): confiabilidade do conhecimento e autocorreção
+
+Regressão prioritária: a conversa exportada "Ficha Ocultista 20% Morte" (pedido de ficha a partir do livro de regras,
+330 p.). O sistema inventou regras, citou trechos e páginas que não leu, defendeu o erro ao ser contestado, culpou a
+edição e, após uma falha de ferramenta, pediu que a pessoa repetisse.
+
+### 23.1 Causas (classificadas)
+**Comprovadas (código lido e reproduzido):**
+1. *Citação sem retorno ao modelo:* `citation_report` detectava `[dN:cM]` nunca lido, mas só avisava na interface
+   depois da resposta; o modelo nunca soube.
+2. *Histórico sem proveniência:* as respostas anteriores voltavam ao modelo só como texto. Ao ser contestado, ele não
+   tinha como saber o que consultou (nem que não consultou nada).
+3. *Aviso de formato que convidava a desistir:* "senão, responda" — o modelo respondeu pedindo para a pessoa repetir.
+4. *Aviso de resposta vazia que forçava a resposta:* "escreva agora a resposta final". Com o gpt-oss real, uma
+   chamada mal formada no canal de raciocínio chegou vazia; o aviso empurrou o modelo a responder sem os dados, e ele
+   decidiu "fornecer uma ficha plausível" (registro do raciocínio, rodada 1).
+5. *Argumento inventado derrubava a etapa* (`listar_documentos {"mood": ...}`) e uma chamada mal formada virou a
+   resposta final `{}` (rodada 1).
+6. *Ajuste de contexto sem os esquemas:* `_fit` não descontava ~3,5 mil tokens de ferramentas; com 6 consultas o
+   pedido estourou a janela (rodada 2: "llama_decode returned 1"; no Ollama o corte seria silencioso).
+7. *Títulos sem conteúdo:* `listar_documentos` mostra títulos de tabelas, sem página nem conteúdo; a resposta original
+   cita "Tabela 1.1 (p. 8)" e depois "(p. 27)" — títulos reais, páginas e conteúdo inventados.
+8. *Extração incompleta* (no TXT fornecido): os quadros laterais de características do Especialista e do Ocultista
+   (PV, PE, Sanidade) não existem no texto; só o do Combatente. Ícones de dado viraram a letra "O".
+**Prováveis:** a conversa rodou numa versão anterior à sessão 14 (respostas assinadas "Campanário"); os mecanismos
+1–7 existem sem mudança desde a sessão 9, logo estavam também na 3.2.0. A "falha de ferramenta" após "página 319"
+foi provavelmente formato rejeitado + causa 3.
+**Do modelo (medidas com o gpt-oss real, depois de corrigida a arquitetura):** não conhece o vocabulário do sistema
+("20% de morte" lido como "chance de morte"), produz chamadas mal formadas com frequência e, mesmo instruído, pode
+preferir completar com conteúdo plausível a marcar pendência.
+**Hipótese não verificável sem o PDF:** a ordem de leitura e as tabelas do PDF original via Docling.
+
+### 23.2 Decisões
+1. **Registro de fontes no histórico** (`registro_de_fontes`): nas 6 respostas mais recentes, uma linha gerada pelo
+   sistema com o que foi consultado (ferramenta, argumentos, ids devolvidos, erros) e o que foi citado sem leitura.
+   Nunca gravada no texto; se o modelo a imitar, é removida.
+2. **Uma revisão de proveniência** quando a resposta cita `[dN:cM]` não lido: o laço devolve a resposta ao modelo uma
+   vez para consultar e reescrever. Não é portão (rejeitado: validador rígido do Brain Lab, revisão repetida).
+   Os ids lidos em respostas anteriores contam como lidos (sobrevive a reinício), inclusive os do cache.
+3. **Recuperação de falhas:** erro de ferramenta volta com orientação (corrigir argumentos, outro caminho, não pedir
+   para repetir); argumentos inexistentes são ignorados com aviso; resposta sem letras/números conta como vazia; os
+   avisos de formato e de resposta vazia permitem chamar a ferramenta. O limite de etapas segue como única proteção.
+4. **Documentos:** página pedida num documento sem paginação responde isso e o caminho alternativo; numeração impressa
+   do PDF (PageLabels, pypdf) é guardada e informada; títulos de tabela vêm com página e o aviso "só os títulos".
+5. **Instruções gerais (sem regras de domínio):** documento da biblioteca é autoridade; termos desconhecidos do
+   pedido são procurados no documento antes de interpretar; aplicar regras = estrutura → regras de cada parte →
+   aplicação → contas com `executar_codigo` → pendências marcadas; contestação segue diagnóstico e correção; falha
+   de ferramenta não transfere a tarefa à pessoa; no Reconhecimento, a tarefa vem primeiro.
+6. **Memória:** nova memória parecida com outra ativa recebe `dados.parecidas` e aparece como "possível
+   atualização ou conflito"; a correção explícita resolve.
+7. **Eficiência:** o bloco de competências cognitivas foi encurtado (o esquema já descreve as ferramentas); o prompt
+   ficou em ~6,3 mil tokens reais no gpt-oss (3.2.0: ~6,2 mil), apesar das instruções novas.
+8. **Rejeitados:** regras de Ordem Paranormal no prompt; classificador de pedido; ferramenta específica de ficha;
+   detecção por regex de "§"/"pág." (conteúdo); troca automática de modelo; segunda revisão.
+
+### 23.3 Limites
+- Fontes inventadas fora do formato `[dN:cM]` ("§5", "pág. 319") não são detectadas.
+- O registro de fontes depende de o modelo lê-lo; o gpt-oss nem sempre o usa ao ser contestado.
+- Os testes com modelo real foram em CPU (llama.cpp + template harmony oficial, adaptador compatível com o Ollama),
+  com o TXT fornecido, não com o PDF original: a regressão específica fica pendente de confirmação no Windows.
+
 ## Fontes consultadas nesta sessão [P]
 
 Sessão 10: documentação do `ddgs` (github.com/deedy5/ddgs), do `trafilatura` (trafilatura.readthedocs.io) e da API JSON do SearXNG (docs.searxng.org).

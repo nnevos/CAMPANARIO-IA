@@ -2,6 +2,21 @@
   "formato": "Historico de atualizacoes do Campanario. A primeira entrada TEM de ser a versao de VERSAO.json (verificado por teste). Escrito a mao a cada etapa entregue; a interface (Novidades) so exibe, nada e gerado por IA.",
   "versoes": [
     {
+      "versao": "3.2.1",
+      "data": "2026-12-03",
+      "titulo": "Conhecimento mais confiável: consultar antes de afirmar, corrigir quando contestado",
+      "itens": [
+        {"tipo": "correcao", "area": "Documentos", "texto": "Quando uma resposta cita um trecho que não foi lido, o agente volta aos documentos uma vez para conferir e reescrever. Se ainda restar citação sem leitura, o aviso continua aparecendo."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "Os agentes sabem o que cada resposta anterior consultou de verdade. Ao serem contestados, conferem as fontes de novo, corrigem o que estava errado e mantêm o que o documento confirma, sem culpar a edição nem devolver a verificação para você."},
+        {"tipo": "correcao", "area": "Ferramentas", "texto": "Uma ferramenta que falha não termina mais com \"tente de novo\": o agente corrige a chamada ou usa outro caminho e continua a tarefa. Argumentos inexistentes são ignorados com aviso, e uma chamada mal formada não vira mais a resposta."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "Para aplicar as regras de um documento (fichas, formulários, cálculos), os agentes procuram primeiro os termos e a estrutura no próprio documento, fazem as contas com código e marcam como pendente o que não encontraram."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "Pedir uma página de um documento sem paginação (TXT, DOCX) explica como chegar ao trecho; em PDFs com numeração impressa diferente da do arquivo, a correspondência é informada. A lista de tabelas mostra a página e deixa claro que são só os títulos."},
+        {"tipo": "correcao", "area": "Conversas", "texto": "Conversas longas com muitas consultas não estouram mais a janela de contexto: o espaço das ferramentas passou a ser contado."},
+        {"tipo": "melhoria", "area": "Memória", "texto": "Uma memória nova parecida com outra já guardada aparece como possível atualização ou conflito, em vez de as duas valerem igualmente."},
+        {"tipo": "melhoria", "area": "Conversas", "texto": "No Reconhecimento, um pedido objetivo é atendido primeiro; a conversa para se conhecerem continua depois."}
+      ]
+    },
+    {
       "versao": "3.2.0",
       "data": "2026-12-03",
       "titulo": "Cérebro de Cognição: projetos, planos, decisão, investigação e aprendizado",

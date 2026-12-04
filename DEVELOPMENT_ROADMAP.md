@@ -35,6 +35,14 @@ Ver `ARCHITECTURE_REVIEW.md` §24–26. M16.4 encontrou e corrigiu uma regressã
 vencendo a busca) e mostrou que o texto do livro fornecido **não contém** os valores iniciais do Combatente e do
 Ocultista: nenhuma instrução resolve isso; é extração (verificar o PDF no Windows).
 
+### M16.8 — entregue PARCIAL (3.2.8): bateria geral de conhecimento e correções estruturais
+Ver `ARCHITECTURE_REVIEW.md` §30 e `docs/M168_RELATORIO.md`. Bateria congelada antes das correções
+(`brainlab/viability/m168/`: 8 documentos inéditos, 37 cenários de conhecimento nas categorias A–E, 10 de
+coordenação, 12 de rotinas; conjuntos dev, val e final; 12 sementes). Caminho de títulos em Markdown, HTML e DOCX, e
+esquema do coordenador sem `"null"`. **Critério de saída pendente (modelo real):** `M168_BATERIA.bat` completo no
+PC de referência. Critérios automáticos dos conjuntos val e final, avaliação humana dos 18 itens interpretativos,
+coordenação e rotinas por semente comparadas à S15. Não avançar para a M17 antes disso.
+
 ### M16.7 — entregue (3.2.7): mecanismos de projetos de referência para leitura e retenção
 Ver `ARCHITECTURE_REVIEW.md` §29 e `docs/PESQUISA_M167_REFERENCIAS.md`. Mapa do documento inteiro sem amostragem
 (ReadAgent), unidades de estudo em documentos planos (Unstructured), evidência literal localizada em cada item da ficha

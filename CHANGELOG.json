@@ -2,6 +2,15 @@
   "formato": "Historico de atualizacoes do Campanario. A primeira entrada TEM de ser a versao de VERSAO.json (verificado por teste). Escrito a mao a cada etapa entregue; a interface (Novidades) so exibe, nada e gerado por IA.",
   "versoes": [
     {
+      "versao": "3.2.8",
+      "data": "2026-12-04",
+      "titulo": "Documentos com subtítulos: cada trecho sabe de que assunto e de que seção faz parte",
+      "itens": [
+        {"tipo": "correcao", "area": "Documentos", "texto": "Em Markdown, HTML, texto, EPUB, JSON e Word, cada trecho guardava só o último título acima dele. Agora guarda o caminho inteiro (título do documento › seção › subseção), como já acontecia nos PDFs. Uma parte que não repete o nome do assunto volta a ser encontrada pela busca. Documentos já importados melhoram ao reprocessar."},
+        {"tipo": "melhoria", "area": "Conversas", "texto": "A coordenação do grupo recebeu uma instrução mais clara: devolver a palavra à pessoa é “ninguém fala”, nunca a pessoa como próxima."}
+      ]
+    },
+    {
       "versao": "3.2.7",
       "data": "2026-12-04",
       "titulo": "Documentos longos: mapa completo, fichas com citação conferida e estudo na busca",

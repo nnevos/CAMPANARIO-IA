@@ -248,43 +248,50 @@ def conhecimento(args, saida: Path) -> dict:
             for did in doc_de:
                 camp.estudar_documento(did)
                 camp.estudos[did]["thread"].join()
+                if camp.estudos[did].get("erro"):
+                    print(f"estudo de {doc_de[did]} com erro: {camp.estudos[did]['erro']}", flush=True)
         print("Configuracao:", json.dumps(_config(camp), ensure_ascii=False))
         camp.close()
         for c in _filtra(_casos()["conhecimento"], args.conjunto, args.so):
-            for agente in c.get("agentes") or ["morgana"]:
-                camp = _camp(args, tmp)        # processo "novo" por cenario: nada fica em memoria entre cenarios
-                try:
-                    conv = camp.db.create_conversation(title=f"M16.8 {c['id']}")
+            agentes = c.get("agentes") or ["morgana"]   # varios = UMA conversa em grupo com todos eles
+            # Campanario reaberto por cenario sobre os mesmos dados: nada fica em memoria entre cenarios, entao todo
+            # cenario ja e "sessao nova" (o que foi importado/estudado antes vem so do disco); sessao_nova so marca o
+            # objetivo do caso.
+            camp = _camp(args, tmp)
+            try:
+                conv = camp.db.create_conversation(title=f"M16.8 {c['id']}")
+                for agente in agentes:
                     camp.participantes.add(conv["id"], agente)
-                    if args.anexar:
-                        for did, nome in doc_de.items():
-                            if any(_nome_doc(m) == nome for m in c["material"]):
-                                camp.db.attach(conv["id"], did)
-                    falas_todas = []
-                    for texto in c["mensagens"]:
-                        antes = len(camp.db.messages(conv["id"]))
-                        t0, erro = time.time(), ""
-                        try:
-                            camp.send(conv["id"], texto, lambda *_a: None)
-                        except Exception as exc:  # noqa: BLE001
-                            erro = f"{type(exc).__name__}: {exc}"
-                        falas = [_resumo_fala(m) for m in camp.db.messages(conv["id"])[antes:]
-                                 if m["role"] == "assistant"]
-                        falas_todas.append({"mensagem": texto, "erro": erro, "segundos": round(time.time() - t0, 1),
-                                            "falas": falas})
-                    ultima = falas_todas[-1]["falas"]
-                    resposta = "\n".join(f["texto"] for f in ultima)
-                    ferr = [x for f in ultima for x in f["ferramentas"]]
-                    crit = avaliar(c, resposta, ferr, doc_de)
-                    auto = [x["ok"] for x in crit if x["ok"] is not None]
-                    placar.setdefault(c["conjunto"], []).append(all(auto))
-                    _grava(saida, {"tipo": "conhecimento", "caso": c["id"], "conjunto": c["conjunto"],
-                                   "categoria": c["categoria"], "agente": agente, "anexado": bool(args.anexar),
-                                   "estudado": bool(args.estudar), "turnos": falas_todas, "criterios": crit,
-                                   "automaticos_ok": all(auto), "esperado": c["esperado"], "config": _config(camp)})
-                    print(f"{c['id']} [{agente}]: automaticos {sum(auto)}/{len(auto)}", flush=True)
-                finally:
-                    camp.close()
+                if args.anexar:
+                    for did, nome in doc_de.items():
+                        if any(_nome_doc(m) == nome for m in c["material"]):
+                            camp.db.attach(conv["id"], did)
+                falas_todas = []
+                for texto in c["mensagens"]:
+                    antes = len(camp.db.messages(conv["id"]))
+                    t0, erro = time.time(), ""
+                    try:
+                        camp.send(conv["id"], texto, lambda *_a: None)
+                    except Exception as exc:  # noqa: BLE001
+                        erro = f"{type(exc).__name__}: {exc}"
+                    falas = [_resumo_fala(m) for m in camp.db.messages(conv["id"])[antes:]
+                             if m["role"] == "assistant"]
+                    falas_todas.append({"mensagem": texto, "erro": erro, "segundos": round(time.time() - t0, 1),
+                                        "falas": falas})
+                ultima = falas_todas[-1]["falas"]
+                resposta = "\n".join(f["texto"] for f in ultima)
+                ferr = [x for f in ultima for x in f["ferramentas"]]
+                crit = avaliar(c, resposta, ferr, doc_de)
+                auto = [x["ok"] for x in crit if x["ok"] is not None]
+                placar.setdefault(c["conjunto"], []).append(all(auto))
+                _grava(saida, {"tipo": "conhecimento", "caso": c["id"], "conjunto": c["conjunto"],
+                               "categoria": c["categoria"], "agentes": agentes, "sessao_nova": bool(c.get("sessao_nova")),
+                               "anexado": bool(args.anexar),
+                               "estudado": bool(args.estudar), "turnos": falas_todas, "criterios": crit,
+                               "automaticos_ok": all(auto), "esperado": c["esperado"], "config": _config(camp)})
+                print(f"{c['id']} [{','.join(agentes)}]: automaticos {sum(auto)}/{len(auto)}", flush=True)
+            finally:
+                camp.close()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     return {k: f"{sum(v)}/{len(v)}" for k, v in placar.items()}

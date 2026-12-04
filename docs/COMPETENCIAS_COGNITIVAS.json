@@ -1,5 +1,5 @@
 {
- "versao": "3.2.7",
+ "versao": "3.2.8",
  "atualizado": "2026-12-04",
  "escala": {
   "0": "Conceitual",
@@ -100,18 +100,21 @@
     "Busca híbrida validada nas sessões 9–10; modo literal com confirmação por substring",
     "M16.2: buscas reais executadas pelo gpt-oss no livro (rodadas 2–3: 6 e 11 consultas) devolvem trechos do livro; ler_documento em documento sem paginação passou a explicar o caminho alternativo.",
     "M16.2: nota determinística de trechos repetidos e de progresso a cada 6 consultas (convergência).",
-    "M16.4 (deterministico, sem modelo, TXT do livro; consultas reais das conversas e alvo identificado pelo texto do livro): trecho certo no top-6 em 7/11 com secoes como na 3.2.3 (simulado) e 10/11 depois; trechos de uma palavra ('ATRIBUTOS') deixaram de vencer a busca; a secao anterior entra no indice e no cabecalho ('antes:')."
+    "M16.4 (deterministico, sem modelo, TXT do livro; consultas reais das conversas e alvo identificado pelo texto do livro): trecho certo no top-6 em 7/11 com secoes como na 3.2.3 (simulado) e 10/11 depois; trechos de uma palavra ('ATRIBUTOS') deixaram de vencer a busca; a secao anterior entra no indice e no cabecalho ('antes:').",
+    "M16.8 (deterministico, so lexical, sem embeddings; pergunta crua dos cenarios, trecho de referencia definido antes de qualquer correcao): top-6 24/25 -> 25/25; o caso que mudou (conjunto final) foi da posicao >6 para a 6; top-1 18/25 e top-3 24/25 inalterados. Nao e prova com modelo real."
    ],
    "testes": [
     "brainlab/tests/test_cognicao.py::test_busca_literal_e_conceito",
     "tests/test_nucleo.py",
-    "brainlab/tests/test_m162.py"
+    "brainlab/tests/test_m162.py",
+    "brainlab/tests/test_m168.py"
    ],
    "limitacoes": [
     "Sem embeddings o modo conceito cai no léxico.",
     "Sem reranker.",
     "A convergência depende do modelo seguir a nota; não houve resposta final medida depois dela (CPU).",
-    "Consultas de uma palavra ainda trazem blocos de estatistica de criaturas entre os primeiros (identificados pelo 'antes:'); 'Atributos 10%' segue fora do top-6."
+    "Consultas de uma palavra ainda trazem blocos de estatistica de criaturas entre os primeiros (identificados pelo 'antes:'); 'Atributos 10%' segue fora do top-6.",
+    "M16.8: um relato com as palavras exatas da pergunta ainda vence o trecho que responde (BM25 sem embeddings); medido em tests/test_m168.py e no caso fin_divergencia_data (posicao 6)."
    ],
    "proximos_passos": [
     "Avaliar reranker leve local só se houver falha observada em uso."
@@ -174,10 +177,12 @@
    "evidencias": [
     "Scripts/estilos/nav descartados no HTML; EPUB pela ordem do spine; JSON vira caminho: valor + tabelas",
     "M16.2: numeração impressa de PDF (PageLabels via pypdf) guardada em stats.rotulos.",
-    "M16.4 (deterministico, TXT do livro fornecido): titulos de texto puro reconhecidos pela tipografia (leitura_txt=1); bloco so com titulo abre o trecho do corpo; secoes minusculas juntam-se ao bloco anterior; sobreposicao comeca em palavra inteira."
+    "M16.4 (deterministico, TXT do livro fornecido): titulos de texto puro reconhecidos pela tipografia (leitura_txt=1); bloco so com titulo abre o trecho do corpo; secoes minusculas juntam-se ao bloco anterior; sobreposicao comeca em palavra inteira.",
+    "M16.8 (deterministico, 8 documentos ineditos da bateria m168 em 6 formatos): Markdown/HTML/DOCX passaram a guardar o caminho de titulos (antes, todos com profundidade 1); TXT sem '#' segue plano (so tipografia). tests/test_m168.py falha sem a correcao."
    ],
    "testes": [
-    "brainlab/tests/test_cognicao.py::test_ingestao_html_epub_json"
+    "brainlab/tests/test_cognicao.py::test_ingestao_html_epub_json",
+    "brainlab/tests/test_m168.py"
    ],
    "limitacoes": [
     "EPUB com DRM ou só imagens não tem texto.",

@@ -180,6 +180,13 @@ interlocutor conversacional.
   títulos que separa, grupos consecutivos por linha, assuntos de todas as unidades que cruzam a linha); itens de ficha
   levam `evidencia` literal localizada (não achada = "a conferir"); fichas entram em `buscar_documentos` pela tabela
   `estudo_busca` (só conferidos liberam citação). Sem resumo hierárquico, grafo ou reranker sem medição real.
+- **M16.8 (§30):**
+  - bateria geral congelada em `brainlab/viability/m168/`, com documentos inéditos e conjuntos dev, val e final; o
+    final nunca orienta correções;
+  - executor `viability/m168_bateria.py` (`--componentes` determinístico; o resto com modelo real, sempre em pasta
+    temporária); lançador `brainlab\M168_BATERIA.bat`;
+  - toda ingestão guarda o **caminho de títulos** pelo nível (não só o último título);
+  - não altere gabaritos nem cenários da bateria para passar.
 
 ## Eficiência de trabalho (tokens) — sem reduzir a qualidade
 - **Contexto:**

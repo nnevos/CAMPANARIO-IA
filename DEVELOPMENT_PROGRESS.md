@@ -4,6 +4,77 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
+## M16.8 (04/12/2026): sistema geral de conhecimento (PARCIAL)
+
+Relatório em `docs/M168_RELATORIO.md`; decisões em `ARCHITECTURE_REVIEW.md` §30. Versão **3.2.8**; contrato da API
+inalterado (**17**). **Parcial:** nenhum cenário rodou com o modelo real nesta sessão.
+- O contêiner não tem GPU nem Ollama.
+- Montar o llama.cpp foi recusado pelo controle de permissões, e não tentei contornar.
+- Nenhuma pasta do PC estava disponível para conexão.
+
+### Próxima tarefa (retomada): PC de referência, modelo real (substitui as da M16.6 e da M16.7)
+1. Atualize o repositório. Abra o Ollama com `gpt-oss:20b` e, se houver, um modelo de embedding (a busca semântica
+   liga sozinha). O Campanário pode ficar fechado: a bateria usa uma pasta temporária nova e não toca nos seus dados.
+2. Rode a bateria na ordem abaixo, um passo de cada vez. O conjunto `final` só no fim.
+
+   - Coordenação e rotinas (12 sementes; perto de 260 chamadas curtas):
+
+     ```bat
+     brainlab\M168_BATERIA.bat --coordenacao --rotinas
+     ```
+
+   - Conhecimento, conjunto de desenvolvimento:
+
+     ```bat
+     brainlab\M168_BATERIA.bat --conhecimento --conjunto dev
+     ```
+
+   - Conhecimento, conjunto de validação:
+
+     ```bat
+     brainlab\M168_BATERIA.bat --conhecimento --conjunto val
+     ```
+
+   - Conhecimento, conjunto final (validação independente), só depois de analisar os dois anteriores:
+
+     ```bat
+     brainlab\M168_BATERIA.bat --conhecimento --conjunto final
+     ```
+
+   - Opcional, com estudo prévio dos documentos:
+
+     ```bat
+     brainlab\M168_BATERIA.bat --conhecimento --conjunto val --estudar
+     ```
+
+   Envie todos os arquivos `docs\validacao\m168_*.jsonl`.
+3. Na análise:
+   - coordenação: `proximo_cru` fora dos agentes deve cair em relação à S15 (`"null"`, `"Pessoa"`);
+   - conhecimento: critérios automáticos por conjunto e categoria;
+   - julgue os itens `humano` com o documento aberto;
+   - classifique cada falha: extração, recuperação, uso das ferramentas, raciocínio, citação ou coordenação.
+     Rode `--componentes` antes de culpar o modelo.
+   - Se o ruído do coordenador persistir, a alternativa é a saída estruturada do Ollama (§30.3).
+4. Pendências que continuam valendo: o estudo de O Capital e os cenários da M16.6 e da M16.7 (seção M16.7 abaixo).
+
+### O que foi feito
+- **Auditoria** (§1 do relatório) e **bateria congelada** antes das correções (commit 1185efa):
+  - 8 documentos inéditos;
+  - 37 cenários de conhecimento (A–E);
+  - 10 cenários de coordenação (F) e 12 de rotinas (G);
+  - conjuntos dev, val e final; 12 sementes.
+- **Executor:** `brainlab/viability/m168_bateria.py` e `brainlab/M168_BATERIA.bat`. As partes com modelo foram
+  verificadas aqui só com um backend falso (fiação; os resultados falsos foram apagados).
+- **Ingestão:** o caminho de títulos agora vale em Markdown, HTML, TXT, EPUB, JSON e DOCX; `TRECHOS_VERSAO = 3`.
+  Recuperação determinística (top-6) de 24/25 para 25/25: `docs/validacao/m168_componentes_*.jsonl`.
+- **Coordenador:** "proximo" é o id de um agente ou `null` sem aspas; a pessoa nunca é opção.
+- **llm:** semente opcional (só a validação a usa).
+
+### Testes
+- Novos: `brainlab/tests/test_m168.py`, 5 testes determinísticos. Três falham sem a correção (verificado).
+- Núcleo: 338 passaram, 1 pulado.
+- Produto: as mesmas 25 falhas antigas (lista idêntica à linha de base).
+
 ## M16.7 (04/12/2026) — Pesquisa comparativa e mecanismos de referência para leitura e retenção
 
 Pesquisa por código em 18 projetos (`docs/PESQUISA_M167_REFERENCIAS.md`); decisões em `ARCHITECTURE_REVIEW.md` §29.

@@ -1593,3 +1593,46 @@ nenhum outro projeto executado.
   (pesquisa, §6).
 - **Suítes:** núcleo 333 passaram e 1 pulado; produto com as mesmas 25 falhas antigas.
 - **Com modelo real:** não executado (sem GPU, Ollama nem PDF): `brainlab\M166_ESTUDO.bat`.
+
+
+## 30. Decisão (M16.8): bateria geral de conhecimento e caminho de títulos em todos os formatos
+
+Relatório completo em `docs/M168_RELATORIO.md`. **Resultado PARCIAL**: sem execução com o modelo real nesta sessão.
+
+### 30.1 Bateria
+- Congelada em `brainlab/viability/m168/` **antes** de qualquer correção (commit 1185efa; hashes em `hashes.txt`).
+- Conteúdo:
+  - documentos sintéticos e inéditos de vários domínios e formatos;
+  - cenários com objetivo, material, esperado e critérios objetivos (`contem`, `cita_documento`,
+    `consultou_documentos`) e itens `humano` para a interpretação;
+  - conjuntos `dev`, `val` e `final`; o `final` nunca orienta a implementação.
+- Coordenação e rotinas usam o código do núcleo (`Coordenador.proximo`, `rotinas.detectar`) com 12 sementes,
+  incluindo 7 e 11 da S15.
+- O executor (`viability/m168_bateria.py`) roda sempre num Campanário novo em pasta temporária.
+- A semente é um atributo opcional dos backends, usado só pela validação.
+
+### 30.2 Causa comprovada e correção
+- **Causa:** fora do PDF, a seção de um trecho era só o último título. Num documento com título e subseções, o trecho
+  que responde não tinha o assunto do documento nem a seção-mãe no índice. Medição determinística, sem embeddings:
+  o trecho correto ficava fora do top-6 quando um relato de outro documento usava as palavras da pergunta.
+- **Correção:**
+  - `_split_markdown` (Markdown, TXT, HTML, EPUB, JSON) e `_docx` empilham títulos por nível com o mesmo `_empilha` do
+    PDF;
+  - título só pela sintaxe CommonMark;
+  - `TRECHOS_VERSAO = 3` (reprocessar atualiza documentos antigos).
+- **Resultado:** top-6 de 24/25 para 25/25; o caso corrigido chegou só à posição 6.
+- **Limite que fica:** sem embeddings, um texto com as palavras exatas da pergunta ainda vence; está medido em teste.
+
+### 30.3 Coordenador
+- O esquema pedia `"<id do agente ou null>"` entre aspas. Na S15 o modelo devolveu a string `"null"` e `"Pessoa"`.
+- **Correção:** agora o prompt diz que "proximo" é o id de um agente ou `null` sem aspas, e que a pessoa nunca é opção.
+- O mapeamento de segurança não mudou.
+- A saída estruturada do Ollama (`format` com `enum`) é a próxima alternativa se o ruído persistir. Ainda não foi
+  adotada: a interação com o raciocínio do gpt-oss e com o backend OpenAI não foi verificada.
+
+### 30.4 Regras que ficam
+- Antes de culpar o modelo numa falha de documento, rode `m168_bateria.py --componentes`: ingestão e recuperação com a
+  pergunta crua.
+- Uma correção vem de formato, estrutura ou motor, nunca de cenário.
+- Se um achado vier do conjunto final, registre que ele deixou de ser independente naquele aspecto.
+

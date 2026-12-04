@@ -1522,3 +1522,74 @@ turno, e o que um turno leu não fica disponível**. Nenhuma instrução muda is
 - Limites que dependem do modelo: qualidade das fichas (o gpt-oss pode parafrasear mal ou usar conhecimento prévio; a
   conferência lexical só pega o que não tem vocabulário do trecho); uso espontâneo das fichas pelo agente; interpretação
   e transferência (cenários 5 e 10).
+
+## 29. Decisão (M16.7): mecanismos de projetos de referência para leitura e retenção de documentos
+
+Pesquisa comparativa, por código, em `docs/PESQUISA_M167_REFERENCIAS.md` (ReadAgent, RAPTOR, RAGFlow, LlamaIndex,
+LightRAG, GraphRAG, HippoRAG, PaperQA2, Docling, Unstructured, Marker, Graphiti, Mem0, Open WebUI, Kotaemon,
+AnythingLLM, BooookScore; Letta sem código no ramo padrão). Artigos não abertos (arxiv bloqueado neste ambiente);
+nenhum outro projeto executado.
+
+### 29.1 Causas comprovadas (determinístico, documentos reais do usuário, só local)
+1. **Visão do documento inteiro incompleta.** No livro de regras em TXT (439 seções planas), a 3.2.6 mostrava 1 de
+   cada 6 grupos. O assunto só aparecia quando a unidade estudada começava no 1º trecho do grupo: 74 de 582 partes.
+   O ReadAgent mostra que a "memória de essência" só funciona se cobre o texto todo.
+2. **Unidades de estudo em estrutura plana.** Com seções todas no mesmo nível, cada seção era "parte de topo" e
+   fechava a unidade: 582 chamadas para 1.032 trechos.
+3. **Ficha sem âncora literal.** A conferência das fichas era só lexical; uma paráfrase errada com o vocabulário do
+   trecho passava. O RAGFlow exige `evidence.quote` literal e o localiza no trecho.
+4. **Fichas fora da busca principal.** O estudo só era alcançado por `listar_documentos(secao|conceito)`. O RAPTOR
+   (collapsed tree) e o LlamaIndex (DocumentSummaryIndex) põem o nível de síntese na mesma busca que os trechos.
+
+### 29.2 Mudanças
+- `tools._mapa`:
+  - o nível de agrupamento é o mais raso com pelo menos 5 grupos;
+  - acima de 80 linhas, grupos consecutivos dividem a linha (nada omitido; nomes e assuntos dentro de um orçamento de
+    cerca de 14 mil caracteres);
+  - o assunto de cada linha junta todas as unidades que cruzam o intervalo (`Estudo.faixas`, `_assuntos_entre`);
+  - o mesmo vale para a lista de até 60 seções.
+- `Estudo.unidades`:
+  - o topo só fecha sozinho quando há hierarquia (`" > "` nos caminhos);
+  - seção com pelo menos `SECAO_PROPRIA` (800) caracteres abre a própria unidade; as pequenas se juntam;
+  - o nome da unidade cobre as seções que ela contém (o filtro `secao` as encontra).
+  - Consequência: no TXT real, de 582 para 436 chamadas. Unidades de documentos planos já estudados mudam de fronteira
+    e ficam "desatualizadas" no próximo estudo (refeitas, nada apagado).
+- `Estudo._conferir`:
+  - campo `evidencia` (até 12 palavras copiadas), localizado com `agent._literal_confere`;
+  - achado em outro trecho da mesma unidade, o id é corrigido;
+  - não achado: "a conferir", sem guardar a evidência (modo `soft` do RAGFlow);
+  - sem evidência, vale a conferência lexical (fichas da 3.2.6 seguem válidas; `ESTUDO_VERSAO` não mudou);
+  - a ficha mostra «evidência».
+- `estudo_busca` (FTS5):
+  - uma linha por item de ficha, com os trechos liberados só dos itens conferidos;
+  - reindexação automática das fichas antigas;
+  - sai ao desatualizar.
+  - `buscar_documentos` acrescenta até 4 linhas "Do estudo do documento" (fora do modo literal); conceito sem nome
+    exato mostra registros próximos.
+- Roteiro:
+  - `m166_casos.json` ganhou `1b_estrutura`, `11_fonte_e_externo` e `12_precisao_citacoes`;
+  - novo `m167_casos_genericos.json` (`--casos`, `--documento`) para um segundo documento;
+  - cada turno registra `embedding_coverage`.
+
+### 29.3 Custos
+- **Consultas:** nenhuma chamada nova ao modelo.
+- **Busca:** com documento estudado, até cerca de 4 linhas de ficha (≈ 150–300 tokens).
+- **Mapa:** o sumário sem filtro de um documento grande passa de ~1,8 mil para até ~4 mil tokens, e só quando pedido.
+- **Estudo:** até 12 palavras de evidência por conceito ou afirmação, cerca de +200 a +400 tokens de saída por parte
+  (estimativa). Em documentos planos, menos partes (−25% no TXT real).
+- **Sem dependências novas.**
+
+### 29.4 Rejeitado (motivos na pesquisa, §5)
+- Resumo hierárquico por modelo (RAPTOR, RAGFlow tree, GraphRAG), antes de o cenário 1 real mostrar necessidade.
+- Grafo de entidades por trecho (LightRAG, GraphRAG, HippoRAG): milhares de chamadas.
+- Reranker e evidência por trecho na pergunta (PaperQA2).
+- Palavras-chave por modelo (LightRAG): uma chamada extra por pergunta.
+- Memória reescrita pelo modelo a partir da conversa (Mem0).
+- Documento inteiro no contexto (Open WebUI full context).
+- Verificador semântico por modelo (§27).
+
+### 29.5 Validação
+- **Determinística/simulada:** `brainlab/tests/test_m167.py` (8 testes) e medição antes/depois em documentos reais
+  (pesquisa, §6).
+- **Suítes:** núcleo 333 passaram e 1 pulado; produto com as mesmas 25 falhas antigas.
+- **Com modelo real:** não executado (sem GPU, Ollama nem PDF): `brainlab\M166_ESTUDO.bat`.

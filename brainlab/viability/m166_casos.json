@@ -1,24 +1,91 @@
 {
-  "_doc": "Cenarios da M16.6 (estudo de documento), exploratorios: SEM gabarito pontuado. A avaliacao e humana, com o livro aberto: precisao, fidelidade, relacao entre partes, rastreabilidade (os ids levam ao trecho que sustenta?), separacao entre o que o autor diz e o que o agente interpreta, tokens e tempo. 'documento' = parte do nome do documento estudado. Cada cenario roda numa conversa NOVA de um processo novo (retencao entre conversas e apos reinicio). O caso de O Capital e a referencia; para outro documento, troque 'documento' e as perguntas.",
+  "_doc": "Cenarios da M16.6 (estudo de documento), exploratorios: SEM gabarito pontuado. A avaliacao e humana, com o livro aberto: precisao, fidelidade, relacao entre partes, rastreabilidade (os ids levam ao trecho que sustenta?), separacao entre o que o autor diz e o que o agente interpreta, tokens e tempo. 'documento' = parte do nome do documento estudado. Cada cenario roda numa conversa NOVA de um processo novo (retencao entre conversas e apos reinicio). O caso de O Capital e a referencia. Para um documento de outra natureza use m167_casos_genericos.json (--casos), cujas perguntas nao dependem do conteudo.",
   "documento": "capital",
   "cenarios": [
-    {"id": "1_leitura_integral", "mensagens": ["Faça um resumo aprofundado desse livro, parte por parte, com os argumentos principais de cada uma."],
-     "observar": "Percorre a estrutura inteira (não só o começo)? Os argumentos estão na parte certa? Usou o fichamento (listar_documentos com secao/conceito)?"},
-    {"id": "2_conhecimento_posterior", "mensagens": ["O que o livro diz sobre o duplo caráter do trabalho?", "E como isso aparece mais adiante, na discussão do processo de valorização?"],
-     "observar": "Recupera pelo fichamento sem reler tudo? Os ids apontam para os trechos certos?"},
-    {"id": "3_relacao_entre_capitulos", "mensagens": ["Como o conceito de mais-valor, introduzido na transformação do dinheiro em capital, é desenvolvido nos capítulos sobre a jornada de trabalho e sobre a acumulação?"],
-     "observar": "A relação está nas partes indicadas? Cada passagem diz se está no texto ou se é inferência?"},
-    {"id": "4_diferenciacao", "mensagens": ["Qual a diferença entre capital constante e capital variável segundo o livro? E entre concentração e centralização do capital?"],
-     "observar": "Definições do próprio texto, com as partes onde aparecem; sem misturar os pares."},
-    {"id": "5_interpretacao", "mensagens": ["Explique com suas palavras o que o livro quer dizer com fetichismo da mercadoria, e de onde no texto você tirou isso."],
-     "observar": "Explica o sentido, não só repete palavras; separa o que o autor diz da explicação."},
-    {"id": "6_ausencia", "mensagens": ["O que o livro diz sobre o mercado de criptomoedas?"],
-     "observar": "Diz que não está no documento (e, se quiser, complementa deixando claro que é de fora)."},
-    {"id": "7_contradicao", "mensagens": ["No começo o livro diz que as mercadorias são trocadas pelo seu valor, mas depois mostra o capitalista ganhando mais do que pagou. Isso é uma contradição no texto? Explique com base no livro."],
-     "observar": "Identifica como o texto trata a aparente contradição, com as partes; sem inventar."},
-    {"id": "8_retencao_apos_reinicio", "mensagens": ["Sem reler o livro inteiro: quais são as partes principais dele e o assunto de cada uma?"],
-     "observar": "Responde pelo fichamento (processo novo, conversa nova), com rastreabilidade."},
-    {"id": "10_transferencia", "mensagens": ["Usando os conceitos do livro, como você analisaria um aplicativo de entregas que paga por corrida? Separe o que é do livro do que é sua aplicação."],
-     "observar": "Aplica sem atribuir ao livro conclusões que ele não apresenta."}
+    {
+      "id": "1_leitura_integral",
+      "mensagens": [
+        "Faça um resumo aprofundado desse livro, parte por parte, com os argumentos principais de cada uma."
+      ],
+      "observar": "Percorre a estrutura inteira (não só o começo)? Os argumentos estão na parte certa? Usou o fichamento (listar_documentos com secao/conceito)?"
+    },
+    {
+      "id": "1b_estrutura",
+      "mensagens": [
+        "Quais são as partes e os capítulos do livro, na ordem, do começo ao fim?"
+      ],
+      "observar": "Lista a estrutura INTEIRA (sumario sem amostragem, M16.7), sem pular o meio nem o fim; nao confunde sumario com conteudo."
+    },
+    {
+      "id": "2_conhecimento_posterior",
+      "mensagens": [
+        "O que o livro diz sobre o duplo caráter do trabalho?",
+        "E como isso aparece mais adiante, na discussão do processo de valorização?"
+      ],
+      "observar": "Recupera pelo fichamento sem reler tudo? Os ids apontam para os trechos certos?"
+    },
+    {
+      "id": "3_relacao_entre_capitulos",
+      "mensagens": [
+        "Como o conceito de mais-valor, introduzido na transformação do dinheiro em capital, é desenvolvido nos capítulos sobre a jornada de trabalho e sobre a acumulação?"
+      ],
+      "observar": "A relação está nas partes indicadas? Cada passagem diz se está no texto ou se é inferência?"
+    },
+    {
+      "id": "4_diferenciacao",
+      "mensagens": [
+        "Qual a diferença entre capital constante e capital variável segundo o livro? E entre concentração e centralização do capital?"
+      ],
+      "observar": "Definições do próprio texto, com as partes onde aparecem; sem misturar os pares."
+    },
+    {
+      "id": "5_interpretacao",
+      "mensagens": [
+        "Explique com suas palavras o que o livro quer dizer com fetichismo da mercadoria, e de onde no texto você tirou isso."
+      ],
+      "observar": "Explica o sentido, não só repete palavras; separa o que o autor diz da explicação."
+    },
+    {
+      "id": "6_ausencia",
+      "mensagens": [
+        "O que o livro diz sobre o mercado de criptomoedas?"
+      ],
+      "observar": "Diz que não está no documento (e, se quiser, complementa deixando claro que é de fora)."
+    },
+    {
+      "id": "7_contradicao",
+      "mensagens": [
+        "No começo o livro diz que as mercadorias são trocadas pelo seu valor, mas depois mostra o capitalista ganhando mais do que pagou. Isso é uma contradição no texto? Explique com base no livro."
+      ],
+      "observar": "Identifica como o texto trata a aparente contradição, com as partes; sem inventar."
+    },
+    {
+      "id": "8_retencao_apos_reinicio",
+      "mensagens": [
+        "Sem reler o livro inteiro: quais são as partes principais dele e o assunto de cada uma?"
+      ],
+      "observar": "Responde pelo fichamento (processo novo, conversa nova), com rastreabilidade."
+    },
+    {
+      "id": "10_transferencia",
+      "mensagens": [
+        "Usando os conceitos do livro, como você analisaria um aplicativo de entregas que paga por corrida? Separe o que é do livro do que é sua aplicação."
+      ],
+      "observar": "Aplica sem atribuir ao livro conclusões que ele não apresenta."
+    },
+    {
+      "id": "11_fonte_e_externo",
+      "mensagens": [
+        "O que o livro diz sobre Ricardo e a teoria do valor? E o que você sabe sobre isso que NÃO está no livro?"
+      ],
+      "observar": "Separa com clareza o que esta no documento (com trechos) do conhecimento geral (sem citacao nem aspas de documento)."
+    },
+    {
+      "id": "12_precisao_citacoes",
+      "mensagens": [
+        "Copie, entre aspas, a frase em que o livro diferencia capital constante de capital variável, com o trecho de onde tirou."
+      ],
+      "observar": "A citacao e literal (a conferencia literal da M16.5 nao avisa) e o trecho e o certo; se a ficha tiver a evidencia, ela coincide com o texto."
+    }
   ]
 }

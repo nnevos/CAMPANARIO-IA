@@ -2,6 +2,17 @@
   "formato": "Historico de atualizacoes do Campanario. A primeira entrada TEM de ser a versao de VERSAO.json (verificado por teste). Escrito a mao a cada etapa entregue; a interface (Novidades) so exibe, nada e gerado por IA.",
   "versoes": [
     {
+      "versao": "3.2.7",
+      "data": "2026-12-04",
+      "titulo": "Documentos longos: mapa completo, fichas com citação conferida e estudo na busca",
+      "itens": [
+        {"tipo": "correcao", "area": "Documentos", "texto": "O sumário de documentos com muitas seções mostrava só uma parte delas (1 a cada N) e o assunto de poucas partes estudadas. Agora cobre todas as seções, agrupando as consecutivas, e junta os assuntos de todas as partes estudadas."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "Cada conceito e afirmação das fichas do estudo traz uma passagem curta copiada do texto, que o Campanário procura no próprio trecho. Se ela não estiver lá, o item aparece como “a conferir”."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "A busca nos documentos também mostra em que partes de um documento estudado o assunto foi fichado, ligando capítulos distantes sem custo extra."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "Documentos com muitas seções curtas no mesmo nível são estudados em menos partes (no caso medido, 25% menos chamadas ao modelo), sem misturar sumário e capítulos."}
+      ]
+    },
+    {
       "versao": "3.2.6",
       "data": "2026-12-04",
       "titulo": "Estudo de documentos: leitura integral, fichas conferidas e conhecimento que fica",

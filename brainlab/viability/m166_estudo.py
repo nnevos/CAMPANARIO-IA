@@ -9,6 +9,9 @@ Partes, nesta ordem:
   3. --atualizacao: numa COPIA, reprocessa o documento e confere que as fichas antigas ficam desatualizadas (teste 9).
 Sem gabarito: a avaliacao e humana, com o livro aberto (ver 'observar' em cada cenario).
 
+M16.7: --casos m167_casos_genericos.json --documento NOME roda os cenarios genericos num segundo documento (de outra
+natureza); cada turno registra tambem a cobertura de embeddings (busca hibrida ou so lexical).
+
 Uso (Windows): M166_ESTUDO.bat --estudar capital --modelo
 Os registros vao para docs/validacao/m166_*.jsonl (envie esses arquivos de volta).
 """
@@ -110,6 +113,7 @@ def modelo(dados: Path, casos: dict, saida: Path, so: list[str] | None = None) -
                                                                             or (f2.get("args") or {}).get("conceito"))
                                       for f in falas for f2 in f["ferramentas"])
                     _grava(saida, {"tipo": "turno", "cenario": cen["id"], "mensagem": texto, "erro": erro,
+                                   "embeddings": camp.store.embedding_coverage(),
                                    "segundos": round(time.time() - t0, 1), "estudo": camp.estado_estudo(d["id"]),
                                    "usou_fichas": usou_fichas, "falas": falas, "observar": cen.get("observar", ""),
                                    "vram": _ps(camp.settings.url)})
@@ -148,9 +152,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--modelo", action="store_true")
     ap.add_argument("--atualizacao", metavar="NOME")
     ap.add_argument("--so", help="ids de cenarios separados por virgula")
+    ap.add_argument("--casos", default="m166_casos.json", help="arquivo de cenarios (ex.: m167_casos_genericos.json)")
+    ap.add_argument("--documento", help="parte do nome do documento (substitui o do arquivo de cenarios)")
     a = ap.parse_args(argv)
     dados = _dados(a.dados)
-    casos = json.loads((HERE / "m166_casos.json").read_text(encoding="utf-8"))
+    casos = json.loads((HERE / a.casos).read_text(encoding="utf-8"))
+    if a.documento:
+        casos["documento"] = a.documento
+    if not casos.get("documento"):
+        ap.error("os cenarios genericos pedem --documento NOME")
     if a.estudar:
         estudar(dados, a.estudar, _saida("estudo"))
     if a.modelo:

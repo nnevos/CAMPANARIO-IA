@@ -1,5 +1,5 @@
 {
- "versao": "3.2.6",
+ "versao": "3.2.7",
  "atualizado": "2026-12-04",
  "escala": {
   "0": "Conceitual",
@@ -123,7 +123,8 @@
    "area": "Conhecimento",
    "descricao": "Ler um documento longo inteiro, guardar fichas por parte vinculadas aos trechos e conferidas contra eles, e reutilizá-las em conversas posteriores (sumário, fichas, índice de conceitos), voltando à fonte para detalhes.",
    "implementacao": [
-    "conhecimento/estudo.py (unidades, ficha por unidade, conferência, agregação determinística, invalidação)",
+    "conhecimento/estudo.py (unidades, ficha por unidade, conferência com evidência literal, agregação determinística, busca nas fichas, invalidação)",
+    "tools._mapa (sumário do documento inteiro sem amostragem)",
     "tools: listar_documentos(secao, conceito), estudar_documento",
     "service.estudar_documento (segundo plano, gpu_lock)",
     "web: /api/documentos/{id}/estudo; Biblioteca › Estudar documento"
@@ -136,7 +137,8 @@
    "nivel_inicial": 3,
    "nivel": 3,
    "evidencias": [
-    "M16.6 (determinístico/simulado, 9 testes): leitura de todas as partes, descarte de item sem trecho, 'a conferir', índice de conceito na ordem, retenção entre conversas e após reinício sem chamada ao modelo, invalidação ao reprocessar. Sem modelo real."
+    "M16.6 (determinístico/simulado, 9 testes): leitura de todas as partes, descarte de item sem trecho, 'a conferir', índice de conceito na ordem, retenção entre conversas e após reinício sem chamada ao modelo, invalidação ao reprocessar. Sem modelo real.",
+    "M16.7 (determinístico/simulado, 8 testes + medição em 2 documentos reais com estudo simulado): sumário sem amostragem (439/439 seções no TXT real; antes 94), unidades em documento plano (582 → 436), evidência literal localizada por item, fichas na busca. Sem modelo real."
    ],
    "testes": [
     "brainlab/tests/test_cognicao.py::test_busca_literal_e_conceito",

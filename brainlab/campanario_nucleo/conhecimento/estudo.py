@@ -28,6 +28,7 @@ from .store import fold
 ESTUDO_VERSAO = 1
 UNIDADE_CHARS = 6000          # ~1,9 mil tokens de texto por chamada: cabe com folga no contexto de 32k
 UNIDADE_MINIMA = 1500         # mudanca de secao so fecha a unidade depois de um minimo de texto
+SECAO_PROPRIA = 800           # M16.7: secao com ao menos isso de texto abre a propria unidade (nao se mistura)
 LIMITES = {"conceitos": 8, "afirmacoes": 10, "relacoes": 6, "remissoes": 6}
 
 _SCHEMA = """
@@ -39,13 +40,15 @@ CREATE INDEX IF NOT EXISTS estudo_unidades_doc ON estudo_unidades(doc_id, seq_in
 CREATE TABLE IF NOT EXISTS estudo_conceitos(id INTEGER PRIMARY KEY AUTOINCREMENT, unidade INTEGER, doc_id INTEGER,
   termo TEXT, termo_norm TEXT, papel TEXT, explicacao TEXT, trechos TEXT, conferido INTEGER, seq INTEGER);
 CREATE INDEX IF NOT EXISTS estudo_conceitos_doc ON estudo_conceitos(doc_id, termo_norm);
+CREATE VIRTUAL TABLE IF NOT EXISTS estudo_busca USING fts5(texto, secao, doc_id UNINDEXED, unidade UNINDEXED,
+  seq UNINDEXED, vistos UNINDEXED, tokenize='unicode61 remove_diacritics 2');
 """
 
 PROMPT = """Voce esta fichando um documento para que ele possa ser consultado depois sem reler tudo. Recebe UMA parte
 dele, com os ids dos trechos ([dN:cM]). Devolva SO JSON, neste formato:
 {"assunto": "1 ou 2 frases: do que esta parte trata",
- "conceitos": [{"termo": "...", "papel": "definido|desenvolvido|mencionado", "explicacao": "como ESTE texto o apresenta, com suas palavras", "trechos": ["dN:cM"]}],
- "afirmacoes": [{"tipo": "tese|argumento|exemplo|conclusao|dado", "texto": "o que o autor afirma, parafraseado", "trechos": ["dN:cM"]}],
+ "conceitos": [{"termo": "...", "papel": "definido|desenvolvido|mencionado", "explicacao": "como ESTE texto o apresenta, com suas palavras", "evidencia": "ate 12 palavras COPIADAS do trecho", "trechos": ["dN:cM"]}],
+ "afirmacoes": [{"tipo": "tese|argumento|exemplo|conclusao|dado", "texto": "o que o autor afirma, parafraseado", "evidencia": "ate 12 palavras COPIADAS do trecho", "trechos": ["dN:cM"]}],
  "relacoes": [{"de": "...", "tipo": "causa|condicao|oposicao|parte_de|exemplo_de|outra", "para": "...", "texto": "como o texto liga os dois", "trechos": ["dN:cM"]}],
  "remissoes": ["referencias que o texto faz a outras partes (capitulos, secoes), como aparecem"]}
 Regras:
@@ -56,7 +59,9 @@ Regras:
 - "definido" so quando o texto da a definicao; o resto e "desenvolvido" (o texto trabalha o conceito) ou "mencionado".
 - Relacao so quando o texto a estabelece; nao ligue conceitos por conta propria.
 - Cada item com os ids dos trechos onde esta. Seja seletivo: o essencial (ate 8 conceitos, 10 afirmacoes, 6 relacoes).
-- Escreva na lingua do documento, sem aspas de citacao: parafraseie."""
+- Escreva na lingua do documento. Em explicacao e texto, parafraseie, sem aspas. Em evidencia, copie do trecho, palavra
+  por palavra e na mesma ordem, a passagem curta que sustenta o item (o sistema a procura no trecho; se nao achar, o
+  item fica "a conferir")."""
 
 
 def _norm(termo: str) -> str:
@@ -72,6 +77,7 @@ class Estudo:
         self.store = store
         self.store.db.executescript(_SCHEMA)
         self.store.db.commit()
+        self._reindexar_se_preciso()
 
     @property
     def db(self):
@@ -83,23 +89,41 @@ class Estudo:
         secao muda depois de um minimo de texto ou quando passaria de UNIDADE_CHARS. Deterministico."""
         rows = self.db.execute("SELECT id, seq, page, section, text FROM chunks WHERE doc_id=? ORDER BY seq",
                                (doc_id,)).fetchall()
+        # M16.7: com titulos todos no mesmo nivel (TXT real: 439 secoes planas), cada secao era "parte de topo" e
+        # fechava a unidade: 582 chamadas para 1.032 trechos. Topo so fecha sozinho quando ha hierarquia de verdade.
+        # Secoes pequenas consecutivas dividem a unidade; secao com texto proprio suficiente (um capitulo) sempre abre
+        # a sua, para o sumario/titulos nao se misturarem ao conteudo.
+        hierarquico = any(" > " in (r["section"] or "") for r in rows)
+        tam_secao: dict[int, int] = {}
+        ini = None
+        for k, r in enumerate(rows):
+            if k == 0 or r["section"] != rows[k - 1]["section"]:
+                ini = k
+            tam_secao[ini] = tam_secao.get(ini, 0) + len(r["text"] or "")
         out: list[dict] = []
         cur: dict | None = None
-        for r in rows:
+        for k, r in enumerate(rows):
             txt = r["text"] or ""
-            novo = cur is None or _topo(r["section"]) != _topo(cur["secao"]) \
-                or (r["section"] != cur["secao"] and cur["tam"] >= UNIDADE_MINIMA) \
+            mudou = cur is None or r["section"] != cur["secao_atual"]
+            novo = cur is None or (hierarquico and _topo(r["section"]) != _topo(cur["secao"])) \
+                or (mudou and (cur["tam"] >= UNIDADE_MINIMA or tam_secao.get(k, 0) >= SECAO_PROPRIA)) \
                 or cur["tam"] + len(txt) > UNIDADE_CHARS
             if novo:
                 cur = {"seq_ini": r["seq"], "seq_fim": r["seq"], "secao": r["section"] or "", "pagina": r["page"],
-                       "ids": [], "partes": [], "tam": 0}
+                       "ids": [], "partes": [], "tam": 0, "secoes": []}
                 out.append(cur)
+            cur["secao_atual"] = r["section"]
+            if r["section"] and r["section"] not in cur["secoes"]:
+                cur["secoes"].append(r["section"])
             cur["seq_fim"] = r["seq"]
             cur["ids"].append(r["id"])
             cab = f"[{r['id']}]" + (f" ({r['section']})" if r["section"] and r["section"] != cur["secao"] else "")
             cur["partes"].append(f"{cab}\n{txt}")
             cur["tam"] += len(txt)
         for u in out:
+            u.pop("secao_atual", None)
+            if len(u["secoes"]) > 1:        # varias secoes pequenas na mesma unidade: o nome cobre todas (filtro secao)
+                u["secao"] = " · ".join(u["secoes"])[:300]
             u["texto"] = "\n\n".join(u.pop("partes"))
             u["assinatura"] = hashlib.sha256(u["texto"].encode("utf-8")).hexdigest()[:16]
         return out
@@ -145,6 +169,7 @@ class Estudo:
                 # o texto da unidade mudou (ou o formato do estudo): a ficha antiga fica so como historico
                 self.db.execute("UPDATE estudo_unidades SET status='desatualizado' WHERE id=?", (r["id"],))
                 self.db.execute("DELETE FROM estudo_conceitos WHERE unidade=?", (r["id"],))
+                self.db.execute("DELETE FROM estudo_busca WHERE unidade=?", (r["id"],))
         self.db.commit()
         feitas = self._feitas(doc_id)
         sha = self._sha(doc_id)
@@ -175,6 +200,7 @@ class Estudo:
                 nota, resposta = None, f"{type(exc).__name__}: {exc}"
             self.db.execute("DELETE FROM estudo_conceitos WHERE unidade IN (SELECT id FROM estudo_unidades WHERE "
                             "doc_id=? AND seq_ini=?)", (doc_id, u["seq_ini"]))
+            self.db.execute("DELETE FROM estudo_busca WHERE doc_id=? AND seq=?", (doc_id, u["seq_ini"]))
             self.db.execute("DELETE FROM estudo_unidades WHERE doc_id=? AND seq_ini=? AND status IN ('ok','falhou')",
                             (doc_id, u["seq_ini"]))
             if nota is None:
@@ -196,6 +222,7 @@ class Estudo:
                                 "trechos, conferido, seq) VALUES(?,?,?,?,?,?,?,?,?)",
                                 (cur.lastrowid, doc_id, c["termo"], _norm(c["termo"]), c["papel"], c["explicacao"],
                                  json.dumps(c["trechos"]), int(c["conferido"]), u["seq_ini"]))
+            self._indexar(cur.lastrowid, doc_id, u["seq_ini"], u["secao"], u["pagina"], u["seq_fim"], nota)
             self.db.commit()
             anterior = nota["assunto"] or anterior
         if progress:
@@ -218,7 +245,7 @@ class Estudo:
     def _conferir(nota: dict, ids_unidade: set, texto_de) -> tuple[dict, int, int, int]:
         """Mantem so itens com ids desta unidade; marca `conferido` pela mesma conferencia das respostas (o trecho
         contem o que o item diz). Item sem trecho valido e descartado: nao e conhecimento documental."""
-        from ..agent import citacoes_sem_sustentacao
+        from ..agent import _literal_confere, citacoes_sem_sustentacao
 
         def ids(item) -> list[str]:
             brutos = item.get("trechos") if isinstance(item.get("trechos"), list) else []
@@ -226,6 +253,20 @@ class Estudo:
 
         def confere(texto: str, ii: list[str]) -> bool:
             return not citacoes_sem_sustentacao(f"{texto} [{'] ['.join(ii)}]", texto_de, mesma_lingua_garantida=True)
+
+        def evidencia(item: dict, ii: list[str]) -> tuple[str, list[str], bool]:
+            """M16.7 (referencia: RAGFlow, claims com `evidence.quote` localizado no chunk citado). Devolve (evidencia
+            localizada, ids, ok). Achada em outro trecho da MESMA unidade, o id e corrigido; nao achada = 'a conferir'
+            (o item fica, como no modo 'soft' do RAGFlow, mas sem a evidencia)."""
+            ev = " ".join(str(item.get("evidencia") or "").strip().strip('"\u201c\u201d\u00ab\u00bb\'').split())
+            if not ev:
+                return "", ii, True          # ficha sem evidencia (modelo nao deu): vale so a conferencia lexical
+            if len(ev.split()) < 3:
+                return "", ii, False
+            for i in ii + sorted(ids_unidade - set(ii)):
+                if _literal_confere(ev, texto_de(i) or ""):
+                    return ev[:200], (ii if i in ii else [i]), True
+            return "", ii, False
 
         out = {"assunto": str(nota.get("assunto") or "")[:400], "conceitos": [], "afirmacoes": [], "relacoes": [],
                "remissoes": [str(x)[:160] for x in (nota.get("remissoes") or []) if str(x).strip()][:LIMITES["remissoes"]]}
@@ -238,9 +279,12 @@ class Estudo:
                 desc += 1
                 continue
             papel = c.get("papel") if c.get("papel") in ("definido", "desenvolvido", "mencionado") else "mencionado"
+            ev, ii, ev_ok = evidencia(c, ii)
             item = {"termo": str(c["termo"])[:80], "papel": papel, "explicacao": str(c.get("explicacao") or "")[:400],
                     "trechos": ii}
-            item["conferido"] = confere(f"{item['termo']}: {item['explicacao']}", ii)
+            if ev:
+                item["evidencia"] = ev
+            item["conferido"] = ev_ok and confere(f"{item['termo']}: {item['explicacao']}", ii)
             out["conceitos"].append(item)
         for a in (nota.get("afirmacoes") or [])[:LIMITES["afirmacoes"]]:
             if not isinstance(a, dict) or not str(a.get("texto") or "").strip():
@@ -250,8 +294,11 @@ class Estudo:
                 desc += 1
                 continue
             tipo = a.get("tipo") if a.get("tipo") in ("tese", "argumento", "exemplo", "conclusao", "dado") else "argumento"
+            ev, ii, ev_ok = evidencia(a, ii)
             item = {"tipo": tipo, "texto": str(a["texto"])[:400], "trechos": ii}
-            item["conferido"] = confere(item["texto"], ii)
+            if ev:
+                item["evidencia"] = ev
+            item["conferido"] = ev_ok and confere(item["texto"], ii)
             out["afirmacoes"].append(item)
         for r in (nota.get("relacoes") or [])[:LIMITES["relacoes"]]:
             if not isinstance(r, dict) or not (r.get("de") and r.get("para")):
@@ -269,12 +316,57 @@ class Estudo:
             conf += sum(1 for x in out[lista] if x["conferido"])
         return out, n, conf, desc
 
+    # ------------------------------------------------------------------ busca nas fichas (M16.7)
+    def _indexar(self, unidade: int, doc_id: int, seq: int, secao: str, pagina, seq_fim: int, nota: dict) -> None:
+        """Cada item da ficha vira uma linha buscavel (referencia: RAPTOR 'collapsed tree' e LlamaIndex
+        DocumentSummaryIndex: o nivel de sintese entra na MESMA busca que os trechos). So itens conferidos marcam
+        trechos como vistos."""
+        r = {"secao": secao, "pagina": pagina, "seq_ini": seq, "seq_fim": seq_fim}
+        linhas = _ficha_txt(doc_id, r, nota).splitlines()
+        cab = linhas[0].lstrip("# ")
+        alvo = {"conceitos": nota.get("conceitos") or [], "afirmacoes": nota.get("afirmacoes") or [],
+                "relacoes": nota.get("relacoes") or []}
+        vistos = [x.get("trechos") or [] if x.get("conferido") else []
+                  for lst in ("conceitos", "afirmacoes", "relacoes") for x in alvo[lst]]
+        itens = [(linhas[1], [])] + [(ln, v) for ln, v in zip(linhas[2:], vistos + [[]] * len(linhas))]
+        self.db.executemany("INSERT INTO estudo_busca(texto, secao, doc_id, unidade, seq, vistos) VALUES(?,?,?,?,?,?)",
+                            [(ln, cab, doc_id, unidade, seq, json.dumps(v)) for ln, v in itens if ln.strip()])
+
+    def _reindexar_se_preciso(self) -> None:
+        """Fichas feitas antes do indice (3.2.6) entram na busca sem novo estudo nem chamada ao modelo."""
+        faltam = self.db.execute("SELECT u.* FROM estudo_unidades u WHERE u.status='ok' AND NOT EXISTS (SELECT 1 FROM "
+                                 "estudo_busca b WHERE b.unidade=u.id)").fetchall()
+        for r in faltam:
+            self._indexar(r["id"], r["doc_id"], r["seq_ini"], r["secao"], r["pagina"], r["seq_fim"],
+                          json.loads(r["nota"] or "{}"))
+        if faltam:
+            self.db.commit()
+
+    def buscar(self, consulta: str, doc_id: int | None = None, k: int = 3) -> list[dict]:
+        """Linhas de fichas validas que casam com a consulta (BM25, mesmos termos e prefixos da busca de trechos)."""
+        from .store import _terms
+        termos = _terms(consulta)
+        if not termos:
+            return []
+        partes = [f'"{t}"' + (f' OR {t[:max(4, len(t) - 2)]}*' if len(t) >= 6 else "") for t in termos]
+        sql = ("SELECT b.texto, b.secao, b.doc_id, b.vistos, bm25(estudo_busca, 1.0, 0.3) s FROM estudo_busca b JOIN "
+               "estudo_unidades u ON u.id=b.unidade AND u.status='ok' WHERE estudo_busca MATCH ?"
+               + (" AND b.doc_id=?" if doc_id else "") + " ORDER BY s LIMIT ?")
+        args = [" OR ".join(f"({p})" for p in partes)] + ([doc_id] if doc_id else []) + [k]
+        try:
+            rows = self.db.execute(sql, args).fetchall()
+        except Exception:  # noqa: BLE001 - consulta que o FTS nao aceita: sem fichas, a busca de trechos segue
+            return []
+        return [{"texto": r["texto"], "secao": r["secao"], "doc_id": r["doc_id"], "vistos": json.loads(r["vistos"])}
+                for r in rows]
+
     # ------------------------------------------------------------------ invalidacao
     def desatualizar(self, doc_id: int) -> int:
         """Documento reprocessado ou apagado: as fichas apontam para trechos que mudaram. Ficam como historico."""
         n = self.db.execute("UPDATE estudo_unidades SET status='desatualizado' WHERE doc_id=? AND status!='desatualizado'",
                             (doc_id,)).rowcount
         self.db.execute("DELETE FROM estudo_conceitos WHERE doc_id=?", (doc_id,))   # indice derivado: refeito no estudo
+        self.db.execute("DELETE FROM estudo_busca WHERE doc_id=?", (doc_id,))
         self.db.commit()
         return n
 
@@ -283,6 +375,12 @@ class Estudo:
         """seq inicial -> assunto, das unidades estudadas validas (para o sumario)."""
         return {r["seq_ini"]: r["assunto"] for r in self.db.execute(
             "SELECT seq_ini, assunto FROM estudo_unidades WHERE doc_id=? AND status='ok' ORDER BY seq_ini", (doc_id,))}
+
+    def faixas(self, doc_id: int) -> list[tuple[int, int, str]]:
+        """(seq inicial, seq final, assunto) das unidades validas, na ordem: o sumario junta as que cruzam cada linha."""
+        return [(r["seq_ini"], r["seq_fim"], r["assunto"] or "") for r in self.db.execute(
+            "SELECT seq_ini, seq_fim, assunto FROM estudo_unidades WHERE doc_id=? AND status='ok' ORDER BY seq_ini",
+            (doc_id,))]
 
     def fichas(self, doc_id: int, secao: str = "", limite_chars: int = 9000) -> tuple[str, set]:
         """(texto das fichas, ids de trechos dos itens conferidos). So itens conferidos contam como trecho visto: o
@@ -328,10 +426,12 @@ def _ficha_txt(doc_id: int, r, nota: dict) -> str:
         return "" if x.get("conferido") else " (a conferir)"
     linhas = [f"## {r['secao'] or '(sem titulo)'}" + (f" (p.{r['pagina']})" if r["pagina"] else "")
               + f" — trechos d{doc_id}:c{r['seq_ini']} a c{r['seq_fim']}", f"Assunto: {nota.get('assunto', '')}"]
+    def ev(x):
+        return f" — texto: \u00ab{x['evidencia']}\u00bb" if x.get("evidencia") else ""
     for c in nota.get("conceitos") or []:
-        linhas.append(f"- conceito {c['termo']} ({c['papel']}): {c['explicacao']} {_ids(c['trechos'])}{marca(c)}")
+        linhas.append(f"- conceito {c['termo']} ({c['papel']}): {c['explicacao']}{ev(c)} {_ids(c['trechos'])}{marca(c)}")
     for a in nota.get("afirmacoes") or []:
-        linhas.append(f"- {a['tipo']}: {a['texto']} {_ids(a['trechos'])}{marca(a)}")
+        linhas.append(f"- {a['tipo']}: {a['texto']}{ev(a)} {_ids(a['trechos'])}{marca(a)}")
     for x in nota.get("relacoes") or []:
         linhas.append(f"- relacao: {x['de']} -[{x['tipo']}]-> {x['para']}: {x['texto']} {_ids(x['trechos'])}{marca(x)}")
     if nota.get("remissoes"):

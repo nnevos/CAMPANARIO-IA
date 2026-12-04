@@ -35,6 +35,14 @@ Ver `ARCHITECTURE_REVIEW.md` §24–26. M16.4 encontrou e corrigiu uma regressã
 vencendo a busca) e mostrou que o texto do livro fornecido **não contém** os valores iniciais do Combatente e do
 Ocultista: nenhuma instrução resolve isso; é extração (verificar o PDF no Windows).
 
+### M16.7 — entregue (3.2.7): mecanismos de projetos de referência para leitura e retenção
+Ver `ARCHITECTURE_REVIEW.md` §29 e `docs/PESQUISA_M167_REFERENCIAS.md`. Mapa do documento inteiro sem amostragem
+(ReadAgent), unidades de estudo em documentos planos (Unstructured), evidência literal localizada em cada item da ficha
+(RAGFlow) e fichas na mesma busca dos trechos (RAPTOR/LlamaIndex). **Critério de saída pendente (modelo real):** o
+mesmo da M16.6, mais `1b_estrutura`, `11_fonte_e_externo`, `12_precisao_citacoes` e os cenários genéricos num segundo
+documento; medir quantas fichas trazem evidência localizada e se o agente usa as linhas de ficha da busca. Só então
+decidir sobre síntese por capítulo (rejeitada por ora).
+
 ### M16.6 — entregue (3.2.6): estudo de documento (leitura integral, fichas conferidas, retenção)
 Ver `ARCHITECTURE_REVIEW.md` §28. Um turno lê ~2% de um livro e nada lido sobrevivia à resposta; o estudo lê o documento
 inteiro uma vez, guarda fichas por parte vinculadas aos trechos e as serve a qualquer conversa. **Critério de saída

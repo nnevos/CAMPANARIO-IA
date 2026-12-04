@@ -4,6 +4,44 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
+## M16.7 (04/12/2026) — Pesquisa comparativa e mecanismos de referência para leitura e retenção
+
+Pesquisa por código em 18 projetos (`docs/PESQUISA_M167_REFERENCIAS.md`); decisões em `ARCHITECTURE_REVIEW.md` §29.
+Versão **3.2.7**; contrato da API inalterado (**17**).
+
+### Próxima tarefa (retomada) — PC de referência, modelo real (substitui a da M16.6)
+1. Atualize, **feche o Campanário** e rode `brainlab\M166_ESTUDO.bat --estudar capital` (retomável). Envie
+   `docs\validacao\m166_estudo_*.jsonl`. Se O Capital já tinha sido estudado na 3.2.6, só as partes cujo limite mudou
+   são refeitas; as fichas antigas continuam valendo (sem evidência literal).
+2. `brainlab\M166_ESTUDO.bat --modelo --atualizacao capital` (agora com `1b_estrutura`, `11_fonte_e_externo`,
+   `12_precisao_citacoes`) e, num segundo documento de outra natureza:
+   `brainlab\M166_ESTUDO.bat --estudar <nome>` e depois
+   `brainlab\M166_ESTUDO.bat --modelo --casos m167_casos_genericos.json --documento <nome>`. Envie os `m166_*.jsonl`.
+3. Na análise:
+   - fração de itens com evidência localizada;
+   - se o agente usa as linhas "Do estudo do documento";
+   - `embeddings` em cada turno (se a busca semântica estava ligada);
+   - tokens por resposta.
+   - Se o resumo integral (cenário 1) continuar raso mesmo com o mapa completo, a próxima frente é síntese por
+     capítulo a partir de itens com evidência (modelo do RAGFlow), não antes.
+
+### O que foi feito
+- Mapa sem amostragem (`tools._mapa`, `_assuntos_entre`, `Estudo.faixas`): no livro de regras real (439 seções
+  planas), seções visíveis no sumário sem filtro passaram de 94 para 439; no romance real, assuntos visíveis de 37/62
+  para 62/62.
+- Unidades de estudo em documentos planos (`SECAO_PROPRIA`): 582 → 436 chamadas no TXT real.
+- Evidência literal nas fichas (`evidencia`, `_literal_confere`; id corrigido dentro da unidade; senão "a conferir").
+- Fichas na busca (`estudo_busca` FTS5; `Toolbox._fichas_da_busca`); conceito sem nome exato mostra registros próximos.
+- Roteiro: cenários novos + `m167_casos_genericos.json`, `--casos`, `--documento`, `embedding_coverage` por turno.
+
+### Testes
+- Novos: `brainlab/tests/test_m167.py`, 8 determinísticos/simulados.
+- `test_m166`: ajustada só a frase do cabeçalho do sumário.
+- Núcleo: 333 passaram e 1 pulado.
+- Produto: as mesmas 25 falhas antigas (lista idêntica à linha de base).
+- Medição antes/depois com o código de 3.2.5, 3.2.6 e 3.2.7 sobre os mesmos documentos reais (estudo simulado só para
+  contar cobertura). Sem modelo real neste ambiente.
+
 ## M16.6 (04/12/2026) — Estudo de documento: leitura integral, fichas conferidas e retenção
 
 Evidência: exportação "Resumo de O Capital" (3.2.5). Um turno lê ~2% de um livro (13 chamadas, ~50–60 de ≥ 2.758

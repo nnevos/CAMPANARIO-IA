@@ -138,7 +138,7 @@ def test_sumario_cobre_o_documento_inteiro_e_mostra_os_assuntos(tmp_path):
     st, est, doc, _ = _estudado(tmp_path, extras=25)            # 3 capitulos x 26 secoes = mais de 60
     tb = Toolbox(st, None, tmp_path / "arquivos")
     out = tb._t_listar_documentos(documento_id=doc)
-    assert "visao do documento inteiro" in out and "Capitulo 3 Conclusao" in out
+    assert "documento INTEIRO" in out and "Capitulo 3 Conclusao" in out
     assert "| assunto: Parte sobre valor de uso" in out and "Estudo:" in out
     fichas = tb._t_listar_documentos(documento_id=doc, secao="Capitulo 2")
     assert fichas.startswith("(fichamento do estudo") and "remete a: capitulo 1" in fichas

@@ -175,6 +175,11 @@ interlocutor conversacional.
   determinística**, nunca resumo de resumo. Acesso por `listar_documentos(secao|conceito)`; `estudar_documento` inicia.
   Fichas são do Campanário (não do agente); conversas nunca escrevem nelas; reprocessar = `desatualizado`. Sumário
   sem filtro cobre o documento inteiro.
+- **M16.7 (§29):** antes de adotar um mecanismo de outro projeto, leia o código dele e meça a lacuna no Campanário
+  (pesquisa em `docs/PESQUISA_M167_REFERENCIAS.md`). O sumário sem filtro nunca amostra (`tools._mapa`: nível de
+  títulos que separa, grupos consecutivos por linha, assuntos de todas as unidades que cruzam a linha); itens de ficha
+  levam `evidencia` literal localizada (não achada = "a conferir"); fichas entram em `buscar_documentos` pela tabela
+  `estudo_busca` (só conferidos liberam citação). Sem resumo hierárquico, grafo ou reranker sem medição real.
 
 ## Eficiência de trabalho (tokens) — sem reduzir a qualidade
 - **Contexto:**

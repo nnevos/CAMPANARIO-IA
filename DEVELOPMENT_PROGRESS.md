@@ -35,7 +35,7 @@ inalterado (`meta.vez` é campo novo e opcional).
 | 10 Coordenação | última fala avisada e `meta.vez` gravado | simulado (rodada com FakeOllama) | modelo real (regra do coordenador) |
 
 ### Testes
-- `brainlab/tests/test_m165.py` (7, determinísticos/simulados). Núcleo: 316 passed, 1 skipped. Produto: PRODUTO_RESULTADO.
+- `brainlab/tests/test_m165.py` (7, determinísticos/simulados). Núcleo: 316 passed, 1 skipped. Produto: 1410 passed, 25 failed (as mesmas 25 falhas antigas).
 - **Não executado:** modelo real, GPU, PDF de O Capital (os ids do caso foram interpretados pela exportação).
 
 ## M16.4 (04/12/2026) — Compreensão documental: estrutura, fragmentação, posição e citações

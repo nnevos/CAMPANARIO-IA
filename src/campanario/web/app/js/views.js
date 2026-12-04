@@ -28,6 +28,7 @@
     $("#libImports").innerHTML = running.map((i) => `<div class="import-row"><div class="top"><span>${esc(i.name)}</span><span class="muted">${esc(i.stage || "")}${i.fraction ? " · " + Math.round(i.fraction * 100) + "%" : ""}</span></div>
       <div class="progress ${i.fraction ? "" : "progress--indeterminate"}"><i style="width:${Math.round((i.fraction || 0) * 100)}%"></i></div></div>`).join("");
     if (running.length) setTimeout(() => L.open && $("#shell").dataset.view === "library" && loadLibrary(), 1500);
+    else if (L.docs.some((d) => (d.estudo || {}).em_andamento)) setTimeout(() => L.open && $("#shell").dataset.view === "library" && loadLibrary(), 8000);
     const q = L.query.toLowerCase();
     const box = $("#libList");
     if (L.filter === "gerado") {
@@ -53,7 +54,8 @@
       let origin = "";
       if (d.kind === "web" && d.source_url) { try { origin = new URL(d.source_url).hostname.replace(/^www\./, ""); } catch (_) { origin = d.source_url; } }
       else if (d.kind === "nota") origin = `${((d.meta || {}).fontes || []).length} fonte(s)`;
-      else origin = [d.pages ? `${d.pages} pág.` : "", d.n_tables ? `${d.n_tables} tabela(s)` : "", `${d.n_chunks} trechos`].filter(Boolean).join(" · ");
+      else origin = [d.pages ? `${d.pages} pág.` : "", d.n_tables ? `${d.n_tables} tabela(s)` : "", `${d.n_chunks} trechos`,
+        (d.estudo || {}).em_andamento ? "estudando…" : (d.estudo || {}).fichadas ? `estudado (${d.estudo.fichadas} partes)` : ""].filter(Boolean).join(" · ");
       return `<div class="row" data-doc="${d.id}"><div class="row-icon">${icon(ic)}</div>
         <div class="row-main"><span class="row-title">${esc(d.name)}</span><span class="row-sub"><span class="lib-kind">${label}</span> · ${esc(origin)}${d.retrieved_at ? " · " + fmt.date(d.retrieved_at) : ""}${(d.warnings || []).length ? " · ⚠ " + esc(d.warnings[0]) : ""}</span></div>
         <div class="row-actions"><button class="btn btn--ghost btn--sm" data-attach title="Anexar à conversa atual">Usar na conversa</button>
@@ -67,10 +69,23 @@
         { label: "Ver conteúdo e origem", icon: "file", action: () => openItem(d) },
         { label: "Usar na conversa atual", icon: "clip", action: () => window.Chat.attachDoc(d.id, d.name) },
         ...(d.source_url ? [{ label: "Abrir original", icon: "external", action: () => window.open(d.source_url, "_blank", "noopener") }] : []),
+        ...(d.kind === "arquivo" ? [(d.estudo || {}).em_andamento
+          ? { label: "Interromper estudo", icon: "stop", action: () => study(d, "DELETE") }
+          : { label: (d.estudo || {}).fichadas ? "Continuar ou atualizar estudo" : "Estudar documento", icon: "library", action: () => study(d, "POST") }] : []),
         "-",
         { label: "Excluir da biblioteca", icon: "trash", danger: true, action: () => deleteDoc(d) },
       ]);
     });
+  }
+
+  async function study(d, method) {
+    // M16.6: o sistema le o documento inteiro em segundo plano e guarda um fichamento por parte, ligado aos trechos
+    try {
+      const e = await api(`/api/documentos/${d.id}/estudo`, { method });
+      toast(method === "POST" ? `Estudo de “${d.name}” em segundo plano: ${e.estudadas} de ${e.unidades} partes prontas. As conversas continuam funcionando enquanto isso.` : "Estudo interrompido; o que já foi fichado fica guardado.", "ok");
+      loadLibrary();
+      if (method === "POST") setTimeout(() => L.open && $("#shell").dataset.view === "library" && loadLibrary(), 5000);
+    } catch (err) { toast(err.message, "error"); }
   }
 
   function empty(title, text, withImport) {

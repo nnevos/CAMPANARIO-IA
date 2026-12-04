@@ -136,4 +136,4 @@ def test_listar_documentos_aceita_os_novos_argumentos_no_esquema(camp):
     conv = nova_conversa(camp)
     tb = camp.toolbox(conv["id"])
     esquema = next(t for t in tb.schemas(has_documents=True, web=False) if t["function"]["name"] == "listar_documentos")
-    assert set(esquema["function"]["parameters"]["properties"]) == {"documento_id", "secao"}
+    assert {"documento_id", "secao"} <= set(esquema["function"]["parameters"]["properties"])   # M16.6: + conceito

@@ -1434,3 +1434,91 @@ rodada reduziria o total, se o coordenador seguir a regra (não medido).
   passam sem aviso.
 - O PDF de O Capital não estava disponível: os ids do caso (c15, c1520, c1612) foram interpretados pelo texto da
   exportação, não lidos.
+
+## 28. Decisão (M16.6): estudo de documento — leitura integral, fichamento conferido e retenção
+
+Evidência: exportação "Resumo de O Capital" (3.2.5, gpt-oss:20b, `d1`, reprocessado). Sem PDF, modelo nem GPU neste
+ambiente: diagnóstico pelo código, pela exportação e por reproduções determinísticas.
+
+### 28.1 O que sobra para o agente depois de ler (antes da M16.6)
+| Camada | O que guarda | Na resposta seguinte |
+|---|---|---|
+| Contexto do turno | saídas das ferramentas (até 7 mil caracteres por leitura; 24 etapas; 32.768 tokens) | **some** |
+| Histórico | texto das respostas + registro do sistema com **ids** consultados (não o texto lido) | só ids |
+| Grupo | até 5 resultados de ferramentas × 1.200 caracteres | parcial, recente |
+| Cache de ferramentas | o resultado da **mesma** chamada por 30 min | só se repetir a chamada |
+| Memória do agente (`lembrar`) | o que o agente decidir gravar, sem vínculo com trecho | não usada no caso |
+| Relações (`relacoes`) | triplas extraídas sob demanda pelo modelo | não usadas no caso |
+| Base documental | texto integral, seções, índice FTS | só por nova busca |
+| Representação intermediária | **nenhuma** | — |
+| Conhecimento prévio do modelo | sempre presente | preenche as lacunas |
+
+### 28.2 Diagnóstico
+| Problema | Evidência | Causa | Confiança |
+|---|---|---|---|
+| Resumo ignorou a maior parte da obra | 13 chamadas, 7 leituras + 2 buscas ≈ 50–60 trechos de ≥ 2.758 (≈ 2%) | Teto físico de um turno: ~10 leituras × 7 mil caracteres; o livro tem ~3 milhões | **Comprovada** (aritmética do código) |
+| Estrutura da obra ausente | `listar_documentos {documento_id:1}` foi chamado | O sumário mostrava as **60 primeiras seções** (num livro: apresentação e prefácios) | **Comprovada** (código); o sumário real de `d1` não foi visto |
+| Nada estudado sobrevive à resposta | registro: a resposta seguinte só recebe ids | Nenhuma representação intermediária; histórico sem texto lido | **Comprovada** (código) |
+| Título usado como conteúdo ("Capítulo 2 O processo de troca" citado como evidência; "Os dois fatores…" é título de seção) | exportação | Modelo; a instrução existe (§23, §27) mas não basta sem o texto da seção | Provável |
+| Capítulo errado ("Capítulo 2 descreve… capital constante") | exportação | Modelo atribuiu capítulo sem ver a posição; o cabeçalho mostra a seção extraída, que não foi vista aqui | Hipótese |
+| Citação literal falsa (`d1:c688`) | registro: "citação literal não encontrada" | Modelo; a conferência da M16.5 **detectou** com o modelo real (primeira evidência real); por desenho só avisa | **Comprovada** |
+| Conclusão de conhecimento prévio ("inevitabilidade da acumulação primitiva") e nota final falsa ("os demais argumentos são elaborados a partir da leitura") | exportação | Lacuna preenchida de memória: nada do resto da obra estava disponível | Provável |
+
+Treino/troca de modelo: não indicados. A causa principal é estrutural: **compreender um livro inteiro não cabe num
+turno, e o que um turno leu não fica disponível**. Nenhuma instrução muda isso.
+
+### 28.3 Arquitetura mínima: estudo de documento (`conhecimento/estudo.py`)
+- **Leitura integral, em segundo plano**, sob pedido (pessoa na Biblioteca › "Estudar documento", ou o agente com
+  `estudar_documento` quando a pessoa quer trabalhar a fundo um documento longo). Unidades de estudo = trechos
+  consecutivos da mesma parte, até 6 mil caracteres; **uma chamada por unidade**, com a parte anterior (1 frase) como
+  contexto de leitura progressiva. Cada chamada toma a GPU sozinha (`gpu_lock`): conversa e estudo se revezam.
+  Retomável e cancelável.
+- **Ficha por unidade** (JSON): assunto; conceitos com papel (definido/desenvolvido/mencionado) e como o texto os
+  explica; afirmações do autor (tese, argumento, exemplo, conclusão, dado); relações que o texto estabelece; remissões
+  a outras partes. Instrução: só o texto mostrado, nada de conhecimento prévio, título/sumário não é conteúdo.
+- **Conferência determinística de cada item** contra os próprios trechos: id fora da unidade = item descartado (não é
+  conhecimento documental); a mesma conferência lexical/literal das respostas marca "a conferir". Só ids de itens
+  conferidos contam como trecho visto ao citar.
+- **Níveis acima da unidade por agregação determinística**, nunca resumo de resumo: sumário do documento inteiro com o
+  assunto de cada parte; índice de conceitos na ordem do documento (onde é definido, desenvolvido, mencionado — a
+  evolução de um conceito e a relação entre capítulos); fichas de uma parte.
+- **Acesso pelas ferramentas existentes:** `listar_documentos(documento_id)` (documento inteiro), `secao` (fichas),
+  `conceito` (índice). Sem novo orquestrador nem grafo. A saída diz que a ficha guia e não substitui a fonte.
+- **Pertence ao Campanário** (base documental, compartilhada pelos agentes); conversas e memórias dos agentes nunca
+  escrevem nela: interpretação dada numa resposta ou repetida por outro agente não vira conhecimento.
+- **Atualização:** reprocessar ou apagar marca as fichas como `desatualizado` (histórico, nunca apagado nem usado);
+  estudar de novo só refaz unidades cujo texto mudou (assinatura por unidade) ou de outra versão do estudo.
+- **Sumário** (independe do estudo): sem filtro, cobre o documento inteiro por partes de topo (ou amostra espalhada
+  até 80 linhas), em vez das 60 primeiras seções.
+
+### 28.4 Custos (estimativas; o roteiro `M166_ESTUDO.bat` mede)
+- Estudo: O Capital ≈ 2.758+ trechos ≈ 450–700 unidades → 450–700 chamadas de ~2,4 mil tokens de entrada (prompt
+  ~450 + texto ≤ 1,9 mil) e ~0,4–0,8 mil de saída, raciocínio baixo. A 10–20 s por unidade na GPU de referência:
+  **1,5–4 h, uma vez**, em segundo plano. Armazenamento ~3 KB por unidade (~2 MB por livro).
+- Consulta: sumário inteiro ≤ 80 linhas (~1,5–3 mil tokens); fichas ≤ 9 mil caracteres (~2,8 mil tokens); índice de
+  conceito ≤ 40 linhas. **Nenhuma chamada extra por mensagem.** Prompt do agente: +1 frase (~60 tokens); esquemas:
+  +1 ferramenta e +1 parâmetro (~200 tokens).
+- Resposta posterior: em vez de ~7 leituras de 7 mil caracteres para "ver o livro", 1–3 consultas às fichas e leitura
+  só dos trechos a citar (redução esperada de tokens por resposta; medir).
+
+### 28.5 Rejeitado
+- **Resumo hierárquico por modelo** (capítulo a partir de fichas, livro a partir de capítulos): cada nível acumula
+  distorção sem trecho que o sustente; substituído por agregação determinística.
+- **Grafo de conhecimento / nova camada de memória:** o índice de conceitos por posição cobre definição, evolução e
+  relação entre partes; as relações ficam nas fichas com trechos. Grafo só com necessidade demonstrada.
+- **Guardar o que o agente leu numa conversa como conhecimento:** misturaria interpretação e fonte (fase 3 do pedido).
+- **Estudo automático na importação:** horas de GPU sem pedido; fica sob pedido.
+- **Embeddings das fichas:** dependência opcional que não está ligada no PC de referência; o índice por termo basta para
+  começar.
+
+### 28.6 Validação
+- Determinística/simulada (`tests/test_m166.py`, 9): leitura integral (todas as unidades cobrem todos os trechos,
+  retomável), item sem trecho descartado e item sem sustentação "a conferir", índice de conceito na ordem
+  (definido → desenvolvido → mencionado) com ids, ausência no estudo não vira "ausente no documento", sumário do
+  documento inteiro, reprocessamento desatualiza sem apagar, retenção entre conversas e após reinício sem chamada ao
+  modelo, rotas.
+- Modelo real: **não executado** (sem GPU/Ollama/PDF). Roteiro: `brainlab\M166_ESTUDO.bat --estudar capital --modelo`
+  (cenários 1–8 e 10 de `viability/m166_casos.json`, exploratórios, sem gabarito) e `--atualizacao capital` (9).
+- Limites que dependem do modelo: qualidade das fichas (o gpt-oss pode parafrasear mal ou usar conhecimento prévio; a
+  conferência lexical só pega o que não tem vocabulário do trecho); uso espontâneo das fichas pelo agente; interpretação
+  e transferência (cenários 5 e 10).

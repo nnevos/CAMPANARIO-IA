@@ -26,7 +26,7 @@ STATIC = Path(__file__).parent / "static"
 
 # Versao do contrato da API do nucleo. A interface e o lancador comparam com a deles: um servidor antigo ainda aberto
 # (que serve os arquivos novos do disco sem as rotas novas) e detectado em vez de responder "Not Found" (sessao 13).
-API_VERSION = 16            # 16: /api/cognicao, /api/planos, /api/projetos, /api/investigacoes; 15: /api/sobre, memoria com natureza/topico/pendencia, fuso; 14: sem conversa neutra (409 sem agente), /api/interlocutor, conversa nova com integrantes
+API_VERSION = 17            # 17: /api/documentos/{id}/estudo e documents[].estudo (M16.6); 16: /api/cognicao, /api/planos, /api/projetos, /api/investigacoes; 15: /api/sobre, memoria com natureza/topico/pendencia, fuso; 14: sem conversa neutra (409 sem agente), /api/interlocutor, conversa nova com integrantes
 
 
 class MessageIn(BaseModel):
@@ -804,7 +804,30 @@ def create_router(camp: Campanario) -> APIRouter:
     # ------------------------------------------------------------ documentos
     @r.get("/api/documentos")
     def documentos():
-        return {"documents": camp.store.documents(), "imports": list(imports.values())[-20:]}
+        docs = camp.store.documents()
+        for d in docs:                              # M16.6: estado do estudo (fichas prontas e se esta rodando)
+            job = camp.estudos.get(d["id"])
+            d["estudo"] = {"fichadas": len(camp.estudo.assuntos(d["id"])),
+                           "em_andamento": bool(job and job["thread"].is_alive())}
+        return {"documents": docs, "imports": list(imports.values())[-20:]}
+
+    def _estudo(fn, doc_id: int):
+        try:
+            return fn(doc_id)
+        except KeyError:
+            raise HTTPException(404, "documento inexistente")
+
+    @r.get("/api/documentos/{doc_id}/estudo")
+    def estado_estudo(doc_id: int):
+        return _estudo(camp.estado_estudo, doc_id)
+
+    @r.post("/api/documentos/{doc_id}/estudo")
+    def iniciar_estudo(doc_id: int):
+        return _estudo(camp.estudar_documento, doc_id)
+
+    @r.delete("/api/documentos/{doc_id}/estudo")
+    def cancelar_estudo(doc_id: int):
+        return _estudo(camp.cancelar_estudo, doc_id)
 
     @r.post("/api/documentos")
     async def enviar_documento(file: UploadFile = File(...), conversa: int | None = None):

@@ -2,6 +2,18 @@
   "formato": "Historico de atualizacoes do Campanario. A primeira entrada TEM de ser a versao de VERSAO.json (verificado por teste). Escrito a mao a cada etapa entregue; a interface (Novidades) so exibe, nada e gerado por IA.",
   "versoes": [
     {
+      "versao": "3.2.6",
+      "data": "2026-12-04",
+      "titulo": "Estudo de documentos: leitura integral, fichas conferidas e conhecimento que fica",
+      "itens": [
+        {"tipo": "novo", "area": "Documentos", "texto": "Estudar documento: o Campanário lê um documento longo inteiro em segundo plano e guarda uma ficha de cada parte (assunto, conceitos e como o texto os explica, afirmações do autor, relações e remissões), cada item ligado aos trechos originais. Na Biblioteca, menu do documento › Estudar documento; também pode ser pedido a um agente."},
+        {"tipo": "novo", "area": "Documentos", "texto": "Os agentes consultam o que foi estudado em qualquer conversa, mesmo depois de reiniciar: o sumário mostra o assunto de cada parte, as fichas de uma parte e onde cada conceito é definido, desenvolvido ou mencionado ao longo do documento."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "Cada item das fichas é conferido contra o próprio trecho: o que aponta para fora da parte é descartado e o que o trecho não sustenta aparece como “a conferir”. Interpretações dos agentes nas conversas nunca entram nas fichas."},
+        {"tipo": "correcao", "area": "Documentos", "texto": "O sumário de documentos grandes mostrava só as 60 primeiras seções (num livro, os prefácios). Agora cobre o documento inteiro."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "Reprocessar ou excluir um documento marca as fichas antigas como desatualizadas (ficam como histórico e não são usadas); estudar de novo refaz só as partes que mudaram."}
+      ]
+    },
+    {
       "versao": "3.2.5",
       "data": "2026-12-04",
       "titulo": "Citações literais conferidas, fontes separadas e grupo focado no pedido",

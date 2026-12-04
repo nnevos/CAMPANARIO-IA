@@ -35,6 +35,13 @@ Ver `ARCHITECTURE_REVIEW.md` §24–26. M16.4 encontrou e corrigiu uma regressã
 vencendo a busca) e mostrou que o texto do livro fornecido **não contém** os valores iniciais do Combatente e do
 Ocultista: nenhuma instrução resolve isso; é extração (verificar o PDF no Windows).
 
+### M16.6 — entregue (3.2.6): estudo de documento (leitura integral, fichas conferidas, retenção)
+Ver `ARCHITECTURE_REVIEW.md` §28. Um turno lê ~2% de um livro e nada lido sobrevivia à resposta; o estudo lê o documento
+inteiro uma vez, guarda fichas por parte vinculadas aos trechos e as serve a qualquer conversa. **Critério de saída
+pendente (modelo real):** com O Capital estudado, os cenários de `viability/m166_casos.json` cobrem a obra inteira,
+usam as fichas e mantêm a rastreabilidade (avaliação humana); medir horas de estudo, itens conferidos e tokens por
+resposta antes/depois.
+
 ### M16.5 — entregue (3.2.5): fidelidade do raciocínio e coordenação do grupo
 Ver `ARCHITECTURE_REVIEW.md` §27 (caso O Capital). Citação literal conferida palavra por palavra; texto copiado não
 sustenta outra frase; instruções gerais de fonte (documento × conhecimento geral), conceitos próximos e sustentação por

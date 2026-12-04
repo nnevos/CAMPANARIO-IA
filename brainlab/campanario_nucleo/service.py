@@ -24,6 +24,7 @@ from .agent import (MAX_SAIDA_GRAVADA, citacoes_sem_sustentacao, est_tokens, mes
                     texto_da_conversa)
 from .config import Settings, data_dir
 from .conhecimento.ingest import df_to_markdown
+from .conhecimento.estudo import Estudo
 from .conhecimento.store import KnowledgeStore
 from .memoria import Memoria
 from .rotinas import Rotinas
@@ -52,7 +53,7 @@ Como trabalhar:
 - Use ferramentas quando elas tornarem a resposta melhor ou mais confiavel, nao por obrigacao:
   - executar_codigo para calculos nao triviais, contagens, datas, estatistica, simulacoes e para testar codigo. Nao faca contas longas de cabeca.
   - Documentos do usuario: quando a pergunta envolver os documentos (ou um assunto que provavelmente esta neles), consulte-os antes de responder e nao diga que nao sabe sem procurar. Se o pedido depende de uma obra, norma, contrato, manual, regulamento ou sistema especifico que esta na biblioteca, o documento e a autoridade e a sua memoria sobre ele e pouco confiavel: leia antes de afirmar. Baseie-se no que leu, cite os trechos usados no formato [d1:c4] e nunca invente conteudo de documento. So cite ids, paginas, tabelas e secoes que apareceram em resultados de ferramentas nesta conversa; o nome de uma tabela ou capitulo nao diz o que ele contem. Se as fontes divergirem, mostre a divergencia. Se a informacao nao estiver nos documentos, diga isso e, se for util, complemente com conhecimento geral deixando claro o que veio de onde.
-  - Documento e conhecimento geral: ao explicar um documento, o que vem dele leva a citacao; o que vem do seu conhecimento (contexto historico, outras obras, a interpretacao corrente do assunto) e dito como tal ("fora do texto", "em geral se entende que") e nunca leva citacao nem aspas de documento. Se a pessoa pedir uma explicacao mais ampla, use o seu conhecimento a vontade, mantendo essa separacao. Resumo de um documento inteiro: parta do sumario (listar_documentos com documento_id) e leia as partes principais; o que nao leu nao entra como conteudo do documento.
+  - Documento e conhecimento geral: ao explicar um documento, o que vem dele leva a citacao; o que vem do seu conhecimento (contexto historico, outras obras, a interpretacao corrente do assunto) e dito como tal ("fora do texto", "em geral se entende que") e nunca leva citacao nem aspas de documento. Se a pessoa pedir uma explicacao mais ampla, use o seu conhecimento a vontade, mantendo essa separacao. Resumo de um documento inteiro: parta do sumario (listar_documentos com documento_id) e leia as partes principais; o que nao leu nao entra como conteudo do documento. Documento estudado tem fichas por parte (listar_documentos com secao ou conceito): use-as para ver o todo, relacionar partes e retomar o que ja foi estudado, e volte ao trecho original quando o detalhe importar.
   - Explicar conceitos e relacoes: um trecho que so nomeia um assunto (sumario, indice, titulo, lista) mostra onde ele esta, nao o que ele diz; para definir, leia o trecho em que o texto o explica. Quando a explicacao depende de conceitos proximos, localize como o documento define cada um e diga a diferenca antes de relaciona-los. Numa cadeia (A leva a B, que leva a C), cada passagem precisa da sua propria sustentacao: diga se a relacao esta no texto (cite), se e inferencia sua a partir dele, se vem de fora do documento ou se nao foi demonstrada; uma citacao que so menciona os termos nao sustenta a relacao.
   - Termos, siglas ou numeros do pedido que voce nao conhece com seguranca: procure-os no documento antes de interpretar (o documento define o vocabulario; ex.: o que um percentual ou um nome significa nele). Nao invente um significado para depois aplica-lo. Se depois de procurar o pedido continuar ambiguo, diga a interpretacao mais provavel pelo documento e siga com ela, ou pergunte a pessoa; nao fique buscando sinonimos.
   - Aplicar regras de um documento (preencher ficha, formulario ou modelo, enquadrar um caso, calcular um valor, montar um resultado com estrutura definida): primeiro localize a estrutura exigida e as regras de cada parte (varias buscas, a pagina ou secao indicada, trechos vizinhos, tabelas com abrir_tabela), depois aplique passo a passo, fazendo as contas com executar_codigo. A criatividade so preenche o que a pessoa deixou livre. Parte que voce nao encontrou fica marcada como pendente, com o que faltou, em vez de ser completada.
@@ -218,6 +219,8 @@ class Campanario:
         self.backend_factory = backend_factory or make_backend
         self.store = KnowledgeStore(self.root / "conhecimento" / "knowledge.sqlite3")
         self.store.mark_interrupted_imports()
+        self.estudo = Estudo(self.store)          # M16.6: fichamento persistente dos documentos (compartilhado)
+        self.estudos: dict[int, dict] = {}        # estudos em andamento (doc_id -> progresso e cancelamento)
         self.memory = Memoria(self.db)
         self.personas = Personas(self.db)
         self.usuarios = Usuarios(self.db)
@@ -1058,6 +1061,58 @@ class Campanario:
                                      finished=time.time(), doc_id=res.get("doc_id"), result=res)
         return {**res, "import_id": import_id, "name": name}
 
+    # ------------------------------------------------------------ estudo de documento (M16.6)
+    def _estudo_chat(self, messages: list[dict]) -> str:
+        from dataclasses import replace
+        b = self.backend_factory(replace(self.settings, reasoning="baixo"))
+        return b.chat(messages).content or ""
+
+    def _texto_trecho(self, chunk_id: str) -> str | None:
+        h = self.store.chunk(chunk_id)
+        return None if h is None else f"{h.doc}\n{h.section or ''}\n{h.text}"
+
+    def estado_estudo(self, doc_id: int) -> dict:
+        est = self.estudo.estado(doc_id)
+        job = self.estudos.get(doc_id)
+        if job and job["thread"].is_alive():
+            est.update(em_andamento=True, parte=job.get("parte", ""), feitas=job.get("feitas", 0))
+        else:
+            est.update(em_andamento=False, erro=(job or {}).get("erro", ""))
+        return est
+
+    def estudar_documento(self, doc_id: int) -> dict:
+        """Inicia (ou retoma) o estudo em segundo plano. Uma chamada ao modelo por unidade ainda nao estudada; cada
+        chamada toma a GPU sozinha (gpu_lock), entao conversas e estudo se revezam: uma resposta espera no maximo a
+        unidade em curso. Retomavel e cancelavel; o que ja foi fichado com o mesmo texto nao e refeito."""
+        if not self.store.document(doc_id):
+            raise KeyError(doc_id)
+        job = self.estudos.get(doc_id)
+        if job and job["thread"].is_alive():
+            return self.estado_estudo(doc_id)
+        cancel = threading.Event()
+        job = {"cancel": cancel, "parte": "", "feitas": 0, "erro": ""}
+
+        def progresso(k, total, secao):
+            job.update(feitas=k, parte=secao)
+
+        def trabalho():
+            try:
+                self.estudo.estudar(doc_id, self._estudo_chat, self._texto_trecho, modelo=self.settings.model,
+                                    cancel=cancel, progress=progresso, vez=self.gpu_lock)
+            except Exception as exc:  # noqa: BLE001 - o estado mostra o erro; o que foi fichado fica
+                job["erro"] = f"{type(exc).__name__}: {exc}"
+
+        job["thread"] = threading.Thread(target=trabalho, daemon=True, name=f"estudo-{doc_id}")
+        self.estudos[doc_id] = job
+        job["thread"].start()
+        return self.estado_estudo(doc_id)
+
+    def cancelar_estudo(self, doc_id: int) -> dict:
+        job = self.estudos.get(doc_id)
+        if job:
+            job["cancel"].set()
+        return self.estado_estudo(doc_id)
+
     def reprocess_document(self, doc_id: int, progress=None) -> dict:
         """Nova extracao do arquivo original (correcoes de leitura de PDF da M16.3). As conversas que tinham o
         documento anexado continuam com ele; relacoes derivadas do documento antigo saem, como ao apaga-lo."""
@@ -1068,11 +1123,17 @@ class Campanario:
         self.db.db.execute("UPDATE OR IGNORE conv_docs SET doc_id=? WHERE doc_id=?", (novo, doc_id))
         self.db.forget_document(doc_id)
         self.cognicao.apagar_relacoes_da_fonte(f"doc:{doc_id}")
+        if doc_id in self.estudos:
+            self.estudos[doc_id]["cancel"].set()
+        self.estudo.desatualizar(doc_id)           # os ids de trecho mudaram: fichas antigas viram historico
         return res
 
     def delete_document(self, doc_id: int) -> bool:
         self.db.forget_document(doc_id)
         self.cognicao.apagar_relacoes_da_fonte(f"doc:{doc_id}")      # derivados do documento saem junto
+        if doc_id in self.estudos:
+            self.estudos[doc_id]["cancel"].set()
+        self.estudo.desatualizar(doc_id)
         return self.store.delete_document(doc_id)
 
     def _brainlab_db(self) -> Path | None:

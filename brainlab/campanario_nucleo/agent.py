@@ -162,7 +162,8 @@ def texto_da_conversa(messages: list[dict]) -> str:
     return "\n".join(str(m.get("content") or "") for m in messages if m.get("role") in ("user", "assistant"))
 
 
-def citacoes_sem_sustentacao(answer: str, texto_de, candidatos=None, conversa: str = "") -> list[dict]:
+def citacoes_sem_sustentacao(answer: str, texto_de, candidatos=None, conversa: str = "",
+                             mesma_lingua_garantida: bool = False) -> list[dict]:
     """Citacoes lidas cujo trecho NAO contem o que a frase afirma (verificacao de proveniencia, nao semantica):
     - numeros da frase: menos da metade aparece nos trechos citados (ex.: "PV 16 + Vigor [x]" e o trecho diz 12);
     - palavras de conteudo: quase nenhuma aparece nos trechos citados (o trecho trata de outra coisa).
@@ -218,7 +219,10 @@ def citacoes_sem_sustentacao(answer: str, texto_de, candidatos=None, conversa: s
     extras = [c for c in sorted(candidatos or ()) if ":c" in c and c.split(":")[0] in docs_citados][:60]
     todos = citados + " " + " ".join(texto(c) or "" for c in extras)
     pal_resp = [w for a, _, lit in afirmacoes for w in _PAL.findall(_dobra(a + " " + " ".join(lit))) if w not in _VAZIAS]
-    lexical = bool(pal_resp) and sum(w[:5] in stems(todos) for w in pal_resp) / len(pal_resp) >= 0.25
+    # M16.6: o fichamento e escrito na lingua do documento (instrucao do estudo): la a conferencia vale sempre; aqui,
+    # numa resposta, uma afirmacao isolada sem vocabulario comum pode ser so outra lingua
+    lexical = mesma_lingua_garantida or (
+        bool(pal_resp) and sum(w[:5] in stems(todos) for w in pal_resp) / len(pal_resp) >= 0.25)
     vocab = set(_palavras_literais(todos))
     ja_dito = " ".join(_palavras_literais(conversa)) if conversa else ""
 

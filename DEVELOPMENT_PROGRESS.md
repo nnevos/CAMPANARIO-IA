@@ -4,6 +4,38 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
+## M16.6 (04/12/2026) — Estudo de documento: leitura integral, fichas conferidas e retenção
+
+Evidência: exportação "Resumo de O Capital" (3.2.5). Um turno lê ~2% de um livro (13 chamadas, ~50–60 de ≥ 2.758
+trechos), o sumário mostrava só as 60 primeiras seções e, na resposta seguinte, só os ids lidos sobreviviam.
+Diagnóstico, arquitetura, custos e rejeitados: `ARCHITECTURE_REVIEW.md` §28. Versão **3.2.6**; contrato da API **17**
+(`/api/documentos/{id}/estudo`, `documents[].estudo`).
+
+### Próxima tarefa (retomada) — PC de referência, modelo real
+1. Atualize, **feche o Campanário** e rode `brainlab\M166_ESTUDO.bat --estudar capital` (Ollama aberto). Demora
+   (estimativa 1,5–4 h; retomável: pode interromper e rodar de novo). Envie `docs\validacao\m166_estudo_*.jsonl`
+   (tempo por parte, itens, conferidos, descartados, falhas).
+2. Depois: `brainlab\M166_ESTUDO.bat --modelo --atualizacao capital` e envie os `m166_*.jsonl`. Avaliação humana com
+   o livro aberto, pelo campo `observar` de cada cenário. Comparar com a exportação da 3.2.5 (cenário 1).
+3. Se muitas fichas vierem "a conferir" ou com conhecimento prévio, a próxima frente é o PROMPT do fichamento ou o
+   raciocínio do estudo (medio), não a arquitetura. Se o agente não usar as fichas, é a descrição das ferramentas.
+
+### O que foi feito
+- `conhecimento/estudo.py`: unidades (≤ 6 mil caracteres, por parte), ficha por unidade (uma chamada), conferência
+  item a item, agregação determinística (sumário com assuntos, fichas, índice de conceitos), invalidação.
+- Ferramentas: `listar_documentos` (documento inteiro; `secao` = fichas; `conceito` = índice), `estudar_documento`.
+- Serviço: estudo em segundo plano revezando a GPU (`gpu_lock`), retomável e cancelável; reprocessar/apagar
+  desatualiza. Rotas e Biblioteca › Estudar documento. Prompt do agente: +1 frase.
+- Conferência: `citacoes_sem_sustentacao(..., mesma_lingua_garantida)` para as fichas (escritas na língua do texto).
+- Roteiro `brainlab/viability/m166_estudo.py` + `m166_casos.json` + `brainlab/M166_ESTUDO.bat` (exercitado com modelo
+  roteirizado neste ambiente; os registros desse ensaio foram apagados).
+
+### Testes
+- `brainlab/tests/test_m166.py` (9, determinísticos/simulados); `test_m164` (esquema aceita o novo parâmetro).
+- Núcleo: 325 passed, 1 skipped. Produto: PRODUTO_RESULTADO.
+- **Não executado:** modelo real, GPU, PDF de O Capital. Nenhum nível do catálogo subiu (nova competência
+  `conhecimento.estudo` entra no nível 3 = integrada com testes determinísticos).
+
 ## M16.5 (04/12/2026) — Fidelidade do raciocínio sobre documentos e coordenação do grupo
 
 Evidência: exportação "Resumo do livro" (O Capital, `d9`, 3.2.4): um pedido gerou seis falas encadeadas, com

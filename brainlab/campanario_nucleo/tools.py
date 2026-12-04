@@ -281,12 +281,28 @@ class Toolbox:
                     "DataFrame pandas com o nome do id (ex.: t3). Use para calculos exatos sobre tabelas.",
                     {"tabela_id": {"type": "string", "description": "Id da tabela, ex.: t3."}}, ["tabela_id"]),
                 _fn("listar_documentos", "Lista os documentos importados com ids, paginas, tabelas e secoes principais. "
-                    "Com documento_id e secao, mostra o sumario daquele documento: as secoes cujo titulo contem o termo, "
-                    "na ordem, com pagina e o trecho onde comecam (leia com ler_documento trecho_id).",
+                    "Com documento_id, mostra o sumario daquele documento (inteiro, ou as secoes cujo titulo contem "
+                    "`secao`), na ordem, com pagina e o trecho onde comecam (leia com ler_documento trecho_id). Documento "
+                    "estudado tem fichamento: use-o para resumir, relacionar partes e lembrar o que ja foi lido, e "
+                    "volte ao trecho original para citar detalhes.",
                     {"documento_id": {"type": "integer", "description": "Opcional: so este documento (sumario)."},
                      "secao": {"type": "string", "description": "Opcional: parte do titulo da secao procurada (ex.: o "
-                               "nome de um capitulo ou parte). Vazio = as primeiras secoes."}}, []),
+                               "nome de um capitulo ou parte). Vazio = o documento inteiro por partes. Em documento "
+                               "estudado, traz as fichas da parte."},
+                     "conceito": {"type": "string", "description": "Opcional, documento estudado: onde um conceito e "
+                                  "definido, desenvolvido ou mencionado ao longo do documento, com os trechos."}}, []),
             ]
+        if has_documents and self.camp is not None and hasattr(self.camp, "estudar_documento"):
+            tools.append(_fn(
+                "estudar_documento",
+                "Estudo de um documento longo (livro, apostila, relatorio): o sistema le o documento inteiro em segundo "
+                "plano e guarda um fichamento por parte (assunto, conceitos, afirmacoes, relacoes), cada item ligado aos "
+                "trechos originais e conferido contra eles. Depois, listar_documentos com secao/conceito usa as fichas. "
+                "Leva tempo (uma chamada ao modelo por parte do documento): use quando a pessoa quiser estudar ou "
+                "trabalhar a fundo um documento longo e avise que roda em segundo plano. acao: iniciar (ou retomar), "
+                "estado, cancelar.",
+                {"documento_id": {"type": "integer", "description": "Id do documento."},
+                 "acao": {"type": "string", "enum": ["iniciar", "estado", "cancelar"]}}, ["documento_id"]))
         if self.camp is not None and getattr(self.camp, "cognicao", None) is not None:
             tools += self._schemas_cognicao()
         return tools
@@ -379,7 +395,7 @@ class Toolbox:
         if fn is None:
             raise ToolError(f"ferramenta inexistente: {name}. Disponiveis: executar_codigo, salvar_arquivo, salvar_documento, lembrar, "
                             "corrigir_memoria, esquecer_memoria, recordar, ler_conversa_anterior, registrar_tratamento, ver_imagem, transcrever_audio, "
-                            "guardar_conhecimento, buscar_documentos, ler_documento, abrir_tabela, listar_documentos, aprofundar, "
+                            "guardar_conhecimento, buscar_documentos, ler_documento, abrir_tabela, listar_documentos, estudar_documento, aprofundar, "
                             "autoconhecimento, projetos, relacoes, planos, decidir, investigacao, aprender"
                             + (", pesquisar_web, buscar_noticias, consultar_clima, ler_pagina." if self.web else "."))
         if name in ("pesquisar_web", "ler_pagina", "buscar_noticias", "consultar_clima") and not self.web:
@@ -966,31 +982,122 @@ class Toolbox:
                      f"momentos mais altos (s): {ac['momentos_mais_altos_s']}.")
         return "\n".join(lines)
 
-    def _sumario(self, doc_id: int, secao: str) -> str:
+    @property
+    def estudo(self):
+        """Fichamento persistente dos documentos (M16.6), compartilhado pelo servico; sem servico (testes), o da base."""
+        est = getattr(self.camp, "estudo", None) if self.camp is not None else None
+        if est is None:
+            if getattr(self, "_estudo_local", None) is None:
+                from .conhecimento.estudo import Estudo
+                self._estudo_local = Estudo(self.store)
+            est = self._estudo_local
+        return est
+
+    def _sumario(self, doc_id: int, secao: str, conceito: str = "") -> str:
         """M16.4: o listar_documentos mostrava so as 25 primeiras secoes; num livro com mais de mil, os capitulos
-        do meio ficavam inalcancaveis por estrutura e o modelo tentava paginas ou enderecos inventados."""
+        do meio ficavam inalcancaveis por estrutura e o modelo tentava paginas ou enderecos inventados.
+        M16.6: sem filtro, o sumario cobre o documento INTEIRO (partes de topo, ou amostra espalhada) em vez das 60
+        primeiras secoes (que num livro sao prefacios e apresentacoes); com estudo, `secao` traz as fichas e
+        `conceito` mostra onde um conceito e definido, desenvolvido ou mencionado ao longo do documento."""
         d = self.store.document(doc_id)
         if not d:
             raise ToolError(f"documento {doc_id} nao existe; use listar_documentos.")
+        from .conhecimento.estudo import AVISO_FICHA
         from .conhecimento.store import fold
+        assuntos = self.estudo.assuntos(doc_id)
+        if conceito:
+            achados = self.estudo.conceito(doc_id, conceito)
+            if not assuntos:
+                return (f"'{d['name']}' ainda nao foi estudado, entao nao ha indice de conceitos. Procure o termo com "
+                        "buscar_documentos (o trecho onde o texto o define, nao o sumario) ou peca o estudo com "
+                        "estudar_documento.")
+            if not achados:
+                return (f"O estudo de '{d['name']}' nao registra o conceito '{conceito}' ({len(assuntos)} partes "
+                        "fichadas). Isso nao prova que o texto nao trata dele: confira com buscar_documentos antes de "
+                        "dizer que nao esta no documento.")
+            for a in achados:
+                if a["conferido"]:
+                    self.seen.update(json.loads(a["trechos"] or "[]"))
+            linhas = [AVISO_FICHA, f"Conceito '{conceito}' no estudo de '{d['name']}' ({len(achados)} registro(s), "
+                      "na ordem do documento):"]
+            for a in achados[:40]:
+                ids = " ".join(f"[{i}]" for i in json.loads(a["trechos"] or "[]"))
+                linhas.append(f"- {a['papel']} em {a['secao'] or '(sem titulo)'}" + (f" (p.{a['pagina']})" if a["pagina"]
+                              else "") + f" como '{a['termo']}': {a['explicacao']} {ids}"
+                              + ("" if a["conferido"] else " (a conferir)"))
+            return "\n".join(linhas)
         alvo = fold(secao or "").strip()
+        if alvo and assuntos:
+            fichas, vistos = self.estudo.fichas(doc_id, secao)
+            if fichas:
+                self.seen.update(vistos)
+                return AVISO_FICHA + "\n" + fichas
         secs = [o for o in self.store.outline(doc_id, limit=100000) if o.get("section")]
         achadas = [o for o in secs if alvo in fold(o["section"])] if alvo else secs
         if not achadas:
             return (f"Nenhuma secao de '{d['name']}' tem '{secao}' no titulo ({len(secs)} secoes no total). Os titulos "
                     "podem usar outra palavra: tente um termo mais curto ou buscar_documentos.")
+        estudo = (f"Estudo: {len(assuntos)} parte(s) fichada(s); com secao=<parte> o sumario traz as fichas (assunto, "
+                  "conceitos, afirmacoes, relacoes, com os trechos) e conceito=<termo> mostra onde um conceito aparece."
+                  if assuntos else "Documento ainda nao estudado (sem fichas): estudar_documento faz o fichamento.")
+        if not alvo and len(secs) > 60:
+            grupos: dict[str, dict] = {}
+            for o in secs:
+                topo = o["section"].split(" > ")[0].strip()
+                g = grupos.setdefault(topo, {"first": o["first_chunk"], "page": o.get("page"), "n": 0, "chunks": 0})
+                g["n"] += 1
+                g["chunks"] += o["chunks"]
+            itens = list(grupos.items())
+            passo = max(1, -(-len(itens) // 80))
+            linhas = [f"Sumario de '{d['name']}' ({len(secs)} secoes; visao do documento inteiro por partes de topo"
+                      + (f", 1 a cada {passo} para caber" if passo > 1 else "") + "). " + estudo,
+                      "Detalhe uma parte com secao=<parte do titulo>; leia com ler_documento trecho_id."]
+            for nome, g in itens[::passo]:
+                seq = int(g["first"].split(":c")[1])
+                linhas.append(f"- {nome}" + (f" (p.{g['page']})" if g.get("page") else "") + f" -> {g['first']}, "
+                              f"{g['n']} secao(oes), {g['chunks']} trecho(s)"
+                              + (f" | assunto: {assuntos[seq]}" if seq in assuntos else ""))
+            return "\n".join(linhas)
         linhas = [f"Sumario de '{d['name']}' ({len(achadas)} de {len(secs)} secoes"
-                  + (f" com '{secao}'" if alvo else "") + "):"]
+                  + (f" com '{secao}'" if alvo else "") + "). " + estudo]
         for o in achadas[:60]:
+            seq = int(o["first_chunk"].split(":c")[1])
             linhas.append(f"- {o['section']}" + (f" (p.{o['page']})" if o.get("page") else "")
-                          + f" -> {o['first_chunk']}, {o['chunks']} trecho(s)")
+                          + f" -> {o['first_chunk']}, {o['chunks']} trecho(s)"
+                          + (f" | assunto: {assuntos[seq]}" if seq in assuntos else ""))
         if len(achadas) > 60:
             linhas.append(f"... e mais {len(achadas) - 60}: refine o termo.")
         return "\n".join(linhas)
 
-    def _t_listar_documentos(self, documento_id: int | None = None, secao: str = "") -> str:
+    def _t_estudar_documento(self, documento_id: int, acao: str = "estado") -> str:
+        if self.camp is None or not hasattr(self.camp, "estudar_documento"):
+            raise ToolError("estudo de documento indisponivel aqui.")
+        doc_id = int(documento_id)
+        if not self.store.document(doc_id):
+            raise ToolError(f"documento {doc_id} nao existe; use listar_documentos.")
+        fn = {"iniciar": self.camp.estudar_documento, "cancelar": self.camp.cancelar_estudo}.get(acao,
+                                                                                                self.camp.estado_estudo)
+        e = fn(doc_id)
+        partes = [f"Estudo de '{e['nome']}': {e['estudadas']} de {e['unidades']} parte(s) fichada(s)"
+                  + (" (completo)" if e["completo"] else "") + "."]
+        if e.get("em_andamento"):
+            partes.append(f"Em andamento, em segundo plano (agora em: {e.get('parte') or '?'}); cada parte leva uma "
+                          "chamada ao modelo. As fichas ja prontas podem ser usadas com listar_documentos.")
+        if e["itens"]:
+            partes.append(f"Itens fichados: {e['itens']}, conferidos com o proprio trecho: {e['conferidos']}; "
+                          f"descartados por nao apontar trecho da parte: {e['descartados']}.")
+        if e["falhas"]:
+            partes.append(f"{e['falhas']} parte(s) falharam (resposta fora do formato); iniciar de novo as refaz.")
+        if e["desatualizadas"]:
+            partes.append(f"{e['desatualizadas']} ficha(s) antigas estao desatualizadas (documento reprocessado ou "
+                          "texto mudado) e nao sao usadas.")
+        if e.get("erro"):
+            partes.append(f"Erro: {e['erro']}")
+        return " ".join(partes)
+
+    def _t_listar_documentos(self, documento_id: int | None = None, secao: str = "", conceito: str = "") -> str:
         if documento_id:
-            return self._sumario(int(documento_id), secao)
+            return self._sumario(int(documento_id), secao, conceito)
         docs = self.store.documents()
         if not docs:
             return "Nenhum documento importado."
@@ -1019,6 +1126,10 @@ class Toolbox:
                     lines.append(f"  ... e mais {len(tabs) - 15} tabelas (busque pelo titulo com buscar_documentos)")
             if not d.get("pages"):
                 lines.append("  (sem paginacao: navegue por secao, busca ou trecho com ler_documento inicio=N)")
+            fichadas = len(self.estudo.assuntos(d["id"]))
+            if fichadas:
+                lines.append(f"  estudado: {fichadas} parte(s) fichada(s) (listar_documentos com documento_id e secao "
+                             "ou conceito)")
         return "\n".join(lines)
 
     def _origin(self, chunk_id: str, cache: dict) -> str:

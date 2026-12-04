@@ -169,6 +169,12 @@ interlocutor conversacional.
   agente é afirmação, não fonte. Depois de atendido um pedido de tarefa, fala extra do grupo precisa servir a ele; a
   última fala da rodada é avisada pelo contador. `meta.vez` guarda a vez dada pela coordenação. Sem verificador
   semântico por modelo (seria segunda revisão).
+- **M16.6 (§28):** um turno lê ~2% de um livro e só ids sobrevivem à resposta: compreensão de documento longo é o
+  **estudo** (`conhecimento/estudo.py`): uma chamada por unidade, em segundo plano e sob pedido, ficha conferida contra
+  os próprios trechos (id de fora descartado; sem sustentação = "a conferir"); níveis acima por **agregação
+  determinística**, nunca resumo de resumo. Acesso por `listar_documentos(secao|conceito)`; `estudar_documento` inicia.
+  Fichas são do Campanário (não do agente); conversas nunca escrevem nelas; reprocessar = `desatualizado`. Sumário
+  sem filtro cobre o documento inteiro.
 
 ## Eficiência de trabalho (tokens) — sem reduzir a qualidade
 - **Contexto:**
@@ -213,6 +219,7 @@ Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.
   M16: `cognicao.py` (projetos, relações, planos, investigações), `metacognicao.py` (decisão, consolidação,
   diagnóstico, autoconhecimento), `conhecimento/formatos.py` (HTML/EPUB/JSON); interface Configurações › Cognição e
   Tarefas › Planos/Projetos/Investigações (`js/atividades.js`); catálogo `docs/COMPETENCIAS_COGNITIVAS.json`.
+  M16.6: `conhecimento/estudo.py` (estudo de documento; roteiro `brainlab/M166_ESTUDO.bat`).
 - `brainlab/campanario_lab/` — Brain Lab (referência). `brainlab/viability/` — kit da sessão 8 e o roteiro da M16.3
   (`m163_conhecimento.py`, `m163_casos.json`, lançador `brainlab/M163_CONHECIMENTO.bat`).
 - Testes: `cd brainlab && python -m pytest -q` (núcleo) e, na raiz, `python -m pytest -q tests` (produto; há falhas

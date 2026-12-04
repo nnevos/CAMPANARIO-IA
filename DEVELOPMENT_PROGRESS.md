@@ -34,7 +34,7 @@ opcionais; `meta.sem_sustentacao[].sugestao` é opcional).
 ### Testes
 - `brainlab/tests/test_m164.py` (11, determinísticos/simulados). Ajustes: `test_m163` (blocos de tamanho normal
   continuam separados; os minúsculos se juntam) e `test_m1631` (texto do registro).
-- Suítes: ver o relatório da sessão.
+- Suítes: núcleo 309 passed, 1 skipped; produto 1410 passed, 25 failed (as mesmas 25 falhas antigas).
 - Comparação com os arquivos reais (sem modelo): §26.3. **Não executado:** modelo real, GPU, PDF original.
 
 ### Limites

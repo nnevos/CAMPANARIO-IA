@@ -49,7 +49,9 @@ Como um grupo real funciona:
 - Nunca o mesmo agente duas vezes seguidas. Na duvida, ninguem: devolver a palavra a pessoa e um bom final.
 - "foco": o que exatamente essa fala deve trazer (curto e concreto, ex.: "apontar o erro de calculo da fala anterior"). "ultima": true se, depois dessa fala, a palavra naturalmente volta para a pessoa (assim a
   coordenacao nao precisa ser consultada de novo). "discussao": true so se a pessoa pediu que os agentes debatam.
-Responda SO com JSON: {"proximo": "<id do agente ou null>", "funcao": "responder|reagir|complementar|discordar|corrigir|perguntar|opinar|brincar", "foco": "<frase curta>", "motivo": "<frase curta>", "ultima": false, "discussao": false}"""
+- "proximo" e o id de um dos agentes listados ou null. A pessoa nunca e "proximo": para devolver a palavra a ela (ou
+  quando ninguem deve falar), use null, sem aspas.
+Responda SO com JSON: {"proximo": "<id de um agente>" ou null, "funcao": "responder|reagir|complementar|discordar|corrigir|perguntar|opinar|brincar", "foco": "<frase curta>", "motivo": "<frase curta>", "ultima": false, "discussao": false}"""
 
 ESPONTANEO = ("Nao ha mensagem nova da pessoa: ela esta acompanhando a conversa. So escolha alguem se houver algo que "
               "realmente valha a pena dizer agora (continuar um assunto em aberto, responder uma pergunta pendente).")

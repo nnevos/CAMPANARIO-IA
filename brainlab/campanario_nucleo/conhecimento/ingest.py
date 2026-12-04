@@ -107,6 +107,7 @@ def df_to_markdown(df: pd.DataFrame, max_rows: int = 60) -> str:
     return "\n".join(lines)
 
 
+_MD_TITULO = re.compile(r"^\s{0,3}(#{1,6})(?:\s+(.*?))?\s*#*\s*$")   # sintaxe de titulo do Markdown (CommonMark)
 _MD_SEP = re.compile(r"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$")
 
 
@@ -135,9 +136,12 @@ def _titulos_texto_puro(text: str) -> str:
 
 
 def _split_markdown(text: str, page: int | None = None) -> list[Block]:
-    """Texto com titulos '#' e tabelas Markdown -> blocos."""
+    """Texto com titulos '#' e tabelas Markdown -> blocos. M16.8: a secao e o CAMINHO de titulos pelo nivel do '#'
+    (como no PDF): "### 3.2 Excecao" fica "Protocolo > 3. Envio > 3.2 Excecao". Antes era so o ultimo titulo, e o
+    trecho perdia o assunto do documento e da secao-mae (nem a busca nem o sumario os viam)."""
     blocks: list[Block] = []
     section = None
+    pilha: list[tuple[float, str]] = []
     buf: list[str] = []
     lines = text.splitlines()
 
@@ -150,9 +154,12 @@ def _split_markdown(text: str, page: int | None = None) -> list[Block]:
     i = 0
     while i < len(lines):
         line = lines[i]
-        if line.lstrip().startswith("#"):
+        cab = _MD_TITULO.match(line)
+        if cab:
             flush()
-            section = line.strip("# ").strip() or section
+            if (cab.group(2) or "").strip():
+                _empilha(pilha, -len(cab.group(1)), cab.group(2).strip())
+                section = _secao(pilha)
             buf.append(line)
             i += 1
             continue
@@ -504,6 +511,7 @@ def _docx(path: Path) -> ParsedDocument:
     d = docx.Document(str(path))
     doc = ParsedDocument(path.name, str(path), "python-docx")
     section, buf, last_par = None, [], None
+    pilha: list[tuple[float, str]] = []
 
     def flush():
         if buf:
@@ -517,9 +525,12 @@ def _docx(path: Path) -> ParsedDocument:
             txt = p.text.strip()
             if not txt:
                 continue
-            if p.style is not None and p.style.name.lower().startswith(("heading", "título", "title")):
+            estilo = p.style.name.lower() if p.style is not None else ""
+            if estilo.startswith(("heading", "título", "titulo", "title")):
                 flush()
-                section = txt
+                num = "".join(c for c in estilo if c.isdigit())       # "Heading 2" -> 2; "Title" -> 0
+                _empilha(pilha, -(int(num) if num else (0 if estilo.startswith("title") else 1)), txt)
+                section = _secao(pilha)       # M16.8: caminho de titulos, como no PDF e no Markdown
             buf.append(txt)
             last_par = txt
         elif tag == "tbl":

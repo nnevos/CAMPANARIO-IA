@@ -46,7 +46,7 @@ qual quais quem como onde quando quanto quantos quantas se ao aos ou mais menos 
 entre ate isso isto esse essa este esta the of and to in is what which how""".split())
 
 CHUNK_CHARS = 1200
-TRECHOS_VERSAO = 2     # M16.4: titulo sozinho e secoes minusculas nao viram trecho; secao anterior no indice
+TRECHOS_VERSAO = 3     # M16.8: secao de Markdown/HTML/DOCX vira caminho de titulos (antes: so o ultimo); M16.4: titulo sozinho e secoes minusculas nao viram trecho; secao anterior no indice
 BLOCO_MINIMO = 300     # M16.4: bloco de texto menor que isso junta-se ao anterior mesmo com outra secao
 
 

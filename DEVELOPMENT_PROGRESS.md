@@ -32,7 +32,7 @@ Diagnóstico, arquitetura, custos e rejeitados: `ARCHITECTURE_REVIEW.md` §28. V
 
 ### Testes
 - `brainlab/tests/test_m166.py` (9, determinísticos/simulados); `test_m164` (esquema aceita o novo parâmetro).
-- Núcleo: 325 passed, 1 skipped. Produto: PRODUTO_RESULTADO.
+- Núcleo: 325 passed, 1 skipped. Produto: 1410 passed, 25 failed (as mesmas 25 falhas antigas).
 - **Não executado:** modelo real, GPU, PDF de O Capital. Nenhum nível do catálogo subiu (nova competência
   `conhecimento.estudo` entra no nível 3 = integrada com testes determinísticos).
 

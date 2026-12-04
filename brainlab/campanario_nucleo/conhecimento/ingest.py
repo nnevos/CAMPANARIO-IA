@@ -231,6 +231,70 @@ def _docling_blocks(conv, section: str | None) -> tuple[list[Block], str | None]
     return blocks, section
 
 
+def _linhas(words: list[dict], tol: float = 3.0) -> list[list[dict]]:
+    """Palavras agrupadas em linhas pela altura (topo), cada linha da esquerda para a direita."""
+    out: list[list[dict]] = []
+    for w in sorted(words, key=lambda w: (round(w["top"]), w["x0"])):
+        if out and abs(out[-1][0]["top"] - w["top"]) <= tol:
+            out[-1].append(w)
+        else:
+            out.append([w])
+    return [sorted(ln, key=lambda w: w["x0"]) for ln in out]
+
+
+LEITURA_PDF = 2      # versao da leitura do caminho pdfplumber (2 = por colunas, M16.3); documentos antigos nao tem
+GUTTER_MIN = 5.0     # pt: espaco minimo entre colunas (espaco entre palavras justificado fica abaixo disso)
+
+
+def _calha(linhas: list[list[dict]], x0: float, x1: float) -> float | None:
+    """Posicao x da separacao entre duas colunas: uma faixa vertical que a maioria das linhas atravessa com palavras
+    dos dois lados e nenhuma palavra por cima. Geometria pura (nada de conteudo)."""
+    if len(linhas) < 4 or x1 - x0 < 100:
+        return None
+    melhor, melhor_n = None, 0
+    x = x0 + (x1 - x0) * 0.25
+    while x <= x0 + (x1 - x0) * 0.75:
+        n = 0
+        for ln in linhas:
+            esq = [w for w in ln if w["x1"] <= x]
+            dir_ = [w for w in ln if w["x0"] >= x]
+            if esq and dir_ and len(esq) + len(dir_) == len(ln) and dir_[0]["x0"] - esq[-1]["x1"] >= GUTTER_MIN:
+                n += 1
+        if n > melhor_n:
+            melhor, melhor_n = x, n
+        x += 2.0
+    return melhor if melhor_n >= max(3, 0.5 * len(linhas)) else None
+
+
+def _texto_por_colunas(words: list[dict], x0: float, x1: float, depth: int = 0) -> list[str]:
+    """Texto na ordem de leitura de paginas em colunas. O `extract_text` do pdfplumber junta numa mesma linha
+    palavras de colunas vizinhas que estao na mesma altura (ex.: regras de duas classes misturadas, M16.3). Aqui:
+    trechos de linhas abaixo/acima de titulos de largura total sao lidos coluna por coluna."""
+    linhas = _linhas(words)
+    x = _calha(linhas, x0, x1) if depth < 2 else None
+    if x is None:
+        return [" ".join(w["text"] for w in ln) for ln in linhas]
+    out: list[str] = []
+    bloco: list[list[dict]] = []
+
+    def flush():
+        if bloco:
+            esq = [w for ln in bloco for w in ln if w["x1"] <= x]
+            dir_ = [w for ln in bloco for w in ln if w["x0"] >= x]
+            out.extend(_texto_por_colunas(esq, x0, x, depth + 1))
+            out.extend(_texto_por_colunas(dir_, x, x1, depth + 1))
+            bloco.clear()
+
+    for ln in linhas:
+        if any(w["x0"] < x < w["x1"] for w in ln):     # linha de largura total (titulo, legenda): separa os blocos
+            flush()
+            out.append(" ".join(w["text"] for w in ln))
+        else:
+            bloco.append(ln)
+    flush()
+    return out
+
+
 def _plumber_pages(path: Path, pages: list[int]) -> list[Block]:
     """Extrai as paginas indicadas (1-based) com pdfplumber: texto + tabelas na ordem vertical."""
     import pdfplumber
@@ -246,7 +310,12 @@ def _plumber_pages(path: Path, pages: list[int]) -> list[Block]:
                 x0, top = obj.get("x0", 0), obj.get("top", 0)
                 return not any(b[0] - 1 <= x0 <= b[2] + 1 and b[1] - 1 <= top <= b[3] + 1 for b in bboxes)
 
-            text = (page.filter(outside) if bboxes else page).extract_text() or ""
+            region = page.filter(outside) if bboxes else page
+            try:
+                words = region.extract_words()
+                text = "\n".join(_texto_por_colunas(words, 0.0, float(page.width))) if words else ""
+            except Exception:  # noqa: BLE001 - pagina atipica: extracao linear de antes
+                text = region.extract_text() or ""
             items: list[tuple[float, Block]] = []
             for t in found:
                 df = _clean_df(t.extract())
@@ -267,7 +336,8 @@ def _pdf(path: Path, prefer_docling: bool, progress: Progress, cancel) -> Parsed
     n = len(counts)
     textless = [i + 1 for i, c in enumerate(counts) if c < MIN_TEXT_CHARS]
     doc = ParsedDocument(path.name, str(path), "pdfplumber",
-                         stats={"pages": n, "pages_without_text": len(textless), "ocr_pages": 0, "batches": []})
+                         stats={"pages": n, "pages_without_text": len(textless), "ocr_pages": 0, "batches": [],
+                                "leitura_pdf": LEITURA_PDF})
     rotulos = rotulos_de_pagina(path)
     if rotulos:
         doc.stats["rotulos"] = rotulos

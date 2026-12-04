@@ -22,6 +22,7 @@ FORMAT_RETRIES = 2
 _CITACAO = re.compile(r"\bd\d+:c\d+\b")   # formato de id que o PROPRIO sistema gera (proveniencia, nao semantica)
 _ID_RESULTADO = re.compile(r"^\[(d\d+:c\d+)\]", re.M)   # ids que o formatador de resultados escreve
 CONSULTAS_AVISO = 6
+MAX_SAIDA_GRAVADA = 12000   # acima do limite das ferramentas (9000 + avisos): o resultado gravado e o que o modelo viu
 CONSULTAS = {"buscar_documentos", "ler_documento", "abrir_tabela", "listar_documentos", "recordar", "pesquisar_web",
              "ler_pagina", "buscar_noticias", "ler_conversa_anterior"}        # a cada N consultas na mesma resposta, o resultado lembra o progresso (convergencia)
 
@@ -150,8 +151,11 @@ def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Em
                         error = str(exc)
                         out = f"ERRO: {error}"
                     sec = round(time.monotonic() - t1, 2)
+                    # M16.3: o resultado e gravado inteiro (ja limitado pela ferramenta). Cortado em 4000, o cache
+                    # recarregado apos reinicio devolvia meia leitura sem aviso, e os ids lidos no fim do resultado
+                    # deixavam de contar como lidos (falso "citou sem ler").
                     res.steps.append({"type": "tool", "name": call.name, "args": call.arguments,
-                                      "output": out[:4000], "error": bool(error), "seconds": sec})
+                                      "output": out[:MAX_SAIDA_GRAVADA], "error": bool(error), "seconds": sec})
                     emit("tool_end", {"id": call.id, "name": call.name, "output": out[:4000], "error": bool(error),
                                       "seconds": sec})
                     extra = RECUPERACAO if error else ""

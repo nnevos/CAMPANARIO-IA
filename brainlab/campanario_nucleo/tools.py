@@ -413,7 +413,8 @@ class Toolbox:
     def preload_cache(self, resultados: list[dict], quem_por_slug=None) -> None:
         for r in resultados:
             k = self.chave_cache(r["ferramenta"], r["args"])
-            if k and k not in self.cache and r.get("quando"):
+            # so resultados inteiros: um resultado cortado reaproveitado seria uma leitura parcial sem aviso
+            if k and k not in self.cache and r.get("quando") and r.get("completo", True):
                 self.cache[k] = {"saida": r["saida"], "quem": r["agente"], "quando": r["quando"]}
 
     # ---------------------------------------------------------------- cognicao (macrossessao 16)

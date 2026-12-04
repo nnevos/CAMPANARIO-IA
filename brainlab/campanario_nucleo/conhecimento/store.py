@@ -177,7 +177,7 @@ class KnowledgeStore:
         doc_id = cur.lastrowid
         seq = n_tables = 0
         new_chunks: list[tuple[str, str]] = []
-        for b in parsed.blocks:
+        for b in _juntar_blocos(parsed.blocks):
             table_id = None
             if b.kind == "table" and b.table is not None:
                 n = self.db.execute("SELECT COALESCE(MAX(CAST(SUBSTR(id,2) AS INTEGER)),0) FROM tables_"
@@ -220,6 +220,29 @@ class KnowledgeStore:
             self.db.commit()     # por lote: interrupcao preserva o que ja foi calculado
         if progress and chunks:
             progress("embeddings", 1.0, f"{len(chunks)} trechos")
+
+    def reprocess(self, doc_id: int, prefer_docling: bool = True, progress=None, cancel=None) -> dict:
+        """Refaz a extracao de um arquivo a partir do original guardado (M16.3: o hash igual fazia a reimportacao
+        devolver "ja indexado", e documentos antigos nunca recebiam uma extracao corrigida). O novo entra antes de o
+        antigo sair: se a extracao falhar, nada se perde. Os ids de trecho mudam (o documento ganha novo id)."""
+        row = self.db.execute("SELECT id, name, path, sha256, COALESCE(kind,'arquivo') kind FROM documents WHERE id=?",
+                              (doc_id,)).fetchone()
+        if not row:
+            raise KeyError(doc_id)
+        if row["kind"] != "arquivo":
+            raise ValueError("so arquivos importados podem ser reprocessados (paginas e notas nao tem original)")
+        path = Path(row["path"] or "")
+        if not path.is_file():
+            raise FileNotFoundError(f"o arquivo original nao esta mais em {path}; importe-o de novo")
+        parsed = parse_file(path, prefer_docling=prefer_docling, progress=progress, cancel=cancel)
+        if cancel is not None and cancel.is_set():
+            raise ImportCancelled()
+        parsed.name = row["name"]
+        res = self.add_parsed(parsed, f"{row['sha256']}:reprocessando:{time.time()}", progress=progress, cancel=cancel)
+        self.delete_document(doc_id)
+        self.db.execute("UPDATE documents SET sha256=? WHERE id=?", (row["sha256"], res["doc_id"]))
+        self.db.commit()
+        return {**res, "anterior": doc_id, "status": "reprocessado"}
 
     def delete_document(self, doc_id: int) -> bool:
         ids = [r[0] for r in self.db.execute("SELECT id FROM chunks WHERE doc_id=?", (doc_id,))]
@@ -527,6 +550,24 @@ class KnowledgeStore:
 
 def _hit(r: sqlite3.Row, score: float) -> Hit:
     return Hit(r["id"], r["doc"], r["page"], r["section"], r["kind"], r["table_id"], r["text"], score)
+
+
+def _juntar_blocos(blocks: list) -> list:
+    """Blocos de texto consecutivos da mesma pagina e secao viram um trecho de ate CHUNK_CHARS.
+    M16.3: o Docling entrega um item por paragrafo (e o titulo sozinho); cada um virava um trecho de poucas dezenas de
+    caracteres, e a busca devolvia 6 fragmentos sem o contexto vizinho (o titulo da regra num trecho, a regra no
+    outro). Tabelas, mudanca de pagina ou de secao continuam separando trechos (a citacao segue apontando a pagina)."""
+    from dataclasses import replace
+
+    out: list = []
+    for b in blocks:
+        prev = out[-1] if out else None
+        if (b.kind == "text" and prev is not None and prev.kind == "text" and prev.page == b.page
+                and prev.section == b.section and len(prev.text) + len(b.text) + 1 <= CHUNK_CHARS):
+            out[-1] = replace(prev, text=prev.text + "\n" + b.text)
+        else:
+            out.append(b)
+    return out
 
 
 def _split_text(text: str) -> list[str]:

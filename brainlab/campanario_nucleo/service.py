@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 
 from . import __version__, tempo
-from .agent import est_tokens, messages_tokens, run_turn
+from .agent import MAX_SAIDA_GRAVADA, est_tokens, messages_tokens, run_turn
 from .config import Settings, data_dir
 from .conhecimento.ingest import df_to_markdown
 from .conhecimento.store import KnowledgeStore
@@ -590,18 +590,42 @@ class Campanario:
         out = []
         for m in self._history(conv, fontes=6):
             a = m.get("author") or ""
+            if m["role"] == "assistant" and not m["content"].strip():
+                continue                                          # fala interrompida/sem texto: nada a ler
             if m["role"] == "assistant" and a == f"agente:{agente}":
-                out.append({"role": "assistant", "content": m["content"], "_id": m["_id"]})
+                out.append({"role": "assistant", "content": m["content"], "_id": m["_id"], "_autor": a})
             elif m["role"] == "user" and not rotular_pessoa:       # conversa a dois: a pessoa sem rotulo
-                out.append({"role": "user", "content": m["content"], "_id": m["_id"]})
+                out.append({"role": "user", "content": m["content"], "_id": m["_id"], "_autor": a})
             else:
                 out.append({"role": "user", "content": f"[{author_label(a, self.usuarios, self.personas)}]: {m['content']}",
-                            "_id": m["_id"]})
+                            "_id": m["_id"], "_autor": a if m["role"] == "user" or a else "agente:?",
+                            "_texto": m["content"]})
         return out
+
+    def nota_de_vez(self, history: list[dict], agente: str, vez: str) -> str:
+        """M16.3: no grupo, a fala de outro agente chega como mensagem `user`, e a ultima mensagem `user` e o que o
+        modelo entende como o pedido a atender. Visto nas conversas exportadas: o segundo agente reapresentava a
+        mesma tabela ou falava com o outro agente como se fosse a pessoa ("Tudo bem, Todd!"). Quando a ultima mensagem
+        e de outro agente, o sistema anota ali mesmo de quem ela e, qual foi o pedido da pessoa e de quem e a vez.
+        Deterministico (autoria gravada), sem interpretar o conteudo."""
+        if not history:
+            return ""
+        ult = history[-1]
+        autor = ult.get("_autor") or ""
+        if ult["role"] != "user" or not autor.startswith("agente:") or autor == f"agente:{agente}":
+            return ""
+        nome = author_label(autor, self.usuarios, self.personas)
+        pessoa = next((h for h in reversed(history) if h["role"] == "user" and not (h.get("_autor") or "").startswith("agente:")), None)
+        pedido = ""
+        if pessoa:
+            texto = " ".join(pessoa.get("_texto", pessoa["content"]).split())
+            pedido = f" A ultima mensagem da pessoa foi: «{texto[:300]}{'...' if len(texto) > 300 else ''}»."
+        return (f"\n\n(registro do sistema: a fala acima e de {nome}, outro agente desta conversa, nao da pessoa.{pedido}"
+                f" Sua vez{': ' + vez if vez else ''}. O que ja foi respondido nao precisa ser repetido.)")
 
     def _turno(self, conv_id: int, emit, cancel, agente: str, grupo: str = "",
                presentes: list[str] | None = None, extra: str = "", rotina: dict | None = None,
-               passos: list[dict] | None = None) -> dict:
+               passos: list[dict] | None = None, vez: str = "") -> dict:
         """Uma fala de um agente (sozinho ou no grupo). Toda resposta conversacional tem um agente responsavel: nao
         existe turno do Campanario neutro (sessao 14)."""
         if not agente or not self.personas.get(agente):
@@ -636,6 +660,8 @@ class Campanario:
                 history = self._historico_grupo(conv, agente, rotular_pessoa=bool(grupo))
                 messages = [{"role": "system", "content": system}] + [
                     {"role": m["role"], "content": m["content"]} for m in history]
+                if grupo and len(messages) > 1:
+                    messages[-1]["content"] += self.nota_de_vez(history, agente, vez)
                 for m in self._history(conv):            # enderecos dados pelo proprio usuario contam como vistos
                     if m["role"] == "user":
                         toolbox.seen_urls.update(urls_in(m["content"]))
@@ -645,7 +671,7 @@ class Campanario:
                         if st.get("type") == "tool" and not st.get("error"):
                             toolbox.seen.update(_ID_SAIDA.findall(str(st.get("output") or "")))
                 toolbox.media = self.db.media(conv_id)
-                toolbox.preload_cache(self.resultados_recentes(conv_id, limite=10, por_item=4000))
+                toolbox.preload_cache(self.resultados_recentes(conv_id, limite=10, por_item=MAX_SAIDA_GRAVADA))
                 tools = toolbox.schemas(has_documents=bool(self.store.documents()), web=toolbox.web is not None)
                 emit("status", {"text": ""})
                 toolbox.passos_extras = 0
@@ -662,8 +688,9 @@ class Campanario:
             toolbox.agente_turno = None
             toolbox.coletivo = ""
             toolbox.extra = ""
-        if REGISTRO in (res.answer or ""):              # o modelo imitou o registro do sistema: nao e parte da resposta
-            res.answer = res.answer.split(REGISTRO)[0].rstrip()
+        for marca in (REGISTRO, "(registro do sistema:"):  # o modelo imitou o registro do sistema: nao e parte da resposta
+            if marca in (res.answer or ""):
+                res.answer = res.answer.split(marca)[0].rstrip()
         cites = citation_report(res.answer, toolbox.seen, toolbox.seen_urls)
         meta = {"status": res.status, "error": res.error, "steps": (passos or []) + res.steps, "thinking": res.thinking,
                 "calls": res.calls, "tokens_in": res.tokens_in, "tokens_out": res.tokens_out,
@@ -712,8 +739,10 @@ class Campanario:
             for st in reversed(meta.get("steps") or []):
                 if st.get("type") != "tool" or st.get("error"):
                     continue
+                saida = str(st.get("output") or "")
                 out.append({"agente": nome, "ferramenta": st.get("name", ""), "args": st.get("args") or {},
-                            "saida": str(st.get("output") or "")[:por_item], "quando": m.get("created") or 0})
+                            "saida": saida[:por_item], "quando": m.get("created") or 0,
+                            "completo": len(saida) <= por_item})
                 if len(out) >= limite:
                     return list(reversed(out))
         return list(reversed(out))
@@ -771,6 +800,12 @@ class Campanario:
                     d = coord.proximo(ativos, transcricao, rodada, ultimo, limite - len(falas), pessoa,
                                       espontaneo=espontaneo and not falas, para=para,
                                       abrir=conv.get("modo") == "reconhecimento", ferramentas=ferramentas)
+                if not d and not falas and not espontaneo and self.pessoa_sem_resposta(conv_id) and ativos:
+                    # M16.3: a coordenacao pode devolver "ninguem" (na duvida, ninguem). Se a mensagem anterior da
+                    # pessoa tambem ficou sem resposta, ela nao e ignorada de novo: responde quem tem mais iniciativa.
+                    top = max(ativos, key=lambda a: a.get("iniciativa", 50))
+                    d = {"proximo": top["agente"], "funcao": "responder", "foco": "", "ultima": True,
+                         "motivo": "a pessoa ficou sem resposta na mensagem anterior"}
                 if not d:
                     break
                 if somente and para and d["proximo"] not in para:   # a pessoa pediu que so o(s) chamado(s) respondesse(m)
@@ -804,7 +839,8 @@ class Campanario:
                 primeira = not falas
                 out = self._turno(conv_id, emit, cancel, agente=slug, grupo=grupo, presentes=presentes,
                                   extra=extra if primeira else "", rotina=rotina if primeira else None,
-                                  passos=passos if primeira else None)
+                                  passos=passos if primeira else None,
+                                  vez=d["funcao"] + (f" — {d['foco']}" if d.get("foco") else ""))
                 falas.append({"agente": slug, "id": out["id"], "funcao": d["funcao"]})
                 rodada.append(slug)
                 ultimo = slug
@@ -817,6 +853,11 @@ class Campanario:
         fim = {"falas": falas, "motivo": motivo_fim, "coordenacao": coord.chamadas}
         emit("round_end", fim)
         return fim
+
+    def pessoa_sem_resposta(self, conv_id: int) -> bool:
+        """As duas ultimas mensagens com texto sao da pessoa: a anterior nao teve resposta de nenhum agente."""
+        ultimas = [m for m in self.db.messages(conv_id)[-12:] if m["content"].strip()][-2:]
+        return len(ultimas) == 2 and all(m["role"] == "user" for m in ultimas)
 
     def apresentar_rotina(self, conv_id: int, emit, apresentador: str, extra: str, rotina: dict,
                           passos: list[dict], cancel) -> list[str]:
@@ -967,6 +1008,18 @@ class Campanario:
             self.store.update_import(import_id, status="ready", stage="disponivel", progress=1.0,
                                      finished=time.time(), doc_id=res.get("doc_id"), result=res)
         return {**res, "import_id": import_id, "name": name}
+
+    def reprocess_document(self, doc_id: int, progress=None) -> dict:
+        """Nova extracao do arquivo original (correcoes de leitura de PDF da M16.3). As conversas que tinham o
+        documento anexado continuam com ele; relacoes derivadas do documento antigo saem, como ao apaga-lo."""
+        with self.import_lock:
+            res = self.store.reprocess(doc_id, prefer_docling=self.settings.pdf_engine != "pdfplumber",
+                                       progress=progress)
+        novo = res["doc_id"]
+        self.db.db.execute("UPDATE OR IGNORE conv_docs SET doc_id=? WHERE doc_id=?", (novo, doc_id))
+        self.db.forget_document(doc_id)
+        self.cognicao.apagar_relacoes_da_fonte(f"doc:{doc_id}")
+        return res
 
     def delete_document(self, doc_id: int) -> bool:
         self.db.forget_document(doc_id)

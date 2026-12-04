@@ -101,7 +101,31 @@
   async function exportConv(id) {
     const c = await api(`/api/conversas/${id}`);
     const lines = [`# ${c.title}`, "", `_Exportado do Campanário em ${new Date().toLocaleString("pt-BR")}_`, ""];
-    for (const m of c.messages) lines.push(`## ${m.role === "user" ? "Você" : "Campanário"} · ${fmt.datetime(m.created)}`, "", m.content, "");
+    // M16.3: a exportação é a evidência do uso real. Antes todo agente saía como "Campanário" (o que levou a uma
+    // hipótese errada de versão na M16.2) e o que foi consultado se perdia. Agora: autor real, estado das falas sem
+    // texto e um registro compacto das ferramentas usadas (o mesmo que o histórico já leva ao modelo).
+    const quem = (m) => m.role === "user" ? "Você" : (m.meta && m.meta.persona && m.meta.persona.nome) ? `${m.meta.persona.nome} (agente)` : "Campanário";
+    const registro = (meta) => {
+      const steps = ((meta && meta.steps) || []).filter((s) => s.type === "tool");
+      const partes = steps.slice(0, 12).map((s) => {
+        const ids = String(s.output || "").match(/^\[(d\d+:c\d+)\]/gm) || [];
+        const res = s.error ? "ERRO" : ids.length ? ids.slice(0, 6).join(", ") + (ids.length > 6 ? ` (+${ids.length - 6})` : "") : "ok";
+        return `${s.name} ${JSON.stringify(s.args || {}).slice(0, 90)} → ${res}`;
+      });
+      const extra = [];
+      if (meta && meta.unverified && meta.unverified.length) extra.push(`citou sem ter lido: ${meta.unverified.join(", ")}`);
+      if (meta && meta.files && meta.files.length) extra.push(`arquivos gerados: ${meta.files.map((f) => f.name).join(", ")}`);
+      if (!partes.length && !extra.length) return meta && meta.status ? "_Registro: nenhuma ferramenta consultada._" : "";
+      return `_Registro: ${[...partes, ...extra].join("; ")}._`;
+    };
+    for (const m of c.messages) {
+      const meta = m.meta || {};
+      let texto = m.content;
+      if (m.role !== "user" && !String(texto || "").trim())
+        texto = meta.status === "cancelled" ? "_(fala interrompida, sem texto)_" : meta.status === "error" ? `_(erro: ${meta.error || "sem detalhe"})_` : "_(sem texto)_";
+      lines.push(`## ${quem(m)} · ${fmt.datetime(m.created)}`, "", texto, "");
+      if (m.role !== "user") { const r = registro(meta); if (r) lines.push(r, ""); }
+    }
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/markdown" }));
     a.download = (c.title || "conversa").replace(/[\\/:*?"<>|]+/g, "_").slice(0, 80) + ".md";

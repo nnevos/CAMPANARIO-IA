@@ -1120,6 +1120,97 @@ preferir completar com conteúdo plausível a marcar pendência.
 - Os testes com modelo real foram em CPU (llama.cpp + template harmony oficial, adaptador compatível com o Ollama),
   com o TXT fornecido, não com o PDF original: a regressão específica fica pendente de confirmação no Windows.
 
+## 24. Decisão (M16.3): consolidação do funcionamento fundamental — conhecimento local e conversa básica
+
+Mudança de método pedida pela pessoa: parar de ampliar competências e consolidar o básico. Evidência de partida: cinco
+conversas exportadas em 03–04/12 ("Quem é Cellbit", "Apoio ao usuário", "Saudação inicial", "Ficha Ocultista 20%
+Morte", "Ficha Ocultista NEX 20%"). Sem GPU, sem o PDF do livro e sem internet neste ambiente: o que depende do modelo
+real ficou num roteiro curto para o PC de referência (§24.4).
+
+### 24.1 Causas comprovadas (código lido e reproduzido de forma determinística)
+1. **Extração de PDF misturava colunas** (caminho pdfplumber). O `extract_text` agrupa as palavras por altura na
+   largura inteira da página; numa página de duas colunas, cada linha juntava o texto das duas: reproduzido com um PDF
+   sintético — "OCULTISTA. Pontos de Vida iniciais: 12 + Vigor. A COMBATENTE. Pontos de Vida iniciais: 20 + Vigor."
+   É o caminho padrão do produto: o Docling é opcional (só o `brainlab\SETUP.bat` pergunta) e não está nas
+   dependências da raiz. Explica, no nível da extração, "misturar conhecimentos incompatíveis" e regras trocadas
+   entre classes. O pypdf seguia a ordem certa nesse PDF, mas depende da ordem interna do arquivo.
+2. **Trechos minúsculos com Docling.** O Docling entrega um item por parágrafo (e o título sozinho); cada item virava
+   um trecho. A busca devolvia 6 fragmentos de poucas dezenas de caracteres, com o título da regra num trecho e a
+   regra em outro. **Comparação com a internet** (que a pessoa considera satisfatória): `ler_pagina` entrega 8.000
+   caracteres contínuos com título, site e data; `buscar_documentos` entregava fragmentos soltos de qualquer
+   documento. A diferença de qualidade está na estrutura e na quantidade de contexto contínuo, não no modelo.
+3. **Leitura cortada pelo cache.** Os passos gravavam só 4.000 caracteres do resultado. Depois de reiniciar, o cache
+   compartilhado era recarregado desses passos: repetir `ler_pagina` (8.000) ou `buscar_documentos` (até 9.000)
+   devolvia meia leitura sem o aviso "continua"; e os ids lidos no fim do resultado deixavam de contar como lidos
+   (falso "citou sem ler" e revisão desnecessária).
+4. **Reimportar não corrigia nada.** O hash igual devolvia "já indexado"; documentos antigos nunca recebiam uma
+   extração melhor.
+5. **Vez de falar no grupo.** A fala de outro agente entra no histórico como mensagem `user` rotulada; quando ela é a
+   última, o modelo a trata como o pedido a atender. Nas conversas exportadas: o segundo agente reapresentou a mesma
+   tabela de clima ("A Morgana já trouxe o que temos hoje. Aqui vai um resumo…"), as manchetes da BBC saíram duas
+   vezes quase idênticas (provavelmente dois agentes; a exportação não dizia o autor), e houve "Oi, Todd! Que bom que gostou das
+   reflexões" e "Tudo bem, Todd!" (falando com o outro agente como se fosse a pessoa). A instrução no prompt de
+   sistema ("já foi respondida") fica longe do fim do contexto. *Mecanismo comprovado no código; que ele seja a causa
+   de cada repetição observada é inferência forte, não medida com o modelo real.*
+6. **A pessoa podia ser ignorada repetidamente:** a coordenação pode devolver "ninguém" (o prompt diz "na dúvida,
+   ninguém") e não havia garantia de resposta. Na exportação, "Eu pedi um resumo das notícias políticas" foi enviado
+   duas vezes antes de uma resposta (a causa exata daquele episódio não é verificável sem o registro; ver 24.2).
+7. **Exportação sem autoria nem proveniência.** Toda resposta saía como "Campanário" e sem o que foi consultado. A
+   hipótese da M16.2 ("a pessoa usava uma versão anterior à sessão 14, pois as respostas estão assinadas
+   Campanário") **se baseava nesse defeito da exportação e fica invalidada**. Mensagens vazias exportadas eram falas
+   interrompidas ou com erro (ex.: conversa por voz com interrupção), não respostas vazias do modelo.
+
+### 24.2 Hipóteses não confirmadas
+- Se o PC da pessoa tem o Docling (o diagnóstico do roteiro informa). Sem ele, a causa 1 afetou o livro de regras.
+- Ordem de leitura do PDF real com o Docling e extração dos quadros laterais (PV/PE/SAN do Ocultista).
+- "Cellbit": nome completo e cidade errados (Florianópolis) apesar da leitura da Wikipédia, e contradição com a
+  notícia seguinte ("carazinhense"). Sem o registro de ferramentas não dá para saber se a página lida continha o dado
+  (corte de 8.000 caracteres, cópia via r.jina.ai) ou se o modelo preferiu a própria memória. A exportação agora traz
+  o registro.
+- Glossário "salvo como .md" com link relativo: não dá para saber se o arquivo foi gerado. A exportação agora lista os
+  arquivos gerados.
+- Atrasos de 4–7 min entre mensagem e resposta: GPU ocupada pela rodada anterior, por títulos/reflexão em segundo
+  plano (que tomam a GPU assim que a rodada termina) ou pela coordenação devolvendo "ninguém". Não determinado.
+- Citação de um trecho lido para frases que não estão nele (análise do romance: `[d1:c45]` para falas diferentes).
+  A verificação só confere se o id foi lido, não se a frase está no trecho. Não implementado sem evidência de
+  frequência.
+
+### 24.3 Decisões
+1. **Leitura por colunas no pdfplumber** (`ingest._texto_por_colunas`): geometria pura — uma faixa vertical que a
+   maioria das linhas atravessa com palavras dos dois lados e nenhuma por cima; linhas de largura total (títulos)
+   separam os blocos; até três colunas (recursão limitada). Páginas de uma coluna não mudam. Versão marcada em
+   `stats.leitura_pdf = 2`. Rejeitado: trocar para o pypdf (depende da ordem interna do arquivo) e tornar o Docling
+   obrigatório (2–3 GB, decisão da pessoa).
+2. **Trechos com contexto** (`store._juntar_blocos`): blocos de texto consecutivos da mesma página e seção viram um
+   trecho de até 1.200 caracteres. Página, seção e tabela continuam separando (a citação segue exata).
+3. **Resultado gravado inteiro** (`agent.MAX_SAIDA_GRAVADA`) e cache recarregado só com resultados completos.
+4. **Reprocessamento** (`store.reprocess`, `Campanario.reprocess_document`): nova extração a partir do original
+   guardado em `uploads/`; o novo documento entra antes de o antigo sair; anexos das conversas acompanham. Sem tela
+   nova: é feito pelo roteiro. Os ids `dN:cM` mudam (o registro das respostas antigas continua íntegro).
+5. **Vez anotada na última mensagem do grupo** (`Campanario.nota_de_vez`): quando a última mensagem é de outro
+   agente, o sistema acrescenta ali "a fala acima é de X, outro agente, não da pessoa; o pedido da pessoa foi «…»;
+   sua vez: função — foco". Determinístico (autoria gravada), nunca salvo no texto; se o modelo imitar, é removido.
+   Rejeitado: mudar o papel das mensagens ou fundir falas (os agentes podem responder uns aos outros, por desenho).
+6. **Ninguém ignorado duas vezes:** se a coordenação devolve "ninguém" e a mensagem anterior da pessoa também ficou
+   sem resposta, responde quem tem mais iniciativa (`Campanario.pessoa_sem_resposta`).
+7. **Exportação** com o nome do agente, estado das falas sem texto e um registro compacto (ferramentas, ids lidos,
+   citações sem leitura, arquivos gerados) — a base para investigar o próximo relato.
+8. **Nada no prompt.** Nenhuma instrução nova foi acrescentada; o prompt de sistema não mudou.
+
+### 24.4 Validação
+- Determinística: `brainlab/tests/test_m163.py` (7 testes: colunas, trechos, cache, vez anotada, fala vazia,
+  pessoa sem resposta, reprocessamento).
+- Roteiro no PC de referência: `brainlab\M163_CONHECIMENTO.bat` — diagnóstico da base (só leitura; compara a ordem do
+  texto guardado com a leitura por colunas), `--reprocessar todos`, `--modelo` (8 casos fixos numa cópia dos dados,
+  registro jsonl com ferramentas, ids, citações sem leitura, semelhança entre falas do grupo e VRAM via `/api/ps`).
+  Executado aqui só com o modelo simulado (fluxo), nunca com o modelo real.
+
+### 24.5 Limites
+- Documentos já importados só melhoram depois do reprocessamento.
+- A leitura por colunas não reconstrói quadros laterais que o PDF desenha como imagem nem ordem de páginas com
+  layouts muito irregulares; o Docling continua sendo a melhor leitura quando instalado.
+- A melhora da resposta final com o modelo real **não foi medida** (sem GPU e sem o livro neste ambiente).
+
 ## Fontes consultadas nesta sessão [P]
 
 Sessão 10: documentação do `ddgs` (github.com/deedy5/ddgs), do `trafilatura` (trafilatura.readthedocs.io) e da API JSON do SearXNG (docs.searxng.org).

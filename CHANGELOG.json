@@ -2,6 +2,19 @@
   "formato": "Historico de atualizacoes do Campanario. A primeira entrada TEM de ser a versao de VERSAO.json (verificado por teste). Escrito a mao a cada etapa entregue; a interface (Novidades) so exibe, nada e gerado por IA.",
   "versoes": [
     {
+      "versao": "3.2.2",
+      "data": "2026-12-04",
+      "titulo": "Leitura de documentos mais fiel e conversa em grupo sem repetição",
+      "itens": [
+        {"tipo": "correcao", "area": "Documentos", "texto": "PDFs em duas colunas (como livros de regras) eram lidos misturando, na mesma linha, o texto das duas colunas. Agora cada coluna é lida inteira, na ordem. Para corrigir documentos já importados, rode brainlab\\M163_CONHECIMENTO.bat --reprocessar todos com o Campanário fechado."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "Os trechos guardados juntam os parágrafos da mesma página e seção: a busca devolve a regra com o título e o contexto vizinho, em vez de fragmentos de uma linha."},
+        {"tipo": "correcao", "area": "Documentos", "texto": "Uma leitura reaproveitada depois de reiniciar o Campanário vinha pela metade, sem aviso. Agora só resultados completos são reaproveitados, e os trechos lidos continuam contando como lidos."},
+        {"tipo": "correcao", "area": "Conversas", "texto": "Em conversas com vários agentes, quem fala depois sabe que a última fala é de outro agente e qual foi o seu pedido: não repete a mesma resposta nem fala com o outro agente como se fosse você."},
+        {"tipo": "correcao", "area": "Conversas", "texto": "Se uma mensagem sua ficar sem resposta, a seguinte sempre recebe resposta."},
+        {"tipo": "melhoria", "area": "Conversas", "texto": "A conversa exportada mostra o nome do agente que respondeu, falas interrompidas e um registro das ferramentas e trechos consultados."}
+      ]
+    },
+    {
       "versao": "3.2.1",
       "data": "2026-12-03",
       "titulo": "Conhecimento mais confiável: consultar antes de afirmar, corrigir quando contestado",

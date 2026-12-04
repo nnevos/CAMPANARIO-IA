@@ -4,6 +4,55 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
+## M16.3 (04/12/2026) — Consolidação do funcionamento fundamental: conhecimento local e conversa básica
+
+Método novo (pedido da pessoa): sem novas competências; investigar causas antes de implementar; escopo reduzido.
+Decisões e causas: `ARCHITECTURE_REVIEW.md` §24. Versão **3.2.2**; contrato da API inalterado (nenhuma rota nova).
+
+**Base do repositório:** a branch da sessão estava na `main` ("bigulin", estado da sessão 11 + vozes Piper); a M16.2
+estava só em `claude/focused-ride-cac98g`. A M16.3 parte da M16.2, com as vozes da `main` incorporadas (merge
+`-s ours`: a árvore da M16.2 prevalece; nada da `main` além das vozes se perdeu, pois ela era um estado anterior).
+
+### Próxima tarefa (retomada) — confirmar no PC de referência, sem novas competências
+1. Atualize e feche o Campanário. Rode `brainlab\M163_CONHECIMENTO.bat` (só leitura): ele diz se o Docling está
+   instalado, o extrator e o tamanho dos trechos de cada documento, se a ordem do texto guardado difere da leitura
+   por colunas e o que a busca devolve para as sondas do livro.
+2. Se recomendar, rode `brainlab\M163_CONHECIMENTO.bat --reprocessar todos --modelo` (Ollama aberto; ~10–20 min na
+   GPU). Os casos rodam numa **cópia** dos dados.
+3. Envie os `docs\validacao\m163_*.jsonl` e, se algo falhar no uso normal, a conversa exportada (agora com autor e
+   registro das ferramentas). A próxima decisão depende desses números: escreva os valores `esperado` das sondas a
+   partir do livro, se quiser que a recuperação passe a ser pontuada.
+4. Só depois: fontes fora de `[dN:cM]`, frase citada que não está no trecho lido, quadros laterais (se o diagnóstico
+   mostrar que faltam), atrasos de resposta (fila de segundo plano).
+
+### O que foi feito
+- **Investigação** das cinco conversas exportadas e do fluxo documento → extração → trechos → índice → busca →
+  contexto → resposta, comparado com o da internet. Causas comprovadas, hipóteses e rejeições em §24.1–24.2.
+- **Conhecimento local:**
+  - PDF sem Docling (caminho padrão do produto) lia duas colunas misturadas na mesma linha → leitura por colunas
+    (`ingest._texto_por_colunas`, geometria), `stats.leitura_pdf = 2`;
+  - trechos de um parágrafo (Docling) → parágrafos da mesma página/seção juntos até 1.200 caracteres
+    (`store._juntar_blocos`);
+  - cache recarregado de passos cortados em 4.000 caracteres devolvia meia leitura → resultado gravado inteiro,
+    cache só com resultados completos;
+  - reimportar não refazia a extração (hash igual) → `reprocess_document` a partir do original guardado.
+- **Conversa básica:** vez anotada na última mensagem quando ela é de outro agente (`nota_de_vez`); fala vazia fora
+  do histórico do grupo; pessoa nunca ignorada duas vezes seguidas (`pessoa_sem_resposta`).
+- **Evidência de uso real:** exportação com autor, estado das falas sem texto e registro de ferramentas/ids/arquivos.
+  A hipótese da M16.2 sobre "versão anterior à sessão 14" vinha do defeito da exportação e foi invalidada.
+- **Roteiro curto** para o PC de referência: `brainlab\M163_CONHECIMENTO.bat` + `viability/m163_conhecimento.py` +
+  `viability/m163_casos.json` (8 casos fixos, sondas de recuperação, VRAM via `/api/ps`).
+- **Prompt:** nenhuma instrução nova.
+
+### Validação (separada por tipo)
+- Determinística: `brainlab/tests/test_m163.py`, 7 testes. Núcleo **291 passaram**, 1 pulado (eram 284). Produto:
+  **25 falhas, idênticas às da linha de base** (mesmos testes no commit 81f8052, conferido num worktree), 1.409
+  passaram. Ambiente: Linux, Python 3.13.
+- Simulada: o roteiro rodou de ponta a ponta com o Ollama falso (diagnóstico detectou a leitura antiga com
+  semelhança 0,586; reprocessamento corrigiu; casos gravaram o registro). Não prova competência.
+- **Modelo real: não executado** (sem GPU, sem o PDF do livro e sem internet neste ambiente). Nenhuma melhora de
+  resposta final foi medida.
+
 ## Macrossessão 16.2 (03/12/2026) — Consolidação cognitiva e confiabilidade do conhecimento
 
 Decisões e causas: `ARCHITECTURE_REVIEW.md` §23. Diretriz: `CLAUDE.md` › "Confiabilidade do conhecimento".
@@ -13,7 +62,7 @@ API **16** (inalterado: nenhuma rota ou campo da interface mudou).
 **Encerrada a pedido da pessoa** (sem novas rodadas). Retrospectiva das sessões 9–16.2 e recomendação de método:
 `docs/RETROSPECTIVA_S9_M16_2.md`. A Cognição **não** está concluída; a M16.3 **não** foi iniciada.
 
-### Próxima tarefa (retomada) — M16.3, sem avançar para a M17
+### Próxima tarefa da M16.2 (substituída pela M16.3 acima)
 Antes de qualquer desenvolvimento, a pessoa decide sobre a recomendação da retrospectiva (§15: congelar
 capacidades, conjunto fixo de casos reais executado no PC de referência, medir extração e hardware primeiro).
 **Confirmar no Windows com o PDF original e o gpt-oss:20b na GPU** (a validação desta sessão foi em CPU, com o

@@ -150,6 +150,12 @@ interlocutor conversacional.
   estrutura e as regras de cada parte, aplicar, calcular com `executar_codigo`, marcar pendências.
 - Nada disso usa regex de conteúdo: os únicos padrões são os ids que o próprio sistema gera. Decisões:
   `ARCHITECTURE_REVIEW.md` §23.
+- **M16.3 (consolidação, §24):** antes de mexer no prompt ou no modelo, verifique a **extração e o contexto entregue**
+  (o que a busca devolve, em que ordem, com quanto contexto contínuo). PDF sem Docling é lido por colunas
+  (`ingest._texto_por_colunas`); trechos juntam parágrafos da mesma página/seção; resultados são gravados inteiros e
+  o cache só reaproveita resultados completos; documentos antigos melhoram só com `reprocess_document`. No grupo, a
+  última mensagem de outro agente leva a nota de vez (`nota_de_vez`) — não troque papéis de mensagem. Validação com
+  modelo real: `brainlab\M163_CONHECIMENTO.bat` no PC de referência (casos fixos; não crie baterias novas).
 
 ## Eficiência de trabalho (tokens) — sem reduzir a qualidade
 - **Contexto:**
@@ -194,7 +200,8 @@ Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.
   M16: `cognicao.py` (projetos, relações, planos, investigações), `metacognicao.py` (decisão, consolidação,
   diagnóstico, autoconhecimento), `conhecimento/formatos.py` (HTML/EPUB/JSON); interface Configurações › Cognição e
   Tarefas › Planos/Projetos/Investigações (`js/atividades.js`); catálogo `docs/COMPETENCIAS_COGNITIVAS.json`.
-- `brainlab/campanario_lab/` — Brain Lab (referência). `brainlab/viability/` — kit da sessão 8.
+- `brainlab/campanario_lab/` — Brain Lab (referência). `brainlab/viability/` — kit da sessão 8 e o roteiro da M16.3
+  (`m163_conhecimento.py`, `m163_casos.json`, lançador `brainlab/M163_CONHECIMENTO.bat`).
 - Testes: `cd brainlab && python -m pytest -q` (núcleo) e, na raiz, `python -m pytest -q tests` (produto; há falhas
   antigas registradas no PROGRESS: não aumente a lista). Não remova testes existentes.
 

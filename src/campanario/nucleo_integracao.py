@@ -230,7 +230,7 @@ def import_legacy(camp, path: Path | None = None) -> dict:
                     continue
                 key = (r["key"] or "").strip()
                 text = value if not key or key.lower() in value.lower() else f"{key}: {value}"
-                mid = camp.db.add_memory(text)
+                mid = camp.db.add_memory(text, author="importado")
                 camp.db.db.execute("INSERT OR REPLACE INTO legacy_imports VALUES(?,?,?,?)", ("memoria", r["id"], mid, now))
                 camp.db.db.commit()
                 n_mem += 1

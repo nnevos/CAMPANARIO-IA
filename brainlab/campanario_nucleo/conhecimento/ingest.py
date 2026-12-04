@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 import warnings
 import re
+import statistics
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -106,13 +107,41 @@ def df_to_markdown(df: pd.DataFrame, max_rows: int = 60) -> str:
     return "\n".join(lines)
 
 
+_MD_TITULO = re.compile(r"^\s{0,3}(#{1,6})(?:\s+(.*?))?\s*#*\s*$")   # sintaxe de titulo do Markdown (CommonMark)
 _MD_SEP = re.compile(r"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$")
 
 
+LEITURA_TXT = 1   # M16.4: titulos de texto puro reconhecidos pela tipografia (linha curta toda em maiusculas)
+
+
+def _titulos_texto_puro(text: str) -> str:
+    """TXT exportado de livro/PDF nao tem '#': os titulos sao linhas curtas, sozinhas e em maiusculas
+    ("TRILHAS DE ESPECIALISTA"). Sem isso, nenhum trecho do TXT tinha secao. So tipografia (caixa, tamanho e
+    proporcao de letras), nunca o significado das palavras; linhas de dados ("AGI 1 FOR 3 INT 0") nao contam."""
+    linhas = text.splitlines()
+    if any(ln.lstrip().startswith("#") for ln in linhas):
+        return text                                      # ja tem marcacao de titulo: respeita a do autor
+    out = []
+    for i, ln in enumerate(linhas):
+        t = ln.strip()
+        sozinha = (i == 0 or not linhas[i - 1].strip()) and (i + 1 >= len(linhas) or not linhas[i + 1].strip())
+        visiveis = [c for c in t if not c.isspace()]
+        letras = [c for c in visiveis if c.isalpha()]
+        if (sozinha and 3 <= len(t) <= 70 and not t.startswith("|") and len(letras) >= 3
+                and not any(c.islower() for c in letras) and len(letras) >= 0.8 * len(visiveis)):
+            out.append("## " + t)
+        else:
+            out.append(ln)
+    return "\n".join(out)
+
+
 def _split_markdown(text: str, page: int | None = None) -> list[Block]:
-    """Texto com titulos '#' e tabelas Markdown -> blocos."""
+    """Texto com titulos '#' e tabelas Markdown -> blocos. M16.8: a secao e o CAMINHO de titulos pelo nivel do '#'
+    (como no PDF): "### 3.2 Excecao" fica "Protocolo > 3. Envio > 3.2 Excecao". Antes era so o ultimo titulo, e o
+    trecho perdia o assunto do documento e da secao-mae (nem a busca nem o sumario os viam)."""
     blocks: list[Block] = []
     section = None
+    pilha: list[tuple[float, str]] = []
     buf: list[str] = []
     lines = text.splitlines()
 
@@ -125,9 +154,12 @@ def _split_markdown(text: str, page: int | None = None) -> list[Block]:
     i = 0
     while i < len(lines):
         line = lines[i]
-        if line.lstrip().startswith("#"):
+        cab = _MD_TITULO.match(line)
+        if cab:
             flush()
-            section = line.strip("# ").strip() or section
+            if (cab.group(2) or "").strip():
+                _empilha(pilha, -len(cab.group(1)), cab.group(2).strip())
+                section = _secao(pilha)
             buf.append(line)
             i += 1
             continue
@@ -168,6 +200,19 @@ def text_layer(path: Path) -> list[int]:
     return counts
 
 
+def rotulos_de_pagina(path: Path) -> dict[str, int]:
+    """Numeracao impressa definida no proprio PDF (PageLabels), quando difere da posicao no arquivo:
+    {"319": 321, "iv": 4}. Vazio quando o PDF nao define rotulos ou eles coincidem com 1..n."""
+    from pypdf import PdfReader
+
+    try:
+        labels = list(PdfReader(str(path)).page_labels)
+    except Exception:  # noqa: BLE001 - PDF sem rotulos legiveis
+        return {}
+    out = {str(lab).strip(): i + 1 for i, lab in enumerate(labels) if str(lab).strip() and str(lab).strip() != str(i + 1)}
+    return out if len(out) < 5000 else {}
+
+
 def _docling_converter(ocr: bool):
     if ocr not in _CONVERTERS:
         from docling.datamodel.base_models import InputFormat  # type: ignore
@@ -193,7 +238,10 @@ def _table_title(item, conv, last_text: tuple[str, int | None] | None, page, sec
     return section
 
 
-def _docling_blocks(conv, section: str | None) -> tuple[list[Block], str | None]:
+def _docling_blocks(conv, section: str | None, secoes: list | None = None) -> tuple[list[Block], str | None]:
+    """`secoes`: pilha (nivel, titulo) entre lotes. M16.3.1: antes a secao era so o ULTIMO titulo ("Trilhas" perdia o
+    "Ocultista" de cima); agora e o caminho, quando o Docling informa o nivel do titulo (titulo de documento = topo)."""
+    secoes = secoes if secoes is not None else []
     blocks: list[Block] = []
     last_text: tuple[str, int | None] | None = None
     for item, _level in conv.iterate_items():
@@ -212,16 +260,122 @@ def _docling_blocks(conv, section: str | None) -> tuple[list[Block], str | None]
             last_text = None
         elif getattr(item, "text", None):
             if "section_header" in label or "title" in label:
-                section = item.text.strip()
+                nivel = 0 if "title" in label and "section" not in label else int(getattr(item, "level", 1) or 1)
+                _empilha(secoes, -float(nivel), item.text.strip())    # nivel 1 acima do 2: inverte para a pilha
+                section = _secao(secoes)
             blocks.append(Block("text", item.text, page, section))
             last_text = (item.text.strip(), page)
     return blocks, section
 
 
-def _plumber_pages(path: Path, pages: list[int]) -> list[Block]:
-    """Extrai as paginas indicadas (1-based) com pdfplumber: texto + tabelas na ordem vertical."""
+def _linhas(words: list[dict], tol: float = 3.0) -> list[list[dict]]:
+    """Palavras agrupadas em linhas pela altura (topo), cada linha da esquerda para a direita."""
+    out: list[list[dict]] = []
+    for w in sorted(words, key=lambda w: (round(w["top"]), w["x0"])):
+        if out and abs(out[-1][0]["top"] - w["top"]) <= tol:
+            out[-1].append(w)
+        else:
+            out.append([w])
+    return [sorted(ln, key=lambda w: w["x0"]) for ln in out]
+
+
+LEITURA_PDF = 3      # versao da leitura do caminho pdfplumber (2 = por colunas, M16.3; 3 = + caminho de secao, M16.3.1); documentos antigos nao tem
+GUTTER_MIN = 5.0     # pt: espaco minimo entre colunas (espaco entre palavras justificado fica abaixo disso)
+
+
+def _calha(linhas: list[list[dict]], x0: float, x1: float) -> float | None:
+    """Posicao x da separacao entre duas colunas: uma faixa vertical que a maioria das linhas atravessa com palavras
+    dos dois lados e nenhuma palavra por cima. Geometria pura (nada de conteudo)."""
+    if len(linhas) < 4 or x1 - x0 < 100:
+        return None
+    melhor, melhor_n = None, 0
+    x = x0 + (x1 - x0) * 0.25
+    while x <= x0 + (x1 - x0) * 0.75:
+        n = 0
+        for ln in linhas:
+            esq = [w for w in ln if w["x1"] <= x]
+            dir_ = [w for w in ln if w["x0"] >= x]
+            if esq and dir_ and len(esq) + len(dir_) == len(ln) and dir_[0]["x0"] - esq[-1]["x1"] >= GUTTER_MIN:
+                n += 1
+        if n > melhor_n:
+            melhor, melhor_n = x, n
+        x += 2.0
+    return melhor if melhor_n >= max(3, 0.5 * len(linhas)) else None
+
+
+def _linhas_por_colunas(words: list[dict], x0: float, x1: float, depth: int = 0) -> list[list[dict]]:
+    """Linhas (listas de palavras) na ordem de leitura de paginas em colunas. O `extract_text` do pdfplumber junta
+    numa mesma linha palavras de colunas vizinhas que estao na mesma altura (ex.: regras de duas classes misturadas,
+    M16.3). Aqui: trechos de linhas abaixo/acima de titulos de largura total sao lidos coluna por coluna."""
+    linhas = _linhas(words)
+    x = _calha(linhas, x0, x1) if depth < 2 else None
+    if x is None:
+        return linhas
+    out: list[list[dict]] = []
+    bloco: list[list[dict]] = []
+
+    def flush():
+        if bloco:
+            esq = [w for ln in bloco for w in ln if w["x1"] <= x]
+            dir_ = [w for ln in bloco for w in ln if w["x0"] >= x]
+            out.extend(_linhas_por_colunas(esq, x0, x, depth + 1))
+            out.extend(_linhas_por_colunas(dir_, x, x1, depth + 1))
+            bloco.clear()
+
+    for ln in linhas:
+        if any(w["x0"] < x < w["x1"] for w in ln):     # linha de largura total (titulo, legenda): separa os blocos
+            flush()
+            out.append(ln)
+        else:
+            bloco.append(ln)
+    flush()
+    return out
+
+
+def _texto_por_colunas(words: list[dict], x0: float, x1: float, depth: int = 0) -> list[str]:
+    return [" ".join(w["text"] for w in ln) for ln in _linhas_por_colunas(words, x0, x1, depth)]
+
+
+TITULO_FATOR = 1.15     # linha com fonte >= 15% maior que o corpo da pagina = titulo (geometria, nao conteudo)
+SECAO_NIVEIS = 3        # profundidade do caminho de secao guardado ("OCULTISTA > TRILHAS > CONDUITE")
+
+
+def _tamanho(ln: list[dict]) -> float:
+    tams = [w.get("size") or 0 for w in ln]
+    return statistics.median(tams) if tams else 0.0
+
+
+def _corpo(linhas: list[list[dict]]) -> float:
+    """Tamanho de fonte do corpo: o mais frequente, ponderado pelo numero de caracteres."""
+    peso: dict[float, int] = {}
+    for ln in linhas:
+        for w in ln:
+            k = round(w.get("size") or 0, 1)
+            peso[k] = peso.get(k, 0) + len(w["text"])
+    return max(peso, key=peso.get) if peso else 0.0
+
+
+def _secao(pilha: list[tuple[float, str]]) -> str | None:
+    return " > ".join(t for _, t in pilha) or None
+
+
+def _empilha(pilha: list[tuple[float, str]], nivel: float, texto: str) -> None:
+    """Titulo de nivel `nivel` (maior = mais alto): fecha os titulos de nivel igual ou menor e entra na pilha."""
+    while pilha and pilha[-1][0] <= nivel + 0.01:
+        pilha.pop()
+    pilha.append((nivel, texto[:120]))
+    del pilha[:-SECAO_NIVEIS]
+
+
+def _plumber_pages(path: Path, pages: list[int], estado: dict | None = None) -> list[Block]:
+    """Extrai as paginas indicadas (1-based) com pdfplumber: texto + tabelas na ordem vertical.
+    M16.3.1: o caminho pdfplumber nao tinha secao nenhuma; um trecho de regra chegava ao modelo so com "p.42" e nada
+    dizia a que classe/capitulo pertencia. Titulos sao detectados pelo tamanho da fonte e formam um caminho de secao
+    que atravessa paginas (`estado` guarda a pilha entre lotes)."""
     import pdfplumber
 
+    estado = estado if estado is not None else {}
+    pilha: list[tuple[float, str]] = estado.setdefault("pilha", [])
     out: list[Block] = []
     with pdfplumber.open(str(path)) as pdf:
         for pno in pages:
@@ -233,7 +387,40 @@ def _plumber_pages(path: Path, pages: list[int]) -> list[Block]:
                 x0, top = obj.get("x0", 0), obj.get("top", 0)
                 return not any(b[0] - 1 <= x0 <= b[2] + 1 and b[1] - 1 <= top <= b[3] + 1 for b in bboxes)
 
-            text = (page.filter(outside) if bboxes else page).extract_text() or ""
+            region = page.filter(outside) if bboxes else page
+            secao_inicio = _secao(pilha)
+            marcos: list[tuple[float, str | None]] = []      # (topo do titulo, secao depois dele): secao das tabelas
+            blocos: list[Block] = []
+            try:
+                linhas = _linhas_por_colunas(region.extract_words(extra_attrs=["size"]), 0.0, float(page.width))
+                corpo = _corpo(linhas)
+                buf: list[str] = []
+                i = 0
+                while i < len(linhas):
+                    ln = linhas[i]
+                    texto = " ".join(w["text"] for w in ln)
+                    tam = _tamanho(ln)
+                    titulo = corpo and tam >= corpo * TITULO_FATOR and len(texto) <= 90 and any(c.isalpha() for c in texto)
+                    if titulo:
+                        partes = [texto]                    # titulo quebrado em varias linhas do mesmo tamanho
+                        while i + 1 < len(linhas) and abs(_tamanho(linhas[i + 1]) - tam) < 0.3 and \
+                                len(" ".join(partes)) < 90:
+                            i += 1
+                            partes.append(" ".join(w["text"] for w in linhas[i]))
+                        if buf:
+                            blocos.append(Block("text", "\n".join(buf), pno, _secao(pilha)))
+                            buf = []
+                        _empilha(pilha, tam, " ".join(partes))
+                        marcos.append((ln[0]["top"], _secao(pilha)))
+                        buf.extend(partes)
+                    else:
+                        buf.append(texto)
+                    i += 1
+                if buf:
+                    blocos.append(Block("text", "\n".join(buf), pno, _secao(pilha)))
+            except Exception:  # noqa: BLE001 - pagina atipica: extracao linear de antes
+                t = region.extract_text() or ""
+                blocos = [Block("text", t.strip(), pno, _secao(pilha))] if t.strip() else []
             items: list[tuple[float, Block]] = []
             for t in found:
                 df = _clean_df(t.extract())
@@ -241,9 +428,9 @@ def _plumber_pages(path: Path, pages: list[int]) -> list[Block]:
                     continue
                 above = page.crop((0, max(0, t.bbox[1] - 40), page.width, t.bbox[1]))
                 caption = ((above.extract_text() or "").strip().splitlines() or [""])[-1]
-                items.append((t.bbox[1], Block("table", df_to_markdown(df), pno, None, df, title=caption or None)))
-            if text.strip():
-                items.append((-1.0, Block("text", text.strip(), pno, None)))
+                sec = next((s for top, s in reversed(marcos) if top < t.bbox[1]), secao_inicio)
+                items.append((t.bbox[1], Block("table", df_to_markdown(df), pno, sec, df, title=caption or None)))
+            out.extend(b for b in blocos if b.text.strip())
             out.extend(b for _, b in sorted(items, key=lambda x: x[0]))
     return out
 
@@ -254,7 +441,11 @@ def _pdf(path: Path, prefer_docling: bool, progress: Progress, cancel) -> Parsed
     n = len(counts)
     textless = [i + 1 for i, c in enumerate(counts) if c < MIN_TEXT_CHARS]
     doc = ParsedDocument(path.name, str(path), "pdfplumber",
-                         stats={"pages": n, "pages_without_text": len(textless), "ocr_pages": 0, "batches": []})
+                         stats={"pages": n, "pages_without_text": len(textless), "ocr_pages": 0, "batches": [],
+                                "leitura_pdf": LEITURA_PDF})
+    rotulos = rotulos_de_pagina(path)
+    if rotulos:
+        doc.stats["rotulos"] = rotulos
     docling_ok = False
     if prefer_docling:
         try:
@@ -263,6 +454,8 @@ def _pdf(path: Path, prefer_docling: bool, progress: Progress, cancel) -> Parsed
         except ImportError:
             doc.warnings.append("Docling nao instalado: usando pdfplumber (tabelas complexas e OCR indisponiveis)")
     section = None
+    secoes: list = []                     # pilha de titulos do Docling (nivel, texto) entre lotes
+    estado_plumber: dict = {}             # pilha de titulos do caminho pdfplumber entre lotes
     engines = set()
     for start in range(1, n + 1, DOCLING_BATCH):
         if cancel is not None and cancel.is_set():
@@ -285,21 +478,21 @@ def _pdf(path: Path, prefer_docling: bool, progress: Progress, cancel) -> Parsed
                     res = _docling_converter(need_ocr).convert(str(path), page_range=(start, end),
                                                                raises_on_error=False)
                 if str(getattr(res, "status", "")).lower().endswith(("success", "partial_success")):
-                    blocks, section = _docling_blocks(res.document, section)
+                    blocks, section = _docling_blocks(res.document, section, secoes)
                     doc.blocks.extend(blocks)
                     engine = "docling+ocr" if need_ocr else "docling"
                     if need_ocr:
                         doc.stats["ocr_pages"] += sum(1 for p in pages if p in textless)
                 else:
                     doc.warnings.append(f"Docling falhou em {detail} ({getattr(res, 'status', '?')}); usado pdfplumber")
-                    doc.blocks.extend(_plumber_pages(path, pages))
+                    doc.blocks.extend(_plumber_pages(path, pages, estado_plumber))
             except ImportCancelled:
                 raise
             except Exception as exc:  # falha do Docling neste lote: registra e cai para pdfplumber
                 doc.warnings.append(f"Docling falhou em {detail}: {exc}; usado pdfplumber")
-                doc.blocks.extend(_plumber_pages(path, pages))
+                doc.blocks.extend(_plumber_pages(path, pages, estado_plumber))
         else:
-            doc.blocks.extend(_plumber_pages(path, pages))
+            doc.blocks.extend(_plumber_pages(path, pages, estado_plumber))
         engines.add(engine)
         doc.stats["batches"].append({"pages": [start, end], "engine": engine, "ocr": need_ocr and docling_ok})
     if textless and not docling_ok:
@@ -318,6 +511,7 @@ def _docx(path: Path) -> ParsedDocument:
     d = docx.Document(str(path))
     doc = ParsedDocument(path.name, str(path), "python-docx")
     section, buf, last_par = None, [], None
+    pilha: list[tuple[float, str]] = []
 
     def flush():
         if buf:
@@ -331,9 +525,12 @@ def _docx(path: Path) -> ParsedDocument:
             txt = p.text.strip()
             if not txt:
                 continue
-            if p.style is not None and p.style.name.lower().startswith(("heading", "título", "title")):
+            estilo = p.style.name.lower() if p.style is not None else ""
+            if estilo.startswith(("heading", "título", "titulo", "title")):
                 flush()
-                section = txt
+                num = "".join(c for c in estilo if c.isdigit())       # "Heading 2" -> 2; "Title" -> 0
+                _empilha(pilha, -(int(num) if num else (0 if estilo.startswith("title") else 1)), txt)
+                section = _secao(pilha)       # M16.8: caminho de titulos, como no PDF e no Markdown
             buf.append(txt)
             last_par = txt
         elif tag == "tbl":
@@ -374,5 +571,39 @@ def parse_file(path: str | Path, prefer_docling: bool = True, progress: Progress
         return _spreadsheet(path)
     if ext in (".md", ".txt", ".markdown"):
         text = path.read_text(encoding="utf-8", errors="replace")
-        return ParsedDocument(path.name, str(path), "markdown", _split_markdown(text))
+        doc = ParsedDocument(path.name, str(path), "markdown", _split_markdown(
+            _titulos_texto_puro(text) if ext == ".txt" else text))
+        doc.stats["leitura_txt"] = LEITURA_TXT if ext == ".txt" else None
+        return doc
+    if ext in (".html", ".htm", ".xhtml"):
+        from .formatos import html_para_markdown, ler_texto
+        titulo, md = html_para_markdown(ler_texto(path))
+        doc = ParsedDocument(path.name, str(path), "html", _split_markdown(md))
+        if titulo:
+            doc.stats["titulo"] = titulo
+        return doc
+    if ext == ".epub":
+        from .formatos import epub_capitulos
+        doc = ParsedDocument(path.name, str(path), "epub")
+        for i, (titulo, md) in enumerate(epub_capitulos(path), 1):
+            # cada capitulo conta como uma "pagina": as citacoes apontam para o capitulo
+            for blk in _split_markdown(md, page=i):
+                blk.section = blk.section or titulo or f"capitulo {i}"
+                doc.blocks.append(blk)
+        if not doc.blocks:
+            doc.warnings.append("EPUB sem texto extraivel (pode ser so imagens ou protegido por DRM)")
+        return doc
+    if ext == ".json":
+        import json as _json
+        from .formatos import json_para_markdown, ler_texto
+        try:
+            dado = _json.loads(ler_texto(path))
+        except ValueError as exc:
+            raise ValueError(f"JSON invalido: {exc}") from None
+        md, tabelas = json_para_markdown(dado, path.stem)
+        doc = ParsedDocument(path.name, str(path), "json", _split_markdown(md))
+        for nome, df in tabelas[:30]:
+            df.columns = [str(c) for c in df.columns]
+            doc.blocks.append(Block("table", df_to_markdown(df), None, nome, df, title=nome))
+        return doc
     raise ValueError(f"formato nao suportado: {ext}")

@@ -7,9 +7,9 @@
 <meta name="application-name" content="CAMPANARIO">
 <title>Campanário</title>
 <link rel="icon" href="/favicon.ico" type="image/svg+xml">
-<link rel="stylesheet" href="/app/ds/tokens.css?v=3.0.0">
-<link rel="stylesheet" href="/app/ds/components.css?v=3.0.0">
-<link rel="stylesheet" href="/app/app.css?v=3.0.0">
+<link rel="stylesheet" href="/app/ds/tokens.css?v=3.1.0">
+<link rel="stylesheet" href="/app/ds/components.css?v=3.1.0">
+<link rel="stylesheet" href="/app/app.css?v=3.1.0">
 </head>
 <body>
 <div class="boot" id="boot" aria-hidden="true"><div class="boot-mark"></div><strong>CAMPANÁRIO</strong><small>SISTEMA DE INTELIGÊNCIA PESSOAL</small></div>
@@ -19,11 +19,19 @@
   <nav class="rail" aria-label="Navegação principal">
     <button class="rail-brand" data-nav="chat" title="Campanário" aria-label="Campanário: conversas"></button>
     <div class="rail-items">
+      <span class="rail-group">Ambiente</span>
       <button class="rail-item" data-nav="chat" aria-label="Conversas"><span class="rail-ic" data-ic="chat"></span><span class="rail-label">Conversas</span></button>
-      <button class="rail-item" data-nav="library" aria-label="Biblioteca"><span class="rail-ic" data-ic="library"></span><span class="rail-label">Biblioteca</span></button>
-      <button class="rail-item" data-nav="memory" aria-label="Memória"><span class="rail-ic" data-ic="memory"></span><span class="rail-label">Memória</span></button>
-      <button class="rail-item" data-nav="tools" aria-label="Ferramentas"><span class="rail-ic" data-ic="tools"></span><span class="rail-label">Ferramentas</span></button>
-      <button class="rail-item rail-item--settings" data-nav="settings" aria-label="Configurações"><span class="rail-ic" data-ic="settings"></span><span class="rail-label">Ajustes</span></button>
+      <button class="rail-item" data-nav="agents" aria-label="Agentes"><span class="rail-ic" data-ic="spark"></span><span class="rail-label">Agentes</span></button>
+      <button class="rail-item" data-nav="library" aria-label="Conhecimento"><span class="rail-ic" data-ic="library"></span><span class="rail-label">Conhecimento</span></button>
+      <button class="rail-item" data-nav="about" aria-label="Sobre você"><span class="rail-ic" data-ic="user"></span><span class="rail-label">Sobre você</span></button>
+      <span class="rail-group">Atividades</span>
+      <button class="rail-item" data-nav="tasks" aria-label="Tarefas"><span class="rail-ic" data-ic="task"></span><span class="rail-label">Tarefas</span></button>
+      <button class="rail-item" data-nav="routines" aria-label="Rotinas"><span class="rail-ic" data-ic="activity"></span><span class="rail-label">Rotinas</span></button>
+      <button class="rail-item" data-nav="map" aria-label="Navegação"><span class="rail-ic" data-ic="map"></span><span class="rail-label">Navegação</span></button>
+      <button class="rail-item" data-nav="files" aria-label="Arquivos"><span class="rail-ic" data-ic="folder"></span><span class="rail-label">Arquivos</span></button>
+      <span class="rail-group rail-group--end">Sistema</span>
+      <button class="rail-item" data-nav="news" aria-label="Novidades"><span class="rail-ic" data-ic="info"></span><span class="rail-label">Novidades</span></button>
+      <button class="rail-item rail-item--settings" data-nav="settings" aria-label="Configurações"><span class="rail-ic" data-ic="settings"></span><span class="rail-label">Config.</span></button>
     </div>
     <button class="rail-status" id="railStatus" data-nav="settings" data-section="sistema" title="Estado do sistema"><span class="dot" id="statusDot"></span></button>
   </nav>
@@ -32,7 +40,8 @@
   <section class="view view-chat" id="view-chat" aria-label="Conversas">
     <aside class="history" id="history" aria-label="Histórico de conversas">
       <div class="history-head">
-        <span class="eyebrow">Conversas</span>
+        <button class="profile-chip" id="profileChip" title="Quem está usando o Campanário agora" aria-haspopup="menu"><span class="profile-av" id="profileAv">?</span><span id="profileName">Perfil</span></button>
+        <button class="icon-btn icon-btn--sm" id="reconBtn" title="Reconhecimento: conhecer os agentes e ser conhecido(a)" aria-label="Reconhecimento"><span data-ic="spark"></span></button>
         <button class="btn btn--sm" id="newChat" title="Nova conversa (Ctrl+Shift+O)"><span data-ic="plus"></span>Nova</button>
       </div>
       <div class="history-tools">
@@ -54,10 +63,12 @@
           <button class="conv-title" id="convTitle" title="Renomear">Nova conversa</button>
           <span class="conv-sub" id="convSub"></span>
         </div>
+        <button class="members-btn" id="membersBtn" aria-haspopup="dialog" title="Integrantes da conversa"><span class="members-avs" id="membersAvs"></span><span data-ic="user"></span><span id="membersLabel">Sem agentes</span></button>
         <button class="model-chip" id="modelChip" data-nav="settings" data-section="modelo" title="Modelo em uso"><span class="dot" id="modelDot"></span><span id="modelName">…</span></button>
         <button class="icon-btn" id="contextBtn" aria-label="Detalhes desta conversa" aria-pressed="false" title="Nesta conversa: anexos, fontes, arquivos e atividade"><span data-ic="panel"></span></button>
         <button class="icon-btn" id="convMenuBtn" aria-label="Mais opções da conversa"><span data-ic="more"></span></button>
       </header>
+      <div class="part-bar" id="partBar" hidden aria-label="Participantes desta conversa"></div>
 
       <div class="messages" id="messages" aria-live="polite"></div>
       <button class="jump" id="jumpEnd" hidden aria-label="Ir para o fim"><span data-ic="down"></span></button>
@@ -65,17 +76,19 @@
       <div class="composer-wrap">
         <div class="banner" id="banner" hidden></div>
         <div class="attach-row" id="attachRow" hidden></div>
+        <div class="attach-row" id="paraRow" hidden></div>
+        <div class="mention-pop" id="mentionPop" hidden role="listbox" aria-label="Mencionar integrante"></div>
         <div class="voice-panel" id="voicePanel" hidden data-state="ouvindo" role="status" aria-live="polite">
           <span class="voice-orb" id="voiceOrb"></span>
           <div class="voice-main"><span class="voice-label" id="voiceLabel">Ouvindo…</span><span class="voice-level" id="voiceLevel"><i></i></span></div>
           <button type="button" class="btn btn--sm" id="voicePause" aria-pressed="false" title="Pausar a escuta">Pausar</button>
           <button type="button" class="btn btn--sm" id="voiceEnd" title="Encerrar a conversa por voz (Esc)">Encerrar</button>
         </div>
+        <div class="gate-bar" id="gateBar" hidden aria-live="polite"></div>
         <form class="composer" id="composer" autocomplete="off">
-          <textarea id="input" rows="1" placeholder="Mensagem para o Campanário…" aria-label="Mensagem"></textarea>
+          <textarea id="input" rows="1" placeholder="Mensagem…" aria-label="Mensagem"></textarea>
           <div class="composer-bar">
             <button type="button" class="icon-btn" id="attachBtn" title="Anexar documentos (PDF, DOCX, XLSX, CSV, MD, TXT)" aria-label="Anexar documentos"><span data-ic="clip"></span></button>
-            <button type="button" class="pill-toggle" id="personaBtn" aria-haspopup="menu" title="Persona desta conversa (opcional)"><span data-ic="spark"></span><span id="personaLabel">Campanário</span></button>
             <button type="button" class="pill-toggle" id="webBtn" aria-pressed="false" title="Internet nesta conversa"><span data-ic="globe"></span><span id="webLabel">Offline</span></button>
             <button type="button" class="icon-btn" id="micBtn" hidden title="Ditado por voz (transcrição local)" aria-label="Ditado por voz"><span data-ic="mic"></span></button>
             <button type="button" class="icon-btn" id="voiceBtn" hidden aria-pressed="false" title="Conversa por voz contínua: fale naturalmente, interrompa quando quiser (tudo local)" aria-label="Conversa por voz"><span data-ic="wave"></span></button>
@@ -83,7 +96,7 @@
             <button type="submit" class="send-btn" id="sendBtn" aria-label="Enviar" title="Enviar (Enter)"><span data-ic="send"></span></button>
             <button type="button" class="send-btn send-btn--stop" id="stopBtn" hidden aria-label="Parar" title="Parar (Esc)"><span data-ic="stop"></span></button>
           </div>
-          <input type="file" id="fileInput" multiple hidden accept=".pdf,.docx,.xlsx,.xlsm,.xls,.csv,.md,.txt,.markdown,image/*,audio/*,.m4a,.opus">
+          <input type="file" id="fileInput" multiple hidden accept=".pdf,.docx,.xlsx,.xlsm,.xls,.csv,.md,.txt,.markdown,.html,.htm,.epub,.json,image/*,audio/*,.m4a,.opus">
         </form>
         <div class="composer-hint">Local e privado. Respostas podem conter erros — confira o que for importante.</div>
       </div>
@@ -95,13 +108,75 @@
     </aside>
   </section>
 
+  <!-- ===================================================================== SOBRE VOCÊ (sessão 15) -->
+  <section class="view view-page" id="view-about" aria-label="Sobre você" hidden>
+    <div class="page page--narrow">
+      <header class="page-head">
+        <div><div class="eyebrow eyebrow--accent">Sobre você</div><h1 class="title-display" id="aboutTitle">O que o Campanário sabe sobre você</h1>
+          <p class="muted">Tudo o que os agentes aprenderam com você, com origem e data. O que você disse aparece como declarado; o que um agente apenas deduziu aparece como inferência até você confirmar. Corrija ou apague o que quiser.</p></div>
+        <div class="page-actions"><button class="btn btn--primary" id="aboutRecon"><span data-ic="spark"></span>Reconhecimento</button></div>
+      </header>
+      <div id="aboutBody"></div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== AGENTES (sessão 15) -->
+  <section class="view view-page" id="view-agents" aria-label="Agentes" hidden>
+    <div class="page page--narrow"><div id="agentsBody"></div></div>
+  </section>
+
+  <!-- ===================================================================== TAREFAS (sessão 15) -->
+  <section class="view view-page" id="view-tasks" aria-label="Tarefas" hidden>
+    <div class="page page--narrow">
+      <header class="page-head">
+        <div><div class="eyebrow eyebrow--accent">Tarefas</div><h1 class="title-display">O que precisa ser feito</h1>
+          <p class="muted">Suas tarefas e as delegadas aos agentes. Um agente nunca conclui uma tarefa sozinho: ele marca “em revisão” e você confirma.</p></div>
+      </header>
+      <form class="mem-add" id="taskForm" autocomplete="off"><input class="input" id="taskTitle" placeholder="Nova tarefa" aria-label="Nova tarefa" required>
+        <input class="input" id="taskDue" type="date" aria-label="Prazo" style="width:auto">
+        <select class="select" id="taskPri" aria-label="Prioridade" style="width:auto"><option value="normal">Normal</option><option value="alta">Alta</option><option value="urgente">Urgente</option><option value="baixa">Baixa</option></select>
+        <button class="btn btn--primary">Adicionar</button></form>
+      <div class="toolbar"><div class="seg" id="taskFilter" role="group" aria-label="Filtro"></div></div>
+      <div id="taskMigr"></div>
+      <div id="taskList"></div>
+      <div id="planList"></div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== ROTINAS (sessão 15) -->
+  <section class="view view-page" id="view-routines" aria-label="Rotinas" hidden>
+    <div class="page page--narrow">
+      <header class="page-head">
+        <div><div class="eyebrow eyebrow--accent">Rotinas</div><h1 class="title-display">Automações locais</h1>
+          <p class="muted">Sequências que o sistema executa por frase, horário, inicialização ou quando você pede; os agentes apresentam o resultado. Rodam só com o Campanário aberto. Internet é autorizada por rotina.</p></div>
+        <div class="page-actions"><button class="btn btn--primary" id="routineNew"><span data-ic="plus"></span>Nova rotina</button></div>
+      </header>
+      <div id="routineList"></div>
+      <h2 class="section-title">Histórico de execuções</h2>
+      <div id="routineHist"></div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== NAVEGAÇÃO / ARQUIVOS (recursos locais) -->
+  <section class="view view-page view-frame" id="view-map" aria-label="Navegação" hidden><div class="tool-frame-body" id="mapBody"></div></section>
+  <section class="view view-page view-frame" id="view-files" aria-label="Arquivos" hidden><div class="tool-frame-body" id="filesBody"></div></section>
+
+  <!-- ===================================================================== NOVIDADES (sessão 15) -->
+  <section class="view view-page" id="view-news" aria-label="Novidades" hidden>
+    <div class="page page--narrow">
+      <header class="page-head"><div><div class="eyebrow eyebrow--accent">Novidades</div><h1 class="title-display">O que mudou</h1>
+        <p class="muted" id="newsVersion"></p></div></header>
+      <div id="newsBody"></div>
+    </div>
+  </section>
+
   <!-- ===================================================================== BIBLIOTECA -->
   <section class="view view-page" id="view-library" aria-label="Biblioteca" hidden>
     <div class="page">
       <header class="page-head">
-        <div><div class="eyebrow eyebrow--accent">Biblioteca</div><h1 class="title-display">Documentos e conhecimento</h1>
+        <div><div class="eyebrow eyebrow--accent">Conhecimento</div><h1 class="title-display">Documentos e conhecimento</h1>
           <p class="muted">Arquivos, páginas da web e notas que o Campanário consulta em qualquer conversa, inclusive offline. Guardar aqui não treina o modelo: é consulta, com origem e data.</p></div>
-        <div class="page-actions"><button class="btn" id="libSavePage"><span data-ic="link"></span>Salvar página</button><button class="btn btn--primary" id="libImport"><span data-ic="plus"></span>Importar arquivos</button></div>
+        <div class="page-actions"><button class="btn btn--ghost" data-nav="memory">Memória do sistema</button><button class="btn" id="libSavePage"><span data-ic="link"></span>Salvar página</button><button class="btn btn--primary" id="libImport"><span data-ic="plus"></span>Importar arquivos</button></div>
       </header>
       <div class="toolbar"><label class="search grow"><span data-ic="search"></span><input class="input" id="libSearch" type="search" placeholder="Filtrar por nome ou origem"></label>
         <div class="seg" id="libFilter" role="group" aria-label="Tipo"></div></div>
@@ -114,7 +189,7 @@
   <section class="view view-page" id="view-memory" aria-label="Memória" hidden>
     <div class="page page--narrow">
       <header class="page-head">
-        <div><div class="eyebrow eyebrow--accent">Memória</div><h1 class="title-display">O que o Campanário lembra</h1>
+        <div><button class="btn btn--ghost btn--sm" data-nav="library"><span data-ic="back"></span>Conhecimento</button><div class="eyebrow eyebrow--accent">Memória do sistema</div><h1 class="title-display">O que o Campanário lembra</h1>
           <p class="muted">O que vale para todas as conversas: o que o Campanário sabe sobre você, conhecimentos curtos, métodos que funcionaram e acontecimentos marcantes. A cada mensagem ele busca aqui o que for relevante — e você pode revisar, corrigir ou apagar tudo.</p></div>
       </header>
       <form class="mem-add" id="memForm"><input class="input" id="memInput" placeholder="Acrescentar algo para lembrar (ex.: Prefiro respostas objetivas)" aria-label="Nova memória">
@@ -153,11 +228,12 @@
 <div class="toasts" id="toasts"></div>
 <div class="dropzone" id="dropzone" hidden><div>Solte para anexar a esta conversa</div></div>
 
-<script src="/app/js/markdown.js?v=3.0.0"></script>
-<script src="/app/js/ui.js?v=3.0.0"></script>
-<script src="/app/js/chat.js?v=3.0.0"></script>
-<script src="/app/js/voz.js?v=3.0.0"></script>
-<script src="/app/js/views.js?v=3.0.0"></script>
-<script src="/app/js/main.js?v=3.0.0"></script>
+<script src="/app/js/markdown.js?v=3.1.0"></script>
+<script src="/app/js/ui.js?v=3.1.0"></script>
+<script src="/app/js/chat.js?v=3.1.0"></script>
+<script src="/app/js/voz.js?v=3.1.0"></script>
+<script src="/app/js/views.js?v=3.1.0"></script>
+<script src="/app/js/atividades.js?v=3.1.0"></script>
+<script src="/app/js/main.js?v=3.1.0"></script>
 </body>
 </html>

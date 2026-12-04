@@ -22,6 +22,18 @@ from campanario.app.paths import project_root
 from campanario.nucleo_integracao import ensure_core_importable
 
 
+def versao_em_execucao(porta: int) -> int | None:
+    """Contrato da API do Campanario que ja esta rodando na porta (None = antigo, sem o campo, ou inacessivel)."""
+    import json
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{porta}/api/whoami", timeout=3) as r:
+            v = json.loads(r.read().decode("utf-8")).get("api")
+        return int(v) if v is not None else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="campanario", description="Abre o Campanario no navegador.")
     ap.add_argument("--porta", type=int, default=int(os.environ.get("CAMPANARIO_PORTA") or 8770))
@@ -45,8 +57,18 @@ def main(argv: list[str] | None = None) -> int:
     try:
         try:
             lock.acquire()
-        except Exception as exc:  # outra janela ja aberta: so mostra o endereco
-            print(f"O Campanario ja parece estar aberto ({exc}). Endereco: http://127.0.0.1:{args.porta}/")
+        except Exception as exc:  # outra janela ja aberta
+            aberta = versao_em_execucao(args.porta)
+            from campanario_nucleo.web import API_VERSION
+            if aberta != API_VERSION:
+                # Sessao 13: um servidor ANTIGO continuava aberto e servia a interface nova sem as rotas novas
+                # ("Not Found" nos integrantes, prompt e memoria antigos). Nao abrimos o navegador nele.
+                print("\nATENCAO: uma versao anterior do Campanario ainda esta aberta "
+                      f"(contrato {aberta or 'desconhecido'}; esta versao: {API_VERSION}).\n"
+                      "Feche todas as janelas pretas do Campanario (ou encerre o python.exe dele no Gerenciador de "
+                      "Tarefas) e abra de novo. Nada foi alterado nos seus dados.")
+                return 3
+            print(f"O Campanario ja esta aberto ({exc}). Endereco: http://127.0.0.1:{args.porta}/")
             if not args.sem_navegador:
                 webbrowser.open(f"http://127.0.0.1:{args.porta}/")
             return 0

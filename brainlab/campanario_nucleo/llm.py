@@ -136,6 +136,8 @@ class OllamaBackend:
                          "options": {"num_ctx": self.num_ctx}}
         if self.temperature is not None:
             payload["options"]["temperature"] = self.temperature
+        if getattr(self, "seed", None) is not None:      # so a validacao repetivel define (M16.8); o produto nao
+            payload["options"]["seed"] = self.seed
         if tools:
             payload["tools"] = tools
         think = self._think()
@@ -238,6 +240,8 @@ class OpenAIBackend:
                          "stream_options": {"include_usage": True}}
         if self.temperature is not None:
             payload["temperature"] = self.temperature
+        if getattr(self, "seed", None) is not None:
+            payload["seed"] = self.seed
         if is_gpt_oss(self.model):
             payload["reasoning_effort"] = {"baixo": "low", "alto": "high"}.get(self.reasoning, "medium")
         if tools:

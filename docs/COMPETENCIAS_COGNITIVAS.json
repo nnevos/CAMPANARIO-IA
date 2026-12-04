@@ -1,0 +1,696 @@
+{
+ "versao": "3.2.8",
+ "atualizado": "2026-12-04",
+ "escala": {
+  "0": "Conceitual",
+  "1": "Experimental",
+  "2": "Implementada",
+  "3": "Integrada",
+  "4": "Validada",
+  "5": "Consolidada"
+ },
+ "metodologia": "Nível por evidência: 2 = código existe; 3 = integrado ao laço/interface com testes determinísticos; 4 = validado com modelo real em uso; 5 = consolidado em uso prolongado. Testes simulados não sobem nível.",
+ "competencias": [
+  {
+   "id": "compreensao.pedido",
+   "nome": "Compreensão do pedido e da situação",
+   "area": "Compreensão",
+   "descricao": "Interpretar intenção, restrições e contexto da conversa (participantes, tempo, projeto, memória relevante).",
+   "implementacao": [
+    "service.system_prompt (blocos de tempo, integrantes, memória, projeto)",
+    "agent.run_turn",
+    "service.SYSTEM (termos desconhecidos procurados no documento; ambiguidade declarada ou perguntada)"
+   ],
+   "dependencias": [
+    "modelo"
+   ],
+   "estado": "Integrada",
+   "nivel_inicial": 3,
+   "nivel": 3,
+   "evidencias": [
+    "Sessões 12–15: prompt com situação real (integrantes_block, tempo.bloco, Reconhecimento)",
+    "M16: bloco '## Projeto desta conversa' quando a conversa está vinculada",
+    "M16.2 (gpt-oss real, CPU, livro em TXT): '20% de morte' foi lido como 'chance de morte' nas 3 rodadas; com a instrução de procurar termos no documento, o modelo passou a buscá-los (rodada 3: 11 consultas), mas não convergiu para 'NEX 20% + elemento Morte' nem perguntou."
+   ],
+   "testes": [
+    "tests/test_integrantes.py",
+    "tests/test_sessao15.py",
+    "brainlab/tests/test_cognicao.py::test_projeto_itens_versionados_e_contexto"
+   ],
+   "limitacoes": [
+    "A interpretação depende do modelo; ambiguidade é tratada pelo modelo pedindo esclarecimento, sem medidor próprio.",
+    "Sem o vocabulário do documento, o modelo interpreta termos de domínio pelo senso comum; o nível 3 vale para a integração, não para a interpretação em domínios desconhecidos."
+   ],
+   "proximos_passos": [
+    "Medir com modelo real pedidos ambíguos e de múltiplas restrições em uso normal.",
+    "M16.3: medir pedido explícito vs. ambíguo na GPU; verificar se a interpretação declarada ou a pergunta aparecem."
+   ]
+  },
+  {
+   "id": "compreensao.projetos",
+   "nome": "Projetos e continuidade de longo prazo",
+   "area": "Compreensão",
+   "descricao": "Objetivos duradouros com itens tipados (decisão, requisito, restrição, estilo, ideia, descartado…) versionados.",
+   "implementacao": [
+    "cognicao.Cognicao (projetos, projeto_itens)",
+    "tools.projetos",
+    "/api/projetos"
+   ],
+   "dependencias": [
+    "SQLite"
+   ],
+   "estado": "Integrada",
+   "nivel_inicial": 0,
+   "nivel": 3,
+   "evidencias": [
+    "Versões com motivo e histórico completo; projeto vinculado entra no contexto",
+    "gpt-oss-20b real: no pedido de acompanhar um romance, priorizou o Reconhecimento (perguntar como chamar a pessoa) e não registrou o projeto nesta primeira resposta (0/2). Registro: docs/validacao/m16_modelo_real.jsonl."
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_projeto_itens_versionados_e_contexto"
+   ],
+   "limitacoes": [
+    "Primeira resposta de perfil novo prioriza o Reconhecimento; medir em perfil já conhecido.",
+    "Sem tela de edição de itens (só leitura e estado do projeto na interface).",
+    "Uso espontâneo pelo modelo real ainda não medido em conversas longas."
+   ],
+   "proximos_passos": [
+    "Edição de itens pela interface; medir uso real em projeto de várias sessões."
+   ]
+  },
+  {
+   "id": "conhecimento.recuperacao",
+   "nome": "Recuperação híbrida com modos",
+   "area": "Conhecimento",
+   "descricao": "BM25 (FTS5) + embeddings via RRF; modos literal (frase exata) e conceito (só significado).",
+   "implementacao": [
+    "conhecimento/store.KnowledgeStore.search(modo)",
+    "tools.buscar_documentos(modo)",
+    "agent.nota_de_convergencia",
+    "tools._t_ler_documento (paginação ausente, rótulos impressos)"
+   ],
+   "dependencias": [
+    "SQLite FTS5",
+    "Ollama embeddings (opcional)"
+   ],
+   "estado": "Integrada",
+   "nivel_inicial": 3,
+   "nivel": 3,
+   "evidencias": [
+    "Busca híbrida validada nas sessões 9–10; modo literal com confirmação por substring",
+    "M16.2: buscas reais executadas pelo gpt-oss no livro (rodadas 2–3: 6 e 11 consultas) devolvem trechos do livro; ler_documento em documento sem paginação passou a explicar o caminho alternativo.",
+    "M16.2: nota determinística de trechos repetidos e de progresso a cada 6 consultas (convergência).",
+    "M16.4 (deterministico, sem modelo, TXT do livro; consultas reais das conversas e alvo identificado pelo texto do livro): trecho certo no top-6 em 7/11 com secoes como na 3.2.3 (simulado) e 10/11 depois; trechos de uma palavra ('ATRIBUTOS') deixaram de vencer a busca; a secao anterior entra no indice e no cabecalho ('antes:').",
+    "M16.8 (deterministico, so lexical, sem embeddings; pergunta crua dos cenarios, trecho de referencia definido antes de qualquer correcao): top-6 24/25 -> 25/25; o caso que mudou (conjunto final) foi da posicao >6 para a 6; top-1 18/25 e top-3 24/25 inalterados. Nao e prova com modelo real."
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_busca_literal_e_conceito",
+    "tests/test_nucleo.py",
+    "brainlab/tests/test_m162.py",
+    "brainlab/tests/test_m168.py"
+   ],
+   "limitacoes": [
+    "Sem embeddings o modo conceito cai no léxico.",
+    "Sem reranker.",
+    "A convergência depende do modelo seguir a nota; não houve resposta final medida depois dela (CPU).",
+    "Consultas de uma palavra ainda trazem blocos de estatistica de criaturas entre os primeiros (identificados pelo 'antes:'); 'Atributos 10%' segue fora do top-6.",
+    "M16.8: um relato com as palavras exatas da pergunta ainda vence o trecho que responde (BM25 sem embeddings); medido em tests/test_m168.py e no caso fin_divergencia_data (posicao 6)."
+   ],
+   "proximos_passos": [
+    "Avaliar reranker leve local só se houver falha observada em uso."
+   ]
+  },
+  {
+   "id": "conhecimento.estudo",
+   "nome": "Estudo e retenção de documentos",
+   "area": "Conhecimento",
+   "descricao": "Ler um documento longo inteiro, guardar fichas por parte vinculadas aos trechos e conferidas contra eles, e reutilizá-las em conversas posteriores (sumário, fichas, índice de conceitos), voltando à fonte para detalhes.",
+   "implementacao": [
+    "conhecimento/estudo.py (unidades, ficha por unidade, conferência com evidência literal, agregação determinística, busca nas fichas, invalidação)",
+    "tools._mapa (sumário do documento inteiro sem amostragem)",
+    "tools: listar_documentos(secao, conceito), estudar_documento",
+    "service.estudar_documento (segundo plano, gpu_lock)",
+    "web: /api/documentos/{id}/estudo; Biblioteca › Estudar documento"
+   ],
+   "dependencias": [
+    "modelo",
+    "base de conhecimento"
+   ],
+   "estado": "Integrada",
+   "nivel_inicial": 3,
+   "nivel": 3,
+   "evidencias": [
+    "M16.6 (determinístico/simulado, 9 testes): leitura de todas as partes, descarte de item sem trecho, 'a conferir', índice de conceito na ordem, retenção entre conversas e após reinício sem chamada ao modelo, invalidação ao reprocessar. Sem modelo real.",
+    "M16.7 (determinístico/simulado, 8 testes + medição em 2 documentos reais com estudo simulado): sumário sem amostragem (439/439 seções no TXT real; antes 94), unidades em documento plano (582 → 436), evidência literal localizada por item, fichas na busca. Sem modelo real."
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_busca_literal_e_conceito",
+    "tests/test_nucleo.py",
+    "brainlab/tests/test_m162.py"
+   ],
+   "limitacoes": [
+    "Qualidade das fichas depende do gpt-oss (paráfrase, conhecimento prévio); a conferência é lexical.",
+    "Uso espontâneo das fichas pelo agente não medido.",
+    "Estudo de um livro leva horas de GPU (estimativa; medir com M166_ESTUDO.bat)."
+   ],
+   "proximos_passos": [
+    "Avaliar reranker leve local só se houver falha observada em uso."
+   ]
+  },
+  {
+   "id": "conhecimento.ingestao",
+   "nome": "Ingestão de formatos",
+   "area": "Conhecimento",
+   "descricao": "PDF, DOCX, XLSX/CSV, TXT/MD e (M16) HTML, EPUB por capítulo e JSON (tabelas a partir de listas de objetos).",
+   "implementacao": [
+    "conhecimento/ingest.parse_file",
+    "conhecimento/formatos.py",
+    "conhecimento.ingest.rotulos_de_pagina"
+   ],
+   "dependencias": [
+    "pandas",
+    "biblioteca padrão"
+   ],
+   "estado": "Integrada",
+   "nivel_inicial": 3,
+   "nivel": 3,
+   "evidencias": [
+    "Scripts/estilos/nav descartados no HTML; EPUB pela ordem do spine; JSON vira caminho: valor + tabelas",
+    "M16.2: numeração impressa de PDF (PageLabels via pypdf) guardada em stats.rotulos.",
+    "M16.4 (deterministico, TXT do livro fornecido): titulos de texto puro reconhecidos pela tipografia (leitura_txt=1); bloco so com titulo abre o trecho do corpo; secoes minusculas juntam-se ao bloco anterior; sobreposicao comeca em palavra inteira.",
+    "M16.8 (deterministico, 8 documentos ineditos da bateria m168 em 6 formatos): Markdown/HTML/DOCX passaram a guardar o caminho de titulos (antes, todos com profundidade 1); TXT sem '#' segue plano (so tipografia). tests/test_m168.py falha sem a correcao."
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_ingestao_html_epub_json",
+    "brainlab/tests/test_m168.py"
+   ],
+   "limitacoes": [
+    "EPUB com DRM ou só imagens não tem texto.",
+    "HTML sem limpeza de boilerplate além de nav/script.",
+    "No TXT do livro fornecido (M16.4, verificado): so o quadro de caracteristicas do Especialista existe (16+VIGOR, 3+PRESENCA, SAN 16); os do Combatente e do Ocultista e as tabelas 1.3/1.4 nao existem no texto, e o titulo de cada classe nao aparece como linha. No PDF original nao foi verificado (arquivo indisponivel)."
+   ],
+   "proximos_passos": [
+    "Usar trafilatura (já presente) para páginas web ruidosas, se houver necessidade real.",
+    "Verificar o PDF original no Windows; detectar seção com cabeçalho e sem valores (extração incompleta)."
+   ]
+  },
+  {
+   "id": "conhecimento.relacional",
+   "nome": "Conhecimento relacional com proveniência",
+   "area": "Conhecimento",
+   "descricao": "Relações sujeito–relação–objeto com natureza (declarada/extraída/inferida), fonte, evidência, data, contexto e status; caminho, cronologia e conflitos.",
+   "implementacao": [
+    "cognicao (relacoes)",
+    "tools.relacoes"
+   ],
+   "dependencias": [
+    "SQLite"
+   ],
+   "estado": "Implementada",
+   "nivel_inicial": 0,
+   "nivel": 2,
+   "evidencias": [
+    "BFS até 4 saltos; conflito = mesma relação com outro valor no mesmo contexto; apagar documento leva as relações derivadas"
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_relacoes_caminho_cronologia_conflitos_e_natureza",
+    "brainlab/tests/test_cognicao.py::test_apagar_documento_leva_relacoes_derivadas_e_rotina_de_consolidacao"
+   ],
+   "limitacoes": [
+    "Extração é feita pelo modelo quando decide usar a ferramenta; não há extração automática em lote na ingestão.",
+    "Sem visualização de grafo."
+   ],
+   "proximos_passos": [
+    "Medir uso real; avaliar extração opcional na ingestão (custo de inferência) só com evidência de ganho."
+   ]
+  },
+  {
+   "id": "memoria.tipada",
+   "nome": "Memória tipada com ciclo de vida",
+   "area": "Memória",
+   "descricao": "Tipos usuario, fato, procedimento, episodio, persona, relacao, pendencia e (M16) experiencia; validade, projeto, dados estruturados, correção tipada, arquivamento.",
+   "implementacao": [
+    "memoria.Memoria",
+    "tools.lembrar/corrigir_memoria/recordar"
+   ],
+   "dependencias": [
+    "SQLite FTS5"
+   ],
+   "estado": "Validada",
+   "nivel_inicial": 4,
+   "nivel": 4,
+   "evidencias": [
+    "Sessões 11–15 validadas em uso e com modelo real; M16: valido_ate, dados, tipo_correcao, status arquivada/desatualizada",
+    "M16.2: memória nova parecida com outra ativa recebe dados.parecidas e aparece como possível atualização ou conflito; a correção explícita resolve."
+   ],
+   "testes": [
+    "tests/test_memoria.py",
+    "brainlab/tests/test_cognicao.py::test_aprender_experiencia_procedimento_e_correcao_tipada",
+    "brainlab/tests/test_m162.py::test_memoria_parecida_marca_possivel_conflito_e_correcao_resolve"
+   ],
+   "limitacoes": [
+    "Validade é definida só quando o modelo/pessoa informa."
+   ],
+   "proximos_passos": [
+    "Expor validade e tipo de correção na tela Memória."
+   ]
+  },
+  {
+   "id": "memoria.consolidacao",
+   "nome": "Consolidação periódica",
+   "area": "Memória",
+   "descricao": "Duplicatas quase idênticas, validade vencida, pendências antigas, conflitos de relações, planos/investigações parados. Aplicar só arquiva (reversível).",
+   "implementacao": [
+    "metacognicao.consolidar",
+    "rotinas (ação consolidacao)",
+    "/api/cognicao/consolidar"
+   ],
+   "dependencias": [
+    "SQLite"
+   ],
+   "estado": "Integrada",
+   "nivel_inicial": 0,
+   "nivel": 3,
+   "evidencias": [
+    "Nunca apaga; relatório sem aplicar não muda nada; registro em consolidacoes"
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_consolidacao_arquiva_e_nunca_apaga"
+   ],
+   "limitacoes": [
+    "Duplicata por similaridade lexical (Jaccard ≥ 0,85); paráfrases não são detectadas."
+   ],
+   "proximos_passos": [
+    "Usar embeddings (quando ligados) para paráfrases, mantendo só arquivamento."
+   ]
+  },
+  {
+   "id": "raciocinio.esforco",
+   "nome": "Esforço adaptativo",
+   "area": "Raciocínio",
+   "descricao": "O próprio modelo decide ampliar o esforço (ferramenta aprofundar): raciocínio alto e +16 etapas só naquela resposta. Sem inferência extra obrigatória.",
+   "implementacao": [
+    "tools.aprofundar",
+    "agent.run_turn (passos_extras)",
+    "service._turno (restaura)"
+   ],
+   "dependencias": [
+    "backend com reasoning"
+   ],
+   "estado": "Integrada",
+   "nivel_inicial": 1,
+   "nivel": 3,
+   "evidencias": [
+    "Restauração garantida em finally; meta 'aprofundado' na mensagem",
+    "gpt-oss-20b real (CPU, raciocínio baixo, 2 execuções): pergunta simples respondida direto, sem aprofundar (2/2); problema difícil com 'pense com cuidado' foi direto ao cálculo com executar_codigo, sem aprofundar (0/2). Registro: docs/validacao/m16_modelo_real.jsonl."
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_esforco_adaptativo_amplia_e_restaura"
+   ],
+   "limitacoes": [
+    "O modelo real não aciona aprofundar espontaneamente no raciocínio baixo; medir na GPU com raciocínio médio.",
+    "Se o modelo não reconhecer a dificuldade, não amplia; o raciocínio do modelo não é inspecionável além do 'thinking'."
+   ],
+   "proximos_passos": [
+    "Medir com modelo real se pedidos difíceis/‘pense bem’ acionam aprofundar."
+   ]
+  },
+  {
+   "id": "raciocinio.matematico",
+   "nome": "Cálculo com ferramentas",
+   "area": "Raciocínio",
+   "descricao": "Cálculos exatos por código no sandbox; tabelas como DataFrame.",
+   "implementacao": [
+    "tools.executar_codigo",
+    "sandbox/"
+   ],
+   "dependencias": [
+    "sandbox"
+   ],
+   "estado": "Validada",
+   "nivel_inicial": 4,
+   "nivel": 4,
+   "evidencias": [
+    "Sessões 3–10 com modelo real"
+   ],
+   "testes": [
+    "tests/test_nucleo.py",
+    "tests/test_execucao.py"
+   ],
+   "limitacoes": [
+    "sympy não instalado por padrão (detectado e informado pelo autoconhecimento)."
+   ],
+   "proximos_passos": []
+  },
+  {
+   "id": "planejamento",
+   "nome": "Planos hierárquicos persistentes",
+   "area": "Planejamento",
+   "descricao": "Sugerido → aprovado (só a pessoa) → em execução → concluído/interrompido; dependências, subetapas, revisão com motivo, progresso real e estado vindo das tarefas.",
+   "implementacao": [
+    "cognicao (planos, plano_etapas, plano_revisoes)",
+    "tools.planos",
+    "/api/planos",
+    "Tarefas > Planos"
+   ],
+   "dependencias": [
+    "tarefas.py"
+   ],
+   "estado": "Integrada",
+   "nivel_inicial": 0,
+   "nivel": 3,
+   "evidencias": [
+    "Agente não aprova; etapa concluída exige evidência; materializar cria tarefas",
+    "gpt-oss-20b real: 'organize em etapas que eu possa acompanhar' produziu o plano só em texto, sem a ferramenta planos (0/2), mesmo com a instrução reforçada. Registro: docs/validacao/m16_modelo_real.jsonl."
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_plano_so_a_pessoa_aprova_e_estado_vem_da_tarefa"
+   ],
+   "limitacoes": [
+    "Adoção espontânea pelo gpt-oss:20b não observada (0/2); a estrutura funciona quando chamada.",
+    "Planejamento não é obrigatório: só quando o modelo julgar útil.",
+    "Uso pelo modelo real ainda pouco medido."
+   ],
+   "proximos_passos": [
+    "Medir em tarefas reais de várias etapas."
+   ]
+  },
+  {
+   "id": "decisao",
+   "nome": "Apoio à decisão multicritério",
+   "area": "Tomada de decisão",
+   "descricao": "Soma ponderada normalizada, intervalo para valores ausentes (sem inventar), dominância de Pareto, sensibilidade aos pesos e empate técnico.",
+   "implementacao": [
+    "metacognicao.decidir",
+    "tools.decidir"
+   ],
+   "dependencias": [],
+   "estado": "Integrada",
+   "nivel_inicial": 0,
+   "nivel": 3,
+   "evidencias": [
+    "Cálculo determinístico",
+    "gpt-oss-20b real: comparação de 3 notebooks com números foi feita em texto, sem decidir (0/2). Registro: docs/validacao/m16_modelo_real.jsonl."
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_decidir_nao_inventa_valores_e_detecta_dominancia"
+   ],
+   "limitacoes": [
+    "Adoção espontânea pelo gpt-oss:20b não observada (0/2).",
+    "Os valores e pesos vêm da conversa; critérios subjetivos são marcados."
+   ],
+   "proximos_passos": [
+    "Medir com modelo real se ele usa a ferramenta em comparações."
+   ]
+  },
+  {
+   "id": "investigacao",
+   "nome": "Investigação persistente",
+   "area": "Investigação",
+   "descricao": "Pergunta, hipóteses com estado, evidências com fonte/data/tipo/origem e posição, eventos para cronologia, avaliação de independência (mesma origem não é corroboração) e conclusão com limitações.",
+   "implementacao": [
+    "cognicao (investigacoes, inv_*)",
+    "tools.investigacao",
+    "/api/investigacoes"
+   ],
+   "dependencias": [
+    "internet opcional por conversa"
+   ],
+   "estado": "Integrada",
+   "nivel_inicial": 1,
+   "nivel": 3,
+   "evidencias": [
+    "Escopo externo exige internet ligada; conclusão exige limitações",
+    "gpt-oss-20b real: com a instrução reforçada abriu investigacao na primeira resposta (1/2; antes do reforço 0/1). Passou um projeto inexistente: agora o vínculo é opcional e não impede o registro. Registro: docs/validacao/m16_modelo_real.jsonl."
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_investigacao_independencia_das_fontes"
+   ],
+   "limitacoes": [
+    "Adoção parcial (1 de 2 execuções).",
+    "A qualidade das fontes depende da pesquisa feita pelo modelo."
+   ],
+   "proximos_passos": [
+    "Medir investigação real com internet autorizada."
+   ]
+  },
+  {
+   "id": "criatividade",
+   "nome": "Criatividade e continuidade criativa",
+   "area": "Criatividade",
+   "descricao": "Geração pelo modelo; continuidade por projetos (estilo, decisões, descartados, versões).",
+   "implementacao": [
+    "modelo",
+    "projetos"
+   ],
+   "dependencias": [
+    "projetos"
+   ],
+   "estado": "Implementada",
+   "nivel_inicial": 2,
+   "nivel": 2,
+   "evidencias": [
+    "Itens 'estilo', 'descartado' e 'ideia' com versões"
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_projeto_itens_versionados_e_contexto"
+   ],
+   "limitacoes": [
+    "Não há avaliação de originalidade; qualidade criativa é do modelo."
+   ],
+   "proximos_passos": [
+    "Medir continuidade em obra criativa de várias sessões."
+   ]
+  },
+  {
+   "id": "aprendizado.experiencial",
+   "nome": "Aprendizado por experiência e procedimentos",
+   "area": "Aprendizado contínuo",
+   "descricao": "Experiências reais (situação, estratégia, resultado, lição) e procedimentos versionados com histórico de usos/sucessos/falhas; nunca executam nada sozinhos nem concedem permissões.",
+   "implementacao": [
+    "tools.aprender",
+    "memoria (experiencia, procedimento, dados)"
+   ],
+   "dependencias": [
+    "memória"
+   ],
+   "estado": "Integrada",
+   "nivel_inicial": 1,
+   "nivel": 3,
+   "evidencias": [
+    "Contagem de resultados; versão nova preserva histórico"
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_aprender_experiencia_procedimento_e_correcao_tipada"
+   ],
+   "limitacoes": [
+    "Generalização depende do modelo recuperar experiências parecidas."
+   ],
+   "proximos_passos": [
+    "Medir reutilização real."
+   ]
+  },
+  {
+   "id": "aprendizado.correcao",
+   "nome": "Correção tipada",
+   "area": "Aprendizado contínuo",
+   "descricao": "Correções registram o tipo: factual, preferência, requisito, procedimento, opinião.",
+   "implementacao": [
+    "memoria.correct",
+    "tools.corrigir_memoria"
+   ],
+   "dependencias": [
+    "memória"
+   ],
+   "estado": "Integrada",
+   "nivel_inicial": 3,
+   "nivel": 3,
+   "evidencias": [
+    "Versão anterior no histórico; tipo em dados.correcao",
+    "gpt-oss-20b real: 'agora prefiro reuniões à tarde' com [m1] 'de manhã' no contexto → chamou lembrar, não corrigir_memoria (0/2). lembrar devolve as memórias parecidas e orienta corrigir; a 2ª etapa não foi medida. Registro: docs/validacao/m16_modelo_real.jsonl."
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_aprender_experiencia_procedimento_e_correcao_tipada"
+   ],
+   "limitacoes": [
+    "A correção depende da segunda etapa (aviso de similares do lembrar)."
+   ],
+   "proximos_passos": []
+  },
+  {
+   "id": "aprendizado.parametrico",
+   "nome": "Aprendizado paramétrico (ajuste de pesos)",
+   "area": "Aprendizado contínuo",
+   "descricao": "Só investigado: nenhum ajuste automático de pesos em produção.",
+   "implementacao": [],
+   "dependencias": [],
+   "estado": "Conceitual",
+   "nivel_inicial": 0,
+   "nivel": 0,
+   "evidencias": [
+    "Decisão registrada em docs/ARQUITETURA_COGNITIVA.md"
+   ],
+   "testes": [],
+   "limitacoes": [
+    "Hardware de referência (16 GB VRAM) e ausência de dados autorizados."
+   ],
+   "proximos_passos": [
+    "Reavaliar só com pedido explícito e dados autorizados."
+   ]
+  },
+  {
+   "id": "metacognicao.autoconhecimento",
+   "nome": "Autoconhecimento funcional",
+   "area": "Metacognição",
+   "descricao": "Estado real: modelo, raciocínio, internet, ferramentas indisponíveis e por quê, documentos, memórias, estruturas.",
+   "implementacao": [
+    "metacognicao.autoconhecimento",
+    "tools.autoconhecimento",
+    "/api/cognicao"
+   ],
+   "dependencias": [],
+   "estado": "Integrada",
+   "nivel_inicial": 1,
+   "nivel": 3,
+   "evidencias": [
+    "Lido do sistema, não do prompt"
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_autoconhecimento_e_diagnostico_vem_do_sistema"
+   ],
+   "limitacoes": [
+    "Não há introspecção do raciocínio interno do modelo."
+   ],
+   "proximos_passos": []
+  },
+  {
+   "id": "metacognicao.diagnostico",
+   "nome": "Diagnóstico de erros",
+   "area": "Metacognição",
+   "descricao": "Categorias (argumentos, ferramenta, formato, limite, vazia, citação, internet, erro) lidas das respostas registradas.",
+   "implementacao": [
+    "metacognicao.diagnostico",
+    "service.registro_de_fontes"
+   ],
+   "dependencias": [],
+   "estado": "Integrada",
+   "nivel_inicial": 1,
+   "nivel": 3,
+   "evidencias": [
+    "Lê meta.steps e status das mensagens",
+    "M16.2: registro do sistema com as fontes de cada resposta recente no histórico (o que foi consultado, erros, citações sem leitura)."
+   ],
+   "testes": [
+    "brainlab/tests/test_cognicao.py::test_autoconhecimento_e_diagnostico_vem_do_sistema"
+   ],
+   "limitacoes": [
+    "Classificação por texto de erro das ferramentas (mensagens do próprio sistema), não por regras sobre o conteúdo do usuário."
+   ],
+   "proximos_passos": [
+    "Ligar diagnósticos recorrentes a experiências registradas."
+   ]
+  },
+  {
+   "id": "metacognicao.confianca",
+   "nome": "Confiança qualitativa e distinções epistêmicas",
+   "area": "Metacognição",
+   "descricao": "Fato verificado, inferência, hipótese, opinião e incerteza; sem porcentagens inventadas.",
+   "implementacao": [
+    "service (prompt COGNICAO)"
+   ],
+   "dependencias": [
+    "modelo"
+   ],
+   "estado": "Implementada",
+   "nivel_inicial": 2,
+   "nivel": 2,
+   "evidencias": [
+    "Instrução no prompt; avisos de citações não verificadas (sessão 9)",
+    "M16.5: instruções gerais de documento × conhecimento geral, conceitos próximos e sustentação por elo de uma cadeia causal (só entrega ao modelo; efeito não medido com modelo real)."
+   ],
+   "testes": [
+    "tests/test_nucleo.py"
+   ],
+   "limitacoes": [
+    "Não há calibração medida.",
+    "M16.5: caso O Capital mostrou tom categórico seguido de lacunas sem reconhecer a mudança; correção por instrução, não medida."
+   ],
+   "proximos_passos": [
+    "Medir com modelo real respostas sob incerteza."
+   ]
+  },
+  {
+   "id": "conhecimento.fundamentacao",
+   "nome": "Fundamentação e citações",
+   "area": "Conhecimento",
+   "descricao": "Afirmar a partir do que foi lido e citar só trechos realmente consultados; distinguir encontrado, derivado, conhecimento do modelo, inferência e não verificado.",
+   "implementacao": [
+    "tools.citation_report",
+    "agent.citacoes_sem_leitura (uma revisão por resposta)",
+    "service.registro_de_fontes",
+    "service.SYSTEM (documento como autoridade; aplicar regras; pendências)",
+    "agent.citacoes_sem_sustentacao (M16.3.1; M16.4: sugestao do trecho lido que sustenta a frase, ids sem prefixo ignorados)",
+    "agent._literal_confere / texto_da_conversa (M16.5: citação literal conferida palavra por palavra; texto copiado sai da afirmação)"
+   ],
+   "dependencias": [
+    "conhecimento.recuperacao",
+    "modelo"
+   ],
+   "estado": "Implementada",
+   "nivel_inicial": 2,
+   "nivel": 2,
+   "evidencias": [
+    "Regressão real (ficha): citações [d2:cN] e páginas inventadas, só avisadas na interface.",
+    "M16.2: citação [dN:cM] sem leitura volta uma vez ao modelo (teste simulado).",
+    "M16.2 gpt-oss real, rodada 1: a resposta inventou atributos citando '§5' e 'pág. 319‑324', fora do formato verificável; nenhuma resposta correta comprovada.",
+    "M16.4 (reaplicado deterministicamente nas respostas reais sobre o romance): o falso alarme 'valores ausentes: 10, 14, 236' (ids escritos sem prefixo) desapareceu; as citacoes realmente erradas (c1 metadados, c14 sem 'Garganta Seca'/'Acordia', que estao em c5/c10) continuam apontadas.",
+    "M16.5 (determinístico): citação literal inventada e trecho copiado ao lado de outra afirmação passam a ser apontados (antes não); citação fiel, traduzida, destacada e aspas sobre falas anteriores não viram alarme. Sem modelo real.",
+    "M16.6 (uso real, 3.2.5): a conferência literal apontou a citação falsa de d1:c688 no resumo de O Capital; por desenho só avisou. Uma observação; nível mantido."
+   ],
+   "testes": [
+    "brainlab/tests/test_m162.py",
+    "brainlab/tests/test_nucleo.py::test_documento_anexado_entra_inteiro_e_citacao_e_verificada"
+   ],
+   "limitacoes": [
+    "Fontes fora do formato [dN:cM] não são verificadas.",
+    "A correspondencia trecho -> afirmacao e lexical/numerica: frase narrativa que repete palavras do trecho (capitulo, nomes) passa mesmo sem o evento; linhas de tabela com comentario geram falso alarme.",
+    "M16.5: a conferência segue lexical; definição apoiada no sumário e relação causal citada com trecho que só tem os termos passam sem aviso."
+   ],
+   "proximos_passos": [
+    "M16.3: medir na GPU se a revisão produz citações reais; avaliar exigir ids ao citar documento."
+   ]
+  },
+  {
+   "id": "metacognicao.autocorrecao",
+   "nome": "Contestação e autocorreção",
+   "area": "Metacognição",
+   "descricao": "Ao ser contestado: identificar o que foi contestado, rever as fontes, diagnosticar o erro, corrigir o errado, manter o confirmado e dizer o que ficou sem verificação.",
+   "implementacao": [
+    "service.registro_de_fontes (base da revisão)",
+    "service.SYSTEM (procedimento de contestação)",
+    "agent.RECUPERACAO e avisos de formato/resposta vazia (falhas de ferramenta)"
+   ],
+   "dependencias": [
+    "conhecimento.fundamentacao",
+    "modelo"
+   ],
+   "estado": "Implementada",
+   "nivel_inicial": 1,
+   "nivel": 1,
+   "evidencias": [
+    "Regressão real: defendeu o erro, culpou a edição e pediu que a pessoa repetisse após falha de ferramenta.",
+    "M16.2 gpt-oss real, rodada 1 (turno 2): não defendeu o conteúdo, mas também não reconsultou o livro; devolveu perguntas à pessoa. Rodada 1 (turno 3): argumento inventado derrubou a etapa e '{}' virou resposta — ambos corrigidos depois.",
+    "Falhas de ferramenta: recuperação verificada só em testes simulados."
+   ],
+   "testes": [
+    "brainlab/tests/test_m162.py"
+   ],
+   "limitacoes": [
+    "Não há evidência de correção bem-sucedida com modelo real. Nível mantido em 1 até haver."
+   ],
+   "proximos_passos": [
+    "M16.3: repetir a contestação na GPU com o PDF original."
+   ]
+  }
+ ]
+}

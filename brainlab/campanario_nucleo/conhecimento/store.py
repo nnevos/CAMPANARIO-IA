@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS documents(id INTEGER PRIMARY KEY AUTOINCREMENT, name 
   engine TEXT, pages INTEGER);
 CREATE TABLE IF NOT EXISTS chunks(id TEXT PRIMARY KEY, doc_id INTEGER, seq INTEGER, page INTEGER,
   section TEXT, kind TEXT, table_id TEXT, text TEXT);
+CREATE INDEX IF NOT EXISTS chunks_doc_seq ON chunks(doc_id, seq);
 CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(text, section, chunk_id UNINDEXED,
   tokenize="unicode61 remove_diacritics 2");
 CREATE TABLE IF NOT EXISTS tables_(id TEXT PRIMARY KEY, doc_id INTEGER, page INTEGER, section TEXT,
@@ -45,6 +46,8 @@ qual quais quem como onde quando quanto quantos quantas se ao aos ou mais menos 
 entre ate isso isto esse essa este esta the of and to in is what which how""".split())
 
 CHUNK_CHARS = 1200
+TRECHOS_VERSAO = 3     # M16.8: secao de Markdown/HTML/DOCX vira caminho de titulos (antes: so o ultimo); M16.4: titulo sozinho e secoes minusculas nao viram trecho; secao anterior no indice
+BLOCO_MINIMO = 300     # M16.4: bloco de texto menor que isso junta-se ao anterior mesmo com outra secao
 
 
 def fold(s: str) -> str:
@@ -170,6 +173,7 @@ class KnowledgeStore:
         return result
 
     def _insert(self, parsed: ParsedDocument, sha: str, pages, written: list[Path]) -> tuple[dict, list]:
+        parsed.stats["trechos"] = TRECHOS_VERSAO       # documentos com versao menor melhoram com reprocess
         cur = self.db.execute("INSERT INTO documents(name,path,sha256,engine,pages,warnings,stats) "
                               "VALUES(?,?,?,?,?,?,?)",
                               (parsed.name, parsed.path, sha, parsed.engine, pages,
@@ -177,7 +181,11 @@ class KnowledgeStore:
         doc_id = cur.lastrowid
         seq = n_tables = 0
         new_chunks: list[tuple[str, str]] = []
-        for b in parsed.blocks:
+        anterior, atual = "", None     # M16.4: secao anterior distinta (contexto de posicao no indice)
+        for b in _juntar_blocos(parsed.blocks):
+            if b.section != atual:
+                anterior, atual = (atual or anterior), b.section
+            sec_indice = " ".join(x for x in (b.section or "", anterior if " > " not in (b.section or "") else "") if x)
             table_id = None
             if b.kind == "table" and b.table is not None:
                 n = self.db.execute("SELECT COALESCE(MAX(CAST(SUBSTR(id,2) AS INTEGER)),0) FROM tables_"
@@ -197,7 +205,7 @@ class KnowledgeStore:
                 self.db.execute("INSERT INTO chunks VALUES(?,?,?,?,?,?,?,?)",
                                 (cid, doc_id, seq, b.page, b.section, b.kind, table_id, piece))
                 self.db.execute("INSERT INTO chunks_fts(text,section,chunk_id) VALUES(?,?,?)",
-                                (piece, b.section or "", cid))
+                                (piece, sec_indice, cid))
                 new_chunks.append((cid, piece))
                 if table_id:
                     self.db.execute("INSERT INTO tables_ VALUES(?,?,?,?,?,?,?,?,?)",
@@ -220,6 +228,29 @@ class KnowledgeStore:
             self.db.commit()     # por lote: interrupcao preserva o que ja foi calculado
         if progress and chunks:
             progress("embeddings", 1.0, f"{len(chunks)} trechos")
+
+    def reprocess(self, doc_id: int, prefer_docling: bool = True, progress=None, cancel=None) -> dict:
+        """Refaz a extracao de um arquivo a partir do original guardado (M16.3: o hash igual fazia a reimportacao
+        devolver "ja indexado", e documentos antigos nunca recebiam uma extracao corrigida). O novo entra antes de o
+        antigo sair: se a extracao falhar, nada se perde. Os ids de trecho mudam (o documento ganha novo id)."""
+        row = self.db.execute("SELECT id, name, path, sha256, COALESCE(kind,'arquivo') kind FROM documents WHERE id=?",
+                              (doc_id,)).fetchone()
+        if not row:
+            raise KeyError(doc_id)
+        if row["kind"] != "arquivo":
+            raise ValueError("so arquivos importados podem ser reprocessados (paginas e notas nao tem original)")
+        path = Path(row["path"] or "")
+        if not path.is_file():
+            raise FileNotFoundError(f"o arquivo original nao esta mais em {path}; importe-o de novo")
+        parsed = parse_file(path, prefer_docling=prefer_docling, progress=progress, cancel=cancel)
+        if cancel is not None and cancel.is_set():
+            raise ImportCancelled()
+        parsed.name = row["name"]
+        res = self.add_parsed(parsed, f"{row['sha256']}:reprocessando:{time.time()}", progress=progress, cancel=cancel)
+        self.delete_document(doc_id)
+        self.db.execute("UPDATE documents SET sha256=? WHERE id=?", (row["sha256"], res["doc_id"]))
+        self.db.commit()
+        return {**res, "anterior": doc_id, "status": "reprocessado"}
 
     def delete_document(self, doc_id: int) -> bool:
         ids = [r[0] for r in self.db.execute("SELECT id FROM chunks WHERE doc_id=?", (doc_id,))]
@@ -356,7 +387,15 @@ class KnowledgeStore:
         return bool(self.db.execute("SELECT 1 FROM chunks WHERE doc_id=? AND page IS NOT NULL LIMIT 1",
                                     (doc_id,)).fetchone())
 
-    def search(self, query: str, k: int = 8, doc_id: int | None = None) -> list[Hit]:
+    def search(self, query: str, k: int = 8, doc_id: int | None = None, modo: str = "hibrido") -> list[Hit]:
+        """modo: hibrido (BM25 + significado, RRF), literal (frase exata: citacoes, falas, nomes compostos) ou
+        conceito (so significado; sem embeddings, cai para o lexical). A escolha e do modelo, conforme a pergunta."""
+        if modo == "literal":
+            return self._literal(query, k, doc_id)
+        if modo == "conceito" and self.embedder:
+            sem = self._semantic(query, k, doc_id)
+            if sem:
+                return sem
         lexical = self._bm25(query, k * 3, doc_id)
         semantic = self._semantic(query, k * 3, doc_id) if self.embedder else []
         if not semantic:
@@ -370,6 +409,29 @@ class KnowledgeStore:
         for s, h in out:
             h.score = round(s, 5)
         return [h for _, h in out]
+
+    def _literal(self, query: str, k: int, doc_id: int | None) -> list[Hit]:
+        """Frase exata (sem acento/caixa): FTS5 por frase e confirmacao por substring no texto dobrado."""
+        alvo = " ".join(re.findall(r"\w+", fold(query)))
+        if not alvo:
+            return []
+        sql = """SELECT c.*, d.name doc, bm25(chunks_fts, 1.0, 0.5) s FROM chunks_fts f
+                 JOIN chunks c ON c.id=f.chunk_id JOIN documents d ON d.id=c.doc_id
+                 WHERE chunks_fts MATCH ?""" + (" AND c.doc_id=?" if doc_id else "") + " ORDER BY s LIMIT ?"
+        try:
+            rows = self.db.execute(sql, (f'"{alvo}"', doc_id, k * 4) if doc_id else (f'"{alvo}"', k * 4)).fetchall()
+        except sqlite3.OperationalError:
+            rows = []
+        out = [_hit(r, 1.0) for r in rows if alvo in " ".join(re.findall(r"\w+", fold(r["text"])))]
+        if not out:                                    # tokenizacao diferente: varredura por substring
+            q = "SELECT c.*, d.name doc FROM chunks c JOIN documents d ON d.id=c.doc_id" + \
+                (" WHERE c.doc_id=?" if doc_id else "")
+            for r in self.db.execute(q, (doc_id,) if doc_id else ()):
+                if alvo in " ".join(re.findall(r"\w+", fold(r["text"]))):
+                    out.append(_hit(r, 1.0))
+                    if len(out) >= k:
+                        break
+        return out[:k]
 
     def _bm25(self, query: str, k: int, doc_id: int | None) -> list[Hit]:
         terms = _terms(query)
@@ -498,6 +560,43 @@ def _hit(r: sqlite3.Row, score: float) -> Hit:
     return Hit(r["id"], r["doc"], r["page"], r["section"], r["kind"], r["table_id"], r["text"], score)
 
 
+def _juntar_blocos(blocks: list) -> list:
+    """Blocos de texto consecutivos da mesma pagina e secao viram um trecho de ate CHUNK_CHARS.
+    M16.3: o Docling entrega um item por paragrafo (e o titulo sozinho); cada um virava um trecho de poucas dezenas de
+    caracteres, e a busca devolvia 6 fragmentos sem o contexto vizinho (o titulo da regra num trecho, a regra no
+    outro). Tabelas, mudanca de pagina ou de secao continuam separando trechos (a citacao segue apontando a pagina)."""
+    from dataclasses import replace
+
+    out: list = []
+    for b in blocks:
+        prev = out[-1] if out else None
+        if b.kind == "text" and prev is not None and _so_titulo(prev):
+            # M16.4: bloco que e so o titulo (o corpo veio no bloco seguinte, de subsecao ou da pagina seguinte)
+            # virava um trecho de uma palavra ("ATRIBUTOS"), que o BM25 poe no topo por ser curto e que nao informa
+            # nada. O titulo passa a abrir o trecho do corpo; secao e pagina sao as do corpo.
+            out[-1] = replace(b, text=prev.text + "\n" + b.text)
+            continue
+        cabe = prev is not None and len(prev.text) + len(b.text) + 1 <= CHUNK_CHARS
+        if (b.kind == "text" and prev is not None and prev.kind == "text" and prev.page == b.page and cabe
+                and (prev.section == b.section or len(b.text) < BLOCO_MINIMO)):
+            # M16.4: secoes minusculas vizinhas (quadros de atributos, fichas, glossarios: "ATRIBUTOS / AGI 1 FOR 3")
+            # viravam trechos de uma linha que venciam qualquer busca de uma palavra. Juntas, formam um trecho com o
+            # contexto; a secao do trecho e a do primeiro bloco e os titulos seguintes ficam no texto.
+            out[-1] = replace(prev, text=prev.text + "\n" + b.text)
+        else:
+            out.append(b)
+    return out
+
+
+def _so_titulo(b) -> bool:
+    """O bloco de texto contem apenas titulo(s) da propria secao (nenhuma frase de corpo)."""
+    if b.kind != "text" or not b.section:
+        return False
+    linhas = [ln.strip().strip("#").strip() for ln in b.text.splitlines() if ln.strip().strip("#").strip()]
+    partes = {p.strip().casefold() for p in str(b.section).split(">")}
+    return bool(linhas) and len(b.text) <= 300 and all(ln.casefold() in partes for ln in linhas)
+
+
 def _split_text(text: str) -> list[str]:
     if len(text) <= CHUNK_CHARS:
         return [text]
@@ -505,7 +604,10 @@ def _split_text(text: str) -> list[str]:
     for p in paras:
         if len(cur) + len(p) + 1 > CHUNK_CHARS and cur:
             out.append(cur.strip())
-            cur = cur[-200:]  # sobreposicao pequena preserva contexto entre trechos
+            # sobreposicao pequena preserva contexto entre trechos; comeca numa palavra inteira (M16.4: antes
+            # comecava no meio da palavra, "rar na Ordem...")
+            cauda = cur[-200:]
+            cur = cauda[cauda.find(" ") + 1:] if " " in cauda[:60] else cauda
         cur += "\n" + p
     if cur.strip():
         out.append(cur.strip())

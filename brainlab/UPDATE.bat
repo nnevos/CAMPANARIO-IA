@@ -61,6 +61,8 @@ if not exist ".venv\Scripts\python.exe" (
 set "PATH=%USERPROFILE%\.local\bin;%PATH%"
 set "EXTRAS=dev"
 .venv\Scripts\python.exe -c "import docling" >nul 2>nul && set "EXTRAS=dev,docling"
+.venv\Scripts\python.exe -c "import faster_whisper" >nul 2>nul && set "EXTRAS=%EXTRAS%,voz"
+.venv\Scripts\python.exe -c "import nvidia.cublas" >nul 2>nul && set "EXTRAS=%EXTRAS%,gpu"
 echo Atualizando dependencias (%EXTRAS%)...
 uv pip install --python .venv\Scripts\python.exe -e ".[%EXTRAS%]" || (echo ERRO nas dependencias & pause & exit /b 1)
 echo Rodando testes de infraestrutura...

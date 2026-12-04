@@ -1,0 +1,153 @@
+{
+  "formato": "Historico de atualizacoes do Campanario. A primeira entrada TEM de ser a versao de VERSAO.json (verificado por teste). Escrito a mao a cada etapa entregue; a interface (Novidades) so exibe, nada e gerado por IA.",
+  "versoes": [
+    {
+      "versao": "3.2.8",
+      "data": "2026-12-04",
+      "titulo": "Documentos com subtítulos: cada trecho sabe de que assunto e de que seção faz parte",
+      "itens": [
+        {"tipo": "correcao", "area": "Documentos", "texto": "Em Markdown, HTML, texto, EPUB, JSON e Word, cada trecho guardava só o último título acima dele. Agora guarda o caminho inteiro (título do documento › seção › subseção), como já acontecia nos PDFs. Uma parte que não repete o nome do assunto volta a ser encontrada pela busca. Documentos já importados melhoram ao reprocessar."},
+        {"tipo": "melhoria", "area": "Conversas", "texto": "A coordenação do grupo recebeu uma instrução mais clara: devolver a palavra à pessoa é “ninguém fala”, nunca a pessoa como próxima."}
+      ]
+    },
+    {
+      "versao": "3.2.7",
+      "data": "2026-12-04",
+      "titulo": "Documentos longos: mapa completo, fichas com citação conferida e estudo na busca",
+      "itens": [
+        {"tipo": "correcao", "area": "Documentos", "texto": "O sumário de documentos com muitas seções mostrava só uma parte delas (1 a cada N) e o assunto de poucas partes estudadas. Agora cobre todas as seções, agrupando as consecutivas, e junta os assuntos de todas as partes estudadas."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "Cada conceito e afirmação das fichas do estudo traz uma passagem curta copiada do texto, que o Campanário procura no próprio trecho. Se ela não estiver lá, o item aparece como “a conferir”."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "A busca nos documentos também mostra em que partes de um documento estudado o assunto foi fichado, ligando capítulos distantes sem custo extra."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "Documentos com muitas seções curtas no mesmo nível são estudados em menos partes (no caso medido, 25% menos chamadas ao modelo), sem misturar sumário e capítulos."}
+      ]
+    },
+    {
+      "versao": "3.2.6",
+      "data": "2026-12-04",
+      "titulo": "Estudo de documentos: leitura integral, fichas conferidas e conhecimento que fica",
+      "itens": [
+        {"tipo": "novo", "area": "Documentos", "texto": "Estudar documento: o Campanário lê um documento longo inteiro em segundo plano e guarda uma ficha de cada parte (assunto, conceitos e como o texto os explica, afirmações do autor, relações e remissões), cada item ligado aos trechos originais. Na Biblioteca, menu do documento › Estudar documento; também pode ser pedido a um agente."},
+        {"tipo": "novo", "area": "Documentos", "texto": "Os agentes consultam o que foi estudado em qualquer conversa, mesmo depois de reiniciar: o sumário mostra o assunto de cada parte, as fichas de uma parte e onde cada conceito é definido, desenvolvido ou mencionado ao longo do documento."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "Cada item das fichas é conferido contra o próprio trecho: o que aponta para fora da parte é descartado e o que o trecho não sustenta aparece como “a conferir”. Interpretações dos agentes nas conversas nunca entram nas fichas."},
+        {"tipo": "correcao", "area": "Documentos", "texto": "O sumário de documentos grandes mostrava só as 60 primeiras seções (num livro, os prefácios). Agora cobre o documento inteiro."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "Reprocessar ou excluir um documento marca as fichas antigas como desatualizadas (ficam como histórico e não são usadas); estudar de novo refaz só as partes que mudaram."}
+      ]
+    },
+    {
+      "versao": "3.2.5",
+      "data": "2026-12-04",
+      "titulo": "Citações literais conferidas, fontes separadas e grupo focado no pedido",
+      "itens": [
+        {"tipo": "correcao", "area": "Documentos", "texto": "Uma frase entre aspas atribuída a um trecho passa a ser conferida palavra por palavra. Citações que não estão no trecho citado são devolvidas ao agente para correção e, se o texto estiver em outro trecho já lido, o agente recebe a indicação dele."},
+        {"tipo": "correcao", "area": "Documentos", "texto": "Copiar um trecho real ao lado de uma afirmação não faz mais a afirmação parecer comprovada: a conferência avalia a frase separada do texto copiado."},
+        {"tipo": "melhoria", "area": "Conversas", "texto": "Os agentes separam o que está no documento do que vem do conhecimento geral, distinguem conceitos próximos antes de relacioná-los e dizem quais elos de uma explicação estão no texto e quais são inferência."},
+        {"tipo": "melhoria", "area": "Conversas", "texto": "Depois que um pedido é atendido, o grupo só continua para corrigir, discordar com base na fonte ou trazer o que faltou, sem abrir temas que ninguém pediu. A última fala da rodada não termina com pergunta a outro agente."},
+        {"tipo": "melhoria", "area": "Conversas", "texto": "O que um agente afirmou deixa de ser tratado pelo outro como fonte: precisa ser conferido no documento antes de servir de base."}
+      ]
+    },
+    {
+      "versao": "3.2.4",
+      "data": "2026-12-04",
+      "titulo": "Leitura de documentos por estrutura e citações conferidas com sugestão do trecho certo",
+      "itens": [
+        {"tipo": "correcao", "area": "Documentos", "texto": "Títulos soltos e quadros pequenos (como blocos de atributos) viravam trechos de uma linha que apareciam no topo de qualquer busca, escondendo a regra procurada. Agora o título abre o trecho do seu conteúdo e quadros pequenos ficam junto do texto vizinho. Para documentos já importados, rode brainlab\\M163_CONHECIMENTO.bat --reprocessar todos com o Campanário fechado."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "Cada resultado de busca mostra a seção e o que vem antes dela no documento, para que um valor de um capítulo ou classe não seja usado em outro."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "Arquivos TXT exportados de livros passam a ter seções (títulos reconhecidos pela formatação), e os agentes podem consultar o sumário de um documento pelo nome da seção."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "Quando uma frase cita o trecho errado mas o conteúdo está em outro trecho já lido, o agente recebe a indicação do trecho certo, em vez de concluir que a informação não existe."},
+        {"tipo": "melhoria", "area": "Conversas", "texto": "Os agentes deixam claro o que foi encontrado no documento, o que foi encontrado só em parte, o que é inferência, o que não foi encontrado e o que é contraditório. Quando você delega uma escolha ou corrige algo, isso passa a valer para o resto da conversa."},
+        {"tipo": "correcao", "area": "Conversas", "texto": "A correção de citações não aparece mais para você como uma tabela de correções: você recebe só a resposta revisada. Uma resposta não fica mais vazia quando o agente imita o registro interno do sistema."}
+      ]
+    },
+    {
+      "versao": "3.2.3",
+      "data": "2026-12-04",
+      "titulo": "Citações conferidas contra o trecho e documentos lidos por seção",
+      "itens": [
+        {"tipo": "correcao", "area": "Documentos", "texto": "Uma citação de trecho que não contém o que a frase afirma (outro valor, outra classe, outro assunto) volta uma vez ao agente para conferir e corrigir, mantendo o que o documento confirma. Se ainda restar, a resposta mostra o aviso."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "PDFs lidos sem Docling passam a guardar o caminho de seção de cada trecho (capítulo > subtítulo), e o Docling guarda a hierarquia: regras com o mesmo subtítulo em capítulos diferentes não se confundem. Para documentos já importados, rode brainlab\\M163_CONHECIMENTO.bat --reprocessar todos com o Campanário fechado."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "Ao contestar uma resposta, o agente sabe quais frases o sistema não encontrou nos trechos citados."},
+        {"tipo": "correcao", "area": "Conversas", "texto": "O rodapé mostrava a soma dos tokens de todas as chamadas como se fosse o contexto. Agora mostra a maior chamada comparada ao limite de contexto e, à parte, o total processado."},
+        {"tipo": "correcao", "area": "Sistema", "texto": "Depois de uma atualização, o navegador não reaproveita mais arquivos da interface antiga."}
+      ]
+    },
+    {
+      "versao": "3.2.2",
+      "data": "2026-12-04",
+      "titulo": "Leitura de documentos mais fiel e conversa em grupo sem repetição",
+      "itens": [
+        {"tipo": "correcao", "area": "Documentos", "texto": "PDFs em duas colunas (como livros de regras) eram lidos misturando, na mesma linha, o texto das duas colunas. Agora cada coluna é lida inteira, na ordem. Para corrigir documentos já importados, rode brainlab\\M163_CONHECIMENTO.bat --reprocessar todos com o Campanário fechado."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "Os trechos guardados juntam os parágrafos da mesma página e seção: a busca devolve a regra com o título e o contexto vizinho, em vez de fragmentos de uma linha."},
+        {"tipo": "correcao", "area": "Documentos", "texto": "Uma leitura reaproveitada depois de reiniciar o Campanário vinha pela metade, sem aviso. Agora só resultados completos são reaproveitados, e os trechos lidos continuam contando como lidos."},
+        {"tipo": "correcao", "area": "Conversas", "texto": "Em conversas com vários agentes, quem fala depois sabe que a última fala é de outro agente e qual foi o seu pedido: não repete a mesma resposta nem fala com o outro agente como se fosse você."},
+        {"tipo": "correcao", "area": "Conversas", "texto": "Se uma mensagem sua ficar sem resposta, a seguinte sempre recebe resposta."},
+        {"tipo": "melhoria", "area": "Conversas", "texto": "A conversa exportada mostra o nome do agente que respondeu, falas interrompidas e um registro das ferramentas e trechos consultados."}
+      ]
+    },
+    {
+      "versao": "3.2.1",
+      "data": "2026-12-03",
+      "titulo": "Conhecimento mais confiável: consultar antes de afirmar, corrigir quando contestado",
+      "itens": [
+        {"tipo": "correcao", "area": "Documentos", "texto": "Quando uma resposta cita um trecho que não foi lido, o agente volta aos documentos uma vez para conferir e reescrever. Se ainda restar citação sem leitura, o aviso continua aparecendo."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "Os agentes sabem o que cada resposta anterior consultou de verdade. Ao serem contestados, conferem as fontes de novo, corrigem o que estava errado e mantêm o que o documento confirma, sem culpar a edição nem devolver a verificação para você."},
+        {"tipo": "correcao", "area": "Ferramentas", "texto": "Uma ferramenta que falha não termina mais com \"tente de novo\": o agente corrige a chamada ou usa outro caminho e continua a tarefa. Argumentos inexistentes são ignorados com aviso, e uma chamada mal formada não vira mais a resposta."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "Para aplicar as regras de um documento (fichas, formulários, cálculos), os agentes procuram primeiro os termos e a estrutura no próprio documento, fazem as contas com código e marcam como pendente o que não encontraram."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "Pedir uma página de um documento sem paginação (TXT, DOCX) explica como chegar ao trecho; em PDFs com numeração impressa diferente da do arquivo, a correspondência é informada. A lista de tabelas mostra a página e deixa claro que são só os títulos."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "Consultas que só repetem trechos já vistos são apontadas ao agente, e a cada seis consultas ele revê se já tem o suficiente para responder, se deve dizer a interpretação que usou ou perguntar, em vez de continuar buscando."},
+        {"tipo": "correcao", "area": "Conversas", "texto": "Conversas longas com muitas consultas não estouram mais a janela de contexto: o espaço das ferramentas passou a ser contado."},
+        {"tipo": "melhoria", "area": "Memória", "texto": "Uma memória nova parecida com outra já guardada aparece como possível atualização ou conflito, em vez de as duas valerem igualmente."},
+        {"tipo": "melhoria", "area": "Conversas", "texto": "No Reconhecimento, um pedido objetivo é atendido primeiro; a conversa para se conhecerem continua depois."}
+      ]
+    },
+    {
+      "versao": "3.2.0",
+      "data": "2026-12-03",
+      "titulo": "Cérebro de Cognição: projetos, planos, decisão, investigação e aprendizado",
+      "itens": [
+        {"tipo": "novo", "area": "Cognição", "texto": "Esforço adaptativo: numa pergunta difícil, ou quando você pede cuidado, o agente pode aprofundar só aquela resposta (mais raciocínio e mais etapas). As perguntas simples continuam rápidas."},
+        {"tipo": "novo", "area": "Projetos", "texto": "Projetos duradouros: objetivos, requisitos, restrições, decisões, estilo, ideias e itens descartados ficam registrados com versões e motivo. Uma conversa ligada a um projeto já começa sabendo em que pé ele está."},
+        {"tipo": "novo", "area": "Planos", "texto": "Planos em etapas, com dependências e subetapas. Os agentes sugerem e só você aprova. As etapas podem virar tarefas, e o progresso vem do estado real delas."},
+        {"tipo": "novo", "area": "Decisão", "texto": "Comparação de opções por vários critérios, calculada: pesos, alternativas dominadas e o quanto o resultado depende dos pesos. Valores que faltam aparecem como faltando, nunca inventados."},
+        {"tipo": "novo", "area": "Investigação", "texto": "Investigações que continuam entre conversas: hipóteses, evidências com fonte e data, cronologia e conclusão com limitações. Duas notícias que repetem a mesma fonte original não contam como confirmação independente."},
+        {"tipo": "novo", "area": "Conhecimento", "texto": "Relações entre pessoas, personagens, conceitos e eventos, com fonte e natureza (declarada, extraída do documento ou inferida). Os agentes acham ligações indiretas, montam cronologias e apontam informações conflitantes."},
+        {"tipo": "novo", "area": "Conhecimento", "texto": "Importação de páginas HTML, livros EPUB (por capítulo) e arquivos JSON."},
+        {"tipo": "melhoria", "area": "Conhecimento", "texto": "Busca por frase exata (citações, falas) e busca por significado, além da busca combinada."},
+        {"tipo": "novo", "area": "Memória", "texto": "Experiências e procedimentos aprendidos no uso: o que funcionou, o que falhou e quantas vezes deu certo. Procedimentos nunca são executados sozinhos nem dão permissões."},
+        {"tipo": "melhoria", "area": "Memória", "texto": "Correções registram o tipo (estava errado, mudou de preferência, divergência de opinião) e memórias podem ter validade."},
+        {"tipo": "novo", "area": "Memória", "texto": "Revisão da memória: encontra duplicatas, validade vencida e conflitos. Ao aplicar, só arquiva (nada é apagado). Também está disponível como ação de rotina."},
+        {"tipo": "novo", "area": "Sistema", "texto": "Configurações › Cognição: o que o Campanário consegue fazer agora (lido do sistema), as falhas das respostas recentes por categoria e o catálogo de competências com nível e evidência."},
+        {"tipo": "novo", "area": "Tarefas", "texto": "A tela Tarefas mostra também planos (aprovar, iniciar, criar tarefas), projetos e investigações."},
+        {"tipo": "melhoria", "area": "Privacidade", "texto": "Ao apagar um documento, as relações extraídas dele também são apagadas."}
+      ]
+    },
+    {
+      "versao": "3.1.0",
+      "data": "2026-12-03",
+      "titulo": "Convivência, rotinas e informação atual verificável",
+      "itens": [
+        {"tipo": "novo", "area": "Conversas", "texto": "Os agentes conversam entre si sem botão: cada um vê o que os outros disseram de fato, pode complementar, discordar, perguntar ou ficar em silêncio; ninguém responde de novo o que já foi respondido."},
+        {"tipo": "novo", "area": "Conversas", "texto": "Resultados de pesquisas, leituras e cálculos são compartilhados entre os agentes da conversa (sem buscas repetidas)."},
+        {"tipo": "removido", "area": "Conversas", "texto": "Botão “Deixar conversarem” removido; telemetria, sugestões e atalhos redundantes saíram da tela de Nova conversa."},
+        {"tipo": "melhoria", "area": "Agentes", "texto": "Iniciativa por nível (Reservado, Equilibrado, Participativo): influencia a propensão a participar, não um número de falas."},
+        {"tipo": "novo", "area": "Sobre você", "texto": "Página Sobre você: tratamento, o que os agentes sabem (declarado × inferido, por assunto, com origem e data), pendências em aberto, relação com cada agente e conversas de Reconhecimento; corrigir, confirmar e apagar."},
+        {"tipo": "melhoria", "area": "Reconhecimento", "texto": "Reconhecimento persistente: continua até você encerrar, aprofunda assuntos em vez de questionário e sabe o que já foi conversado."},
+        {"tipo": "novo", "area": "Tempo", "texto": "Relógio real com fuso configurável, período do dia e tempo desde a sua última mensagem."},
+        {"tipo": "novo", "area": "Atualidade", "texto": "Notícias com data de publicação, veículo e link de cada item; “hoje” respeita o fuso; itens antigos ou sem data ficam separados; o mesmo fato em vários veículos é agrupado. Clima pelo Open-Meteo."},
+        {"tipo": "correcao", "area": "Atualidade", "texto": "Páginas guardadas valiam por 3 dias (notícias antigas podiam parecer de hoje); agora 2 horas, e a cópia mostra a data."},
+        {"tipo": "novo", "area": "Rotinas", "texto": "Motor de rotinas: gatilhos por frase/intenção (decididos pelo modelo), horário, inicialização e manual; condições; ações reutilizáveis; internet autorizada por rotina; histórico, interrupção e execuções perdidas. Rotina de referência “Bom dia”."},
+        {"tipo": "novo", "area": "Tarefas", "texto": "Tarefas com prioridade, prazo, subtarefas, projeto, delegação a agentes e estados distintos; um agente nunca conclui uma tarefa sozinho (fica em revisão até você confirmar)."},
+        {"tipo": "novo", "area": "Sistema", "texto": "Central do Sistema com valores reais (CPU, RAM, GPU/VRAM, temperaturas quando disponíveis, disco, modelo, dependências) e Novidades a partir deste histórico."},
+        {"tipo": "melhoria", "area": "Navegação", "texto": "Navegação reorganizada em Ambiente, Atividades e Sistema."}
+      ]
+    },
+    {
+      "versao": "3.0.0",
+      "data": "2026-11-20",
+      "titulo": "Reintegração: núcleo cognitivo + interface Dark Matter unificada",
+      "itens": [
+        {"tipo": "novo", "area": "Produto", "texto": "Campanário original com a inteligência substituída pelo núcleo e interface Dark Matter unificada."},
+        {"tipo": "novo", "area": "Agentes", "texto": "Agentes com identidade, memória individual e relacional, conversa coletiva e Reconhecimento; o Campanário é o sistema, não um interlocutor."}
+      ]
+    }
+  ]
+}

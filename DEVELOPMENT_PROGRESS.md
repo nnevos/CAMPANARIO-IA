@@ -34,7 +34,7 @@ Evidência: conversa exportada "Ficha Ocultista 20% NEX". Decisões e causas: `A
 ### Testes
 - Determinísticos/simulados: `brainlab/tests/test_m1631.py` (7) e `tests/test_m1631_produto.py` (1).
   `test_m163` ajustado só no número da versão da leitura (`>= 2`).
-- Suítes: ver o relatório da sessão (núcleo e produto; as 25 falhas antigas do produto seguem idênticas).
+- Suítes: núcleo 298 passed, 1 skipped; produto 1410 passed, 25 failed (as mesmas 25 falhas antigas, idênticas à base).
 - **Não executado:** modelo real, PDF do livro, GPU (indisponíveis nesta sessão).
 
 ### Limites

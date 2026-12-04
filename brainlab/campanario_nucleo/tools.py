@@ -1009,6 +1009,11 @@ class Toolbox:
             cache[doc_id] = " | ".join(x for x in extra if x)
         return cache[doc_id]
 
+    def texto_trecho(self, chunk_id: str) -> str | None:
+        """Texto integral de um trecho (com secao), para conferir se a citacao sustenta a frase (agent)."""
+        h = self.store.chunk(chunk_id)
+        return None if h is None else f"{h.doc}\n{h.section or ''}\n{h.text}"
+
     def _fmt_hits(self, hits) -> str:
         out, cache = [], {}
         for h in hits:

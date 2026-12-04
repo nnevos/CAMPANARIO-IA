@@ -101,6 +101,8 @@ def diagnostico(dados: Path, casos: dict, saida: Path) -> list[dict]:
         motivos = []
         if pdf and not leitura:
             motivos.append("PDF importado antes da leitura por colunas")
+        elif pdf and leitura < LEITURA_PDF:
+            motivos.append(f"PDF lido pela versao {leitura} da extracao (atual {LEITURA_PDF}: caminho de secao)")
         if minusculos > 0.5:
             motivos.append(f"{int(minusculos * 100)}% dos trechos tem menos de 200 caracteres")
         if motivos and path.is_file():
@@ -199,7 +201,9 @@ def _resumo_fala(m: dict) -> dict:
     return {"autor": m.get("author"), "texto": m["content"], "status": meta.get("status"), "erro": meta.get("error"),
             "segundos": meta.get("seconds"), "chamadas": meta.get("calls"), "tokens_entrada": meta.get("tokens_in"),
             "tokens_saida": meta.get("tokens_out"), "ferramentas": ferramentas, "citou_sem_ler": meta.get("unverified"),
-            "revisao_citacoes": meta.get("revisao_citacoes"), "erros_formato": meta.get("format_errors")}
+            "revisao_citacoes": meta.get("revisao_citacoes"), "erros_formato": meta.get("format_errors"),
+            "tokens_por_chamada": meta.get("tokens_por_chamada"), "contexto_max": meta.get("contexto_max"),
+            "sem_sustentacao": meta.get("sem_sustentacao")}
 
 
 def modelo(dados: Path, casos: dict, saida: Path, so: list[str] | None = None) -> None:

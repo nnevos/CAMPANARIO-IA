@@ -156,6 +156,10 @@ interlocutor conversacional.
   o cache só reaproveita resultados completos; documentos antigos melhoram só com `reprocess_document`. No grupo, a
   última mensagem de outro agente leva a nota de vez (`nota_de_vez`) — não troque papéis de mensagem. Validação com
   modelo real: `brainlab\M163_CONHECIMENTO.bat` no PC de referência (casos fixos; não crie baterias novas).
+- **M16.3.1 (§25):** trechos de PDF têm caminho de seção (`leitura_pdf = 3`, títulos por tamanho de fonte; Docling por
+  nível). A revisão única também confere se o trecho citado **contém** o que a frase afirma
+  (`agent.citacoes_sem_sustentacao`, lexical/numérica, nunca portão); o resto vai para `meta.sem_sustentacao`, aviso e
+  `registro_de_fontes`. `tokens_in` é soma; o contexto é `tokens_por_chamada` vs `contexto_max`.
 
 ## Eficiência de trabalho (tokens) — sem reduzir a qualidade
 - **Contexto:**

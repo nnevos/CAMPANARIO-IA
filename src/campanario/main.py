@@ -167,4 +167,14 @@ def live():
 
 from fastapi.staticfiles import StaticFiles
 app.mount("/static", StaticFiles(directory=Path(__file__).with_name("web") / "static"), name="frontend-static")
-app.mount("/app", StaticFiles(directory=_web_app), name="product-ui")
+class _SemCacheHeuristico(StaticFiles):
+    """M16.3.1: sem Cache-Control o navegador podia reaproveitar o JS de uma versao anterior (o `?v=` do index e
+    fixo), e a interface rodava sem as correcoes da entrega. `no-cache` revalida a cada carga (ETag: 304 barato)."""
+
+    async def get_response(self, path, scope):
+        resp = await super().get_response(path, scope)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+
+app.mount("/app", _SemCacheHeuristico(directory=_web_app), name="product-ui")

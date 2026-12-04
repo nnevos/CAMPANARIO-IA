@@ -4,6 +4,45 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
+## M16.3.1 (04/12/2026) — Confiabilidade do conhecimento central
+
+Evidência: conversa exportada "Ficha Ocultista 20% NEX". Decisões e causas: `ARCHITECTURE_REVIEW.md` §25. Versão
+**3.2.3**; contrato da API inalterado (só campos novos opcionais no `meta`: `sem_sustentacao`, `tokens_por_chamada`,
+`contexto_max`).
+
+### Próxima tarefa (retomada) — confirmar no PC de referência, sem novas competências
+1. Atualize e feche o Campanário. Rode `brainlab\M163_CONHECIMENTO.bat --reprocessar todos --modelo` (Ollama
+   aberto; ~10–20 min na GPU; casos numa **cópia** dos dados). O reprocessamento é necessário: os trechos antigos não
+   têm caminho de seção (`leitura_pdf` < 3) e o diagnóstico aponta quais.
+2. Confira nos `docs\validacao\m163_*.jsonl`: `secao` das sondas (capítulo da classe certa), `sem_sustentacao` e
+   `revisao_citacoes` dos casos `ficha_nex`/`tabela_classes`, e `tokens_por_chamada` (maior chamada vs `contexto_max`).
+3. Se o uso normal ainda mostrar regra de outra classe com aviso de sustentação ausente, o próximo passo é na
+   extração (títulos que o critério de fonte não pegou), não no prompt.
+
+### O que foi feito
+- **Diagnóstico** (comprovado no código e na exportação): PDF sem Docling não tinha seção; a verificação de
+  proveniência só conferia se o id fora lido; "131 mil tokens lidos" = soma das 8 chamadas (~16,4 mil cada, abaixo de
+  32.768); `/app` sem `Cache-Control` (versão da interface na conversa: indeterminada).
+- **Extração por seção** (`ingest`): pilha de títulos por tamanho de fonte (pdfplumber) e por nível (Docling);
+  `leitura_pdf = 3`.
+- **Sustentação das citações** (`agent.citacoes_sem_sustentacao`, `Toolbox.texto_trecho`) dentro da revisão única
+  existente (`mensagem_de_revisao`); resto em `meta.sem_sustentacao` → aviso na interface, registro na exportação e
+  `registro_de_fontes` (contestação).
+- **Tokens por chamada** no `meta` e no rodapé; `/app` com `no-cache`.
+- Roteiro `m163_conhecimento.py`: recomenda reprocessar PDFs com `leitura_pdf` < 3 e grava os campos novos.
+
+### Testes
+- Determinísticos/simulados: `brainlab/tests/test_m1631.py` (7) e `tests/test_m1631_produto.py` (1).
+  `test_m163` ajustado só no número da versão da leitura (`>= 2`).
+- Suítes: ver o relatório da sessão (núcleo e produto; as 25 falhas antigas do produto seguem idênticas).
+- **Não executado:** modelo real, PDF do livro, GPU (indisponíveis nesta sessão).
+
+### Limites
+- Conferência lexical/numérica, não semântica: um valor presente no trecho, mas de outra linha, não é detectado;
+  paráfrase com poucas palavras em comum pode gerar um aviso indevido (uma revisão, nunca bloqueio).
+- Títulos sem diferença de tamanho de fonte (só negrito) não viram seção no pdfplumber.
+- P1 (agente pedindo dados já dados): sem evidência de versão; nada alterado além do que já existia na 3.2.2.
+
 ## M16.3 (04/12/2026) — Consolidação do funcionamento fundamental: conhecimento local e conversa básica
 
 Método novo (pedido da pessoa): sem novas competências; investigar causas antes de implementar; escopo reduzido.

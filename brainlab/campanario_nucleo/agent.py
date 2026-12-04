@@ -54,11 +54,118 @@ RECUPERACAO = ("\n(A chamada falhou. Corrija os argumentos e chame de novo, ou o
                "obteve e diga o que faltou.)")
 
 
+def mensagem_de_revisao(sem_leitura: list[str], sem_apoio: list[dict]) -> str:
+    """Pedido de revisao (unico por turno) com o que o sistema conferiu: ids nao lidos e frases que o trecho citado nao
+    sustenta. Pede para conferir e corrigir so o que estiver errado, mantendo o que o documento confirma."""
+    partes = ["(sistema) Verificacao de proveniencia da resposta acima (nao e a pessoa quem escreveu isto)."]
+    if sem_leitura:
+        partes.append("Cita " + ", ".join(sem_leitura[:12]) + ", mas nenhum desses trechos foi lido nesta conversa "
+                      "(nenhuma ferramenta os mostrou).")
+    if sem_apoio:
+        partes.append("Frases cujo trecho citado nao contem o que afirmam:\n" + "\n".join(
+            f"- «{x['afirmacao']}» [{', '.join(x['ids'])}]: {x['motivo']}" for x in sem_apoio[:8]))
+    partes.append("Releia esses trechos (ler_documento com trecho_id; ou buscar_documentos) e reescreva a resposta "
+                  "COMPLETA: corrija o que estiver errado, cite o trecho que realmente contem cada valor ou regra, "
+                  "mostre a conta quando o valor for calculado e mantenha o que o documento confirma. Use so regras da "
+                  "parte do documento a que o pedido se refere (a secao aparece no cabecalho de cada trecho). O que nao "
+                  "encontrar, diga que nao encontrou e marque como pendente, sem completar de memoria.")
+    return "\n".join(partes)
+
+
 def citacoes_sem_leitura(answer: str, seen) -> list[str]:
     """Ids de trecho citados na resposta que nenhuma ferramenta mostrou nesta conversa (verificacao de proveniencia)."""
     if seen is None:
         return []
     return sorted({c for c in _CITACAO.findall(answer or "") if c not in seen})
+# ---------------------------------------------------------------- sustentacao das citacoes (M16.3.1)
+_NUM = re.compile(r"\d+(?:[.,]\d+)?")
+_PAL = re.compile(r"[a-z]{4,}")
+_VAZIAS = set("""para como mais pode cada pelo pela pelos pelas essa esse isso esta este isto quando sobre entre
+tambem apenas ainda seus suas voce fonte fontes referencia referencias trecho trechos ver veja conforme segundo
+regra regras livro documento pagina valor valores total""".split())
+
+
+def _dobra(t: str) -> str:
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFKD", (t or "").lower()) if not unicodedata.combining(c))
+
+
+def _afirmacoes_citadas(answer: str) -> list[tuple[str, list[str]]]:
+    """(afirmacao, ids citados) por linha da resposta. Uma linha que so traz a citacao ("(Fonte: [d3:c9])") vale para
+    a linha anterior. Linhas longas sao divididas em frases, cada uma com as citacoes que contem."""
+    out: list[tuple[str, list[str]]] = []
+    anterior = ""
+    for linha in re.sub(r"<<[^<>\n]{0,60}>>", " ", answer or "").splitlines():   # marcadores do proprio sistema
+        if not linha.strip():
+            continue
+        partes = re.split(r"(?<=[.!?])\s+", linha) if len(linha) > 300 and not linha.lstrip().startswith("|") else [linha]
+        for parte in partes:
+            ids = _CITACAO.findall(parte)
+            texto = _CITACAO.sub(" ", parte)
+            if ids:
+                palavras = [w for w in _PAL.findall(_dobra(texto)) if w not in _VAZIAS]
+                out.append((texto if len(palavras) >= 2 or _NUM.search(texto) else anterior + " " + texto, ids))
+            anterior = texto if _PAL.search(_dobra(texto)) else anterior
+    return out
+
+
+def citacoes_sem_sustentacao(answer: str, texto_de) -> list[dict]:
+    """Citacoes lidas cujo trecho NAO contem o que a frase afirma (verificacao de proveniencia, nao semantica):
+    - numeros da frase: menos da metade aparece nos trechos citados (ex.: "PV 16 + Vigor [x]" e o trecho diz 12);
+    - palavras de conteudo: quase nenhuma aparece nos trechos citados (o trecho trata de outra coisa).
+    O criterio lexical so vale quando a resposta, no todo, compartilha vocabulario com os trechos (documento em outra
+    lingua ou parafrase livre nao viram falso alarme). Nao bloqueia nada: alimenta a revisao unica e o aviso."""
+    if texto_de is None:
+        return []
+    afirmacoes = _afirmacoes_citadas(answer)
+    if not afirmacoes:
+        return []
+    cache: dict[str, str | None] = {}
+
+    def texto(cid: str) -> str | None:
+        if cid not in cache:
+            try:
+                cache[cid] = texto_de(cid)
+            except Exception:  # noqa: BLE001 - trecho inexistente: fica a cargo da verificacao de leitura
+                cache[cid] = None
+        return cache[cid]
+
+    def stems(t: str) -> set[str]:
+        return {w[:5] for w in _PAL.findall(_dobra(t))}
+
+    todos = " ".join(texto(c) or "" for _, ids in afirmacoes for c in ids)
+    if not todos.strip():
+        return []
+    pal_resp = [w for a, _ in afirmacoes for w in _PAL.findall(_dobra(a)) if w not in _VAZIAS]
+    lexical = bool(pal_resp) and sum(w[:5] in stems(todos) for w in pal_resp) / len(pal_resp) >= 0.25
+    out = []
+    for afirmacao, ids in afirmacoes:
+        fonte = " ".join(texto(c) or "" for c in ids)
+        if not fonte.strip():
+            continue
+        motivo = ""
+        # numeros de um digito (atributos escolhidos, contagens) e a enumeracao da lista nao sao conferidos
+        frase = re.sub(r"^\s*(?:\d+[.)]|[-*\u2022])\s+", "", afirmacao.split("=")[0])
+        nums = [n for n in dict.fromkeys(_NUM.findall(frase)) if len(n) > 1]
+        if nums:
+            nums_fonte = {n.replace(",", ".") for n in _NUM.findall(fonte)}
+            ausentes = [n for n in nums if n.replace(",", ".") not in nums_fonte]
+            if len(ausentes) * 2 > len(nums):
+                motivo = "valores ausentes no trecho: " + ", ".join(ausentes[:5])
+        if not motivo and lexical:
+            pal = [w for w in _PAL.findall(_dobra(afirmacao)) if w not in _VAZIAS]
+            if len(pal) >= 4:
+                st = stems(fonte)
+                if sum(w[:5] in st for w in pal) / len(pal) < 0.3:
+                    motivo = "o trecho quase nao contem os termos da frase"
+        if motivo:
+            limpa = re.sub(r"[\[(]\s*[,;\s]*[\])]|[|*]", " ", afirmacao)
+            limpa = re.sub(r"^\s*(?:\d+[.)]|[-\u2022])\s+", "", " ".join(limpa.split()))
+            out.append({"ids": ids, "afirmacao": limpa[:140],
+                        "motivo": motivo})
+    return out[:12]
+
+
 CHARS_PER_TOKEN = 3.2          # estimativa conservadora (portugues, tokenizadores modernos)
 
 
@@ -83,11 +190,13 @@ class TurnResult:
     thinking: str = ""                      # raciocinio da ultima etapa (exibido recolhido)
     steps: list[dict] = field(default_factory=list)   # registro do processo para a interface
     calls: int = 0
-    tokens_in: int = 0
+    tokens_in: int = 0            # SOMA do prompt de todas as chamadas (cada chamada reenvia o contexto)
+    tokens_por_chamada: list = field(default_factory=list)   # prompt de cada chamada (comparar com num_ctx)
     tokens_out: int = 0
     seconds: float = 0.0
     format_errors: int = 0
     partial: str = ""                       # texto da etapa atual (preservado se o usuario interromper)
+    revisao_sustentacao: list = field(default_factory=list)  # frases sem sustentacao que motivaram a revisao
     revisao_citacoes: list = field(default_factory=list)   # citacoes sem leitura que motivaram a revisao (se houve)
 
 
@@ -134,6 +243,7 @@ def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Em
             reply = _chat(backend, messages, None if last else (tools or None), emit, cancel, res)
             res.calls += 1
             res.tokens_in += reply.tokens_in
+            res.tokens_por_chamada.append(reply.tokens_in)
             res.tokens_out += reply.tokens_out
             if reply.tool_calls and not last:
                 res.steps.append({"type": "think", "text": reply.thinking, "note": reply.content})
@@ -181,7 +291,9 @@ def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Em
                 emit("retry", {"reason": "resposta vazia"})
                 continue
             sem_leitura = citacoes_sem_leitura(answer, getattr(toolbox, "seen", None))
-            if sem_leitura and not revisado and tools and step < limite - 1:
+            sem_apoio = [x for x in citacoes_sem_sustentacao(answer, getattr(toolbox, "texto_trecho", None))
+                         if not set(x["ids"]) & set(sem_leitura)]
+            if (sem_leitura or sem_apoio) and not revisado and tools and step < limite - 1:
                 # citacao de trecho que nunca foi lido: devolve UMA vez ao modelo para consultar e reescrever.
                 # Nao bloqueia: se depois da revisao ainda houver citacao sem leitura, a interface avisa (citation_report).
                 revisado = True
@@ -189,14 +301,9 @@ def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Em
                 emit("step", {"thinking": reply.thinking, "text": answer})
                 emit("retry", {"reason": "citacoes de trechos que nao foram lidos; consultando os documentos"})
                 messages.append(backend.assistant_message(Reply(content=answer, thinking=reply.thinking)))
-                messages.append({"role": "user", "content": (
-                    "(sistema) Verificacao de proveniencia: a resposta acima cita " + ", ".join(sem_leitura[:12])
-                    + ", mas nenhum desses trechos foi lido nesta conversa (nenhuma ferramenta os mostrou). Nao e a "
-                    "pessoa quem escreveu isto. Consulte agora os documentos (buscar_documentos; ler_documento com "
-                    "trecho_id, pagina ou inicio) e reescreva a resposta COMPLETA usando so o que leu, citando os "
-                    "trechos realmente lidos. O que nao encontrar, diga que nao encontrou e marque como pendente, "
-                    "sem completar de memoria.")})
-                res.revisao_citacoes = sem_leitura
+                messages.append({"role": "user", "content": mensagem_de_revisao(sem_leitura, sem_apoio)})
+                res.revisao_citacoes = sem_leitura + [i for x in sem_apoio for i in x["ids"] if i not in sem_leitura]
+                res.revisao_sustentacao = sem_apoio
                 continue
             res.answer = answer or "(o modelo nao produziu resposta)"
             res.thinking = reply.thinking

@@ -1211,6 +1211,49 @@ real ficou num roteiro curto para o PC de referência (§24.4).
   layouts muito irregulares; o Docling continua sendo a melhor leitura quando instalado.
 - A melhora da resposta final com o modelo real **não foi medida** (sem GPU e sem o livro neste ambiente).
 
+## 25. Decisão (M16.3.1): confiabilidade do conhecimento central — seções, sustentação das citações, tokens
+
+Evidência: conversa exportada "Ficha Ocultista 20% NEX" (04/12, 10:43–11:00): ficha de Ocultista com regras do
+Combatente citadas como fonte, valores calculados atribuídos a trechos que não os contêm, contestação que reconsultou
+mas manteve o erro, rodapé com "oito chamadas e ~131 mil tokens lidos".
+
+### 25.1 Causas comprovadas
+1. **Sem caminho de seção no PDF lido sem Docling** (caminho padrão do produto): os trechos só tinham a página. Os
+   capítulos de classes usam os mesmos subtítulos ("Habilidades", "Pontos de Vida"), e o cabeçalho do resultado de
+   busca não distinguia de que classe era a regra. O Docling guardava só o último título, sem hierarquia.
+2. **A verificação de proveniência só conferia se o id fora mostrado**, não se o trecho continha o que a frase
+   afirma. `[d3:c107]` ("TABELA 1.3: O COMBATENTE") citado numa ficha de Ocultista e "PV 16+Vigor" citado num
+   trecho sem 16 passavam sem aviso; a contestação não tinha base para comparar.
+3. **"Tokens lidos" era a soma** do `prompt_eval_count` das 8 chamadas (cada chamada reenvia o contexto): ~16,4 mil
+   por chamada, abaixo de `num_ctx` 32.768. Não houve estouro de contexto. Se o Ollama desconta o prefixo em cache
+   dessa contagem: indeterminado (não verificável sem o PC de referência).
+4. **`/app` servido sem `Cache-Control`** e com `?v=3.1.0` fixo: o navegador podia rodar o JS de uma versão anterior.
+   A exportação recebida não tem o formato do exportador 3.2.2, então não é possível afirmar com qual versão da
+   interface/servidor a conversa rodou.
+
+### 25.2 Correções (sem ferramenta, rota, interface ou subsistema novos)
+- **Seções:** `ingest._plumber_pages` detecta títulos pelo tamanho de fonte (linha ≥ 1,15 × corpo, curta, com
+  letras) e mantém uma pilha de até 3 níveis entre páginas e lotes; cada página é dividida por seção; tabelas recebem
+  a seção do título acima. Docling: pilha por `level`. `stats.leitura_pdf = 3`; documentos antigos melhoram só com
+  `reprocess_document` (o roteiro M16.3 aponta). Geometria e tipografia, nunca conteúdo.
+- **Sustentação das citações** (`agent.citacoes_sem_sustentacao`): por frase citada, confere se os números (exceto
+  resultados depois de "=" e números de um dígito) e as palavras de conteúdo aparecem no texto do trecho citado
+  (`Toolbox.texto_trecho`: documento + seção + texto). O critério lexical só vale quando a resposta compartilha
+  vocabulário com os trechos (outra língua ou paráfrase livre não viram falso alarme). Entra na **mesma revisão
+  única** da M16.2 (`mensagem_de_revisao`): lista as frases, pede para corrigir só o que estiver errado e manter o
+  que o documento confirma. Depois da revisão, o que restar vai para `meta.sem_sustentacao`, para o aviso da
+  interface e para o `registro_de_fontes` (base da contestação). Nunca bloqueia nem recusa.
+- **Tokens:** `meta.tokens_por_chamada` e `meta.contexto_max`; o rodapé mostra "maior chamada X de Y tokens de
+  contexto" e "N processados no total".
+- **Cache:** `/app` com `Cache-Control: no-cache` (revalida por ETag, 304 barato).
+
+### 25.3 Rejeitado / limites
+- Verificação semântica (modelo extra ou embeddings por frase): seria segunda inferência obrigatória; rejeitado.
+  A conferência é de proveniência lexical/numérica: não detecta um número presente no trecho mas de outra linha.
+- Filtro de busca por seção/classe: seria regra de domínio; a seção vai no cabeçalho e o modelo decide.
+- P1 (agente pedindo dados já fornecidos): não reproduzido com evidência de versão; mantido o `nota_de_vez` da 3.2.2.
+- Nada validado com modelo real nem com o PDF do livro nesta sessão (sem GPU/arquivo): ver PROGRESS.
+
 ## Fontes consultadas nesta sessão [P]
 
 Sessão 10: documentação do `ddgs` (github.com/deedy5/ddgs), do `trafilatura` (trafilatura.readthedocs.io) e da API JSON do SearXNG (docs.searxng.org).

@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 import warnings
 import re
+import statistics
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -206,7 +207,10 @@ def _table_title(item, conv, last_text: tuple[str, int | None] | None, page, sec
     return section
 
 
-def _docling_blocks(conv, section: str | None) -> tuple[list[Block], str | None]:
+def _docling_blocks(conv, section: str | None, secoes: list | None = None) -> tuple[list[Block], str | None]:
+    """`secoes`: pilha (nivel, titulo) entre lotes. M16.3.1: antes a secao era so o ULTIMO titulo ("Trilhas" perdia o
+    "Ocultista" de cima); agora e o caminho, quando o Docling informa o nivel do titulo (titulo de documento = topo)."""
+    secoes = secoes if secoes is not None else []
     blocks: list[Block] = []
     last_text: tuple[str, int | None] | None = None
     for item, _level in conv.iterate_items():
@@ -225,7 +229,9 @@ def _docling_blocks(conv, section: str | None) -> tuple[list[Block], str | None]
             last_text = None
         elif getattr(item, "text", None):
             if "section_header" in label or "title" in label:
-                section = item.text.strip()
+                nivel = 0 if "title" in label and "section" not in label else int(getattr(item, "level", 1) or 1)
+                _empilha(secoes, -float(nivel), item.text.strip())    # nivel 1 acima do 2: inverte para a pilha
+                section = _secao(secoes)
             blocks.append(Block("text", item.text, page, section))
             last_text = (item.text.strip(), page)
     return blocks, section
@@ -242,7 +248,7 @@ def _linhas(words: list[dict], tol: float = 3.0) -> list[list[dict]]:
     return [sorted(ln, key=lambda w: w["x0"]) for ln in out]
 
 
-LEITURA_PDF = 2      # versao da leitura do caminho pdfplumber (2 = por colunas, M16.3); documentos antigos nao tem
+LEITURA_PDF = 3      # versao da leitura do caminho pdfplumber (2 = por colunas, M16.3; 3 = + caminho de secao, M16.3.1); documentos antigos nao tem
 GUTTER_MIN = 5.0     # pt: espaco minimo entre colunas (espaco entre palavras justificado fica abaixo disso)
 
 
@@ -266,39 +272,79 @@ def _calha(linhas: list[list[dict]], x0: float, x1: float) -> float | None:
     return melhor if melhor_n >= max(3, 0.5 * len(linhas)) else None
 
 
-def _texto_por_colunas(words: list[dict], x0: float, x1: float, depth: int = 0) -> list[str]:
-    """Texto na ordem de leitura de paginas em colunas. O `extract_text` do pdfplumber junta numa mesma linha
-    palavras de colunas vizinhas que estao na mesma altura (ex.: regras de duas classes misturadas, M16.3). Aqui:
-    trechos de linhas abaixo/acima de titulos de largura total sao lidos coluna por coluna."""
+def _linhas_por_colunas(words: list[dict], x0: float, x1: float, depth: int = 0) -> list[list[dict]]:
+    """Linhas (listas de palavras) na ordem de leitura de paginas em colunas. O `extract_text` do pdfplumber junta
+    numa mesma linha palavras de colunas vizinhas que estao na mesma altura (ex.: regras de duas classes misturadas,
+    M16.3). Aqui: trechos de linhas abaixo/acima de titulos de largura total sao lidos coluna por coluna."""
     linhas = _linhas(words)
     x = _calha(linhas, x0, x1) if depth < 2 else None
     if x is None:
-        return [" ".join(w["text"] for w in ln) for ln in linhas]
-    out: list[str] = []
+        return linhas
+    out: list[list[dict]] = []
     bloco: list[list[dict]] = []
 
     def flush():
         if bloco:
             esq = [w for ln in bloco for w in ln if w["x1"] <= x]
             dir_ = [w for ln in bloco for w in ln if w["x0"] >= x]
-            out.extend(_texto_por_colunas(esq, x0, x, depth + 1))
-            out.extend(_texto_por_colunas(dir_, x, x1, depth + 1))
+            out.extend(_linhas_por_colunas(esq, x0, x, depth + 1))
+            out.extend(_linhas_por_colunas(dir_, x, x1, depth + 1))
             bloco.clear()
 
     for ln in linhas:
         if any(w["x0"] < x < w["x1"] for w in ln):     # linha de largura total (titulo, legenda): separa os blocos
             flush()
-            out.append(" ".join(w["text"] for w in ln))
+            out.append(ln)
         else:
             bloco.append(ln)
     flush()
     return out
 
 
-def _plumber_pages(path: Path, pages: list[int]) -> list[Block]:
-    """Extrai as paginas indicadas (1-based) com pdfplumber: texto + tabelas na ordem vertical."""
+def _texto_por_colunas(words: list[dict], x0: float, x1: float, depth: int = 0) -> list[str]:
+    return [" ".join(w["text"] for w in ln) for ln in _linhas_por_colunas(words, x0, x1, depth)]
+
+
+TITULO_FATOR = 1.15     # linha com fonte >= 15% maior que o corpo da pagina = titulo (geometria, nao conteudo)
+SECAO_NIVEIS = 3        # profundidade do caminho de secao guardado ("OCULTISTA > TRILHAS > CONDUITE")
+
+
+def _tamanho(ln: list[dict]) -> float:
+    tams = [w.get("size") or 0 for w in ln]
+    return statistics.median(tams) if tams else 0.0
+
+
+def _corpo(linhas: list[list[dict]]) -> float:
+    """Tamanho de fonte do corpo: o mais frequente, ponderado pelo numero de caracteres."""
+    peso: dict[float, int] = {}
+    for ln in linhas:
+        for w in ln:
+            k = round(w.get("size") or 0, 1)
+            peso[k] = peso.get(k, 0) + len(w["text"])
+    return max(peso, key=peso.get) if peso else 0.0
+
+
+def _secao(pilha: list[tuple[float, str]]) -> str | None:
+    return " > ".join(t for _, t in pilha) or None
+
+
+def _empilha(pilha: list[tuple[float, str]], nivel: float, texto: str) -> None:
+    """Titulo de nivel `nivel` (maior = mais alto): fecha os titulos de nivel igual ou menor e entra na pilha."""
+    while pilha and pilha[-1][0] <= nivel + 0.01:
+        pilha.pop()
+    pilha.append((nivel, texto[:120]))
+    del pilha[:-SECAO_NIVEIS]
+
+
+def _plumber_pages(path: Path, pages: list[int], estado: dict | None = None) -> list[Block]:
+    """Extrai as paginas indicadas (1-based) com pdfplumber: texto + tabelas na ordem vertical.
+    M16.3.1: o caminho pdfplumber nao tinha secao nenhuma; um trecho de regra chegava ao modelo so com "p.42" e nada
+    dizia a que classe/capitulo pertencia. Titulos sao detectados pelo tamanho da fonte e formam um caminho de secao
+    que atravessa paginas (`estado` guarda a pilha entre lotes)."""
     import pdfplumber
 
+    estado = estado if estado is not None else {}
+    pilha: list[tuple[float, str]] = estado.setdefault("pilha", [])
     out: list[Block] = []
     with pdfplumber.open(str(path)) as pdf:
         for pno in pages:
@@ -311,11 +357,39 @@ def _plumber_pages(path: Path, pages: list[int]) -> list[Block]:
                 return not any(b[0] - 1 <= x0 <= b[2] + 1 and b[1] - 1 <= top <= b[3] + 1 for b in bboxes)
 
             region = page.filter(outside) if bboxes else page
+            secao_inicio = _secao(pilha)
+            marcos: list[tuple[float, str | None]] = []      # (topo do titulo, secao depois dele): secao das tabelas
+            blocos: list[Block] = []
             try:
-                words = region.extract_words()
-                text = "\n".join(_texto_por_colunas(words, 0.0, float(page.width))) if words else ""
+                linhas = _linhas_por_colunas(region.extract_words(extra_attrs=["size"]), 0.0, float(page.width))
+                corpo = _corpo(linhas)
+                buf: list[str] = []
+                i = 0
+                while i < len(linhas):
+                    ln = linhas[i]
+                    texto = " ".join(w["text"] for w in ln)
+                    tam = _tamanho(ln)
+                    titulo = corpo and tam >= corpo * TITULO_FATOR and len(texto) <= 90 and any(c.isalpha() for c in texto)
+                    if titulo:
+                        partes = [texto]                    # titulo quebrado em varias linhas do mesmo tamanho
+                        while i + 1 < len(linhas) and abs(_tamanho(linhas[i + 1]) - tam) < 0.3 and \
+                                len(" ".join(partes)) < 90:
+                            i += 1
+                            partes.append(" ".join(w["text"] for w in linhas[i]))
+                        if buf:
+                            blocos.append(Block("text", "\n".join(buf), pno, _secao(pilha)))
+                            buf = []
+                        _empilha(pilha, tam, " ".join(partes))
+                        marcos.append((ln[0]["top"], _secao(pilha)))
+                        buf.extend(partes)
+                    else:
+                        buf.append(texto)
+                    i += 1
+                if buf:
+                    blocos.append(Block("text", "\n".join(buf), pno, _secao(pilha)))
             except Exception:  # noqa: BLE001 - pagina atipica: extracao linear de antes
-                text = region.extract_text() or ""
+                t = region.extract_text() or ""
+                blocos = [Block("text", t.strip(), pno, _secao(pilha))] if t.strip() else []
             items: list[tuple[float, Block]] = []
             for t in found:
                 df = _clean_df(t.extract())
@@ -323,9 +397,9 @@ def _plumber_pages(path: Path, pages: list[int]) -> list[Block]:
                     continue
                 above = page.crop((0, max(0, t.bbox[1] - 40), page.width, t.bbox[1]))
                 caption = ((above.extract_text() or "").strip().splitlines() or [""])[-1]
-                items.append((t.bbox[1], Block("table", df_to_markdown(df), pno, None, df, title=caption or None)))
-            if text.strip():
-                items.append((-1.0, Block("text", text.strip(), pno, None)))
+                sec = next((s for top, s in reversed(marcos) if top < t.bbox[1]), secao_inicio)
+                items.append((t.bbox[1], Block("table", df_to_markdown(df), pno, sec, df, title=caption or None)))
+            out.extend(b for b in blocos if b.text.strip())
             out.extend(b for _, b in sorted(items, key=lambda x: x[0]))
     return out
 
@@ -349,6 +423,8 @@ def _pdf(path: Path, prefer_docling: bool, progress: Progress, cancel) -> Parsed
         except ImportError:
             doc.warnings.append("Docling nao instalado: usando pdfplumber (tabelas complexas e OCR indisponiveis)")
     section = None
+    secoes: list = []                     # pilha de titulos do Docling (nivel, texto) entre lotes
+    estado_plumber: dict = {}             # pilha de titulos do caminho pdfplumber entre lotes
     engines = set()
     for start in range(1, n + 1, DOCLING_BATCH):
         if cancel is not None and cancel.is_set():
@@ -371,21 +447,21 @@ def _pdf(path: Path, prefer_docling: bool, progress: Progress, cancel) -> Parsed
                     res = _docling_converter(need_ocr).convert(str(path), page_range=(start, end),
                                                                raises_on_error=False)
                 if str(getattr(res, "status", "")).lower().endswith(("success", "partial_success")):
-                    blocks, section = _docling_blocks(res.document, section)
+                    blocks, section = _docling_blocks(res.document, section, secoes)
                     doc.blocks.extend(blocks)
                     engine = "docling+ocr" if need_ocr else "docling"
                     if need_ocr:
                         doc.stats["ocr_pages"] += sum(1 for p in pages if p in textless)
                 else:
                     doc.warnings.append(f"Docling falhou em {detail} ({getattr(res, 'status', '?')}); usado pdfplumber")
-                    doc.blocks.extend(_plumber_pages(path, pages))
+                    doc.blocks.extend(_plumber_pages(path, pages, estado_plumber))
             except ImportCancelled:
                 raise
             except Exception as exc:  # falha do Docling neste lote: registra e cai para pdfplumber
                 doc.warnings.append(f"Docling falhou em {detail}: {exc}; usado pdfplumber")
-                doc.blocks.extend(_plumber_pages(path, pages))
+                doc.blocks.extend(_plumber_pages(path, pages, estado_plumber))
         else:
-            doc.blocks.extend(_plumber_pages(path, pages))
+            doc.blocks.extend(_plumber_pages(path, pages, estado_plumber))
         engines.add(engine)
         doc.stats["batches"].append({"pages": [start, end], "engine": engine, "ocr": need_ocr and docling_ok})
     if textless and not docling_ok:

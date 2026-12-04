@@ -2,6 +2,18 @@
   "formato": "Historico de atualizacoes do Campanario. A primeira entrada TEM de ser a versao de VERSAO.json (verificado por teste). Escrito a mao a cada etapa entregue; a interface (Novidades) so exibe, nada e gerado por IA.",
   "versoes": [
     {
+      "versao": "3.2.3",
+      "data": "2026-12-04",
+      "titulo": "Citações conferidas contra o trecho e documentos lidos por seção",
+      "itens": [
+        {"tipo": "correcao", "area": "Documentos", "texto": "Uma citação de trecho que não contém o que a frase afirma (outro valor, outra classe, outro assunto) volta uma vez ao agente para conferir e corrigir, mantendo o que o documento confirma. Se ainda restar, a resposta mostra o aviso."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "PDFs lidos sem Docling passam a guardar o caminho de seção de cada trecho (capítulo > subtítulo), e o Docling guarda a hierarquia: regras com o mesmo subtítulo em capítulos diferentes não se confundem. Para documentos já importados, rode brainlab\\M163_CONHECIMENTO.bat --reprocessar todos com o Campanário fechado."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "Ao contestar uma resposta, o agente sabe quais frases o sistema não encontrou nos trechos citados."},
+        {"tipo": "correcao", "area": "Conversas", "texto": "O rodapé mostrava a soma dos tokens de todas as chamadas como se fosse o contexto. Agora mostra a maior chamada comparada ao limite de contexto e, à parte, o total processado."},
+        {"tipo": "correcao", "area": "Sistema", "texto": "Depois de uma atualização, o navegador não reaproveita mais arquivos da interface antiga."}
+      ]
+    },
+    {
       "versao": "3.2.2",
       "data": "2026-12-04",
       "titulo": "Leitura de documentos mais fiel e conversa em grupo sem repetição",

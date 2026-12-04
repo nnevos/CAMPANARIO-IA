@@ -164,6 +164,11 @@ interlocutor conversacional.
   Título sozinho e seção minúscula não viram trecho (`store._so_titulo`, `BLOCO_MINIMO`); a seção anterior entra no
   índice e no cabeçalho ("antes:"); TXT ganha títulos pela tipografia; `listar_documentos(documento_id, secao)` é o
   sumário. Frase mal citada recebe `sugestao` do trecho lido certo. Dado ausente do texto extraído é extração, não prompt.
+- **M16.5 (§27):** texto entre aspas com citação é conferido **palavra por palavra** (`agent._literal_confere`) e sai da
+  afirmação avaliada; aspas sobre o que já foi dito na conversa (`texto_da_conversa`) não são do documento. Fala de outro
+  agente é afirmação, não fonte. Depois de atendido um pedido de tarefa, fala extra do grupo precisa servir a ele; a
+  última fala da rodada é avisada pelo contador. `meta.vez` guarda a vez dada pela coordenação. Sem verificador
+  semântico por modelo (seria segunda revisão).
 
 ## Eficiência de trabalho (tokens) — sem reduzir a qualidade
 - **Contexto:**

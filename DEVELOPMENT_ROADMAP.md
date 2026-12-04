@@ -35,6 +35,13 @@ Ver `ARCHITECTURE_REVIEW.md` §24–26. M16.4 encontrou e corrigiu uma regressã
 vencendo a busca) e mostrou que o texto do livro fornecido **não contém** os valores iniciais do Combatente e do
 Ocultista: nenhuma instrução resolve isso; é extração (verificar o PDF no Windows).
 
+### M16.5 — entregue (3.2.5): fidelidade do raciocínio e coordenação do grupo
+Ver `ARCHITECTURE_REVIEW.md` §27 (caso O Capital). Citação literal conferida palavra por palavra; texto copiado não
+sustenta outra frase; instruções gerais de fonte (documento × conhecimento geral), conceitos próximos e sustentação por
+elo; coordenador amarrado ao pedido da pessoa; última fala da rodada sabe que a palavra volta à pessoa. **Critério de
+saída pendente:** medir com o modelo real (uso normal) se as falas extras caem e se as explicações separam fonte e
+inferência. Se a conferência lexical se mostrar insuficiente, o experimento proposto está no §27.4.
+
 ### Pendências anteriores à M16.4 (mantidas)
 | Item | Observação |
 |---|---|

@@ -1345,3 +1345,92 @@ Sessão 10: documentação do `ddgs` (github.com/deedy5/ddgs), do `trafilatura` 
   - [openalternative — agentes open source](https://openalternative.co/blog/best-open-source-ai-agents)
 
 Relatos de blog e fórum são **indícios**, não medições. Por isso tudo o que importa para a decisão está no experimento da seção 10.
+
+## 27. Decisão (M16.5): fidelidade do raciocínio sobre documentos e coordenação do grupo
+
+Evidência: exportação "Resumo do livro" (O Capital, Livro I, `d9`, versão 3.2.4, gpt-oss:20b). Uma única mensagem da
+pessoa ("faça um resumo desse livro") gerou **seis falas** (Morgana, Todd, Morgana, Todd, Morgana, Todd). O PDF não
+está neste ambiente e não há modelo nem GPU: o diagnóstico vem da exportação (texto, registros de ferramentas, tokens)
+e da leitura do código; as reproduções usam trechos sintéticos.
+
+### 27.1 Diagnóstico
+| Problema observado | Componente | Evidência | Causa | Confiança |
+|---|---|---|---|---|
+| Cadeia de 6 falas para um pedido; temas que ninguém pediu ("crítica à reserva de valor", "EIR ↔ concentração") | Coordenação (`coletivo.COORD`, `service.rodada`) | 6 falas = teto (`max(coletivo_seguranca 6, coletivo_falas 3)`); a 2ª fala abre um tema ausente do pedido e da 1ª fala; o COORD incentivava trocas entre agentes ("perguntar a Morgana…") sem amarrá-las ao pedido | O coordenador escolhe "foco" livre e continua a rodada enquanto "estiver desenvolvendo algo"; nada diz que, depois de atendido um pedido de tarefa, as falas extras precisam servir a ele | **Comprovada** (código + exportação). A origem exata do tema "reserva de valor" é hipótese: o `foco` não era gravado |
+| Erro propagado entre agentes ("fundo de trabalho = quantidade de trabalho…" de Todd repetido por Morgana) | Histórico do grupo (`_historico_grupo`, `GRUPO`) | Mesma definição, quase com as mesmas palavras, na fala seguinte de Morgana, com a mesma citação `d9:c15` | A fala de outro agente chega como mensagem do grupo e nada diz que ela é afirmação, não fonte | **Comprovada** (exportação); o mecanismo do modelo é inferido |
+| Definição apoiada no sumário | Conferência (`citacoes_sem_sustentacao`) + modelo | `d9:c15` é o sumário (início do livro; o texto citado é a lista de seções do cap. 22); nenhum aviso na exportação | A conferência é **lexical**: o sumário contém os termos da definição. Não há etapa semântica no sistema | **Comprovada** (código); o modelo não leu a seção 22.5 (registro) |
+| Citações literais inventadas sem aviso (ex.: frase sobre superprodução atribuída a `d9:c1520`) | Conferência | Nenhum `sem_sustentacao` em 6 respostas; reprodução sintética: a frase inventada passa | Texto entre aspas era avaliado como palavras soltas, e as palavras comuns ("capital", "quanto") aparecem no trecho | **Comprovada** (reprodução determinística) |
+| Citação real usada como enfeite (expectativa de vida 38/17 anos para "poder de compra não acompanha a produção") | Conferência | Mesma linha da tabela traz a frase e o trecho copiado | O trecho copiado na mesma linha fazia a frase passar | **Comprovada** (reprodução) |
+| Resumo do livro a partir do conhecimento prévio ("p. 54‑55", "K₀", "forma D‑M‑D′ caracteriza a produção") | Modelo + instruções | 1 busca literal "o-capital" e 2 chamadas para resumir 2.700+ trechos; páginas sem id | Nada orientava resumo de documento inteiro (sumário + leitura) nem a separação explícita documento × conhecimento geral; citação só por página não é conferível | **Comprovada** quanto ao processo (registro); o conteúdo inventado é do modelo |
+| Mistura de conceitos próximos (fundo de trabalho/consumo/acumulação, EIR, mais-valor) | Modelo + instruções | Fundo de trabalho definido pelo nome; "reserva de valor" tratada como sinônimo | As instruções cobriam valores e regras por parte do documento, não definições e distinções de conceitos | Provável (instruções lidas); depende do modelo |
+| Cadeia causal sem sustentação por elo | Modelo + instruções | Elos "superprodução → crise → concentração" sem trecho; citações só com os termos | A instrução de estados epistêmicos era por "ponto", não por relação | Provável |
+| Categórico antes, lacunas depois, sem reconhecer a mudança | Instruções + coordenação | A 5ª fala de Morgana marca "não encontrado" no que ela e Todd afirmaram antes | Nada pedia corrigir explicitamente o que foi dito antes; a fala foi provocada pelo coordenador ("reagir"), não por revisão | Provável |
+| Todd termina perguntando a Morgana | Coordenação | 6ª fala = última permitida; a rodada acaba no teto | O agente não sabia que era a última fala | **Comprovada** (contador da rodada) |
+| Todd mais confiante que a evidência | Persona + modelo | "opiniões firmes" na identidade; GUIDE separava personalidade de fatos, mas não o grau de certeza | Hipótese (uma conversa só) | Baixa |
+| Chamada a `buscador_web` (inexistente) e busca pelo id "c1526" | Modelo | Registro | Confusão do modelo; recuperou-se sozinho | Comprovada; não corrigida (o laço já devolve o erro com orientação) |
+
+Treinamento ou troca de modelo: **não indicados** com esta evidência. As causas comprovadas são de coordenação e de
+conferência (estruturais); as prováveis dependem do modelo, mas as instruções não cobriam conceitos, relações nem a
+separação de fontes.
+
+### 27.2 O que mudou (menor solução geral)
+- **Conferência de citações literais** (`agent.py`): texto entre aspas (4+ palavras) numa frase com citação é conferido
+  palavra por palavra contra o trecho citado (tolera acento, pontuação, reticências e hifenização do PDF; ≥ 85% em
+  sequência); se não confere, motivo "citação literal não encontrada no trecho citado" e, se a citação está noutro
+  trecho lido, `sugestao`. O texto entre aspas **sai da afirmação** avaliada lexicalmente (antes, copiar o trecho ao
+  lado fazia qualquer frase passar). Não é conferido: citação traduzida (palavras curtas fora do vocabulário do
+  documento), citação destacada (`>`) só pela conferência literal, e aspas sobre o que já foi dito na conversa
+  (`texto_da_conversa`: falas da pessoa e dos agentes, inclusive a versão anterior à revisão). Continua sendo a mesma
+  revisão única; nada bloqueia.
+- **Instruções gerais** (`service.SYSTEM`): documento × conhecimento geral (o que vem de fora vai sem citação e dito
+  como tal; explicação ampla quando pedida, mantida a separação); resumo de documento inteiro parte do sumário e da
+  leitura das partes principais; trecho que só nomeia um assunto (sumário, índice, título) localiza e não define;
+  conceitos próximos: localizar a definição de cada um e dizer a diferença antes de relacioná-los; cadeia causal:
+  sustentação por elo (no texto, inferido, de fora, não demonstrado); estados epistêmicos escritos no próprio texto e
+  só onde não forem óbvios, sem tabela de status; corrigir explicitamente o que foi dito antes.
+- **Grupo** (`coletivo.GRUPO`): fala de outro agente é afirmação dele, não fonte; conferir antes de usar como premissa.
+- **Coordenação** (`coletivo.COORD`): depois de atendido um pedido de tarefa, uma fala nova precisa servir a ele
+  (corrigir, discordar pela fonte, trazer parte que faltou); "foco" dentro do pedido; exemplo de foco trocado. A
+  conversa entre agentes continua decidida pelo coordenador (§21: sem botão nem gatilho).
+- **Última fala da rodada** (`service.rodada`): quando resta uma fala no teto, o agente é avisado de que a palavra
+  volta para a pessoa (sem pergunta a outro agente). Determinístico (contador).
+- **Registro da vez** (`meta.vez`): função e foco dados pela coordenação ficam na mensagem, para diagnosticar de onde
+  veio um tema.
+- **Persona** (`personas.GUIDE`): firmeza vale para opiniões; a certeza sobre um fato segue a evidência. Identidades
+  de Morgana e Todd inalteradas.
+
+### 27.3 Medição (determinística/simulada; sem modelo real)
+| Caso (trechos sintéticos com a forma dos reais) | 3.2.4 | 3.2.5 |
+|---|---|---|
+| Citação literal inventada com vocabulário comum | não apontado | apontado |
+| Trecho real copiado ao lado de outra afirmação | não apontado | apontado |
+| Definição apoiada no sumário (termos presentes) | não apontado | **não apontado** (limite lexical) |
+| Citação fiel (controle) | não apontado | não apontado |
+
+Respostas reais do romance (M16.4, DOCX local): mesmas frases apontadas; a forma de apontar mudou em 4 casos em que
+o agente pôs entre aspas a própria frase da versão anterior (vinda da revisão de 3.2.3, ausente da exportação); com a
+conversa completa disponível, `texto_da_conversa` evita esse alarme (teste `test_m165`).
+
+Impacto: prompt do agente +~590 tokens por chamada (SYSTEM +~490, GRUPO +~70, GUIDE +~30), 3–6% das chamadas
+observadas (9–19 mil tokens; contexto 32.768); coordenação +~120 tokens por decisão. **Nenhuma chamada nova ao
+modelo.** A conferência literal roda em Python (difflib) sobre os trechos já lidos: milissegundos. Menos falas por
+rodada reduziria o total, se o coordenador seguir a regra (não medido).
+
+### 27.4 Rejeitado (e por quê)
+- **Verificador semântico por modelo** (segunda chamada conferindo cada afirmação): seria inferência extra obrigatória
+  por resposta e segunda revisão (§23–24 proíbem). Experimento proposto, se a lexical não bastar: medir no PC de
+  referência quantas afirmações apontadas pela pessoa a conferência atual deixa passar.
+- **Lista de definições ou conceitos por obra**: regra específica de documento (princípio 3).
+- **Detectar sumário por tipografia**: sem o PDF não dá para ver como o sumário foi extraído; a instrução geral cobre
+  o uso, e a detecção fica para quando houver o arquivo.
+- **Baixar o teto de falas ou remover conversa entre agentes**: decisão da sessão 15; o problema era a regra do
+  coordenador, não o teto.
+- **Conferir citações só por página** ("p. 80"): sem id não há como saber o trecho; a instrução já exige ids.
+
+### 27.5 Limites
+- O que melhora o raciocínio (instruções gerais, regra do coordenador) **só pode ser medido com o modelo real**; os
+  testes provam que o sistema entrega e confere, não que o modelo compreende.
+- A conferência continua lexical: definição apoiada no sumário e relação causal "citada" com trecho que tem os termos
+  passam sem aviso.
+- O PDF de O Capital não estava disponível: os ids do caso (c15, c1520, c1612) foram interpretados pelo texto da
+  exportação, não lidos.

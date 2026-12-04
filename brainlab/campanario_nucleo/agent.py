@@ -72,7 +72,9 @@ def mensagem_de_revisao(sem_leitura: list[str], sem_apoio: list[dict]) -> str:
                   "mostre a conta quando o valor for calculado e mantenha o que o documento confirma. Use so regras da "
                   "parte do documento a que o pedido se refere (a secao e o que vem antes dela aparecem no cabecalho "
                   "de cada trecho); valor de outra parte nao vale para esta. Nomes proprios do documento (partes, "
-                  "categorias, poderes, personagens, itens) so se aparecerem nos trechos lidos. O que nao encontrar, "
+                  "categorias, poderes, personagens, itens) so se aparecerem nos trechos lidos. Texto entre aspas tem de ser "
+                  "copia do trecho citado: se nao for, diga com suas palavras ou cite o trecho onde ele esta; o que vem "
+                  "do seu conhecimento geral vai sem citacao e dito como tal. O que nao encontrar, "
                   "diga que nao encontrou e marque como pendente, sem completar de memoria. A pessoa nao ve esta "
                   "verificacao nem a versao anterior: escreva so a resposta final, sem relatar a conferencia nem "
                   "listar o que foi corrigido.")
@@ -97,10 +99,19 @@ def _dobra(t: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFKD", (t or "").lower()) if not unicodedata.combining(c))
 
 
-def _afirmacoes_citadas(answer: str) -> list[tuple[str, list[str]]]:
-    """(afirmacao, ids citados) por linha da resposta. Uma linha que so traz a citacao ("(Fonte: [d3:c9])") vale para
-    a linha anterior. Linhas longas sao divididas em frases, cada uma com as citacoes que contem."""
-    out: list[tuple[str, list[str]]] = []
+_ASPAS = re.compile(r"[\u201c\u00ab\"]([^\u201d\u00bb\"\n]{12,600})[\u201d\u00bb\"]")   # tipografia, nao conteudo
+
+
+def _sem_aspas(t: str) -> str:
+    return _ASPAS.sub(" ", t)
+
+
+def _afirmacoes_citadas(answer: str) -> list[tuple[str, list[str], list[str]]]:
+    """(afirmacao, ids citados, citacoes literais) por linha da resposta. Uma linha que so traz a citacao
+    ("(Fonte: [d3:c9])") vale para a linha anterior. Linhas longas sao divididas em frases, cada uma com as citacoes
+    que contem. M16.5: o texto entre aspas e citacao literal (conferida palavra por palavra) e sai da afirmacao: antes,
+    uma frase acompanhada de um trecho copiado passava sempre, porque as palavras copiadas estavam no trecho."""
+    out: list[tuple[str, list[str], list[str]]] = []
     anterior = ""
     for linha in re.sub(r"<<[^<>\n]{0,60}>>", " ", answer or "").splitlines():   # marcadores do proprio sistema
         if not linha.strip():
@@ -108,15 +119,50 @@ def _afirmacoes_citadas(answer: str) -> list[tuple[str, list[str]]]:
         partes = re.split(r"(?<=[.!?])\s+", linha) if len(linha) > 300 and not linha.lstrip().startswith("|") else [linha]
         for parte in partes:
             ids = _CITACAO.findall(parte)
-            texto = _CITACAO.sub(" ", parte)
+            literais = [q for q in _ASPAS.findall(parte) if len(q.split()) >= 4]   # termos curtos entre aspas: nomes
+            texto = _sem_aspas(_CITACAO.sub(" ", parte)) if literais else _CITACAO.sub(" ", parte)
             if ids:
                 palavras = [w for w in _PAL.findall(_dobra(texto)) if w not in _VAZIAS]
-                out.append((texto if len(palavras) >= 2 or _NUM.search(texto) else anterior + " " + texto, ids))
+                if len(palavras) >= 2 or _NUM.search(texto):
+                    afirmacao = texto
+                elif literais and parte.lstrip().startswith(">"):
+                    afirmacao = ""               # citacao destacada: so a conferencia literal
+                else:
+                    afirmacao = anterior + " " + texto
+                out.append((afirmacao, ids, literais))
             anterior = texto if _PAL.search(_dobra(texto)) else anterior
     return out
 
 
-def citacoes_sem_sustentacao(answer: str, texto_de, candidatos=None) -> list[dict]:
+def _palavras_literais(t: str) -> list[str]:
+    t = re.sub(r"[-\u00ad\u2010\u2011]\s*\n\s*", "", t or "")         # hifenizacao de fim de linha do PDF
+    return re.findall(r"[a-z0-9]+", _dobra(t))
+
+
+def _literal_confere(citacao: str, fonte: str) -> bool:
+    """A citacao entre aspas esta no trecho? Cada fragmento (separado por reticencias) de 4+ palavras precisa aparecer
+    quase igual (>= 85% das palavras em sequencia), tolerando acento, pontuacao e quebra de linha."""
+    from difflib import SequenceMatcher
+    src = _palavras_literais(fonte)
+    for frag in re.split(r"\.\.\.|\u2026|\[\s*\.*\s*\]", citacao):
+        fw = _palavras_literais(frag)
+        if len(fw) < 4:
+            continue
+        if " ".join(fw) in " ".join(src):
+            continue
+        sm = SequenceMatcher(None, fw, src, autojunk=False)
+        blocos = sm.get_matching_blocks()
+        if sum(b.size for b in blocos) < 0.85 * len(fw) or max(b.size for b in blocos) < len(fw) / 2:
+            return False
+    return True
+
+
+def texto_da_conversa(messages: list[dict]) -> str:
+    """Falas da pessoa e dos agentes (sem sistema nem saidas de ferramentas): o que ja foi dito na conversa."""
+    return "\n".join(str(m.get("content") or "") for m in messages if m.get("role") in ("user", "assistant"))
+
+
+def citacoes_sem_sustentacao(answer: str, texto_de, candidatos=None, conversa: str = "") -> list[dict]:
     """Citacoes lidas cujo trecho NAO contem o que a frase afirma (verificacao de proveniencia, nao semantica):
     - numeros da frase: menos da metade aparece nos trechos citados (ex.: "PV 16 + Vigor [x]" e o trecho diz 12);
     - palavras de conteudo: quase nenhuma aparece nos trechos citados (o trecho trata de outra coisa).
@@ -163,20 +209,52 @@ def citacoes_sem_sustentacao(answer: str, texto_de, candidatos=None) -> list[dic
             return "o trecho quase nao contem os termos da frase", prop
         return "", prop
 
-    citados = " ".join(texto(c) or "" for _, ids in afirmacoes for c in ids)
+    citados = " ".join(texto(c) or "" for _, ids, _l in afirmacoes for c in ids)
     if not citados.strip():
         return []
     # vocabulario do documento: trechos citados e (M16.4) os lidos dos mesmos documentos. Antes so os citados: uma
     # resposta cuja unica citacao estava errada desligava a conferencia lexical por "nao compartilhar vocabulario".
-    docs_citados = {c.split(":")[0] for _, ids in afirmacoes for c in ids}
+    docs_citados = {c.split(":")[0] for _, ids, _l in afirmacoes for c in ids}
     extras = [c for c in sorted(candidatos or ()) if ":c" in c and c.split(":")[0] in docs_citados][:60]
     todos = citados + " " + " ".join(texto(c) or "" for c in extras)
-    pal_resp = [w for a, _ in afirmacoes for w in _PAL.findall(_dobra(a)) if w not in _VAZIAS]
+    pal_resp = [w for a, _, lit in afirmacoes for w in _PAL.findall(_dobra(a + " " + " ".join(lit))) if w not in _VAZIAS]
     lexical = bool(pal_resp) and sum(w[:5] in stems(todos) for w in pal_resp) / len(pal_resp) >= 0.25
+    vocab = set(_palavras_literais(todos))
+    ja_dito = " ".join(_palavras_literais(conversa)) if conversa else ""
+
+    def da_conversa(q: str) -> bool:
+        """Visto no uso real: ao rever a propria resposta, o agente cita entre aspas o que ELE disse antes; isso nao e
+        citacao do documento."""
+        frags = [" ".join(_palavras_literais(f)) for f in re.split(r"\.\.\.|\u2026", q)]
+        frags = [f for f in frags if len(f.split()) >= 4]
+        return bool(ja_dito and frags) and all(f in ja_dito for f in frags)
+
+    def mesma_lingua(q: str) -> bool:
+        """Citacao traduzida pelo agente nao vira falso alarme: palavras inteiras (inclusive as curtas, que denunciam a
+        lingua) precisam ser, na maioria, do vocabulario dos trechos do documento."""
+        pal = _palavras_literais(q)
+        curtas = [w for w in pal if len(w) <= 3 and not w.isdigit()]   # artigos e preposicoes denunciam a lingua
+        base = curtas if len(curtas) >= 2 else pal
+        return bool(base) and sum(w in vocab for w in base) / len(base) >= 0.5
+
     out = []
-    for afirmacao, ids in afirmacoes:
+    for afirmacao, ids, literais in afirmacoes:
         fonte = " ".join(texto(c) or "" for c in ids)
         if not fonte.strip():
+            continue
+        # M16.5: citacao literal que nao esta no trecho citado (inventada, parafraseada entre aspas ou de outro trecho)
+        falsa = next((q for q in literais if mesma_lingua(q) and not _literal_confere(q, fonte)
+                      and not da_conversa(q)), None)
+        if falsa:
+            limpa = " ".join(falsa.split())
+            item = {"ids": ids, "afirmacao": limpa[:140], "motivo": "citacao literal nao encontrada no trecho citado"}
+            achado = [c for c in sorted(candidatos or ()) if ":c" in c and c not in ids and texto(c)
+                      and _literal_confere(falsa, texto(c) or "")]
+            if achado:
+                item["sugestao"] = achado[:2]
+            out.append(item)
+            continue
+        if not afirmacao.strip():
             continue
         motivo, prop_citado = avalia(afirmacao, fonte, lexical)
         if not motivo:
@@ -328,7 +406,8 @@ def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Em
                 continue
             sem_leitura = citacoes_sem_leitura(answer, getattr(toolbox, "seen", None))
             sem_apoio = [x for x in citacoes_sem_sustentacao(answer, getattr(toolbox, "texto_trecho", None),
-                                                             getattr(toolbox, "seen", None))
+                                                             getattr(toolbox, "seen", None),
+                                                             texto_da_conversa(messages))   # ainda sem esta resposta
                          if not set(x["ids"]) & set(sem_leitura)]
             if (sem_leitura or sem_apoio) and not revisado and tools and step < limite - 1:
                 # citacao de trecho que nunca foi lido: devolve UMA vez ao modelo para consultar e reescrever.

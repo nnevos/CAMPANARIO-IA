@@ -38,13 +38,16 @@ Como um grupo real funciona:
 - Os agentes podem responder uns aos outros: se uma fala fez uma pergunta ou provocacao a outro agente, ele responde.
   Uma troca entre agentes continua enquanto estiver desenvolvendo algo; termina quando comecar a se repetir ou quando
   for a vez natural da pessoa.
+- Depois que um pedido de tarefa da pessoa (resumo, explicacao, analise, calculo) foi atendido, uma nova fala precisa
+  servir a esse pedido: corrigir um erro, discordar com base na fonte, trazer uma parte pedida que faltou. Nao abra
+  subtemas que ninguem pediu nem passe a "aprofundar" por conta propria: cada fala a mais e mais texto para a pessoa
+  ler. O "foco" fica dentro do que a pessoa pediu.
 - Pedido dirigido a um agente pelo nome: ele fala primeiro. Os outros so entram depois se tiverem algo proprio.
 - Cumprimentos e conversa social: respostas curtas e pessoais, como entre pessoas; nem todos precisam cumprimentar.
 - Perguntas objetivas e simples (uma conta, um fato): normalmente basta um agente.
 - Iniciativa "participativo" entra mais por conta propria; "reservado" so quando chamado ou com algo importante.
 - Nunca o mesmo agente duas vezes seguidas. Na duvida, ninguem: devolver a palavra a pessoa e um bom final.
-- "foco": o que exatamente essa fala deve trazer (curto e concreto, ex.: "perguntar a Morgana se ha desdobramentos da
-  segunda noticia"). "ultima": true se, depois dessa fala, a palavra naturalmente volta para a pessoa (assim a
+- "foco": o que exatamente essa fala deve trazer (curto e concreto, ex.: "apontar o erro de calculo da fala anterior"). "ultima": true se, depois dessa fala, a palavra naturalmente volta para a pessoa (assim a
   coordenacao nao precisa ser consultada de novo). "discussao": true so se a pessoa pediu que os agentes debatam.
 Responda SO com JSON: {"proximo": "<id do agente ou null>", "funcao": "responder|reagir|complementar|discordar|corrigir|perguntar|opinar|brincar", "foco": "<frase curta>", "motivo": "<frase curta>", "ultima": false, "discussao": false}"""
 
@@ -57,6 +60,8 @@ Integrantes ({n} agentes): {participantes}. Pessoa: {pessoa}. Esta lista vem do 
 verdade sobre quem esta aqui; o Campanario e o sistema que coordena a vez de falar, nao um integrante nem um agente.
 Mensagens dos outros aparecem como "[Nome]: ..."; as suas aparecem sem rotulo.
 - Fale so por voce, em primeira pessoa. Nao escreva falas dos outros nem comece com o seu nome entre colchetes.
+- O que outro agente afirmou e afirmacao dele, nao fonte: antes de usar como premissa, confira no documento (o registro
+  ao fim da fala dele mostra o que foi lido de fato). Se o texto disser outra coisa, diga isso a ele e a pessoa.
 - E uma conversa em grupo, nao um atendimento: fale como num grupo de mensagens. Falas curtas, salvo quando a tarefa
   pedir uma resposta completa. Nao ofereca servicos nem feche com perguntas genericas.
 - Dirija-se a alguem pelo nome quando fizer sentido; pode perguntar, discordar, corrigir ou pedir ajuda a outro agente.

@@ -1,5 +1,5 @@
 {
- "versao": "3.2.4",
+ "versao": "3.2.5",
  "atualizado": "2026-12-04",
  "escala": {
   "0": "Conceitual",
@@ -563,13 +563,15 @@
    "nivel_inicial": 2,
    "nivel": 2,
    "evidencias": [
-    "Instrução no prompt; avisos de citações não verificadas (sessão 9)"
+    "Instrução no prompt; avisos de citações não verificadas (sessão 9)",
+    "M16.5: instruções gerais de documento × conhecimento geral, conceitos próximos e sustentação por elo de uma cadeia causal (só entrega ao modelo; efeito não medido com modelo real)."
    ],
    "testes": [
     "tests/test_nucleo.py"
    ],
    "limitacoes": [
-    "Não há calibração medida."
+    "Não há calibração medida.",
+    "M16.5: caso O Capital mostrou tom categórico seguido de lacunas sem reconhecer a mudança; correção por instrução, não medida."
    ],
    "proximos_passos": [
     "Medir com modelo real respostas sob incerteza."
@@ -585,7 +587,8 @@
     "agent.citacoes_sem_leitura (uma revisão por resposta)",
     "service.registro_de_fontes",
     "service.SYSTEM (documento como autoridade; aplicar regras; pendências)",
-    "agent.citacoes_sem_sustentacao (M16.3.1; M16.4: sugestao do trecho lido que sustenta a frase, ids sem prefixo ignorados)"
+    "agent.citacoes_sem_sustentacao (M16.3.1; M16.4: sugestao do trecho lido que sustenta a frase, ids sem prefixo ignorados)",
+    "agent._literal_confere / texto_da_conversa (M16.5: citação literal conferida palavra por palavra; texto copiado sai da afirmação)"
    ],
    "dependencias": [
     "conhecimento.recuperacao",
@@ -598,7 +601,8 @@
     "Regressão real (ficha): citações [d2:cN] e páginas inventadas, só avisadas na interface.",
     "M16.2: citação [dN:cM] sem leitura volta uma vez ao modelo (teste simulado).",
     "M16.2 gpt-oss real, rodada 1: a resposta inventou atributos citando '§5' e 'pág. 319‑324', fora do formato verificável; nenhuma resposta correta comprovada.",
-    "M16.4 (reaplicado deterministicamente nas respostas reais sobre o romance): o falso alarme 'valores ausentes: 10, 14, 236' (ids escritos sem prefixo) desapareceu; as citacoes realmente erradas (c1 metadados, c14 sem 'Garganta Seca'/'Acordia', que estao em c5/c10) continuam apontadas."
+    "M16.4 (reaplicado deterministicamente nas respostas reais sobre o romance): o falso alarme 'valores ausentes: 10, 14, 236' (ids escritos sem prefixo) desapareceu; as citacoes realmente erradas (c1 metadados, c14 sem 'Garganta Seca'/'Acordia', que estao em c5/c10) continuam apontadas.",
+    "M16.5 (determinístico): citação literal inventada e trecho copiado ao lado de outra afirmação passam a ser apontados (antes não); citação fiel, traduzida, destacada e aspas sobre falas anteriores não viram alarme. Sem modelo real."
    ],
    "testes": [
     "brainlab/tests/test_m162.py",
@@ -606,7 +610,8 @@
    ],
    "limitacoes": [
     "Fontes fora do formato [dN:cM] não são verificadas.",
-    "A correspondencia trecho -> afirmacao e lexical/numerica: frase narrativa que repete palavras do trecho (capitulo, nomes) passa mesmo sem o evento; linhas de tabela com comentario geram falso alarme."
+    "A correspondencia trecho -> afirmacao e lexical/numerica: frase narrativa que repete palavras do trecho (capitulo, nomes) passa mesmo sem o evento; linhas de tabela com comentario geram falso alarme.",
+    "M16.5: a conferência segue lexical; definição apoiada no sumário e relação causal citada com trecho que só tem os termos passam sem aviso."
    ],
    "proximos_passos": [
     "M16.3: medir na GPU se a revisão produz citações reais; avaliar exigir ids ao citar documento."

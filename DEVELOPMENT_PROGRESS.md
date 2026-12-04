@@ -4,6 +4,40 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
+## M16.5 (04/12/2026) — Fidelidade do raciocínio sobre documentos e coordenação do grupo
+
+Evidência: exportação "Resumo do livro" (O Capital, `d9`, 3.2.4): um pedido gerou seis falas encadeadas, com
+definição apoiada no sumário, citações literais inventadas sem aviso e erro repetido de um agente para o outro.
+Diagnóstico, mudanças, medição e rejeitados: `ARCHITECTURE_REVIEW.md` §27. Versão **3.2.5**; contrato da API
+inalterado (`meta.vez` é campo novo e opcional).
+
+### Próxima tarefa (retomada) — uso normal no PC de referência
+1. Atualize e repita, em conversa nova com Morgana e Todd, um pedido sobre um documento longo (ex.: "faça um resumo
+   desse livro" e, depois, "explique a diferença entre fundo de consumo e fundo de acumulação"). Observe: quantas falas
+   por pedido, se o que vem de fora do texto aparece dito como tal, se os elos de uma explicação causal dizem de onde
+   vêm e se os avisos "citação literal não encontrada" aparecem quando há aspas inventadas.
+2. Se as falas extras continuarem abrindo temas, exporte a conversa: `meta.vez` agora mostra o foco que a coordenação
+   deu a cada fala (decide se o problema é o coordenador ou o agente).
+3. Pendências da M16.4 continuam valendo (reprocessar documentos; quadros do Combatente/Ocultista no PDF).
+
+### Matriz de validação (o que foi verificado e como)
+| Cenário | Verificado nesta sessão | Como | Falta |
+|---|---|---|---|
+| 1 Localização | sim (M16.4) | determinístico (busca, top-6) | modelo real |
+| 2 Interpretação | não | — | modelo real (não há verificação semântica no sistema) |
+| 3 Diferenciação | instrução entregue | simulado (texto do prompt) | modelo real |
+| 4 Relacionamento | instrução entregue | simulado | modelo real |
+| 5 Causalidade | instrução entregue; elo sem trecho não é detectado | simulado | modelo real |
+| 6 Ausência | sim (M16.4) | instrução + registro | modelo real |
+| 7 Contradição | parcial | citação literal e frase × trecho (determinístico) | modelo real |
+| 8 Conhecimento externo | instrução entregue; aspas de documento conferidas | determinístico + simulado | modelo real |
+| 9 Consistência | instrução entregue | simulado | modelo real em várias falas |
+| 10 Coordenação | última fala avisada e `meta.vez` gravado | simulado (rodada com FakeOllama) | modelo real (regra do coordenador) |
+
+### Testes
+- `brainlab/tests/test_m165.py` (7, determinísticos/simulados). Núcleo: 316 passed, 1 skipped. Produto: PRODUTO_RESULTADO.
+- **Não executado:** modelo real, GPU, PDF de O Capital (os ids do caso foram interpretados pela exportação).
+
 ## M16.4 (04/12/2026) — Compreensão documental: estrutura, fragmentação, posição e citações
 
 Evidência: "Ficha Paranormal 30% NEX" e "Feedback sobre Elemento do Frio" (já na 3.2.3), o TXT do livro, a ficha

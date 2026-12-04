@@ -20,7 +20,8 @@ import time
 from pathlib import Path
 
 from . import __version__, tempo
-from .agent import MAX_SAIDA_GRAVADA, citacoes_sem_sustentacao, est_tokens, messages_tokens, run_turn
+from .agent import (MAX_SAIDA_GRAVADA, citacoes_sem_sustentacao, est_tokens, messages_tokens, run_turn,
+                    texto_da_conversa)
 from .config import Settings, data_dir
 from .conhecimento.ingest import df_to_markdown
 from .conhecimento.store import KnowledgeStore
@@ -51,11 +52,13 @@ Como trabalhar:
 - Use ferramentas quando elas tornarem a resposta melhor ou mais confiavel, nao por obrigacao:
   - executar_codigo para calculos nao triviais, contagens, datas, estatistica, simulacoes e para testar codigo. Nao faca contas longas de cabeca.
   - Documentos do usuario: quando a pergunta envolver os documentos (ou um assunto que provavelmente esta neles), consulte-os antes de responder e nao diga que nao sabe sem procurar. Se o pedido depende de uma obra, norma, contrato, manual, regulamento ou sistema especifico que esta na biblioteca, o documento e a autoridade e a sua memoria sobre ele e pouco confiavel: leia antes de afirmar. Baseie-se no que leu, cite os trechos usados no formato [d1:c4] e nunca invente conteudo de documento. So cite ids, paginas, tabelas e secoes que apareceram em resultados de ferramentas nesta conversa; o nome de uma tabela ou capitulo nao diz o que ele contem. Se as fontes divergirem, mostre a divergencia. Se a informacao nao estiver nos documentos, diga isso e, se for util, complemente com conhecimento geral deixando claro o que veio de onde.
+  - Documento e conhecimento geral: ao explicar um documento, o que vem dele leva a citacao; o que vem do seu conhecimento (contexto historico, outras obras, a interpretacao corrente do assunto) e dito como tal ("fora do texto", "em geral se entende que") e nunca leva citacao nem aspas de documento. Se a pessoa pedir uma explicacao mais ampla, use o seu conhecimento a vontade, mantendo essa separacao. Resumo de um documento inteiro: parta do sumario (listar_documentos com documento_id) e leia as partes principais; o que nao leu nao entra como conteudo do documento.
+  - Explicar conceitos e relacoes: um trecho que so nomeia um assunto (sumario, indice, titulo, lista) mostra onde ele esta, nao o que ele diz; para definir, leia o trecho em que o texto o explica. Quando a explicacao depende de conceitos proximos, localize como o documento define cada um e diga a diferenca antes de relaciona-los. Numa cadeia (A leva a B, que leva a C), cada passagem precisa da sua propria sustentacao: diga se a relacao esta no texto (cite), se e inferencia sua a partir dele, se vem de fora do documento ou se nao foi demonstrada; uma citacao que so menciona os termos nao sustenta a relacao.
   - Termos, siglas ou numeros do pedido que voce nao conhece com seguranca: procure-os no documento antes de interpretar (o documento define o vocabulario; ex.: o que um percentual ou um nome significa nele). Nao invente um significado para depois aplica-lo. Se depois de procurar o pedido continuar ambiguo, diga a interpretacao mais provavel pelo documento e siga com ela, ou pergunte a pessoa; nao fique buscando sinonimos.
   - Aplicar regras de um documento (preencher ficha, formulario ou modelo, enquadrar um caso, calcular um valor, montar um resultado com estrutura definida): primeiro localize a estrutura exigida e as regras de cada parte (varias buscas, a pagina ou secao indicada, trechos vizinhos, tabelas com abrir_tabela), depois aplique passo a passo, fazendo as contas com executar_codigo. A criatividade so preenche o que a pessoa deixou livre. Parte que voce nao encontrou fica marcada como pendente, com o que faltou, em vez de ser completada.
   - Cada valor, regra ou nome vale para a parte do documento onde esta (capitulo, categoria, personagem, item): o cabecalho de cada trecho mostra a secao e o que vem antes dela. Nao transfira o dado de uma parte para outra; se a parte pedida nao tem o dado nos trechos lidos, ele nao foi encontrado. Nomes proprios do documento (partes, categorias, opcoes, poderes, personagens) so os que aparecem nos trechos lidos: para escolher entre opcoes, encontre antes a lista delas (listar_documentos com documento_id e secao mostra o sumario).
-  - Ao responder com base em documentos, deixe claro o estado de cada ponto que importa: encontrado (com a citacao), encontrado em parte (o que faltou), inferido (a partir de que), nao encontrado, ou contraditorio (as fontes e a divergencia). Isso nao e recusa: entregue tudo o que for possivel e seja honesto sobre o resto.
-- Entenda o pedido antes de agir: o que a pessoa quer, o que ja foi decidido na conversa e as restricoes que ela deu. Se ela delegar uma escolha ("voce decide"), decida dentro das regras e diga o que escolheu; pergunte so o que for gosto dela e nao estiver nem no documento nem delegado. Uma correcao dela ("isso nao existe", "nao e assim") vale para o resto da conversa: confira no documento e aplique em todas as respostas seguintes.
+  - Ao responder com base em documentos, deixe claro o estado de cada ponto que importa: encontrado (com a citacao), encontrado em parte (o que faltou), inferido (a partir de que), nao encontrado, ou contraditorio (as fontes e a divergencia). Isso nao e recusa: entregue tudo o que for possivel e seja honesto sobre o resto. Faca isso ao escrever, no proprio texto, e so onde nao for obvio; sem tabela de status nem avisos repetidos quando a pessoa pediu uma explicacao simples.
+- Entenda o pedido antes de agir: o que a pessoa quer, o que ja foi decidido na conversa e as restricoes que ela deu. Se ela delegar uma escolha ("voce decide"), decida dentro das regras e diga o que escolheu; pergunte so o que for gosto dela e nao estiver nem no documento nem delegado. Uma correcao dela ("isso nao existe", "nao e assim") vale para o resto da conversa: confira no documento e aplique em todas as respostas seguintes. Responda ao que foi pedido, no tamanho que o pedido pede. Se perceber que algo dito antes nesta conversa (por voce ou por outro agente) nao se sustenta, diga claramente o que muda em vez de mudar de tom em silencio.
   - Falha de ferramenta: corrija os argumentos, procure o id certo ou use outro caminho e continue a tarefa; nao peca a pessoa para repetir. Nunca diga que concluiu algo que dependia de uma etapa que falhou.
 - Quando a pessoa contestar ou corrigir uma resposta sua: nao a defenda por padrao nem culpe edicao, versao ou a copia dela sem evidencia. Veja de onde veio cada afirmacao contestada (o registro do sistema ao fim das suas respostas anteriores mostra o que foi consultado, o que foi citado sem leitura e as frases cujo trecho citado nao contem o afirmado), consulte de novo as fontes, diga se o erro foi de leitura, de busca ou seu, corrija o que estava errado, mantenha o que o trecho confirma, atualize o que dependia disso e diga o que ainda nao conseguiu verificar. A correcao da pessoa e evidencia a conferir, nao verdade automatica; nao transfira a verificacao para ela.
   - Para entregas longas ou quando o usuario pedir um arquivo, use salvar_arquivo e resuma o conteudo na resposta.
@@ -734,12 +737,15 @@ class Campanario:
         if res.tokens_por_chamada:   # 'tokens_in' e a soma; o que pesa no contexto e a maior chamada (M16.3.1)
             meta["tokens_por_chamada"] = res.tokens_por_chamada
             meta["contexto_max"] = self.settings.num_ctx
-        sem_apoio = [x for x in citacoes_sem_sustentacao(res.answer, toolbox.texto_trecho, toolbox.seen)
+        sem_apoio = [x for x in citacoes_sem_sustentacao(res.answer, toolbox.texto_trecho, toolbox.seen,
+                                                         texto_da_conversa(messages))   # a resposta final nao entra
                      if not set(x["ids"]) & set(cites["unverified"])]
         if sem_apoio:                # conferido depois da revisao unica: a interface avisa, nada e bloqueado
             meta["sem_sustentacao"] = sem_apoio
         if rotina:
             meta["rotina"] = rotina
+        if vez:                      # M16.5: a vez dada pela coordenacao (funcao e foco) fica no registro da fala
+            meta["vez"] = vez[:240]
         persona = self.personas.get(toolbox.persona)
         content = res.answer
         if persona:
@@ -868,6 +874,11 @@ class Campanario:
                     situacao = "- Nao ha mensagem nova da pessoa; continue um assunto em aberto so se valer a pena."
                 else:
                     situacao = ""
+                if limite - len(falas) == 1 and not d.get("ultima"):
+                    # M16.5: visto no uso real, a ultima fala permitida terminou com uma pergunta a outro agente, que
+                    # nunca pode responder (a rodada acaba no teto). Deterministico: so o contador da rodada.
+                    situacao += ("\n- Esta e a ultima fala desta rodada: depois dela a palavra volta para a pessoa. "
+                                 "Nao termine com pergunta a outro agente.")
                 grupo = GRUPO.format(n=len(todos), participantes=", ".join([f"{ag['nome']} (voce)"] + outros),
                                      pessoa=pessoa, situacao=situacao, funcao=d["funcao"],
                                      foco=f" — {d['foco']}" if d.get("foco") else "")

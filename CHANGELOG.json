@@ -2,6 +2,18 @@
   "formato": "Historico de atualizacoes do Campanario. A primeira entrada TEM de ser a versao de VERSAO.json (verificado por teste). Escrito a mao a cada etapa entregue; a interface (Novidades) so exibe, nada e gerado por IA.",
   "versoes": [
     {
+      "versao": "3.2.5",
+      "data": "2026-12-04",
+      "titulo": "Citações literais conferidas, fontes separadas e grupo focado no pedido",
+      "itens": [
+        {"tipo": "correcao", "area": "Documentos", "texto": "Uma frase entre aspas atribuída a um trecho passa a ser conferida palavra por palavra. Citações que não estão no trecho citado são devolvidas ao agente para correção e, se o texto estiver em outro trecho já lido, o agente recebe a indicação dele."},
+        {"tipo": "correcao", "area": "Documentos", "texto": "Copiar um trecho real ao lado de uma afirmação não faz mais a afirmação parecer comprovada: a conferência avalia a frase separada do texto copiado."},
+        {"tipo": "melhoria", "area": "Conversas", "texto": "Os agentes separam o que está no documento do que vem do conhecimento geral, distinguem conceitos próximos antes de relacioná-los e dizem quais elos de uma explicação estão no texto e quais são inferência."},
+        {"tipo": "melhoria", "area": "Conversas", "texto": "Depois que um pedido é atendido, o grupo só continua para corrigir, discordar com base na fonte ou trazer o que faltou, sem abrir temas que ninguém pediu. A última fala da rodada não termina com pergunta a outro agente."},
+        {"tipo": "melhoria", "area": "Conversas", "texto": "O que um agente afirmou deixa de ser tratado pelo outro como fonte: precisa ser conferido no documento antes de servir de base."}
+      ]
+    },
+    {
       "versao": "3.2.4",
       "data": "2026-12-04",
       "titulo": "Leitura de documentos por estrutura e citações conferidas com sugestão do trecho certo",

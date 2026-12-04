@@ -110,6 +110,30 @@ def df_to_markdown(df: pd.DataFrame, max_rows: int = 60) -> str:
 _MD_SEP = re.compile(r"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$")
 
 
+LEITURA_TXT = 1   # M16.4: titulos de texto puro reconhecidos pela tipografia (linha curta toda em maiusculas)
+
+
+def _titulos_texto_puro(text: str) -> str:
+    """TXT exportado de livro/PDF nao tem '#': os titulos sao linhas curtas, sozinhas e em maiusculas
+    ("TRILHAS DE ESPECIALISTA"). Sem isso, nenhum trecho do TXT tinha secao. So tipografia (caixa, tamanho e
+    proporcao de letras), nunca o significado das palavras; linhas de dados ("AGI 1 FOR 3 INT 0") nao contam."""
+    linhas = text.splitlines()
+    if any(ln.lstrip().startswith("#") for ln in linhas):
+        return text                                      # ja tem marcacao de titulo: respeita a do autor
+    out = []
+    for i, ln in enumerate(linhas):
+        t = ln.strip()
+        sozinha = (i == 0 or not linhas[i - 1].strip()) and (i + 1 >= len(linhas) or not linhas[i + 1].strip())
+        visiveis = [c for c in t if not c.isspace()]
+        letras = [c for c in visiveis if c.isalpha()]
+        if (sozinha and 3 <= len(t) <= 70 and not t.startswith("|") and len(letras) >= 3
+                and not any(c.islower() for c in letras) and len(letras) >= 0.8 * len(visiveis)):
+            out.append("## " + t)
+        else:
+            out.append(ln)
+    return "\n".join(out)
+
+
 def _split_markdown(text: str, page: int | None = None) -> list[Block]:
     """Texto com titulos '#' e tabelas Markdown -> blocos."""
     blocks: list[Block] = []
@@ -536,7 +560,10 @@ def parse_file(path: str | Path, prefer_docling: bool = True, progress: Progress
         return _spreadsheet(path)
     if ext in (".md", ".txt", ".markdown"):
         text = path.read_text(encoding="utf-8", errors="replace")
-        return ParsedDocument(path.name, str(path), "markdown", _split_markdown(text))
+        doc = ParsedDocument(path.name, str(path), "markdown", _split_markdown(
+            _titulos_texto_puro(text) if ext == ".txt" else text))
+        doc.stats["leitura_txt"] = LEITURA_TXT if ext == ".txt" else None
+        return doc
     if ext in (".html", ".htm", ".xhtml"):
         from .formatos import html_para_markdown, ler_texto
         titulo, md = html_para_markdown(ler_texto(path))

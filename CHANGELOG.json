@@ -2,6 +2,19 @@
   "formato": "Historico de atualizacoes do Campanario. A primeira entrada TEM de ser a versao de VERSAO.json (verificado por teste). Escrito a mao a cada etapa entregue; a interface (Novidades) so exibe, nada e gerado por IA.",
   "versoes": [
     {
+      "versao": "3.2.4",
+      "data": "2026-12-04",
+      "titulo": "Leitura de documentos por estrutura e citações conferidas com sugestão do trecho certo",
+      "itens": [
+        {"tipo": "correcao", "area": "Documentos", "texto": "Títulos soltos e quadros pequenos (como blocos de atributos) viravam trechos de uma linha que apareciam no topo de qualquer busca, escondendo a regra procurada. Agora o título abre o trecho do seu conteúdo e quadros pequenos ficam junto do texto vizinho. Para documentos já importados, rode brainlab\\M163_CONHECIMENTO.bat --reprocessar todos com o Campanário fechado."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "Cada resultado de busca mostra a seção e o que vem antes dela no documento, para que um valor de um capítulo ou classe não seja usado em outro."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "Arquivos TXT exportados de livros passam a ter seções (títulos reconhecidos pela formatação), e os agentes podem consultar o sumário de um documento pelo nome da seção."},
+        {"tipo": "melhoria", "area": "Documentos", "texto": "Quando uma frase cita o trecho errado mas o conteúdo está em outro trecho já lido, o agente recebe a indicação do trecho certo, em vez de concluir que a informação não existe."},
+        {"tipo": "melhoria", "area": "Conversas", "texto": "Os agentes deixam claro o que foi encontrado no documento, o que foi encontrado só em parte, o que é inferência, o que não foi encontrado e o que é contraditório. Quando você delega uma escolha ou corrige algo, isso passa a valer para o resto da conversa."},
+        {"tipo": "correcao", "area": "Conversas", "texto": "A correção de citações não aparece mais para você como uma tabela de correções: você recebe só a resposta revisada. Uma resposta não fica mais vazia quando o agente imita o registro interno do sistema."}
+      ]
+    },
+    {
       "versao": "3.2.3",
       "data": "2026-12-04",
       "titulo": "Citações conferidas contra o trecho e documentos lidos por seção",

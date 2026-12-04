@@ -30,12 +30,17 @@ consultas, paginação e rótulos impressos, contexto que desconta os esquemas, 
 (`ARCHITECTURE_REVIEW.md` §23). **A regressão da ficha não está resolvida**: o gpt-oss passou a consultar o livro, mas
 não houve resposta correta comprovada (ver PROGRESS).
 
-### M16.3 — próximo (pendências registradas)
+### M16.3 / M16.3.1 / M16.4 — entregues (3.2.2–3.2.4): leitura, seções, sustentação, compreensão documental
+Ver `ARCHITECTURE_REVIEW.md` §24–26. M16.4 encontrou e corrigiu uma regressão da 3.2.3 (trechos de uma palavra
+vencendo a busca) e mostrou que o texto do livro fornecido **não contém** os valores iniciais do Combatente e do
+Ocultista: nenhuma instrução resolve isso; é extração (verificar o PDF no Windows).
+
+### Pendências anteriores à M16.4 (mantidas)
 | Item | Observação |
 |---|---|
 | Confirmar a regressão da ficha no Windows | PDF original + gpt-oss na GPU: pedido explícito ("20% de NEX") e original ("20% de morte"), contestação e "página 319" |
 | Compreensão do pedido com vocabulário do documento | medir se o modelo procura os termos e declara a interpretação; sem regras de domínio |
-| Extração de quadros laterais/infográficos | o TXT perdeu PV/PE/SAN do Especialista e do Ocultista; verificar no PDF com Docling; detectar seção sem valores |
+| Extração de quadros laterais/infográficos | M16.4: no TXT só existe o quadro do Especialista; faltam Combatente, Ocultista e as tabelas 1.3/1.4. Verificar no PDF com Docling/OCR; detectar seção com cabeçalho e sem valores |
 | Fontes fora do formato `[dN:cM]` | "§5", "pág. 319": hoje não verificadas; avaliar pedir ids sempre que citar documento |
 | Apresentação seletiva de ferramentas | medido: 3,8 mil tokens (25 esquemas; cognitivas ~1,9 mil). Carregar sob demanda foi adiado: quebra o reaproveitamento do prefixo e acrescenta uma etapa; decidir com A/B na GPU |
 | Item | Observação |

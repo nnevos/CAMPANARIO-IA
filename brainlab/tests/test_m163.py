@@ -57,10 +57,12 @@ def test_blocos_pequenos_da_mesma_pagina_e_secao_viram_um_trecho():
     paragrafos = [Block("text", "Ocultista", 42, "Ocultista"), Block("text", "Pontos de vida iniciais: 12.", 42, "Ocultista"),
                   Block("text", "Pontos de esforco iniciais: 4.", 42, "Ocultista"),
                   Block("text", "Outra pagina.", 43, "Ocultista"),
-                  Block("table", "|a|", 43, "Ocultista"), Block("text", "Depois da tabela.", 43, "Ocultista"),
-                  Block("text", "Nova secao.", 43, "Combatente")]
+                  Block("table", "|a|", 43, "Ocultista"), Block("text", "Depois da tabela. " * 20, 43, "Ocultista"),
+                  Block("text", "Nova secao. " * 30, 43, "Combatente")]
     out = _juntar_blocos(paragrafos)
-    assert [b.text.splitlines()[0] for b in out] == ["Ocultista", "Outra pagina.", "|a|", "Depois da tabela.", "Nova secao."]
+    # M16.4: blocos de tamanho normal de secoes diferentes continuam separados (blocos minusculos se juntam: test_m164)
+    assert [b.text.split(".")[0] for b in out] == ["Ocultista\nPontos de vida iniciais: 12", "Outra pagina", "|a|",
+                                                   "Depois da tabela", "Nova secao"]
     assert out[0].text == "Ocultista\nPontos de vida iniciais: 12.\nPontos de esforco iniciais: 4."
     grandes = [Block("text", "x" * (CHUNK_CHARS - 10), 1, None), Block("text", "y" * 50, 1, None)]
     assert len(_juntar_blocos(grandes)) == 2                                 # nao passa do tamanho de trecho

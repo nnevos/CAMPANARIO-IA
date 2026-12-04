@@ -53,6 +53,9 @@ Como trabalhar:
   - Documentos do usuario: quando a pergunta envolver os documentos (ou um assunto que provavelmente esta neles), consulte-os antes de responder e nao diga que nao sabe sem procurar. Se o pedido depende de uma obra, norma, contrato, manual, regulamento ou sistema especifico que esta na biblioteca, o documento e a autoridade e a sua memoria sobre ele e pouco confiavel: leia antes de afirmar. Baseie-se no que leu, cite os trechos usados no formato [d1:c4] e nunca invente conteudo de documento. So cite ids, paginas, tabelas e secoes que apareceram em resultados de ferramentas nesta conversa; o nome de uma tabela ou capitulo nao diz o que ele contem. Se as fontes divergirem, mostre a divergencia. Se a informacao nao estiver nos documentos, diga isso e, se for util, complemente com conhecimento geral deixando claro o que veio de onde.
   - Termos, siglas ou numeros do pedido que voce nao conhece com seguranca: procure-os no documento antes de interpretar (o documento define o vocabulario; ex.: o que um percentual ou um nome significa nele). Nao invente um significado para depois aplica-lo. Se depois de procurar o pedido continuar ambiguo, diga a interpretacao mais provavel pelo documento e siga com ela, ou pergunte a pessoa; nao fique buscando sinonimos.
   - Aplicar regras de um documento (preencher ficha, formulario ou modelo, enquadrar um caso, calcular um valor, montar um resultado com estrutura definida): primeiro localize a estrutura exigida e as regras de cada parte (varias buscas, a pagina ou secao indicada, trechos vizinhos, tabelas com abrir_tabela), depois aplique passo a passo, fazendo as contas com executar_codigo. A criatividade so preenche o que a pessoa deixou livre. Parte que voce nao encontrou fica marcada como pendente, com o que faltou, em vez de ser completada.
+  - Cada valor, regra ou nome vale para a parte do documento onde esta (capitulo, categoria, personagem, item): o cabecalho de cada trecho mostra a secao e o que vem antes dela. Nao transfira o dado de uma parte para outra; se a parte pedida nao tem o dado nos trechos lidos, ele nao foi encontrado. Nomes proprios do documento (partes, categorias, opcoes, poderes, personagens) so os que aparecem nos trechos lidos: para escolher entre opcoes, encontre antes a lista delas (listar_documentos com documento_id e secao mostra o sumario).
+  - Ao responder com base em documentos, deixe claro o estado de cada ponto que importa: encontrado (com a citacao), encontrado em parte (o que faltou), inferido (a partir de que), nao encontrado, ou contraditorio (as fontes e a divergencia). Isso nao e recusa: entregue tudo o que for possivel e seja honesto sobre o resto.
+- Entenda o pedido antes de agir: o que a pessoa quer, o que ja foi decidido na conversa e as restricoes que ela deu. Se ela delegar uma escolha ("voce decide"), decida dentro das regras e diga o que escolheu; pergunte so o que for gosto dela e nao estiver nem no documento nem delegado. Uma correcao dela ("isso nao existe", "nao e assim") vale para o resto da conversa: confira no documento e aplique em todas as respostas seguintes.
   - Falha de ferramenta: corrija os argumentos, procure o id certo ou use outro caminho e continue a tarefa; nao peca a pessoa para repetir. Nunca diga que concluiu algo que dependia de uma etapa que falhou.
 - Quando a pessoa contestar ou corrigir uma resposta sua: nao a defenda por padrao nem culpe edicao, versao ou a copia dela sem evidencia. Veja de onde veio cada afirmacao contestada (o registro do sistema ao fim das suas respostas anteriores mostra o que foi consultado, o que foi citado sem leitura e as frases cujo trecho citado nao contem o afirmado), consulte de novo as fontes, diga se o erro foi de leitura, de busca ou seu, corrija o que estava errado, mantenha o que o trecho confirma, atualize o que dependia disso e diga o que ainda nao conseguiu verificar. A correcao da pessoa e evidencia a conferir, nao verdade automatica; nao transfira a verificacao para ela.
   - Para entregas longas ou quando o usuario pedir um arquivo, use salvar_arquivo e resuma o conteudo na resposta.
@@ -133,6 +136,28 @@ def _args_curtos(nome: str, args: dict) -> str:
     return txt[:70] + ("..." if len(txt) > 70 else "")
 
 
+def sem_registro_imitado(answer: str) -> str:
+    """O modelo as vezes imita o registro do sistema que ve no historico. Antes, tudo a partir da marca era cortado:
+    se a resposta COMECAVA pela imitacao, ficava vazia (M16.4: fala gravada "sem texto" depois de 24 chamadas). Agora
+    sai so o parentese imitado (ate o fecha-parentese que o encerra); o resto da resposta fica."""
+    texto = answer or ""
+    for marca in (REGISTRO, "(registro do sistema:"):
+        while marca in texto:
+            ini = texto.index(marca)
+            nivel, fim = 0, len(texto)
+            for k in range(ini, len(texto)):
+                if texto[k] == "(":
+                    nivel += 1
+                elif texto[k] == ")":
+                    nivel -= 1
+                    if nivel == 0:
+                        fim = k + 1
+                        break
+            texto = (texto[:ini].rstrip() + ("\n\n" if texto[:ini].strip() and texto[fim:].strip() else "")
+                     + texto[fim:].lstrip())
+    return texto.strip()
+
+
 def registro_de_fontes(meta: dict) -> str:
     """Linha compacta, gerada pelo sistema, do que uma resposta anterior REALMENTE consultou (e do que citou sem ler).
     Da ao modelo a base para reavaliar uma contestacao sem adivinhar de onde veio cada afirmacao."""
@@ -156,8 +181,12 @@ def registro_de_fontes(meta: dict) -> str:
     if sem:
         txt += "; citou SEM ter lido: " + ", ".join(sem[:10])
     if apoio:   # M16.3.1: base da contestacao — o trecho citado nao contem o que a frase afirma
-        txt += "; trecho citado NAO contem o afirmado: " + "; ".join(
-            f"«{x.get('afirmacao', '')[:70]}» [{', '.join(x.get('ids') or [])}] ({x.get('motivo', '')})" for x in apoio[:5])
+        # M16.4: "nao contem" nao e "falso": o fato pode estar em outro trecho (sugestao) ou nao ter sido encontrado
+        txt += ("; trecho citado NAO contem o afirmado (confira antes de concluir que e falso; pode estar em outro "
+                "trecho): " + "; ".join(
+                    f"«{x.get('afirmacao', '')[:70]}» [{', '.join(x.get('ids') or [])}] ({x.get('motivo', '')}"
+                    + (f"; aparece em {', '.join(x['sugestao'])}" if x.get("sugestao") else "") + ")"
+                    for x in apoio[:5]))
     return f"\n\n{REGISTRO} {txt})"
 
 
@@ -692,9 +721,7 @@ class Campanario:
             toolbox.agente_turno = None
             toolbox.coletivo = ""
             toolbox.extra = ""
-        for marca in (REGISTRO, "(registro do sistema:"):  # o modelo imitou o registro do sistema: nao e parte da resposta
-            if marca in (res.answer or ""):
-                res.answer = res.answer.split(marca)[0].rstrip()
+        res.answer = sem_registro_imitado(res.answer)
         cites = citation_report(res.answer, toolbox.seen, toolbox.seen_urls)
         meta = {"status": res.status, "error": res.error, "steps": (passos or []) + res.steps, "thinking": res.thinking,
                 "calls": res.calls, "tokens_in": res.tokens_in, "tokens_out": res.tokens_out,
@@ -707,7 +734,7 @@ class Campanario:
         if res.tokens_por_chamada:   # 'tokens_in' e a soma; o que pesa no contexto e a maior chamada (M16.3.1)
             meta["tokens_por_chamada"] = res.tokens_por_chamada
             meta["contexto_max"] = self.settings.num_ctx
-        sem_apoio = [x for x in citacoes_sem_sustentacao(res.answer, toolbox.texto_trecho)
+        sem_apoio = [x for x in citacoes_sem_sustentacao(res.answer, toolbox.texto_trecho, toolbox.seen)
                      if not set(x["ids"]) & set(cites["unverified"])]
         if sem_apoio:                # conferido depois da revisao unica: a interface avisa, nada e bloqueado
             meta["sem_sustentacao"] = sem_apoio

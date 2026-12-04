@@ -114,7 +114,7 @@
       });
       const extra = [];
       if (meta && meta.unverified && meta.unverified.length) extra.push(`citou sem ter lido: ${meta.unverified.join(", ")}`);
-      if (meta && meta.sem_sustentacao && meta.sem_sustentacao.length) extra.push(`trecho citado não contém o afirmado: ${meta.sem_sustentacao.map((x) => `${(x.ids || []).join(", ")} (${x.motivo})`).join("; ")}`);
+      if (meta && meta.sem_sustentacao && meta.sem_sustentacao.length) extra.push(`trecho citado não contém o afirmado: ${meta.sem_sustentacao.map((x) => `${(x.ids || []).join(", ")} (${x.motivo}${(x.sugestao || []).length ? `; aparece em ${x.sugestao.join(", ")}` : ""})`).join("; ")}`);
       if (meta && meta.revisao_citacoes && meta.revisao_citacoes.length) extra.push(`revisão de proveniência pedida por: ${meta.revisao_citacoes.join(", ")}`);
       if (meta && meta.tokens_por_chamada && meta.tokens_por_chamada.length) extra.push(`tokens por chamada: ${meta.tokens_por_chamada.join(", ")}${meta.contexto_max ? ` (contexto ${meta.contexto_max})` : ""}`);
       if (meta && meta.files && meta.files.length) extra.push(`arquivos gerados: ${meta.files.map((f) => f.name).join(", ")}`);
@@ -745,7 +745,7 @@
     }
     const notes = [];
     if ((meta.unverified || []).length) notes.push(["warn", `Citações não encontradas no que foi consultado: ${meta.unverified.map(esc).join(", ")}. Confira essas referências.`]);
-    if ((meta.sem_sustentacao || []).length) notes.push(["warn", `O trecho citado não contém o que a frase afirma: ${meta.sem_sustentacao.slice(0, 6).map((x) => `«${esc(x.afirmacao)}» [${(x.ids || []).map(esc).join(", ")}] — ${esc(x.motivo)}`).join("; ")}. Confira essas afirmações no documento.`]);
+    if ((meta.sem_sustentacao || []).length) notes.push(["warn", `O trecho citado não contém o que a frase afirma: ${meta.sem_sustentacao.slice(0, 6).map((x) => `«${esc(x.afirmacao)}» [${(x.ids || []).map(esc).join(", ")}] — ${esc(x.motivo)}${(x.sugestao || []).length ? `; o conteúdo aparece em ${x.sugestao.map(esc).join(", ")}` : ""}`).join("; ")}. Confira essas afirmações no documento.`]);
     if ((meta.unverified_links || []).length) notes.push(["warn", `Links não verificados (não foram abertos nem encontrados nesta conversa): ${meta.unverified_links.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>`).join(", ")}`]);
     if (meta.status === "limit") notes.push(["warn", "A resposta atingiu o limite de etapas e pode estar incompleta. Peça para continuar."]);
     if (meta.status === "cancelled") notes.push(["", "Resposta interrompida."]);

@@ -33,6 +33,7 @@ REPO = BRAINLAB.parent
 sys.path.insert(0, str(BRAINLAB))
 
 from campanario_nucleo.conhecimento.ingest import LEITURA_PDF, _plumber_pages  # noqa: E402
+from campanario_nucleo.conhecimento.store import TRECHOS_VERSAO  # noqa: E402
 from campanario_nucleo.conhecimento.store import KnowledgeStore, fold  # noqa: E402
 
 
@@ -103,6 +104,8 @@ def diagnostico(dados: Path, casos: dict, saida: Path) -> list[dict]:
             motivos.append("PDF importado antes da leitura por colunas")
         elif pdf and leitura < LEITURA_PDF:
             motivos.append(f"PDF lido pela versao {leitura} da extracao (atual {LEITURA_PDF}: caminho de secao)")
+        if ((d.get("stats") or {}).get("trechos") or 1) < TRECHOS_VERSAO:
+            motivos.append(f"trechos divididos pela versao anterior (atual {TRECHOS_VERSAO}: sem trechos de uma palavra)")
         if minusculos > 0.5:
             motivos.append(f"{int(minusculos * 100)}% dos trechos tem menos de 200 caracteres")
         if motivos and path.is_file():

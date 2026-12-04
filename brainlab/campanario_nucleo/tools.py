@@ -280,8 +280,12 @@ class Toolbox:
                     "Mostra uma tabela extraida de documento ou planilha e a carrega no executar_codigo como "
                     "DataFrame pandas com o nome do id (ex.: t3). Use para calculos exatos sobre tabelas.",
                     {"tabela_id": {"type": "string", "description": "Id da tabela, ex.: t3."}}, ["tabela_id"]),
-                _fn("listar_documentos", "Lista os documentos importados com ids, paginas, tabelas e secoes principais.",
-                    {}, []),
+                _fn("listar_documentos", "Lista os documentos importados com ids, paginas, tabelas e secoes principais. "
+                    "Com documento_id e secao, mostra o sumario daquele documento: as secoes cujo titulo contem o termo, "
+                    "na ordem, com pagina e o trecho onde comecam (leia com ler_documento trecho_id).",
+                    {"documento_id": {"type": "integer", "description": "Opcional: so este documento (sumario)."},
+                     "secao": {"type": "string", "description": "Opcional: parte do titulo da secao procurada (ex.: o "
+                               "nome de um capitulo ou parte). Vazio = as primeiras secoes."}}, []),
             ]
         if self.camp is not None and getattr(self.camp, "cognicao", None) is not None:
             tools += self._schemas_cognicao()
@@ -962,7 +966,31 @@ class Toolbox:
                      f"momentos mais altos (s): {ac['momentos_mais_altos_s']}.")
         return "\n".join(lines)
 
-    def _t_listar_documentos(self) -> str:
+    def _sumario(self, doc_id: int, secao: str) -> str:
+        """M16.4: o listar_documentos mostrava so as 25 primeiras secoes; num livro com mais de mil, os capitulos
+        do meio ficavam inalcancaveis por estrutura e o modelo tentava paginas ou enderecos inventados."""
+        d = self.store.document(doc_id)
+        if not d:
+            raise ToolError(f"documento {doc_id} nao existe; use listar_documentos.")
+        from .conhecimento.store import fold
+        alvo = fold(secao or "").strip()
+        secs = [o for o in self.store.outline(doc_id, limit=100000) if o.get("section")]
+        achadas = [o for o in secs if alvo in fold(o["section"])] if alvo else secs
+        if not achadas:
+            return (f"Nenhuma secao de '{d['name']}' tem '{secao}' no titulo ({len(secs)} secoes no total). Os titulos "
+                    "podem usar outra palavra: tente um termo mais curto ou buscar_documentos.")
+        linhas = [f"Sumario de '{d['name']}' ({len(achadas)} de {len(secs)} secoes"
+                  + (f" com '{secao}'" if alvo else "") + "):"]
+        for o in achadas[:60]:
+            linhas.append(f"- {o['section']}" + (f" (p.{o['page']})" if o.get("page") else "")
+                          + f" -> {o['first_chunk']}, {o['chunks']} trecho(s)")
+        if len(achadas) > 60:
+            linhas.append(f"... e mais {len(achadas) - 60}: refine o termo.")
+        return "\n".join(linhas)
+
+    def _t_listar_documentos(self, documento_id: int | None = None, secao: str = "") -> str:
+        if documento_id:
+            return self._sumario(int(documento_id), secao)
         docs = self.store.documents()
         if not docs:
             return "Nenhum documento importado."
@@ -1014,14 +1042,35 @@ class Toolbox:
         h = self.store.chunk(chunk_id)
         return None if h is None else f"{h.doc}\n{h.section or ''}\n{h.text}"
 
+    def _antes(self, chunk_id: str, section: str | None) -> str:
+        """Secoes que vem logo antes do trecho no documento (contexto de posicao). M16.4: em textos com titulos
+        planos (TXT, quadros laterais de PDF), o trecho "CARACTERISTICAS > PONTOS DE VIDA INICIAIS 16+VIGOR" nao dizia
+        de que classe era; o modelo o usava para outra classe. Mostrar o que vem antes deixa a parte visivel."""
+        try:
+            doc_id, seq = (int(x) for x in chunk_id[1:].split(":c"))
+        except ValueError:
+            return ""
+        atual = {p.strip() for p in (section or "").split(">")}
+        rows = self.store.db.execute("SELECT section FROM chunks WHERE doc_id=? AND seq<? AND seq>=? AND section IS NOT "
+                                     "NULL AND section!='' ORDER BY seq DESC", (doc_id, seq, seq - 40)).fetchall()
+        vistos: list[str] = []
+        for r in rows:
+            for parte in reversed([p.strip() for p in r["section"].split(">")]):
+                if parte and parte not in atual and parte not in vistos:
+                    vistos.append(parte)
+            if len(vistos) >= 2:
+                break
+        return " < ".join(vistos[:2])
+
     def _fmt_hits(self, hits) -> str:
         out, cache = [], {}
         for h in hits:
             self.seen.add(h.chunk_id)
             if h.table_id:
                 self.seen.add(h.table_id)
+            antes = self._antes(h.chunk_id, h.section) if h.section else ""
             where = ", ".join(x for x in (h.doc, f"p.{h.page}" if h.page else "", h.section or "",
-                                          self._origin(h.chunk_id, cache)) if x)
+                                          f"(antes: {antes})" if antes else "", self._origin(h.chunk_id, cache)) if x)
             tab = f" (tabela {h.table_id}: use abrir_tabela para todos os dados)" if h.table_id else ""
             out.append(f"[{h.chunk_id}] {where}{tab}\n{h.text}")
         return "\n\n".join(out)
@@ -1055,9 +1104,12 @@ class Toolbox:
         if not any(d["id"] == doc_id for d in self.store.documents()):
             raise ToolError(f"documento {doc_id} nao existe; use listar_documentos.")
         if trecho_id:
-            m = re.fullmatch(r"d(\d+):c(\d+)", trecho_id.strip().strip("[]"))
+            tid = str(trecho_id).strip().strip("[]")
+            m = re.fullmatch(r"(?:d(\d+):)?c?(\d+)", tid)       # "d4:c127", "c127" ou "127" (do documento_id dado)
             if not m:
                 raise ToolError("trecho_id deve ter a forma dN:cM")
+            if m.group(1) and int(m.group(1)) != doc_id:
+                raise ToolError(f"o trecho {tid} e do documento {m.group(1)}, nao do {doc_id}")
             inicio = int(m.group(2))
         if pagina is not None and inicio is None:
             hits = self.store.page(doc_id, int(pagina))

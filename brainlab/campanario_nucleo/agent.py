@@ -62,13 +62,20 @@ def mensagem_de_revisao(sem_leitura: list[str], sem_apoio: list[dict]) -> str:
         partes.append("Cita " + ", ".join(sem_leitura[:12]) + ", mas nenhum desses trechos foi lido nesta conversa "
                       "(nenhuma ferramenta os mostrou).")
     if sem_apoio:
-        partes.append("Frases cujo trecho citado nao contem o que afirmam:\n" + "\n".join(
-            f"- «{x['afirmacao']}» [{', '.join(x['ids'])}]: {x['motivo']}" for x in sem_apoio[:8]))
+        partes.append("Frases cujo trecho citado nao contem o que afirmam (a frase pode estar certa e so mal citada, "
+                      "ou pode ser de outra parte do documento):\n" + "\n".join(
+            f"- «{x['afirmacao']}» [{', '.join(x['ids'])}]: {x['motivo']}"
+            + (f"; o conteudo aparece em {', '.join(x['sugestao'])}, que voce ja leu" if x.get("sugestao") else "")
+            for x in sem_apoio[:8]))
     partes.append("Releia esses trechos (ler_documento com trecho_id; ou buscar_documentos) e reescreva a resposta "
                   "COMPLETA: corrija o que estiver errado, cite o trecho que realmente contem cada valor ou regra, "
                   "mostre a conta quando o valor for calculado e mantenha o que o documento confirma. Use so regras da "
-                  "parte do documento a que o pedido se refere (a secao aparece no cabecalho de cada trecho). O que nao "
-                  "encontrar, diga que nao encontrou e marque como pendente, sem completar de memoria.")
+                  "parte do documento a que o pedido se refere (a secao e o que vem antes dela aparecem no cabecalho "
+                  "de cada trecho); valor de outra parte nao vale para esta. Nomes proprios do documento (partes, "
+                  "categorias, poderes, personagens, itens) so se aparecerem nos trechos lidos. O que nao encontrar, "
+                  "diga que nao encontrou e marque como pendente, sem completar de memoria. A pessoa nao ve esta "
+                  "verificacao nem a versao anterior: escreva so a resposta final, sem relatar a conferencia nem "
+                  "listar o que foi corrigido.")
     return "\n".join(partes)
 
 
@@ -109,12 +116,15 @@ def _afirmacoes_citadas(answer: str) -> list[tuple[str, list[str]]]:
     return out
 
 
-def citacoes_sem_sustentacao(answer: str, texto_de) -> list[dict]:
+def citacoes_sem_sustentacao(answer: str, texto_de, candidatos=None) -> list[dict]:
     """Citacoes lidas cujo trecho NAO contem o que a frase afirma (verificacao de proveniencia, nao semantica):
     - numeros da frase: menos da metade aparece nos trechos citados (ex.: "PV 16 + Vigor [x]" e o trecho diz 12);
     - palavras de conteudo: quase nenhuma aparece nos trechos citados (o trecho trata de outra coisa).
     O criterio lexical so vale quando a resposta, no todo, compartilha vocabulario com os trechos (documento em outra
-    lingua ou parafrase livre nao viram falso alarme). Nao bloqueia nada: alimenta a revisao unica e o aviso."""
+    lingua ou parafrase livre nao viram falso alarme). Nao bloqueia nada: alimenta a revisao unica e o aviso.
+    `candidatos` (M16.4): ids ja lidos na conversa. Visto no uso real: o fato estava certo, mas a citacao apontava o
+    1o trecho de uma leitura em sequencia (c50) e o fato estava em c51-c52; o aviso "nao contem" levou o outro agente
+    a negar o fato. Quando um trecho lido sustenta a frase, ele vai como `sugestao` (o fato pode estar so mal citado)."""
     if texto_de is None:
         return []
     afirmacoes = _afirmacoes_citadas(answer)
@@ -133,9 +143,34 @@ def citacoes_sem_sustentacao(answer: str, texto_de) -> list[dict]:
     def stems(t: str) -> set[str]:
         return {w[:5] for w in _PAL.findall(_dobra(t))}
 
-    todos = " ".join(texto(c) or "" for _, ids in afirmacoes for c in ids)
-    if not todos.strip():
+    def numeros(t: str) -> list[str]:
+        # numero colado a letra e id ou rotulo ("c10", "d5", "t3"), nao valor afirmado
+        return [n.replace(",", ".") for n in re.findall(r"(?<![A-Za-z\d])\d+(?:[.,]\d+)?", t)]
+
+    def avalia(afirmacao: str, fonte: str, lexical: bool, minimo: float = 0.3) -> tuple[str, float]:
+        """(motivo, proporcao de termos presentes); motivo vazio = o trecho sustenta a frase."""
+        # numeros de um digito (atributos escolhidos, contagens) e a enumeracao da lista nao sao conferidos
+        frase = re.sub(r"^\s*(?:\d+[.)]|[-*\u2022])\s+", "", afirmacao.split("=")[0])
+        nums = [n for n in dict.fromkeys(numeros(frase)) if len(n) > 1]
+        nums_fonte = set(numeros(fonte))
+        ausentes = [n for n in nums if n not in nums_fonte]
+        pal = [w for w in _PAL.findall(_dobra(afirmacao)) if w not in _VAZIAS]
+        st = stems(fonte)
+        prop = sum(w[:5] in st for w in pal) / len(pal) if pal else 0.0
+        if nums and len(ausentes) * 2 > len(nums):
+            return "valores ausentes no trecho: " + ", ".join(ausentes[:5]), prop
+        if lexical and len(pal) >= 4 and prop < minimo:
+            return "o trecho quase nao contem os termos da frase", prop
+        return "", prop
+
+    citados = " ".join(texto(c) or "" for _, ids in afirmacoes for c in ids)
+    if not citados.strip():
         return []
+    # vocabulario do documento: trechos citados e (M16.4) os lidos dos mesmos documentos. Antes so os citados: uma
+    # resposta cuja unica citacao estava errada desligava a conferencia lexical por "nao compartilhar vocabulario".
+    docs_citados = {c.split(":")[0] for _, ids in afirmacoes for c in ids}
+    extras = [c for c in sorted(candidatos or ()) if ":c" in c and c.split(":")[0] in docs_citados][:60]
+    todos = citados + " " + " ".join(texto(c) or "" for c in extras)
     pal_resp = [w for a, _ in afirmacoes for w in _PAL.findall(_dobra(a)) if w not in _VAZIAS]
     lexical = bool(pal_resp) and sum(w[:5] in stems(todos) for w in pal_resp) / len(pal_resp) >= 0.25
     out = []
@@ -143,26 +178,27 @@ def citacoes_sem_sustentacao(answer: str, texto_de) -> list[dict]:
         fonte = " ".join(texto(c) or "" for c in ids)
         if not fonte.strip():
             continue
-        motivo = ""
-        # numeros de um digito (atributos escolhidos, contagens) e a enumeracao da lista nao sao conferidos
-        frase = re.sub(r"^\s*(?:\d+[.)]|[-*\u2022])\s+", "", afirmacao.split("=")[0])
-        nums = [n for n in dict.fromkeys(_NUM.findall(frase)) if len(n) > 1]
-        if nums:
-            nums_fonte = {n.replace(",", ".") for n in _NUM.findall(fonte)}
-            ausentes = [n for n in nums if n.replace(",", ".") not in nums_fonte]
-            if len(ausentes) * 2 > len(nums):
-                motivo = "valores ausentes no trecho: " + ", ".join(ausentes[:5])
-        if not motivo and lexical:
-            pal = [w for w in _PAL.findall(_dobra(afirmacao)) if w not in _VAZIAS]
-            if len(pal) >= 4:
-                st = stems(fonte)
-                if sum(w[:5] in st for w in pal) / len(pal) < 0.3:
-                    motivo = "o trecho quase nao contem os termos da frase"
-        if motivo:
-            limpa = re.sub(r"[\[(]\s*[,;\s]*[\])]|[|*]", " ", afirmacao)
-            limpa = re.sub(r"^\s*(?:\d+[.)]|[-\u2022])\s+", "", " ".join(limpa.split()))
-            out.append({"ids": ids, "afirmacao": limpa[:140],
-                        "motivo": motivo})
+        motivo, prop_citado = avalia(afirmacao, fonte, lexical)
+        if not motivo:
+            continue
+        limpa = re.sub(r"[\[(]\s*[,;\s]*[\])]|[|*]", " ", afirmacao)
+        limpa = re.sub(r"^\s*(?:\d+[.)]|[-\u2022])\s+", "", " ".join(limpa.split()))
+        item = {"ids": ids, "afirmacao": limpa[:140], "motivo": motivo}
+        docs = {c.split(":")[0] for c in ids}
+        melhores = []
+        for cid in sorted(candidatos or (), key=lambda c: (c.split(":")[0], int(c.split(":c")[1]) if ":c" in c else 0)):
+            if cid in ids or cid.split(":")[0] not in docs or ":c" not in cid:
+                continue
+            t = texto(cid)
+            if not t:
+                continue
+            # sugestao: o trecho lido traz os valores e claramente mais termos da frase que o citado
+            m, prop = avalia(afirmacao, t, True, minimo=0.0)
+            if not m and prop >= max(0.35, prop_citado + 0.15):
+                melhores.append((prop, cid))
+        if melhores:
+            item["sugestao"] = [c for _, c in sorted(melhores, key=lambda x: -x[0])[:2]]
+        out.append(item)
     return out[:12]
 
 
@@ -291,7 +327,8 @@ def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Em
                 emit("retry", {"reason": "resposta vazia"})
                 continue
             sem_leitura = citacoes_sem_leitura(answer, getattr(toolbox, "seen", None))
-            sem_apoio = [x for x in citacoes_sem_sustentacao(answer, getattr(toolbox, "texto_trecho", None))
+            sem_apoio = [x for x in citacoes_sem_sustentacao(answer, getattr(toolbox, "texto_trecho", None),
+                                                             getattr(toolbox, "seen", None))
                          if not set(x["ids"]) & set(sem_leitura)]
             if (sem_leitura or sem_apoio) and not revisado and tools and step < limite - 1:
                 # citacao de trecho que nunca foi lido: devolve UMA vez ao modelo para consultar e reescrever.
@@ -302,7 +339,7 @@ def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Em
                 emit("retry", {"reason": "citacoes de trechos que nao foram lidos; consultando os documentos"})
                 messages.append(backend.assistant_message(Reply(content=answer, thinking=reply.thinking)))
                 messages.append({"role": "user", "content": mensagem_de_revisao(sem_leitura, sem_apoio)})
-                res.revisao_citacoes = sem_leitura + [i for x in sem_apoio for i in x["ids"] if i not in sem_leitura]
+                res.revisao_citacoes = list(dict.fromkeys(sem_leitura + [i for x in sem_apoio for i in x["ids"]]))
                 res.revisao_sustentacao = sem_apoio
                 continue
             res.answer = answer or "(o modelo nao produziu resposta)"

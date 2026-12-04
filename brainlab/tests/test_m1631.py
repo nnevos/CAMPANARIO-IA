@@ -126,7 +126,8 @@ def test_registro_leva_o_que_o_trecho_nao_sustenta_para_a_contestacao():
                        "output": "[d3:c107] Livro\n...", "error": False}],
             "sem_sustentacao": [{"ids": ["d3:c107"], "afirmacao": "PV 16 + Vigor", "motivo": "valores ausentes no trecho: 16"}]}
     reg = registro_de_fontes(meta)
-    assert "trecho citado NAO contem o afirmado: «PV 16 + Vigor» [d3:c107] (valores ausentes no trecho: 16)" in reg
+    assert "trecho citado NAO contem o afirmado" in reg and "confira antes de concluir que e falso" in reg   # M16.4
+    assert "«PV 16 + Vigor» [d3:c107] (valores ausentes no trecho: 16)" in reg
     assert registro_de_fontes({"sem_sustentacao": meta["sem_sustentacao"]})   # mesmo sem ferramentas
 
 

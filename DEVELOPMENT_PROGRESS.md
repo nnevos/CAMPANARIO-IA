@@ -4,6 +4,44 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
+## M16.4 (04/12/2026) — Compreensão documental: estrutura, fragmentação, posição e citações
+
+Evidência: "Ficha Paranormal 30% NEX" e "Feedback sobre Elemento do Frio" (já na 3.2.3), o TXT do livro, a ficha
+C.R.I.S. de referência e o DOCX do romance (usados só localmente). Decisões, diagnóstico e medição:
+`ARCHITECTURE_REVIEW.md` §26. Versão **3.2.4**; contrato da API inalterado (`listar_documentos` ganhou parâmetros
+opcionais; `meta.sem_sustentacao[].sugestao` é opcional).
+
+### Próxima tarefa (retomada) — confirmar no PC de referência, sem novas competências
+1. Atualize, feche o Campanário e rode `brainlab\M163_CONHECIMENTO.bat --reprocessar todos --modelo` (Ollama aberto).
+   **O reprocessamento é obrigatório**: a regressão da 3.2.3 (trechos de uma palavra no topo da busca) só sai dos
+   documentos reprocessados.
+2. No diagnóstico (`docs\validacao\m163_*.jsonl`), confira se o PDF original tem os quadros de PV/PE/SAN do
+   **Combatente** e do **Ocultista** (no TXT fornecido eles não existem). Se não tiver, a próxima frente é extração
+   (Docling/OCR dos quadros), não prompt.
+3. Uso normal: ficha de Especialista NEX 10% comparada com a C.R.I.S. (PV 21, PE 8, SAN 20, Defesa 13, PE/turno 2).
+
+### O que foi feito
+- **Diagnóstico** (9 problemas, classificados em estrutura/modelo/configuração; §26.1). Regressão da 3.2.3 encontrada
+  e reproduzida (7/11 consultas com o trecho certo no top-6, contra 10/11 sem seções).
+- **Store:** título sozinho abre o trecho do corpo; seção minúscula junta-se ao bloco anterior; sobreposição em palavra
+  inteira; seção anterior no índice; índice `chunks(doc_id, seq)`.
+- **Ingestão TXT:** títulos por tipografia (`leitura_txt = 1`).
+- **Ferramentas:** cabeçalho "(antes: …)"; `listar_documentos(documento_id, secao)`; `trecho_id` "c127".
+- **Citações:** sugestão do trecho lido certo; ids sem prefixo ignorados; vocabulário inclui trechos lidos; revisão sem
+  relatório à pessoa; registro "confira antes de concluir que é falso"; registro imitado sai sem apagar a resposta.
+- **Instruções gerais:** parte do documento, estados epistêmicos, delegação e correções da pessoa.
+
+### Testes
+- `brainlab/tests/test_m164.py` (11, determinísticos/simulados). Ajustes: `test_m163` (blocos de tamanho normal
+  continuam separados; os minúsculos se juntam) e `test_m1631` (texto do registro).
+- Suítes: ver o relatório da sessão.
+- Comparação com os arquivos reais (sem modelo): §26.3. **Não executado:** modelo real, GPU, PDF original.
+
+### Limites
+- Valores ausentes do texto (Combatente/Ocultista) não podem ser recuperados; o modelo pode continuar transferindo o
+  valor de outra parte, agora com a parte visível no cabeçalho e a instrução de não transferir.
+- Conferência de citações lexical/numérica; coordenação do grupo (falas extras perguntando de novo) não alterada.
+
 ## M16.3.1 (04/12/2026) — Confiabilidade do conhecimento central
 
 Evidência: conversa exportada "Ficha Ocultista 20% NEX". Decisões e causas: `ARCHITECTURE_REVIEW.md` §25. Versão

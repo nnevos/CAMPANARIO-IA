@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS documents(id INTEGER PRIMARY KEY AUTOINCREMENT, name 
   engine TEXT, pages INTEGER);
 CREATE TABLE IF NOT EXISTS chunks(id TEXT PRIMARY KEY, doc_id INTEGER, seq INTEGER, page INTEGER,
   section TEXT, kind TEXT, table_id TEXT, text TEXT);
+CREATE INDEX IF NOT EXISTS chunks_doc_seq ON chunks(doc_id, seq);
 CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(text, section, chunk_id UNINDEXED,
   tokenize="unicode61 remove_diacritics 2");
 CREATE TABLE IF NOT EXISTS tables_(id TEXT PRIMARY KEY, doc_id INTEGER, page INTEGER, section TEXT,
@@ -45,6 +46,8 @@ qual quais quem como onde quando quanto quantos quantas se ao aos ou mais menos 
 entre ate isso isto esse essa este esta the of and to in is what which how""".split())
 
 CHUNK_CHARS = 1200
+TRECHOS_VERSAO = 2     # M16.4: titulo sozinho e secoes minusculas nao viram trecho; secao anterior no indice
+BLOCO_MINIMO = 300     # M16.4: bloco de texto menor que isso junta-se ao anterior mesmo com outra secao
 
 
 def fold(s: str) -> str:
@@ -170,6 +173,7 @@ class KnowledgeStore:
         return result
 
     def _insert(self, parsed: ParsedDocument, sha: str, pages, written: list[Path]) -> tuple[dict, list]:
+        parsed.stats["trechos"] = TRECHOS_VERSAO       # documentos com versao menor melhoram com reprocess
         cur = self.db.execute("INSERT INTO documents(name,path,sha256,engine,pages,warnings,stats) "
                               "VALUES(?,?,?,?,?,?,?)",
                               (parsed.name, parsed.path, sha, parsed.engine, pages,
@@ -177,7 +181,11 @@ class KnowledgeStore:
         doc_id = cur.lastrowid
         seq = n_tables = 0
         new_chunks: list[tuple[str, str]] = []
+        anterior, atual = "", None     # M16.4: secao anterior distinta (contexto de posicao no indice)
         for b in _juntar_blocos(parsed.blocks):
+            if b.section != atual:
+                anterior, atual = (atual or anterior), b.section
+            sec_indice = " ".join(x for x in (b.section or "", anterior if " > " not in (b.section or "") else "") if x)
             table_id = None
             if b.kind == "table" and b.table is not None:
                 n = self.db.execute("SELECT COALESCE(MAX(CAST(SUBSTR(id,2) AS INTEGER)),0) FROM tables_"
@@ -197,7 +205,7 @@ class KnowledgeStore:
                 self.db.execute("INSERT INTO chunks VALUES(?,?,?,?,?,?,?,?)",
                                 (cid, doc_id, seq, b.page, b.section, b.kind, table_id, piece))
                 self.db.execute("INSERT INTO chunks_fts(text,section,chunk_id) VALUES(?,?,?)",
-                                (piece, b.section or "", cid))
+                                (piece, sec_indice, cid))
                 new_chunks.append((cid, piece))
                 if table_id:
                     self.db.execute("INSERT INTO tables_ VALUES(?,?,?,?,?,?,?,?,?)",
@@ -562,12 +570,31 @@ def _juntar_blocos(blocks: list) -> list:
     out: list = []
     for b in blocks:
         prev = out[-1] if out else None
-        if (b.kind == "text" and prev is not None and prev.kind == "text" and prev.page == b.page
-                and prev.section == b.section and len(prev.text) + len(b.text) + 1 <= CHUNK_CHARS):
+        if b.kind == "text" and prev is not None and _so_titulo(prev):
+            # M16.4: bloco que e so o titulo (o corpo veio no bloco seguinte, de subsecao ou da pagina seguinte)
+            # virava um trecho de uma palavra ("ATRIBUTOS"), que o BM25 poe no topo por ser curto e que nao informa
+            # nada. O titulo passa a abrir o trecho do corpo; secao e pagina sao as do corpo.
+            out[-1] = replace(b, text=prev.text + "\n" + b.text)
+            continue
+        cabe = prev is not None and len(prev.text) + len(b.text) + 1 <= CHUNK_CHARS
+        if (b.kind == "text" and prev is not None and prev.kind == "text" and prev.page == b.page and cabe
+                and (prev.section == b.section or len(b.text) < BLOCO_MINIMO)):
+            # M16.4: secoes minusculas vizinhas (quadros de atributos, fichas, glossarios: "ATRIBUTOS / AGI 1 FOR 3")
+            # viravam trechos de uma linha que venciam qualquer busca de uma palavra. Juntas, formam um trecho com o
+            # contexto; a secao do trecho e a do primeiro bloco e os titulos seguintes ficam no texto.
             out[-1] = replace(prev, text=prev.text + "\n" + b.text)
         else:
             out.append(b)
     return out
+
+
+def _so_titulo(b) -> bool:
+    """O bloco de texto contem apenas titulo(s) da propria secao (nenhuma frase de corpo)."""
+    if b.kind != "text" or not b.section:
+        return False
+    linhas = [ln.strip().strip("#").strip() for ln in b.text.splitlines() if ln.strip().strip("#").strip()]
+    partes = {p.strip().casefold() for p in str(b.section).split(">")}
+    return bool(linhas) and len(b.text) <= 300 and all(ln.casefold() in partes for ln in linhas)
 
 
 def _split_text(text: str) -> list[str]:
@@ -577,7 +604,10 @@ def _split_text(text: str) -> list[str]:
     for p in paras:
         if len(cur) + len(p) + 1 > CHUNK_CHARS and cur:
             out.append(cur.strip())
-            cur = cur[-200:]  # sobreposicao pequena preserva contexto entre trechos
+            # sobreposicao pequena preserva contexto entre trechos; comeca numa palavra inteira (M16.4: antes
+            # comecava no meio da palavra, "rar na Ordem...")
+            cauda = cur[-200:]
+            cur = cauda[cauda.find(" ") + 1:] if " " in cauda[:60] else cauda
         cur += "\n" + p
     if cur.strip():
         out.append(cur.strip())

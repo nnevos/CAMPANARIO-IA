@@ -160,6 +160,10 @@ interlocutor conversacional.
   nível). A revisão única também confere se o trecho citado **contém** o que a frase afirma
   (`agent.citacoes_sem_sustentacao`, lexical/numérica, nunca portão); o resto vai para `meta.sem_sustentacao`, aviso e
   `registro_de_fontes`. `tokens_in` é soma; o contexto é `tokens_por_chamada` vs `contexto_max`.
+- **M16.4 (§26):** antes de culpar o modelo, meça a recuperação com o texto real (consulta → trecho certo no top-6).
+  Título sozinho e seção minúscula não viram trecho (`store._so_titulo`, `BLOCO_MINIMO`); a seção anterior entra no
+  índice e no cabeçalho ("antes:"); TXT ganha títulos pela tipografia; `listar_documentos(documento_id, secao)` é o
+  sumário. Frase mal citada recebe `sugestao` do trecho lido certo. Dado ausente do texto extraído é extração, não prompt.
 
 ## Eficiência de trabalho (tokens) — sem reduzir a qualidade
 - **Contexto:**

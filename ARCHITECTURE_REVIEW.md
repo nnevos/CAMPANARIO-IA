@@ -1254,6 +1254,59 @@ mas manteve o erro, rodapé com "oito chamadas e ~131 mil tokens lidos".
 - P1 (agente pedindo dados já fornecidos): não reproduzido com evidência de versão; mantido o `nota_de_vez` da 3.2.2.
 - Nada validado com modelo real nem com o PDF do livro nesta sessão (sem GPU/arquivo): ver PROGRESS.
 
+## 26. Decisão (M16.4): compreensão documental — estrutura, fragmentação, posição e citações
+
+Material: conversas exportadas "Ficha Paranormal 30% NEX" e "Feedback sobre Elemento do Frio" (ambas já na 3.2.3:
+mostram "tokens por chamada" e "trecho citado não contém"), o texto do livro de regras (TXT), uma ficha correta de
+referência (C.R.I.S., Especialista NEX 10%: PV 21, PE 8, SAN 20, Defesa 13) e o romance (DOCX). Os arquivos da pessoa
+foram usados só localmente (não entram no repositório). Sem modelo, sem GPU e sem o PDF original nesta sessão.
+
+### 26.1 Diagnóstico (E = estrutura, M = modelo, C = configuração)
+| # | Problema observado | Causa (evidência) | Tipo |
+|---|---|---|---|
+| 1 | "Atributos" devolvia blocos do fim do livro; a regra de criação não vinha | Trechos de uma palavra ("## ATRIBUTOS") e seções minúsculas de quadros de criaturas vencem o BM25 por serem curtos. Reproduzido: com seções como na 3.2.3 (simulado a partir do TXT), o trecho certo ficou no top-6 em **7/11** consultas reais das conversas; sem seção, 10/11. **Regressão da 3.2.3.** | E |
+| 2 | Combatente/Ocultista com "PV 16 + Vigor" | O texto do livro **não contém** os quadros do Combatente e do Ocultista (nem as tabelas 1.3/1.4); só o do Especialista existe, sem o nome da classe. A busca por "Combatente pontos de vida iniciais" devolve o quadro do Especialista em 1º. O modelo transfere o único valor que achou. | E (extração) + M |
+| 3 | Trilha "Investigação Paranormal", poderes, efeitos de rituais inventados | O modelo preenche lacunas; não buscou a lista de trilhas; o sumário mostrava só 25 seções de ~1.300 | M + E |
+| 4 | Fato certo com id errado → outro agente nega o fato | "Yuki congela a água" está em c51–c52; citado c50 (1º trecho da leitura em sequência). O registro "não contém" foi lido como "falso". | E |
+| 5 | Revisão vira relatório à pessoa ("Claim original / Onde não corresponde") | A mensagem de revisão não dizia que a pessoa não vê a versão anterior | E |
+| 6 | Falso alarme "valores ausentes: 10, 14, 236" | ids escritos sem prefixo ("c10") contados como números | E |
+| 7 | Fala gravada vazia depois de 24 chamadas | Provável: o corte do registro imitado removia tudo a partir da marca (se a resposta começa com ela, sobra nada). Não confirmado (o meta não guarda o texto bruto) | E |
+| 8 | Agentes pedem atributos "10/10/10", ignoram "você decide" e "Raciocínio não existe"; 4 falas extras perguntando de novo | Conhecimento prévio do modelo (outros RPGs) acima do documento; coordenação dá a vez a quem pergunta; histórico longo | M + E (coordenação) |
+| 9 | Esquemas de ferramentas ≈ 5,7 mil tokens por chamada com internet ligada (última chamada sem ferramentas: 14.302 × 19.985) | 32.768 de contexto, chamadas chegando a ~27 mil | C |
+
+Treinamento/fine-tuning: **não indicado**. Os erros 1, 2, 4–7 e 9 são de estrutura ou configuração e se reproduzem
+sem modelo; 3 e 8 dependem do modelo (20B) seguir instruções, mas pioram quando a recuperação devolve o trecho errado
+ou nenhum. Sem um conjunto de avaliação com o modelo real, não há base para afirmar que ajuste de pesos ajudaria.
+
+### 26.2 Correções
+- **Fragmentação (store):** bloco que é só título abre o trecho do corpo (`_so_titulo`); bloco menor que 300
+  caracteres junta-se ao anterior mesmo com outra seção (`BLOCO_MINIMO`); sobreposição começa numa palavra inteira.
+- **Posição:** a seção anterior distinta entra na coluna `section` do índice (não no texto) e o cabeçalho de cada
+  resultado mostra "(antes: …)" (`Toolbox._antes`). Documentos de títulos planos ganham uma hierarquia aproximada.
+- **TXT:** títulos de texto puro reconhecidos pela tipografia (linha curta, sozinha, em maiúsculas, ≥ 80% letras;
+  `leitura_txt = 1`). Linhas de dados ("AGI 1 FOR 3") não contam. Nenhuma palavra é interpretada.
+- **Navegação:** `listar_documentos` aceita `documento_id` e `secao` (sumário filtrado com o trecho inicial de cada
+  seção); `ler_documento` aceita `trecho_id` "c127"/"127". Parâmetros, não ferramentas novas.
+- **Citações:** números colados a letras não são valores; vocabulário do documento inclui os trechos lidos; frase
+  sem sustentação recebe `sugestao` (trecho lido que traz os valores e claramente mais termos); a revisão diz que a
+  frase pode estar só mal citada, que valor de outra parte não vale, que nomes próprios só se lidos, e que a pessoa
+  não vê a verificação; o registro diz "confira antes de concluir que é falso".
+- **Registro imitado:** sai só o parêntese (`sem_registro_imitado`); `revisao_citacoes` sem repetição.
+- **Instruções gerais:** cada dado vale para a parte onde está; estados encontrado / em parte / inferido / não
+  encontrado / contraditório; delegação ("você decide") e correções da pessoa valem para o resto da conversa.
+
+### 26.3 Medição (determinística, sem modelo)
+- Recuperação no TXT do livro, 11 consultas reais das conversas, alvo = frase do livro: sem seção 10/11; com seções
+  como na 3.2.3 (simulado) 7/11; depois 10/11, com "Pontos de Vida Especialista" de 6º/ausente para 1º.
+- Conferência reaplicada nas respostas reais sobre o romance: some o falso alarme dos ids sem prefixo; as citações
+  erradas (c1 metadados; c14 sem "Garganta Seca"/"Acórdia", que estão em c5/c10) continuam apontadas.
+
+### 26.4 Rejeitado / limites
+- Segunda revisão ou portão (CLAUDE.md); classificador de intenção; regra por classe ou por livro.
+- Mudar a coordenação do grupo (sessão 15: o coordenador decide) — o excesso de falas fica registrado para medir.
+- A conferência lexical não reconhece um evento narrativo quando a frase repete palavras do trecho.
+- A falta dos quadros do Combatente/Ocultista no texto não se resolve por instrução: verificar o PDF (Docling/OCR).
+
 ## Fontes consultadas nesta sessão [P]
 
 Sessão 10: documentação do `ddgs` (github.com/deedy5/ddgs), do `trafilatura` (trafilatura.readthedocs.io) e da API JSON do SearXNG (docs.searxng.org).

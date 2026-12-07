@@ -107,19 +107,88 @@ def df_to_markdown(df: pd.DataFrame, max_rows: int = 60) -> str:
     return "\n".join(lines)
 
 
-_MD_TITULO = re.compile(r"^\s{0,3}(#{1,6})(?:\s+(.*?))?\s*#*\s*$")   # sintaxe de titulo do Markdown (CommonMark)
+_MD_TITULO = re.compile(r"^(#{1,6})(?:\s+(.*?))?\s*#*\s*$")   # titulo ATX na coluna 0 (recuado = exemplo de codigo)
 _MD_SEP = re.compile(r"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$")
 
 
-LEITURA_TXT = 1   # M16.4: titulos de texto puro reconhecidos pela tipografia (linha curta toda em maiusculas)
+LEITURA_TXT = 2   # M16.4: titulos de texto puro pela tipografia; M16.8/M16.9: titulos sublinhados e codigo ignorado
+
+_ADORNO = set("=-~^*\"+#`':.<>_")     # caracteres de sublinhado de titulo do reStructuredText
+_CERCA = re.compile(r"^\s{0,3}(`{3,}|~{3,})")    # bloco de codigo cercado do Markdown
+
+
+def _sublinhado(ln: str) -> str | None:
+    """Linha que so repete um caractere de adorno (>= 3): '=====', '-----', '^^^^'. Devolve o caractere."""
+    t = ln.rstrip()
+    return t[0] if len(t) >= 3 and t[0] in _ADORNO and len(set(t)) == 1 and not ln[:1].isspace() else None
+
+
+def titulos_marcados(lines: list[str], formato: str = "markdown") -> dict[int, tuple[int, str, int]]:
+    """Titulos que a SINTAXE do formato marca (nunca o significado do texto): {linha: (nivel, titulo, linhas usadas)}.
+    - Markdown: '#' (ATX) e titulo sublinhado com '=' ou '-' (Setext), fora de blocos de codigo cercados.
+    - reStructuredText (e texto puro que o use): titulo sublinhado (opcionalmente sobrelinhado) por um caractere de
+      adorno repetido pelo menos do tamanho do titulo; o nivel e a ordem em que cada estilo aparece (regra do RST).
+    Linha comecada por '#' dentro de codigo ("# comentario", "#include") nunca e titulo. M16.9: antes, comentarios de
+    exemplos de codigo viravam secoes e titulos sublinhados se perdiam (documentacao Python/Linux em RST)."""
+    out: dict[int, tuple[int, str, int]] = {}
+    estilos: list[tuple[str, bool]] = []
+    cerca = None
+    i = 0
+    while i < len(lines):
+        ln = lines[i]
+        m = _CERCA.match(ln) if formato == "markdown" else None
+        if m:
+            cerca = None if cerca and ln.strip().startswith(cerca) else (cerca or m.group(1)[:3])
+            i += 1
+            continue
+        if cerca:
+            i += 1
+            continue
+        prox = lines[i + 1] if i + 1 < len(lines) else ""
+        antes_vazia = i == 0 or not lines[i - 1].strip()
+        texto = ln.strip()
+        if formato == "markdown":
+            cab = _MD_TITULO.match(ln)
+            if cab and (cab.group(2) or "").strip():
+                out[i] = (len(cab.group(1)), cab.group(2).strip(), 1)
+                i += 1
+                continue
+            sub = _sublinhado(prox)
+            if (texto and antes_vazia and sub in ("=", "-") and not ln[:1].isspace() and _sublinhado(ln) is None
+                    and not texto.startswith(("|", "-", "*", "+", ">")) and len(prox.strip()) >= 3):
+                out[i] = (1 if sub == "=" else 2, texto, 2)
+                i += 2
+                continue
+        else:
+            sobre = _sublinhado(ln)
+            if sobre and prox.strip() and i + 2 < len(lines) and _sublinhado(lines[i + 2]) == sobre \
+                    and len(lines[i + 2].rstrip()) >= len(prox.strip()):
+                estilo = (sobre, True)
+                if estilo not in estilos:
+                    estilos.append(estilo)
+                out[i] = (estilos.index(estilo) + 1, prox.strip(), 3)
+                i += 3
+                continue
+            sub = _sublinhado(prox)
+            if (sub and texto and antes_vazia and not ln[:1].isspace() and _sublinhado(ln) is None
+                    and len(prox.rstrip()) >= len(ln.rstrip()) and any(c.isalnum() for c in texto)):
+                estilo = (sub, False)
+                if estilo not in estilos:
+                    estilos.append(estilo)
+                out[i] = (estilos.index(estilo) + 1, texto, 2)
+                i += 2
+                continue
+        i += 1
+    return out
 
 
 def _titulos_texto_puro(text: str) -> str:
     """TXT exportado de livro/PDF nao tem '#': os titulos sao linhas curtas, sozinhas e em maiusculas
     ("TRILHAS DE ESPECIALISTA"). Sem isso, nenhum trecho do TXT tinha secao. So tipografia (caixa, tamanho e
-    proporcao de letras), nunca o significado das palavras; linhas de dados ("AGI 1 FOR 3 INT 0") nao contam."""
+    proporcao de letras), nunca o significado das palavras; linhas de dados ("AGI 1 FOR 3 INT 0") nao contam.
+    M16.9: so desiste quando ha titulos de verdade na sintaxe do autor (um '#include' de exemplo nao conta)."""
     linhas = text.splitlines()
-    if any(ln.lstrip().startswith("#") for ln in linhas):
+    if titulos_marcados(linhas, "markdown") or titulos_marcados(linhas, "rst"):
         return text                                      # ja tem marcacao de titulo: respeita a do autor
     out = []
     for i, ln in enumerate(linhas):
@@ -135,15 +204,30 @@ def _titulos_texto_puro(text: str) -> str:
     return "\n".join(out)
 
 
-def _split_markdown(text: str, page: int | None = None) -> list[Block]:
-    """Texto com titulos '#' e tabelas Markdown -> blocos. M16.8: a secao e o CAMINHO de titulos pelo nivel do '#'
-    (como no PDF): "### 3.2 Excecao" fica "Protocolo > 3. Envio > 3.2 Excecao". Antes era so o ultimo titulo, e o
-    trecho perdia o assunto do documento e da secao-mae (nem a busca nem o sumario os viam)."""
+def formato_de_texto(text: str, ext: str) -> str:
+    """Qual sintaxe de titulos o texto usa: .rst e texto puro com titulos sublinhados no estilo RST -> 'rst'."""
+    if ext in (".rst", ".rest"):
+        return "rst"
+    if ext == ".txt":
+        linhas = text.splitlines()
+        md, rst = titulos_marcados(linhas, "markdown"), titulos_marcados(linhas, "rst")
+        # sublinhado com '=' ou '-' vale nas duas sintaxes; com '#' (ATX) e Markdown; com outros adornos, RST
+        if rst and len(rst) >= len(md) and not any(u == 1 for _, _, u in md.values()):
+            return "rst"
+    return "markdown"
+
+
+def _split_markdown(text: str, page: int | None = None, formato: str = "markdown") -> list[Block]:
+    """Texto com titulos e tabelas Markdown -> blocos. M16.8: a secao e o CAMINHO de titulos pelo nivel (como no
+    PDF): "### 3.2 Excecao" fica "Protocolo > 3. Envio > 3.2 Excecao". M16.9: os titulos vem de `titulos_marcados`
+    (ATX, Setext, RST; nunca '#' dentro de codigo)."""
     blocks: list[Block] = []
     section = None
     pilha: list[tuple[float, str]] = []
     buf: list[str] = []
     lines = text.splitlines()
+    titulos = titulos_marcados(lines, formato)
+    em_codigo = False
 
     def flush():
         t = "\n".join(buf).strip()
@@ -154,16 +238,17 @@ def _split_markdown(text: str, page: int | None = None) -> list[Block]:
     i = 0
     while i < len(lines):
         line = lines[i]
-        cab = _MD_TITULO.match(line)
-        if cab:
+        if i in titulos:
+            nivel, titulo, usadas = titulos[i]
             flush()
-            if (cab.group(2) or "").strip():
-                _empilha(pilha, -len(cab.group(1)), cab.group(2).strip())
-                section = _secao(pilha)
-            buf.append(line)
-            i += 1
+            _empilha(pilha, -nivel, titulo)
+            section = _secao(pilha)
+            buf.append(line if usadas == 1 else titulo)     # '#' fica como estava; sublinhado nao vira texto
+            i += usadas
             continue
-        if "|" in line and i + 1 < len(lines) and _MD_SEP.match(lines[i + 1]):
+        if formato == "markdown" and _CERCA.match(line):
+            em_codigo = not em_codigo
+        if not em_codigo and "|" in line and i + 1 < len(lines) and _MD_SEP.match(lines[i + 1]):
             title = next((b for b in reversed(buf) if b.strip()), None)
             flush()
             rows = [[c.strip() for c in line.strip().strip("|").split("|")]]
@@ -279,7 +364,7 @@ def _linhas(words: list[dict], tol: float = 3.0) -> list[list[dict]]:
     return [sorted(ln, key=lambda w: w["x0"]) for ln in out]
 
 
-LEITURA_PDF = 3      # versao da leitura do caminho pdfplumber (2 = por colunas, M16.3; 3 = + caminho de secao, M16.3.1); documentos antigos nao tem
+LEITURA_PDF = 4      # versao da leitura do caminho pdfplumber (2 = por colunas, M16.3; 3 = + caminho de secao, M16.3.1; 4 = tabelas na ordem, titulo em negrito, sem cabecalho/rodape corrido, M16.9); documentos antigos nao tem
 GUTTER_MIN = 5.0     # pt: espaco minimo entre colunas (espaco entre palavras justificado fica abaixo disso)
 
 
@@ -367,15 +452,28 @@ def _empilha(pilha: list[tuple[float, str]], nivel: float, texto: str) -> None:
     del pilha[:-SECAO_NIVEIS]
 
 
+_NEGRITO = re.compile(r"(?i)bold|black|heavy|semibold|demibold|,b$|-b$")   # nome da FONTE (metadado), nao texto
+MARGEM = 0.08           # faixa do alto e do pe da pagina onde ficam cabecalho e rodape corridos
+
+
+def _negrito(ln: list[dict]) -> bool:
+    return bool(ln) and all(_NEGRITO.search(str(w.get("fontname") or "")) for w in ln)
+
+
 def _plumber_pages(path: Path, pages: list[int], estado: dict | None = None) -> list[Block]:
-    """Extrai as paginas indicadas (1-based) com pdfplumber: texto + tabelas na ordem vertical.
-    M16.3.1: o caminho pdfplumber nao tinha secao nenhuma; um trecho de regra chegava ao modelo so com "p.42" e nada
-    dizia a que classe/capitulo pertencia. Titulos sao detectados pelo tamanho da fonte e formam um caminho de secao
-    que atravessa paginas (`estado` guarda a pilha entre lotes)."""
+    """Extrai as paginas indicadas (1-based) com pdfplumber: texto + tabelas na ordem de leitura.
+    M16.3.1: titulos pelo tamanho da fonte formam um caminho de secao que atravessa paginas (`estado` guarda a pilha
+    entre lotes). M16.9 (medido no relatorio da bateria m169):
+    - tabelas entram na posicao vertical em que aparecem (antes iam todas para o fim da pagina, depois de secoes
+      seguintes);
+    - linha inteira em negrito com fonte >= corpo tambem e titulo (subtitulos de relatorio/artigo costumam ter o
+      tamanho do corpo), e o limiar de tamanho tolera arredondamento (11,4999 contra 11,5);
+    - linhas na faixa do alto/pe da pagina sao anotadas em `estado["margem"]` para `_tirar_moldura`."""
     import pdfplumber
 
     estado = estado if estado is not None else {}
     pilha: list[tuple[float, str]] = estado.setdefault("pilha", [])
+    margem: list[tuple[int, str]] = estado.setdefault("margem", [])
     out: list[Block] = []
     with pdfplumber.open(str(path)) as pdf:
         for pno in pages:
@@ -388,51 +486,91 @@ def _plumber_pages(path: Path, pages: list[int], estado: dict | None = None) -> 
                 return not any(b[0] - 1 <= x0 <= b[2] + 1 and b[1] - 1 <= top <= b[3] + 1 for b in bboxes)
 
             region = page.filter(outside) if bboxes else page
-            secao_inicio = _secao(pilha)
-            marcos: list[tuple[float, str | None]] = []      # (topo do titulo, secao depois dele): secao das tabelas
-            blocos: list[Block] = []
-            try:
-                linhas = _linhas_por_colunas(region.extract_words(extra_attrs=["size"]), 0.0, float(page.width))
-                corpo = _corpo(linhas)
-                buf: list[str] = []
-                i = 0
-                while i < len(linhas):
-                    ln = linhas[i]
-                    texto = " ".join(w["text"] for w in ln)
-                    tam = _tamanho(ln)
-                    titulo = corpo and tam >= corpo * TITULO_FATOR and len(texto) <= 90 and any(c.isalpha() for c in texto)
-                    if titulo:
-                        partes = [texto]                    # titulo quebrado em varias linhas do mesmo tamanho
-                        while i + 1 < len(linhas) and abs(_tamanho(linhas[i + 1]) - tam) < 0.3 and \
-                                len(" ".join(partes)) < 90:
-                            i += 1
-                            partes.append(" ".join(w["text"] for w in linhas[i]))
-                        if buf:
-                            blocos.append(Block("text", "\n".join(buf), pno, _secao(pilha)))
-                            buf = []
-                        _empilha(pilha, tam, " ".join(partes))
-                        marcos.append((ln[0]["top"], _secao(pilha)))
-                        buf.extend(partes)
-                    else:
-                        buf.append(texto)
-                    i += 1
-                if buf:
-                    blocos.append(Block("text", "\n".join(buf), pno, _secao(pilha)))
-            except Exception:  # noqa: BLE001 - pagina atipica: extracao linear de antes
-                t = region.extract_text() or ""
-                blocos = [Block("text", t.strip(), pno, _secao(pilha))] if t.strip() else []
-            items: list[tuple[float, Block]] = []
-            for t in found:
+            tabelas = []
+            for t in sorted(found, key=lambda t: t.bbox[1]):
                 df = _clean_df(t.extract())
                 if df is None:
                     continue
                 above = page.crop((0, max(0, t.bbox[1] - 40), page.width, t.bbox[1]))
                 caption = ((above.extract_text() or "").strip().splitlines() or [""])[-1]
-                sec = next((s for top, s in reversed(marcos) if top < t.bbox[1]), secao_inicio)
-                items.append((t.bbox[1], Block("table", df_to_markdown(df), pno, sec, df, title=caption or None)))
+                tabelas.append((t.bbox[1], df, caption or None))
+            blocos: list[Block] = []
+
+            def poe_tabelas(ate: float, buf: list[str]) -> None:
+                while tabelas and tabelas[0][0] <= ate:
+                    _, df, caption = tabelas.pop(0)
+                    if buf:
+                        blocos.append(Block("text", "\n".join(buf), pno, _secao(pilha)))
+                        buf.clear()
+                    blocos.append(Block("table", df_to_markdown(df), pno, _secao(pilha), df, title=caption))
+            try:
+                linhas = _linhas_por_colunas(region.extract_words(extra_attrs=["size", "fontname"]), 0.0,
+                                             float(page.width))
+                corpo = _corpo(linhas)
+                altura = float(page.height or 0)
+                buf: list[str] = []
+                i = 0
+                while i < len(linhas):
+                    ln = linhas[i]
+                    texto = " ".join(w["text"] for w in ln)
+                    topo = ln[0].get("top", 0)
+                    poe_tabelas(topo, buf)
+                    if altura and (topo < altura * MARGEM or topo > altura * (1 - MARGEM)):
+                        margem.append((pno, texto))
+                    tam = _tamanho(ln)
+                    negrito = _negrito(ln)
+                    curto = len(texto) <= 90 and any(c.isalpha() for c in texto)
+                    titulo = corpo and curto and (tam >= corpo * TITULO_FATOR - 0.05 or (
+                        negrito and tam >= corpo - 0.05 and not texto.rstrip().endswith((".", ",", ";"))))
+                    if titulo:
+                        partes = [texto]                    # titulo quebrado em varias linhas do mesmo tamanho
+                        while i + 1 < len(linhas) and abs(_tamanho(linhas[i + 1]) - tam) < 0.3 and \
+                                _negrito(linhas[i + 1]) == negrito and len(" ".join(partes)) < 90:
+                            i += 1
+                            partes.append(" ".join(w["text"] for w in linhas[i]))
+                        if buf:
+                            blocos.append(Block("text", "\n".join(buf), pno, _secao(pilha)))
+                            buf = []
+                        _empilha(pilha, tam + (0.01 if negrito else 0.0), " ".join(partes))
+                        buf.extend(partes)
+                    else:
+                        buf.append(texto)
+                    i += 1
+                poe_tabelas(float("inf"), buf)
+                if buf:
+                    blocos.append(Block("text", "\n".join(buf), pno, _secao(pilha)))
+            except Exception:  # noqa: BLE001 - pagina atipica: extracao linear de antes
+                t = region.extract_text() or ""
+                blocos = [Block("text", t.strip(), pno, _secao(pilha))] if t.strip() else []
+                for _, df, caption in tabelas:
+                    blocos.append(Block("table", df_to_markdown(df), pno, _secao(pilha), df, title=caption))
             out.extend(b for b in blocos if b.text.strip())
-            out.extend(b for _, b in sorted(items, key=lambda x: x[0]))
     return out
+
+
+def _tirar_moldura(blocks: list[Block], margem: list[tuple[int, str]], paginas: int) -> list[str]:
+    """Cabecalho e rodape corridos: a mesma linha (numeros ignorados: "Pagina 2", "Pagina 3") na faixa do alto ou do pe
+    de varias paginas. Sai do texto dos trechos (a pagina continua registrada no trecho); conteudo que so aparece uma
+    vez nunca sai. Devolve as linhas removidas (para o aviso)."""
+    def chave(t: str) -> str:
+        return " ".join("".join(c for c in t if not c.isdigit()).split()).lower()
+    pags: dict[str, set] = {}
+    for pno, t in margem:
+        pags.setdefault(chave(t), set()).add(pno)
+    minimo = max(2, int(paginas * 0.3))
+    moldura = {k for k, v in pags.items() if k and len(v) >= minimo}
+    if not moldura:
+        return []
+    tirar: dict[int, set] = {}
+    for pno, t in margem:
+        if chave(t) in moldura:
+            tirar.setdefault(pno, set()).add(t)
+    for b in blocks:
+        if b.kind == "text" and b.page in tirar:
+            linhas = b.text.split("\n")
+            b.text = "\n".join(x for x in linhas if x not in tirar[b.page])
+    blocks[:] = [b for b in blocks if b.text.strip()]
+    return sorted(moldura)
 
 
 def _pdf(path: Path, prefer_docling: bool, progress: Progress, cancel) -> ParsedDocument:
@@ -495,6 +633,10 @@ def _pdf(path: Path, prefer_docling: bool, progress: Progress, cancel) -> Parsed
             doc.blocks.extend(_plumber_pages(path, pages, estado_plumber))
         engines.add(engine)
         doc.stats["batches"].append({"pages": [start, end], "engine": engine, "ocr": need_ocr and docling_ok})
+    if estado_plumber.get("margem"):
+        removidas = _tirar_moldura(doc.blocks, estado_plumber["margem"], n)
+        if removidas:
+            doc.stats["moldura_removida"] = removidas[:10]
     if textless and not docling_ok:
         doc.warnings.append(f"{len(textless)} pagina(s) sem camada de texto e sem OCR disponivel: conteudo dessas "
                             "paginas nao foi extraido (instale o Docling pelo SETUP.bat)")
@@ -569,11 +711,14 @@ def parse_file(path: str | Path, prefer_docling: bool = True, progress: Progress
         return _docx(path)
     if ext in (".xlsx", ".xlsm", ".xls", ".csv"):
         return _spreadsheet(path)
-    if ext in (".md", ".txt", ".markdown"):
+    if ext in (".md", ".txt", ".markdown", ".rst", ".rest"):
         text = path.read_text(encoding="utf-8", errors="replace")
-        doc = ParsedDocument(path.name, str(path), "markdown", _split_markdown(
-            _titulos_texto_puro(text) if ext == ".txt" else text))
-        doc.stats["leitura_txt"] = LEITURA_TXT if ext == ".txt" else None
+        formato = formato_de_texto(text, ext)
+        if ext == ".txt" and formato == "markdown":
+            text = _titulos_texto_puro(text)
+        doc = ParsedDocument(path.name, str(path), "restructuredtext" if formato == "rst" else "markdown",
+                             _split_markdown(text, formato=formato))
+        doc.stats["leitura_txt"] = LEITURA_TXT if ext in (".txt", ".rst", ".rest") else None
         return doc
     if ext in (".html", ".htm", ".xhtml"):
         from .formatos import html_para_markdown, ler_texto

@@ -79,7 +79,7 @@ def test_busca_acha_o_quadro_pela_parte_anterior_e_o_cabecalho_mostra_a_posicao(
     beta = st.search("ritual simples", k=1, doc_id=doc)[0]
     cab = tb._fmt_hits([beta]).splitlines()[0]
     assert "HABILIDADES DE BETA" in cab and "(antes: HABILIDADES DE ALFA" in cab
-    assert parse_file(arq).stats["leitura_txt"] == 1
+    assert parse_file(arq).stats["leitura_txt"] == 2      # M16.9: versao 2 (titulos sublinhados)
 
 
 def test_sumario_por_secao_e_trecho_id_sem_prefixo(tmp_path):

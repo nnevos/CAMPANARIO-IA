@@ -40,7 +40,7 @@ def test_pdf_sem_docling_guarda_o_caminho_de_secao_e_separa_capitulos(tmp_path):
     pdf = tmp_path / "livro.pdf"
     _pdf_capitulos(pdf)
     doc = parse_file(pdf, prefer_docling=False)
-    assert doc.stats["leitura_pdf"] == 3
+    assert doc.stats["leitura_pdf"] == 4      # M16.9: versao 4 (tabelas na ordem, moldura)
     por_secao = {}
     for b in doc.blocks:
         por_secao.setdefault(b.section, []).append(b)

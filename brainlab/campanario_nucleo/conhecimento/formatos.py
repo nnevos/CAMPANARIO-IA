@@ -48,9 +48,11 @@ class _Html2Md(HTMLParser):
             self.out.append("- ")
         elif tag == "br":
             self._nl(1)
-        elif tag == "pre":
+        elif tag == "pre":                        # codigo vai cercado: "# comentario" nao vira titulo
             self.pre += 1
             self._nl()
+            if self.pre == 1:
+                self.out.append("```\n")
         elif tag in _BLOCO:
             self._nl()
         elif tag == "table":
@@ -69,9 +71,12 @@ class _Html2Md(HTMLParser):
         if self.skip:
             return
         if tag in ("h1", "h2", "h3", "h4", "h5", "h6") or tag in _BLOCO:
+            if tag == "pre" and self.pre:
+                self.pre -= 1
+                if not self.pre:
+                    self._nl(1)
+                    self.out.append("```")
             self._nl()
-            if tag == "pre":
-                self.pre = max(0, self.pre - 1)
         elif tag in ("td", "th") and self.celula is not None and self.linha is not None:
             self.linha.append(" ".join("".join(self.celula).split()).replace("|", "/"))
             self.celula = None

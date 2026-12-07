@@ -327,7 +327,11 @@ def _fit(messages: list[dict], turn_start: int, num_ctx: int, reserva: int = 0) 
         return
     for m in messages[turn_start:-2]:
         if m.get("role") == "tool" and len(m.get("content") or "") > 700:
-            m["content"] = m["content"][:600] + "\n[... resultado antigo encurtado para caber no contexto]"
+            # M16.9: guarda os ids que o resultado mostrava: o agente pode reler o trecho em vez de citar de memoria
+            ids = list(dict.fromkeys(re.findall(r"^\[(d\d+:c\d+)\]", m["content"], re.M)))
+            m["content"] = (m["content"][:600] + "\n[... resultado antigo encurtado para caber no contexto"
+                            + (f"; trechos que estavam aqui: {', '.join(ids[:20])} — releia com ler_documento("
+                               "trecho_id=...) antes de afirmar um detalhe deles" if ids else "") + "]")
             if messages_tokens(messages) <= limit:
                 return
 

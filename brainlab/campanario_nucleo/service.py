@@ -39,7 +39,7 @@ from .db import Database
 from .llm import is_gpt_oss, make_backend
 from .tools import Toolbox, citation_report, urls_in
 
-ALLOWED_EXT = {".pdf", ".docx", ".xlsx", ".xlsm", ".xls", ".csv", ".md", ".txt", ".markdown", ".html", ".htm", ".xhtml",
+ALLOWED_EXT = {".pdf", ".docx", ".xlsx", ".xlsm", ".xls", ".csv", ".md", ".txt", ".markdown", ".rst", ".html", ".htm", ".xhtml",
                ".epub", ".json"}
 SANDBOX_IDLE_SECONDS = 20 * 60
 WEEKDAYS = ["segunda-feira", "terca-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sabado", "domingo"]
@@ -121,6 +121,7 @@ Nao ha acesso a internet. Se a resposta realmente exigir informacao atual ou pes
 
 SUMMARY_PROMPT = """Resuma a parte antiga de uma conversa entre um usuario e um assistente para que a conversa possa continuar sem ela.
 Preserve: objetivos e pedidos do usuario, decisoes tomadas, fatos, numeros, nomes, resultados de calculos, conclusoes, arquivos gerados e pendencias. Seja fiel e conciso (no maximo ~500 palavras), em topicos. Escreva no idioma da conversa.
+Fatos tirados de documentos: mantenha a citacao [dN:cM] junto do fato. Diga de quem e cada afirmacao quando importar (documento, pessoa, agente) e registre correcoes ("X foi corrigido para Y") e o que ficou sem resposta no documento.
 
 {previous}Trecho a resumir:
 {transcript}"""
@@ -192,6 +193,31 @@ def registro_de_fontes(meta: dict) -> str:
                     + (f"; aparece em {', '.join(x['sugestao'])}" if x.get("sugestao") else "") + ")"
                     for x in apoio[:5]))
     return f"\n\n{REGISTRO} {txt})"
+
+
+def fontes_da_parte_resumida(msgs: list[dict], upto: int, docs: dict[int, str]) -> str:
+    """M16.9: o resumo da parte antiga e escrito pelo modelo e pode perder de onde veio cada fato. O sistema anexa o
+    que as respostas resumidas REALMENTE consultaram (ids que as ferramentas mostraram), por documento, para que o
+    agente releia o trecho (ler_documento com trecho_id) em vez de repetir de memoria. Deterministico (meta gravada)."""
+    por_doc: dict[int, list[str]] = {}
+    for m in msgs:
+        if m["id"] > upto or m["role"] != "assistant":
+            continue
+        for st in (m.get("meta") or {}).get("steps") or []:
+            if st.get("type") != "tool" or st.get("error"):
+                continue
+            for cid in _ID_SAIDA.findall(str(st.get("output") or "")):
+                d = int(cid[1:cid.index(":")])
+                if cid not in por_doc.setdefault(d, []):
+                    por_doc[d].append(cid)
+    if not por_doc:
+        return ""
+    partes = []
+    for d, ids in por_doc.items():
+        nomes = ", ".join(ids[:24]) + (f" (+{len(ids) - 24})" if len(ids) > 24 else "")
+        partes.append(f"{docs.get(d, f'documento {d}')} (documento_id={d}): {nomes}")
+    return ("\n(registro do sistema: trechos consultados na parte resumida — o resumo pode ter perdido detalhes e a "
+            "origem; para afirmar algo dali, releia o trecho: " + "; ".join(partes) + ")")
 
 
 def _today(fuso: str = "") -> str:
@@ -416,9 +442,11 @@ class Campanario:
         if s.user_instructions.strip():
             parts.append("\n## Preferencias do usuario\n" + s.user_instructions.strip())
         if conv.get("summary"):
+            docs = {d["id"]: d["name"] for d in self.store.documents()}
             parts.append("\n## Resumo da parte anterior desta conversa\n" + conv["summary"]
                          + f"\n(O resumo nao substitui o original: para um detalhe exato, use ler_conversa_anterior com "
-                           f"conversa_id={conv['id']}.)")
+                           f"conversa_id={conv['id']}.)"
+                         + fontes_da_parte_resumida(self.db.messages(conv["id"]), conv.get("summary_upto") or 0, docs))
         if conv.get("projeto"):
             p = self.cognicao.projeto(conv["projeto"], None if conv.get("anonima") else conv.get("user_id"))
             if p:

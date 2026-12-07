@@ -704,7 +704,7 @@
     $("#libImport").onclick = () => $("#libFileInput").click();
     const fi = document.createElement("input");
     fi.type = "file"; fi.multiple = true; fi.hidden = true; fi.id = "libFileInput";
-    fi.accept = ".pdf,.docx,.xlsx,.xlsm,.xls,.csv,.md,.txt,.markdown";
+    fi.accept = ".pdf,.docx,.xlsx,.xlsm,.xls,.csv,.md,.txt,.markdown,.rst,.html,.htm,.epub,.json";
     fi.onchange = async (e) => { await window.Chat.uploadFiles([...e.target.files], false); e.target.value = ""; toast("Importação iniciada.", "", 2000); setTimeout(loadLibrary, 600); };
     document.body.appendChild(fi);
     $("#libSavePage").onclick = savePage;

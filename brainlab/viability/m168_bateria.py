@@ -190,7 +190,10 @@ def rotinas(args, saida: Path) -> dict:
     camp = _camp(args, tmp)
     placar: dict[str, list] = {}
     try:
-        cand = [r for r in camp.rotinas.list() if r.get("padrao") == "bom_dia"] or camp.rotinas.list()[:1]
+        camp.rotinas.semear()       # como o aplicativo faz ao abrir (start_background), sem ligar o agendador
+        cand = [r for r in camp.rotinas.list() if r.get("padrao") == "bom_dia"]
+        if not cand:       # sem candidata, detectar() nunca aciona: o resultado seria falso
+            raise SystemExit("rotina de referencia Bom dia nao encontrada; a parte --rotinas nao pode rodar")
         for c in _filtra(_casos()["rotinas"], args.conjunto, args.so):
             for semente in args.sementes:
                 bruto = {}

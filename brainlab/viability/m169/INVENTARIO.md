@@ -1,0 +1,37 @@
+# M16.9 — inventário dos documentos
+
+Os documentos foram escolhidos **depois** da M16.8 e nunca foram usados em sessões anteriores. O conjunto `dev`
+orienta o diagnóstico e as correções. O conjunto `indep` foi criado **depois** das correções e só mede (ver abaixo).
+Os hashes estão em `hashes.txt`. Os arquivos pessoais do usuário (regras em TXT e romance em DOCX) **não** entram
+aqui: são usados só localmente.
+
+## Conjunto dev
+
+| Arquivo | Origem | Licença | Data de acesso | Formato e estrutura | Por que foi escolhido |
+|---|---|---|---|---|---|
+| `python_sqlite3.rst` | `raw.githubusercontent.com/python/cpython/main/Doc/library/sqlite3.rst` | PSF | 2026-12-07 | reStructuredText, 94.627 bytes, 30 títulos sublinhados (`=`/`-`/`^`), diretivas `.. code-block::`, blocos de código com `#` | documentação técnica longa, com muito código, em inglês |
+| `linux_coding_style.rst` | `raw.githubusercontent.com/torvalds/linux/master/Documentation/process/coding-style.rst` | GPL-2.0 | 2026-12-07 | reStructuredText, 45.673 bytes, 32 títulos (sobre e sublinhados), regras numeradas, exceções a regras | regras com exceções; perguntas exigem aplicar a regra, não só localizá-la |
+| `relatorio_ciaas_2025.pdf` | gerado por `gerar_documentos.py` (fictício, reportlab + DejaVu) | do projeto | 2026-12-07 | PDF de 3 páginas, 12 títulos em 2 níveis (subtítulo em negrito do tamanho do corpo), 3 tabelas com grade, cabeçalho e rodapé corridos | contradições internas (perda preliminar de 34% e final de 36%, errata), dado corrigido de outro relatório (150→120 L/s), informação ausente (vazão do rio, tarifa de 2026), cálculo (tarifa social) |
+
+A proveniência dos arquivos baixados é URL, data e sha256: a API de commits do GitHub fica fora do escopo desta
+sessão.
+
+## Referências (perguntas e respostas)
+
+`casos_dev.json` tem 3 conversas longas (18, 16 e 19 turnos) com Morgana e Todd. Os tipos de turno são:
+- leitura;
+- aplicação de regra;
+- contradição;
+- ausência de informação;
+- retenção (retomar algo dito muitos turnos antes);
+- correção pela pessoa;
+- análise entre partes.
+
+Cada turno guarda a `mensagem`, o `esperado`, os `criterios` (`contem`, `cita_documento`, `humano`) e o trecho de
+`recuperacao`. As 36 referências foram conferidas no texto extraído. `estrutura_dev.json` guarda os títulos reais
+de cada documento.
+
+## Conjunto independente
+
+O conjunto `indep` está em `documentos/indep/`, com `casos_indep.json` e `estrutura_indep.json`. Ele foi gerado
+**depois** das correções e não reaproveita nenhuma pergunta do `dev`. Não pode orientar correções.

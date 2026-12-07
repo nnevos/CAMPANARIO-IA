@@ -33,6 +33,9 @@ CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(text, section, chunk_id
   tokenize="unicode61 remove_diacritics 2");
 CREATE TABLE IF NOT EXISTS tables_(id TEXT PRIMARY KEY, doc_id INTEGER, page INTEGER, section TEXT,
   title TEXT, csv_path TEXT, n_rows INTEGER, columns TEXT, chunk_id TEXT);
+CREATE TABLE IF NOT EXISTS chunk_secoes(chunk_id TEXT, doc_id INTEGER, seq INTEGER, ord INTEGER, page INTEGER,
+  section TEXT);
+CREATE INDEX IF NOT EXISTS chunk_secoes_doc ON chunk_secoes(doc_id, seq);
 CREATE TABLE IF NOT EXISTS embeddings(chunk_id TEXT PRIMARY KEY, model TEXT, vec TEXT);
 CREATE TABLE IF NOT EXISTS imports(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, path TEXT, status TEXT,
   stage TEXT, progress REAL, detail TEXT, started REAL, finished REAL, error TEXT, doc_id INTEGER, result TEXT,
@@ -46,7 +49,7 @@ qual quais quem como onde quando quanto quantos quantas se ao aos ou mais menos 
 entre ate isso isto esse essa este esta the of and to in is what which how""".split())
 
 CHUNK_CHARS = 1200
-TRECHOS_VERSAO = 3     # M16.8: secao de Markdown/HTML/DOCX vira caminho de titulos (antes: so o ultimo); M16.4: titulo sozinho e secoes minusculas nao viram trecho; secao anterior no indice
+TRECHOS_VERSAO = 4     # M16.9: secoes minusculas juntadas continuam no sumario (chunk_secoes); M16.8: secao de Markdown/HTML/DOCX vira caminho de titulos (antes: so o ultimo); M16.4: titulo sozinho e secoes minusculas nao viram trecho; secao anterior no indice
 BLOCO_MINIMO = 300     # M16.4: bloco de texto menor que isso junta-se ao anterior mesmo com outra secao
 
 
@@ -207,6 +210,8 @@ class KnowledgeStore:
                 self.db.execute("INSERT INTO chunks_fts(text,section,chunk_id) VALUES(?,?,?)",
                                 (piece, sec_indice, cid))
                 new_chunks.append((cid, piece))
+                for k, sec in enumerate(b.absorvidas, 1):
+                    self.db.execute("INSERT INTO chunk_secoes VALUES(?,?,?,?,?,?)", (cid, doc_id, seq, k, b.page, sec))
                 if table_id:
                     self.db.execute("INSERT INTO tables_ VALUES(?,?,?,?,?,?,?,?,?)",
                                     (table_id, doc_id, b.page, b.section, b.title,
@@ -258,7 +263,7 @@ class KnowledgeStore:
             Path(t[0]).unlink(missing_ok=True)
         self.db.executemany("DELETE FROM chunks_fts WHERE chunk_id=?", [(i,) for i in ids])
         self.db.executemany("DELETE FROM embeddings WHERE chunk_id=?", [(i,) for i in ids])
-        for tbl in ("chunks", "tables_"):
+        for tbl in ("chunks", "tables_", "chunk_secoes"):
             self.db.execute(f"DELETE FROM {tbl} WHERE doc_id=?", (doc_id,))
         n = self.db.execute("DELETE FROM documents WHERE id=?", (doc_id,)).rowcount
         self.db.commit()
@@ -506,9 +511,13 @@ class KnowledgeStore:
 
     def outline(self, doc_id: int | None = None, query: str | None = None, limit: int = 80) -> list[dict]:
         """Secoes/titulos na ordem do documento, com pagina inicial: navegacao por capitulos."""
-        rows = self.db.execute("SELECT doc_id, section, MIN(page) page, MIN(seq) seq, COUNT(*) n FROM chunks "
+        # M16.9: secoes minusculas juntadas a um trecho vizinho (chunk_secoes) continuam no sumario e no filtro
+        # `secao`, apontando para o trecho em que estao; antes, FAQ e boletins curtos mostravam so o primeiro titulo.
+        rows = self.db.execute("SELECT doc_id, section, MIN(page) page, MIN(seq) seq, MIN(seq * 1000 + ord) o, "
+                               "COUNT(*) n FROM (SELECT doc_id, section, page, seq, 0 ord FROM chunks UNION ALL "
+                               "SELECT doc_id, section, page, seq, ord FROM chunk_secoes) "
                                "WHERE section IS NOT NULL AND section != ''" + (" AND doc_id=?" if doc_id else "")
-                               + " GROUP BY doc_id, section ORDER BY doc_id, seq",
+                               + " GROUP BY doc_id, section ORDER BY doc_id, o",
                                ((doc_id,) if doc_id else ())).fetchall()
         out = [{"doc_id": r["doc_id"], "section": r["section"], "page": r["page"], "chunks": r["n"],
                 "first_chunk": f"d{r['doc_id']}:c{r['seq']}"} for r in rows]
@@ -574,7 +583,8 @@ def _juntar_blocos(blocks: list) -> list:
             # M16.4: bloco que e so o titulo (o corpo veio no bloco seguinte, de subsecao ou da pagina seguinte)
             # virava um trecho de uma palavra ("ATRIBUTOS"), que o BM25 poe no topo por ser curto e que nao informa
             # nada. O titulo passa a abrir o trecho do corpo; secao e pagina sao as do corpo.
-            out[-1] = replace(b, text=prev.text + "\n" + b.text)
+            out[-1] = replace(b, text=prev.text + "\n" + b.text,
+                              absorvidas=_absorve(prev.absorvidas, prev.section, b.section) + b.absorvidas)
             continue
         cabe = prev is not None and len(prev.text) + len(b.text) + 1 <= CHUNK_CHARS
         if (b.kind == "text" and prev is not None and prev.kind == "text" and prev.page == b.page and cabe
@@ -582,10 +592,18 @@ def _juntar_blocos(blocks: list) -> list:
             # M16.4: secoes minusculas vizinhas (quadros de atributos, fichas, glossarios: "ATRIBUTOS / AGI 1 FOR 3")
             # viravam trechos de uma linha que venciam qualquer busca de uma palavra. Juntas, formam um trecho com o
             # contexto; a secao do trecho e a do primeiro bloco e os titulos seguintes ficam no texto.
-            out[-1] = replace(prev, text=prev.text + "\n" + b.text)
+            out[-1] = replace(prev, text=prev.text + "\n" + b.text,
+                              absorvidas=_absorve(prev.absorvidas + b.absorvidas, b.section, prev.section))
         else:
             out.append(b)
     return out
+
+
+def _absorve(lista: list, sec: str | None, dona: str | None) -> list:
+    """Secoes juntadas a um trecho, alem da dele (sem repetir a dona nem uma secao que ja e prefixo do caminho dela)."""
+    if sec and sec != dona and sec not in lista and not (dona or "").startswith(sec + " > "):
+        return lista + [sec]
+    return list(lista)
 
 
 def _so_titulo(b) -> bool:

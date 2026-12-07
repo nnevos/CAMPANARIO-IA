@@ -7,7 +7,7 @@
   --conversas     MODELO REAL: cada conversa num Campanario NOVO em pasta temporaria (dados do usuario intocados);
                   documentos importados como a pessoa faria (formato nao aceito = registrado e renomeado para .txt),
                   estudados quando o cenario pede; todos os turnos em sequencia, criterios por turno.
-Filtros: --conjunto dev|indep, --so id1,id2, --ate N (so os N primeiros turnos de cada conversa).
+Filtros: --conjunto dev|indep|indep2, --so id1,id2, --ate N (so os N primeiros turnos de cada conversa).
 Modelo: como m168_bateria (padrao do Campanario; --backend/--url/--modelo para outro servidor). --semente fixa a semente.
 Saida: docs/validacao/m169_<parte>_<conjunto>_<data>.jsonl
 """
@@ -88,10 +88,15 @@ def componentes(conjunto: str, saida: Path) -> dict:
                         linhas.setdefault(_n("".join(ch for ch in x if not ch.isdigit())), set()).add(r_["page"])
             moldura = sorted(k for k, v in linhas.items() if len(v) >= 2)
             # tabelas: a secao da tabela e a do trecho de texto imediatamente anterior?
+            # (a partir da 2a iteracao: so conta tabela depois de TEXTO, e a secao absorvida pelo trecho anterior
+            # -- chunk_secoes, 3.2.9 -- conta como a mesma; planilhas com uma aba por tabela nao sao "fora")
             fora_de_ordem = 0
             for i, r_ in enumerate(rows):
-                if r_["kind"] == "table" and i and rows[i - 1]["section"] != r_["section"]:
-                    fora_de_ordem += 1
+                ant = rows[i - 1] if i else None
+                if r_["kind"] == "table" and ant is not None and ant["kind"] == "text":
+                    junto = {ant["section"]} | {x[0] for x in st.db.execute(
+                        "SELECT section FROM chunk_secoes WHERE doc_id=? AND seq=?", (did, ant["seq"]))}
+                    fora_de_ordem += r_["section"] not in junto
             est = Estudo(st)
             unidades = est.unidades(did)
             try:       # o sumario que o agente ve (listar_documentos sem filtro): quantos titulos reais aparecem
@@ -200,7 +205,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--componentes", action="store_true")
     ap.add_argument("--conversas", action="store_true")
-    ap.add_argument("--conjunto", choices=["dev", "indep"], default="dev")
+    ap.add_argument("--conjunto", choices=["dev", "indep", "indep2"], default="dev")
     ap.add_argument("--so")
     ap.add_argument("--ate", type=int)
     ap.add_argument("--biblioteca-inteira", action="store_true",

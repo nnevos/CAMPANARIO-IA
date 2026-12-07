@@ -31,7 +31,17 @@ Cada turno guarda a `mensagem`, o `esperado`, os `criterios` (`contem`, `cita_do
 `recuperacao`. As 36 referências foram conferidas no texto extraído. `estrutura_dev.json` guarda os títulos reais
 de cada documento.
 
-## Conjunto independente
+## Conjuntos independentes
 
-O conjunto `indep` está em `documentos/indep/`, com `casos_indep.json` e `estrutura_indep.json`. Ele foi gerado
-**depois** das correções e não reaproveita nenhuma pergunta do `dev`. Não pode orientar correções.
+| Conjunto | Criado | Arquivos (todos fictícios, gerados) | Gerador |
+|---|---|---|---|
+| `indep` | depois da 1ª iteração de correções | `manual_do_cooperado.epub` (7 capítulos, `<pre>` com `#`, tabela), `ata_assembleia_2025.docx` (estilos de título, tabela de votação), `entregas_2025.xlsx` (135 linhas, estornos depois da linha 60), `boletim_irrigacao.html` (nav, tabela, `<pre>`), `perguntas_frequentes.md` (2021; Setext, código cercado) | `gerar_indep.py` (`gerar_documentos.py indep`) |
+| `indep2` | depois da 2ª iteração | `regimento_interno.txt` (títulos tipográficos, capítulos curtos), `despesas_2025.csv` (74 linhas, nota cancelada na última), `comunicado_09_2025.docx` (contradiz o regimento) | `gerar_indep2.py` |
+
+Os casos estão em `casos_indep.json` (43 turnos) e `casos_indep2.json` (13 turnos); os títulos reais, em
+`estrutura_indep*.json`. Nenhuma pergunta repete o dev. Os números das planilhas foram calculados pelas funções do
+gerador. Os bytes do DOCX e do XLSX mudam a cada geração (datas internas do zip), mas o conteúdo não: os hashes
+registram os arquivos commitados.
+
+**Honestidade:** o `indep` revelou a perda de seções curtas no sumário e por isso orientou a 2ª iteração. Para esse
+aspecto, só o `indep2` é independente.

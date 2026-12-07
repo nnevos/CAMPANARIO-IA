@@ -151,3 +151,33 @@ def test_html_pre_vai_cercado_e_comentario_nao_vira_secao(tmp_path):
     secs = _secoes(p)
     assert "Manual > Uso" in secs
     assert not any("comentario" in (s or "") for s in secs)
+
+
+def test_secoes_minusculas_juntadas_continuam_no_sumario_e_no_filtro(tmp_path):
+    from campanario_nucleo.conhecimento.store import KnowledgeStore
+    from campanario_nucleo.tools import Toolbox
+    p = tmp_path / "faq.md"
+    p.write_text("Perguntas frequentes\n====================\n\nVersao antiga.\n\nAdmissao\n--------\n\n"
+                 "### Quanto custa entrar?\n\nMil reais.\n\n### Preciso ter terra propria?\n\nNao.\n\n"
+                 "Entregas\n--------\n\n### Ate quando entrego?\n\nAte o dia 5.\n", encoding="utf-8")
+    st = KnowledgeStore(tmp_path / "kb.sqlite3")
+    try:
+        did = st.add_file(p, prefer_docling=False)["doc_id"]
+        n_trechos = st.db.execute("SELECT COUNT(*) FROM chunks WHERE doc_id=?", (did,)).fetchone()[0]
+        assert n_trechos == 1                                   # a busca continua com um trecho so (M16.4)
+        tb = Toolbox(st, None, tmp_path / "arquivos")
+        mapa = tb.call("listar_documentos", {"documento_id": did})
+        for t in ("Admissao", "Preciso ter terra propria?", "Entregas > Ate quando entrego?"):
+            assert t in mapa
+        assert "terra propria" in tb.call("listar_documentos", {"documento_id": did, "secao": "terra"})
+        st.delete_document(did)
+        assert st.db.execute("SELECT COUNT(*) FROM chunk_secoes").fetchone()[0] == 0
+    finally:
+        st.db.close()
+
+
+def test_tabela_longa_avisa_onde_esta_a_tabela_inteira():
+    import pandas as pd
+    from campanario_nucleo.conhecimento.ingest import df_to_markdown
+    md = df_to_markdown(pd.DataFrame({"a": [str(i) for i in range(75)]}))
+    assert "15 de 75 linhas omitidas" in md and "abrir_tabela" in md

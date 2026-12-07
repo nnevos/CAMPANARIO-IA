@@ -32,6 +32,7 @@ class Block:
     section: str | None = None
     table: pd.DataFrame | None = None
     title: str | None = None
+    absorvidas: list = field(default_factory=list)   # M16.9: secoes minusculas juntadas a este trecho (store)
 
 
 @dataclass
@@ -103,7 +104,9 @@ def df_to_markdown(df: pd.DataFrame, max_rows: int = 60) -> str:
     for _, row in df.head(max_rows).iterrows():
         lines.append("| " + " | ".join(str(v) for v in row.tolist()) + " |")
     if len(df) > max_rows:
-        lines.append(f"... ({len(df) - max_rows} linhas omitidas)")
+        # M16.9: contar ou somar so as linhas visiveis da um total errado; o aviso diz onde esta a tabela inteira
+        lines.append(f"... ({len(df) - max_rows} de {len(df)} linhas omitidas aqui; para contar, somar ou filtrar use "
+                     "a tabela inteira: abrir_tabela com o id da tabela e executar_codigo)")
     return "\n".join(lines)
 
 

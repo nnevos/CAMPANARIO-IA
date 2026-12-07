@@ -1636,3 +1636,57 @@ Relatório completo em `docs/M168_RELATORIO.md`. **Resultado PARCIAL**: sem exec
 - Uma correção vem de formato, estrutura ou motor, nunca de cenário.
 - Se um achado vier do conjunto final, registre que ele deixou de ser independente naquele aspecto.
 
+## 31. Decisão (M16.9): estrutura fiel de documentos técnicos e proveniência em conversas longas
+
+Relatório em `docs/M169_RELATORIO.md`. **Resultado PARCIAL:** sem inferência real nesta sessão (o build do
+llama.cpp foi recusado pelo controle de permissões, e o contêiner não tem Ollama). Tudo abaixo é determinístico.
+
+### 31.1 Bateria
+`brainlab/viability/m169/`:
+- `dev`: congelado antes das correções;
+- `indep`: criado depois da 1ª iteração;
+- `indep2`: criado depois da 2ª iteração.
+
+São 7 conversas longas (109 turnos) com Morgana e Todd e 62 frases de recuperação conferidas no texto. Executor:
+`viability/m169_bateria.py` (`--componentes` determinístico; `--conversas` com modelo real). Lançador:
+`brainlab/M169_BATERIA.bat`.
+
+### 31.2 Correções (causas comprovadas por medição)
+- **Títulos sublinhados** (reStructuredText e Setext):
+  - `titulos_marcados` reconhece os dois;
+  - níveis do RST pela ordem de aparição do estilo;
+  - `.rst` aceito na Biblioteca;
+  - `.txt` com sintaxe RST é lido como RST.
+- **Código não é estrutura:**
+  - ATX só na coluna 0;
+  - blocos cercados ignorados;
+  - `<pre>` do HTML e do EPUB sai cercado;
+  - `#include` não desliga os títulos tipográficos.
+- **PDF** (`LEITURA_PDF = 4`):
+  - tabelas intercaladas pela posição vertical;
+  - subtítulo em negrito do tamanho do corpo;
+  - tolerância de −0,05 no limiar;
+  - moldura (linha repetida em pelo menos 30% das páginas, dígitos ignorados) removida.
+- **Seções minúsculas:** a junção da M16.4 continua (protege a busca). Os títulos absorvidos vão para
+  `chunk_secoes`, e `outline`, o sumário e o filtro `secao` os mostram apontando para o trecho
+  (`TRECHOS_VERSAO = 4`).
+- **Conversa longa:**
+  - o bloco do resumo traz um registro do sistema com os trechos consultados na parte resumida
+    (`fontes_da_parte_resumida`);
+  - o `SUMMARY_PROMPT` preserva `[dN:cM]`, quem afirmou o quê e as correções;
+  - `_fit` encurta, mas mantém os ids para releitura.
+- **Tabela longa:** o aviso de linhas omitidas aponta `abrir_tabela` + `executar_codigo`.
+- **Idioma:** a descrição da busca orienta usar os termos e o idioma do documento. A busca lexical não traduz; os
+  embeddings opcionais resolvem.
+
+### 31.3 Não alterado de propósito
+- Limiares de compactação e `CHARS_PER_TOKEN`. O estimador sobra cerca de 34% para o português (o200k real), e a
+  reserva ignora cerca de 6 mil tokens de esquemas. Mudar isso troca histórico por leitura e precisa de medição com
+  o modelo real.
+- `BLOCO_MINIMO`.
+
+### 31.4 Regras que ficam
+- Um conjunto independente que orienta uma correção deixa de ser independente naquele aspecto. Meça de novo com
+  documentos criados depois (aqui, `indep2`).
+- O que o agente **vê** (sumário, trecho, aviso) é parte da extração: meça `titulos_no_sumario`, não só o rótulo do
+  trecho.

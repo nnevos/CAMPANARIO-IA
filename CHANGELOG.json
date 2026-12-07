@@ -2,6 +2,43 @@
   "formato": "Historico de atualizacoes do Campanario. A primeira entrada TEM de ser a versao de VERSAO.json (verificado por teste). Escrito a mao a cada etapa entregue; a interface (Novidades) so exibe, nada e gerado por IA.",
   "versoes": [
     {
+     "versao": "3.2.9",
+     "data": "2026-12-07",
+     "titulo": "Leitura mais fiel de documentos técnicos, relatórios e planilhas",
+     "itens": [
+      {
+       "tipo": "novo",
+       "area": "Documentos",
+       "texto": "A Biblioteca aceita arquivos reStructuredText (.rst), o formato de muitas documentações técnicas. Os títulos sublinhados desse formato e os do Markdown (=== e ---) passam a ser reconhecidos, também em arquivos .txt."
+      },
+      {
+       "tipo": "correcao",
+       "area": "Documentos",
+       "texto": "Comentários dentro de exemplos de código (linhas começadas por #) viravam seções do documento. Agora o código é reconhecido em Markdown, reStructuredText, HTML e EPUB e não muda a estrutura."
+      },
+      {
+       "tipo": "correcao",
+       "area": "Documentos",
+       "texto": "Em PDFs, tabelas aparecem no ponto em que estão na página (antes iam para o fim), cabeçalhos e rodapés repetidos são retirados do texto e subtítulos em negrito do tamanho do texto são reconhecidos."
+      },
+      {
+       "tipo": "correcao",
+       "area": "Documentos",
+       "texto": "Em documentos com seções curtas (perguntas frequentes, comunicados, atas), o sumário mostrava só o primeiro título. Agora mostra todos, cada um apontando para o trecho em que está."
+      },
+      {
+       "tipo": "melhoria",
+       "area": "Documentos",
+       "texto": "Quando uma tabela longa aparece em parte, o aviso explica como abrir a tabela inteira para contar, somar ou filtrar."
+      },
+      {
+       "tipo": "melhoria",
+       "area": "Conversas",
+       "texto": "Em conversas longas, o resumo da parte antiga guarda quais trechos foram consultados, e o agente pode relê-los em vez de confiar na memória."
+      }
+     ]
+    },
+    {
       "versao": "3.2.8",
       "data": "2026-12-04",
       "titulo": "Documentos com subtítulos: cada trecho sabe de que assunto e de que seção faz parte",

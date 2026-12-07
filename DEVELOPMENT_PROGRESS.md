@@ -4,6 +4,53 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
+## M16.9 (07/12/2026): compreensão de documentos em conversas longas (PARCIAL)
+
+Relatório em `docs/M169_RELATORIO.md`; decisões em `ARCHITECTURE_REVIEW.md` §31. Versão **3.2.9**; contrato da API
+inalterado (**17**). **Parcial:** nenhuma conversa rodou com o modelo real.
+- O contêiner não tem GPU nem Ollama.
+- O build do llama.cpp foi recusado pelo controle de permissões, e não tentei contornar.
+- Nenhuma pasta do PC estava disponível para conexão.
+
+### Próxima tarefa (retomada): PC de referência, modelo real (inclui as pendências da M16.8)
+1. Atualize o repositório. Abra o Ollama com `gpt-oss:20b` e, se houver, um modelo de embedding. A bateria usa uma
+   pasta temporária nova e não toca nos seus dados.
+2. Teste rápido (3 turnos por conversa):
+
+   ```bat
+   brainlab\M169_BATERIA.bat --conversas --conjunto dev --ate 3
+   ```
+
+3. Bateria completa (componentes e conversas de `dev`, `indep` e `indep2`; 109 turnos):
+
+   ```bat
+   brainlab\M169_BATERIA.bat
+   ```
+
+4. Depois, a bateria da M16.8 (instruções na seção M16.8 abaixo).
+5. Envie `docs\validacao\m169_*.jsonl` e `m168_*.jsonl`. Na análise:
+   - julgue os itens `humano` com o documento aberto;
+   - classifique cada falha por dimensão, severidade e etapa;
+   - rode `--componentes` antes de culpar o modelo.
+6. Reprocesse os documentos já importados (`TRECHOS_VERSAO = 4`, `LEITURA_PDF = 4`, `LEITURA_TXT = 2`).
+
+### O que foi feito
+- Auditoria do ambiente e do orçamento de contexto, com o tokenizador o200k real.
+- Bateria m169 com três conjuntos (dev antes; indep e indep2 depois) e linha de base congelada (commit d27527b).
+- Correções estruturais: RST e Setext, código não vira título, PDF (tabelas na ordem, moldura, negrito), seções
+  curtas no sumário (`chunk_secoes`), proveniência no resumo e no `_fit`, aviso de tabela longa.
+- Resultados (determinísticos):
+  - títulos no dev: 0/30 → 30/30, 0/32 → 30/32 (sumário 32/32), 11/12 → 12/12;
+  - falsos títulos: 10 → 0;
+  - sumários do indep: 1/9 → 9/9 e 3/7 → 7/7;
+  - indep2: 8/8 e 4/4;
+  - recuperação lexical: dev 32/36 (inalterada; falhas de idioma), indep 19/20, indep2 6/6.
+
+### Testes
+- `brainlab/tests/test_m169.py`: 11 testes determinísticos.
+- Núcleo: 349 passaram, 1 pulado.
+- Produto: as mesmas 25 falhas antigas, nenhuma nova.
+
 ## M16.8 (04/12/2026): sistema geral de conhecimento (PARCIAL)
 
 Relatório em `docs/M168_RELATORIO.md`; decisões em `ARCHITECTURE_REVIEW.md` §30. Versão **3.2.8**; contrato da API
@@ -12,7 +59,7 @@ inalterado (**17**). **Parcial:** nenhum cenário rodou com o modelo real nesta 
 - Montar o llama.cpp foi recusado pelo controle de permissões, e não tentei contornar.
 - Nenhuma pasta do PC estava disponível para conexão.
 
-### Próxima tarefa (retomada): PC de referência, modelo real (substitui as da M16.6 e da M16.7)
+### Tarefa da M16.8 (agora parte da próxima tarefa da M16.9, acima)
 1. Atualize o repositório. Abra o Ollama com `gpt-oss:20b` e, se houver, um modelo de embedding (a busca semântica
    liga sozinha). O Campanário pode ficar fechado: a bateria usa uma pasta temporária nova e não toca nos seus dados.
 2. Rode a bateria na ordem abaixo, um passo de cada vez. O conjunto `final` só no fim.

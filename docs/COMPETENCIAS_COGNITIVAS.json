@@ -1,6 +1,6 @@
 {
- "versao": "3.2.8",
- "atualizado": "2026-12-04",
+ "versao": "3.2.9",
+ "atualizado": "2026-12-07",
  "escala": {
   "0": "Conceitual",
   "1": "Experimental",
@@ -101,7 +101,8 @@
     "M16.2: buscas reais executadas pelo gpt-oss no livro (rodadas 2–3: 6 e 11 consultas) devolvem trechos do livro; ler_documento em documento sem paginação passou a explicar o caminho alternativo.",
     "M16.2: nota determinística de trechos repetidos e de progresso a cada 6 consultas (convergência).",
     "M16.4 (deterministico, sem modelo, TXT do livro; consultas reais das conversas e alvo identificado pelo texto do livro): trecho certo no top-6 em 7/11 com secoes como na 3.2.3 (simulado) e 10/11 depois; trechos de uma palavra ('ATRIBUTOS') deixaram de vencer a busca; a secao anterior entra no indice e no cabecalho ('antes:').",
-    "M16.8 (deterministico, so lexical, sem embeddings; pergunta crua dos cenarios, trecho de referencia definido antes de qualquer correcao): top-6 24/25 -> 25/25; o caso que mudou (conjunto final) foi da posicao >6 para a 6; top-1 18/25 e top-3 24/25 inalterados. Nao e prova com modelo real."
+    "M16.8 (deterministico, so lexical, sem embeddings; pergunta crua dos cenarios, trecho de referencia definido antes de qualquer correcao): top-6 24/25 -> 25/25; o caso que mudou (conjunto final) foi da posicao >6 para a 6; top-1 18/25 e top-3 24/25 inalterados. Nao e prova com modelo real.",
+    "M16.9 (deterministico, lexical): dev 32/36 global e 34/36 no documento, inalterado pelas correcoes; independentes 19/20 e 6/6 global, 20/20 e 6/6 no documento. As falhas do dev sao perguntas em portugues sobre documentos em ingles. Nao e prova com modelo real."
    ],
    "testes": [
     "brainlab/tests/test_cognicao.py::test_busca_literal_e_conceito",
@@ -114,7 +115,8 @@
     "Sem reranker.",
     "A convergência depende do modelo seguir a nota; não houve resposta final medida depois dela (CPU).",
     "Consultas de uma palavra ainda trazem blocos de estatistica de criaturas entre os primeiros (identificados pelo 'antes:'); 'Atributos 10%' segue fora do top-6.",
-    "M16.8: um relato com as palavras exatas da pergunta ainda vence o trecho que responde (BM25 sem embeddings); medido em tests/test_m168.py e no caso fin_divergencia_data (posicao 6)."
+    "M16.8: um relato com as palavras exatas da pergunta ainda vence o trecho que responde (BM25 sem embeddings); medido em tests/test_m168.py e no caso fin_divergencia_data (posicao 6).",
+    "M16.9: a busca lexical nao traduz: pergunta em portugues sobre documento em ingles erra 4/36 sem embeddings. A descricao da ferramenta agora orienta usar os termos e o idioma do documento; efeito nao medido com modelo real."
    ],
    "proximos_passos": [
     "Avaliar reranker leve local só se houver falha observada em uso."
@@ -178,16 +180,19 @@
     "Scripts/estilos/nav descartados no HTML; EPUB pela ordem do spine; JSON vira caminho: valor + tabelas",
     "M16.2: numeração impressa de PDF (PageLabels via pypdf) guardada em stats.rotulos.",
     "M16.4 (deterministico, TXT do livro fornecido): titulos de texto puro reconhecidos pela tipografia (leitura_txt=1); bloco so com titulo abre o trecho do corpo; secoes minusculas juntam-se ao bloco anterior; sobreposicao comeca em palavra inteira.",
-    "M16.8 (deterministico, 8 documentos ineditos da bateria m168 em 6 formatos): Markdown/HTML/DOCX passaram a guardar o caminho de titulos (antes, todos com profundidade 1); TXT sem '#' segue plano (so tipografia). tests/test_m168.py falha sem a correcao."
+    "M16.8 (deterministico, 8 documentos ineditos da bateria m168 em 6 formatos): Markdown/HTML/DOCX passaram a guardar o caminho de titulos (antes, todos com profundidade 1); TXT sem '#' segue plano (so tipografia). tests/test_m168.py falha sem a correcao.",
+    "M16.9 (deterministico; documentos ineditos: sqlite3.rst do CPython, coding-style.rst do Linux, relatorio PDF gerado): titulos 0/30 e 0/32 -> 30/30 e 30/32 (sublinhados RST/Setext), falsos titulos 10 -> 0 (comentarios de codigo), PDF 11/12 -> 12/12 (subtitulo em negrito do tamanho do corpo), cabecalho/rodape repetidos 2 -> 0, tabelas no fim da pagina 2 -> 0. Conjuntos independentes criados depois (EPUB, DOCX, XLSX, HTML, MD; TXT, CSV, DOCX): sumario 6/7,3/7,19/21,1/9 -> 7/7,7/7,21/21,9/9 e 8/8,4/4 sem falsos titulos. Nao e prova com modelo real."
    ],
    "testes": [
     "brainlab/tests/test_cognicao.py::test_ingestao_html_epub_json",
-    "brainlab/tests/test_m168.py"
+    "brainlab/tests/test_m168.py",
+    "brainlab/tests/test_m169.py"
    ],
    "limitacoes": [
     "EPUB com DRM ou só imagens não tem texto.",
     "HTML sem limpeza de boilerplate além de nav/script.",
-    "No TXT do livro fornecido (M16.4, verificado): so o quadro de caracteristicas do Especialista existe (16+VIGOR, 3+PRESENCA, SAN 16); os do Combatente e do Ocultista e as tabelas 1.3/1.4 nao existem no texto, e o titulo de cada classe nao aparece como linha. No PDF original nao foi verificado (arquivo indisponivel)."
+    "No TXT do livro fornecido (M16.4, verificado): so o quadro de caracteristicas do Especialista existe (16+VIGOR, 3+PRESENCA, SAN 16); os do Combatente e do Ocultista e as tabelas 1.3/1.4 nao existem no texto, e o titulo de cada classe nao aparece como linha. No PDF original nao foi verificado (arquivo indisponivel).",
+    "M16.9: secoes minusculas continuam juntadas num trecho (busca); o rotulo de citacao do trecho e o da primeira secao. Tabelas de PDF so sao detectadas com linhas de grade (pdfplumber sem Docling)."
    ],
    "proximos_passos": [
     "Usar trafilatura (já presente) para páginas web ruidosas, se houver necessidade real.",

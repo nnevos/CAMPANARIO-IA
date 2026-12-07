@@ -187,6 +187,14 @@ interlocutor conversacional.
     temporária); lançador `brainlab\M168_BATERIA.bat`;
   - toda ingestão guarda o **caminho de títulos** pelo nível (não só o último título);
   - não altere gabaritos nem cenários da bateria para passar.
+- **M16.9 (§31):**
+  - títulos sublinhados (RST e Setext) e código (cercado, indentado, `<pre>`) são tratados pela sintaxe;
+  - PDF tira a moldura e intercala as tabelas;
+  - seções juntadas continuam no sumário (`chunk_secoes`);
+  - o resumo da conversa e o `_fit` guardam os ids lidos;
+  - meça `titulos_no_sumario` (o que o agente vê);
+  - bateria em `viability/m169/` (dev, indep, indep2) com o lançador `brainlab\M169_BATERIA.bat`;
+  - um conjunto independente que orientou uma correção exige um novo conjunto para medir.
 
 ## Eficiência de trabalho (tokens) — sem reduzir a qualidade
 - **Contexto:**

@@ -35,6 +35,19 @@ Ver `ARCHITECTURE_REVIEW.md` §24–26. M16.4 encontrou e corrigiu uma regressã
 vencendo a busca) e mostrou que o texto do livro fornecido **não contém** os valores iniciais do Combatente e do
 Ocultista: nenhuma instrução resolve isso; é extração (verificar o PDF no Windows).
 
+### M16.9 — entregue PARCIAL (3.2.9): compreensão de documentos em conversas longas
+Ver `ARCHITECTURE_REVIEW.md` §31 e `docs/M169_RELATORIO.md`.
+- Bateria `brainlab/viability/m169/`: dev congelado antes; indep e indep2 criados depois das correções; 7
+  conversas, 109 turnos.
+- Correções: estrutura de RST e Setext, código, PDF, seções curtas no sumário e proveniência em conversas longas.
+
+**Critério de saída pendente (modelo real):** `M169_BATERIA.bat` completo no PC de referência, com:
+- os itens `humano` julgados nas 15 dimensões do pedido;
+- nenhuma falha crítica de fidelidade (contradição resolvida sem data, informação ausente inventada, premissa falsa
+  aceita) nos conjuntos independentes.
+
+Não avançar para a M17 antes disso.
+
 ### M16.8 — entregue PARCIAL (3.2.8): bateria geral de conhecimento e correções estruturais
 Ver `ARCHITECTURE_REVIEW.md` §30 e `docs/M168_RELATORIO.md`. Bateria congelada antes das correções
 (`brainlab/viability/m168/`: 8 documentos inéditos, 37 cenários de conhecimento nas categorias A–E, 10 de

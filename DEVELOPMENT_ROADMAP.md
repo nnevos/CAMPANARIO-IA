@@ -35,6 +35,30 @@ Ver `ARCHITECTURE_REVIEW.md` §24–26. M16.4 encontrou e corrigiu uma regressã
 vencendo a busca) e mostrou que o texto do livro fornecido **não contém** os valores iniciais do Combatente e do
 Ocultista: nenhuma instrução resolve isso; é extração (verificar o PDF no Windows).
 
+### M16.10 — entregue PARCIAL (3.2.10): auditoria das conversas reais da M16.9 e correções
+Ver `ARCHITECTURE_REVIEW.md` §32 e `docs/M1610_RELATORIO.md`.
+- 109 turnos reais auditados: 52 corretos, 21 parciais, 33 errados, 3 sem resposta.
+- 26 dos 33 erros aconteceram sem consulta no turno.
+- **Correções:** resposta garantida à pessoa, iniciativa dos exemplos, registro "citou sem reler", hierarquia
+  inteira e sumário fiel (F1–F4), perfil de tabela e avaliador.
+- **Conjunto novo:** `indep3`.
+
+**Rodada real (3.2.10, sem o `dev`):**
+- erros 19 → 12 e sem resposta 2 → 0 nos mesmos 56 turnos;
+- turnos sem consulta subiram (29 → 34);
+- Todd ainda abre 70% dos turnos em grupo;
+- indep3: 5 de 14 errados.
+
+A 3.2.11 corrige a coordenação e a instrução de `executar_codigo`, e ainda precisa da rodada real (relatório §12).
+
+**Critério de saída pendente (modelo real):** `M169_BATERIA.bat` completo (dev, indep, indep2, indep3; 123 turnos),
+com:
+- turnos sem consulta e erros sem consulta abaixo dos da M16.9 (58 e 26 de 109);
+- nenhum turno sem resposta;
+- no `indep3`, nenhuma falha crítica de fidelidade.
+
+Não avançar para a M17 antes disso.
+
 ### M16.9 — entregue PARCIAL (3.2.9): compreensão de documentos em conversas longas
 Ver `ARCHITECTURE_REVIEW.md` §31 e `docs/M169_RELATORIO.md`.
 - Bateria `brainlab/viability/m169/`: dev congelado antes; indep e indep2 criados depois das correções; 7

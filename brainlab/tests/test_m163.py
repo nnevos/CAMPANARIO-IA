@@ -131,7 +131,9 @@ def test_pessoa_nao_fica_sem_resposta_duas_vezes_seguidas(camp):
     cid = _grupo(camp, "morgana", "todd")
     FakeOllama.coord = [json.dumps({"proximo": None})]
     fim = camp.send(cid, "Obrigado.", _collect()[1])
-    assert fim["falas"] == []                                                # a coordenacao pode deixar passar uma vez
+    # M16.10 (revisa a M16.3): a coordenacao deixava passar uma mensagem; no uso real (M16.9) deixou passar perguntas
+    # diretas. Mensagem nova da pessoa sempre tem uma resposta (quem tem mais iniciativa); "ninguem" vale para extras.
+    assert [f["agente"] for f in fim["falas"]] == ["morgana"]
     FakeOllama.coord = [json.dumps({"proximo": None})]
     fim = camp.send(cid, "Eu pedi um resumo das noticias.", _collect()[1])
     assert len(fim["falas"]) == 1                                            # a segunda vez, alguem responde

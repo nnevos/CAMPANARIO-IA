@@ -206,7 +206,8 @@ def _resumo_fala(m: dict) -> dict:
             "tokens_saida": meta.get("tokens_out"), "ferramentas": ferramentas, "citou_sem_ler": meta.get("unverified"),
             "revisao_citacoes": meta.get("revisao_citacoes"), "erros_formato": meta.get("format_errors"),
             "tokens_por_chamada": meta.get("tokens_por_chamada"), "contexto_max": meta.get("contexto_max"),
-            "sem_sustentacao": meta.get("sem_sustentacao")}
+            "sem_sustentacao": meta.get("sem_sustentacao"),
+            "vez": meta.get("vez")}   # M16.10: funcao e foco dados pela coordenacao (diagnostico das falas extras)
 
 
 def modelo(dados: Path, casos: dict, saida: Path, so: list[str] | None = None) -> None:

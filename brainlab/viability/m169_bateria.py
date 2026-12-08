@@ -7,7 +7,7 @@
   --conversas     MODELO REAL: cada conversa num Campanario NOVO em pasta temporaria (dados do usuario intocados);
                   documentos importados como a pessoa faria (formato nao aceito = registrado e renomeado para .txt),
                   estudados quando o cenario pede; todos os turnos em sequencia, criterios por turno.
-Filtros: --conjunto dev|indep|indep2, --so id1,id2, --ate N (so os N primeiros turnos de cada conversa).
+Filtros: --conjunto dev|indep|indep2|indep3, --so id1,id2, --ate N (so os N primeiros turnos de cada conversa).
 Modelo: como m168_bateria (padrao do Campanario; --backend/--url/--modelo para outro servidor). --semente fixa a semente.
 Saida: docs/validacao/m169_<parte>_<conjunto>_<data>.jsonl
 """
@@ -67,7 +67,8 @@ def componentes(conjunto: str, saida: Path) -> dict:
     resumo: dict = {"estrutura": {}, "recuperacao": {}}
     try:
         st = KnowledgeStore(tmp / "kb.sqlite3")
-        gab = json.loads((BASE / f"estrutura_{conjunto}.json").read_text(encoding="utf-8"))["titulos"]
+        estr = json.loads((BASE / f"estrutura_{conjunto}.json").read_text(encoding="utf-8"))
+        gab, gab_caminhos = estr["titulos"], estr.get("caminhos", {})
         ids = {}
         for p in _docs(conjunto):
             arq, aviso = _importavel(p, tmp)
@@ -104,16 +105,40 @@ def componentes(conjunto: str, saida: Path) -> dict:
             except Exception as exc:  # noqa: BLE001
                 mapa = f"(erro: {exc})"
             no_mapa = sum(1 for t in verdade if _n(t)[:60] in _n(mapa))
+            # M16.10 (auditoria M16.9): metricas que faltavam. O que o SUMARIO mostra (inclui secoes juntadas):
+            outline = st.outline(did, limit=100000)
+            secs_out = [o["section"] for o in outline if o.get("section") and not str(o["section"]).startswith("(p.")]
+            comps_out = [c.strip() for sec in secs_out for c in sec.split(" > ")]
+            achados_sumario = [t for t in verdade if _n(t) in {_n(c) for c in comps_out}]
+            falsos_sumario = sorted({c for c in comps_out if _n(c) not in {_n(t) for t in verdade}})
+            # ordem: a primeira aparicao de cada titulo real no sumario segue a ordem do documento?
+            pos = {}
+            for k_, sec in enumerate(secs_out):
+                for c in sec.split(" > "):
+                    pos.setdefault(_n(c.strip()), k_)
+            seq_ = [pos[_n(t)] for t in verdade if _n(t) in pos]
+            inversoes = sum(1 for a_, b_ in zip(seq_, seq_[1:]) if b_ < a_)
+            # hierarquia: o caminho completo de cada titulo real (gabarito `caminhos`) aparece como secao extraida?
+            todas = {_n(r_["section"]) for r_ in rows if r_["section"]} | {_n(x[0]) for x in st.db.execute(
+                "SELECT section FROM chunk_secoes WHERE doc_id=?", (did,))}
+            esperado_c = gab_caminhos.get(p.stem, [])
+            caminhos_ok = [c for c in esperado_c if _n(c) in todas]
             linha = {"tipo": "estrutura", "documento": p.name, "aviso_formato": aviso, "trechos": len(rows),
                      "titulos_reais": len(verdade), "titulos_achados": len(achados),
                      "titulos_faltando": [t for t in verdade if t not in achados][:40],
                      "secoes_falsas": falsos[:40], "n_secoes_falsas": len(falsos), "moldura_repetida": moldura,
                      "tabelas_fora_da_secao_vizinha": fora_de_ordem, "unidades_de_estudo": len(unidades),
-                     "titulos_no_sumario": no_mapa, "sumario": mapa[:6000]}
+                     "titulos_no_sumario": no_mapa, "titulos_no_outline": len(achados_sumario),
+                     "titulos_reais_fora_do_outline": [t for t in verdade if t not in achados_sumario][:40],
+                     "secoes_falsas_no_outline": falsos_sumario[:40], "inversoes_de_ordem_no_outline": inversoes,
+                     "caminhos_certos": f"{len(caminhos_ok)}/{len(esperado_c)}" if esperado_c else None,
+                     "caminhos_errados": [c for c in esperado_c if c not in caminhos_ok][:40], "sumario": mapa[:6000]}
             _grava(saida, linha)
             resumo["estrutura"][p.name] = (f"titulos {len(achados)}/{len(verdade)}, falsos {len(falsos)}, "
                                            f"moldura {len(moldura)}, tabelas fora {fora_de_ordem}, no sumario {no_mapa}, "
-                                           f"unidades {len(unidades)}")
+                                           f"unidades {len(unidades)}; outline: titulos {len(achados_sumario)}/"
+                                           f"{len(verdade)}, falsos {len(falsos_sumario)}, inversoes {inversoes}"
+                                           + (f", caminhos {len(caminhos_ok)}/{len(esperado_c)}" if esperado_c else ""))
         tot = {"global": [0, 0], "no_documento": [0, 0]}
         for conv in _casos(conjunto)["conversas"]:
             for k, t in enumerate(conv["turnos"], 1):
@@ -205,7 +230,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--componentes", action="store_true")
     ap.add_argument("--conversas", action="store_true")
-    ap.add_argument("--conjunto", choices=["dev", "indep", "indep2"], default="dev")
+    ap.add_argument("--conjunto", choices=["dev", "indep", "indep2", "indep3"], default="dev")
     ap.add_argument("--so")
     ap.add_argument("--ate", type=int)
     ap.add_argument("--biblioteca-inteira", action="store_true",

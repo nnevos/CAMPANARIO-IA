@@ -100,7 +100,9 @@ class Toolbox:
                 "json, random, calendar, matplotlib.pyplot. Funcoes extras para entregar arquivos ao usuario: "
                 "salvar_grafico('nome.png') (figura atual do matplotlib; tambem .svg/.pdf), "
                 "salvar_planilha('nome.xlsx', df ou {'Aba': df}), salvar_documento('nome.docx' ou '.pdf', markdown), "
-                "salvar_arquivo(nome, texto); to_number('1.234,50') converte numeros escritos como texto. Use print().",
+                "salvar_arquivo(nome, texto); to_number('1.234,50') converte numeros escritos como texto. Use print(). "
+                "Os documentos e planilhas da biblioteca nao ficam no sandbox (ler o arquivo pelo nome falha): para "
+                "calcular sobre uma tabela, chame antes abrir_tabela, que a carrega aqui como DataFrame (ex.: t3).",
                 {"codigo": {"type": "string", "description": "Codigo Python completo a executar."}}, ["codigo"]),
             _fn("salvar_arquivo",
                 "Grava um arquivo de texto (ex.: .md, .csv, .txt, .py, .html, .json) para o usuario baixar. Use "
@@ -1059,7 +1061,9 @@ class Toolbox:
             prox = next((x for x in inicios if x > seq), float("inf"))
             r = _assuntos_entre(faixas, seq, prox)
             linhas.append(f"- {o['section']}" + (f" (p.{o['page']})" if o.get("page") else "")
-                          + f" -> {o['first_chunk']}, {o['chunks']} trecho(s)"
+                          + f" -> {o['first_chunk']}"
+                          + (f" (comeca no fim do trecho; continua em {o['body_chunk']})" if o.get("body_chunk") else "")
+                          + f", {o['chunks']} trecho(s)"
                           + (f" | assunto: {'; '.join(r)[:600]}" if r else ""))
         if len(achadas) > 60:
             linhas.append(f"... e mais {len(achadas) - 60}: refine o termo.")
@@ -1442,9 +1446,47 @@ class Toolbox:
             raise ToolError(f"tabela inexistente: {tid}") from None
         self.seen.add(tid)
         self.opened_tables.add(tid)
+        df, numericas = _tipar_numeros(df)
         self.sandbox.set_variables({tid: df})
+        tipos = (f"colunas numericas: {', '.join(numericas)}; as demais como texto (use to_number ou pd.to_numeric)"
+                 if numericas else "valores como texto: use to_number ou pd.to_numeric")
+        perfil = _perfil_categorias(df)
         return (f"Tabela {tid}: {len(df)} linhas x {len(df.columns)} colunas; carregada como DataFrame `{tid}` no "
-                f"executar_codigo (valores como texto: use to_number ou pd.to_numeric).\n" + df_to_markdown(df, 80))
+                f"executar_codigo ({tipos}).\n" + (perfil + "\n" if perfil else "") + df_to_markdown(df, 80))
+
+
+_NUMERO_SIMPLES = re.compile(r"^-?(?:0|[1-9]\d*)(?:\.\d+)?$")    # grafia numerica do CSV (sem milhar nem zero a esquerda)
+
+
+def _tipar_numeros(df):
+    """M16.10: coluna cujos valores (nao vazios) sao TODOS numeros simples vira numerica no executar_codigo. Visto no
+    uso real (M16.9): somas sobre a planilha falhavam varias vezes ("Peso (kg)" como texto) e gastavam etapas.
+    Codigos com zero a esquerda, datas e valores com separador ficam como texto (nada e reinterpretado)."""
+    import pandas as pd
+
+    out, numericas = df.copy(), []
+    for col in df.columns:
+        vals = [str(v).strip() for v in df[col] if str(v).strip()]
+        if vals and all(_NUMERO_SIMPLES.match(v) for v in vals):
+            out[col] = pd.to_numeric(df[col].map(lambda v: str(v).strip() or None), errors="coerce")
+            numericas.append(str(col))
+    return out, numericas
+
+
+def _perfil_categorias(df, max_valores: int = 12) -> str:
+    """M16.10: valores distintos (com contagem) das colunas de poucas categorias, da tabela INTEIRA. Visto no uso real
+    (M16.9): a soma de energia incluiu uma nota "cancelada (duplicidade...)" que so aparecia numa linha; a coluna
+    Situacao nao foi considerada. Mostrar as categorias existentes deixa isso visivel sem decidir nada pelo modelo."""
+    linhas = []
+    for col in df.columns:
+        import pandas as pd
+        if pd.api.types.is_numeric_dtype(df[col]):
+            continue
+        cont = df[col].map(lambda v: str(v).strip()).value_counts()
+        cont = cont[cont.index != ""]
+        if 1 < len(cont) <= max_valores and len(cont) < len(df):
+            linhas.append(f"- {col}: " + "; ".join(f"{v[:60]} ({n})" for v, n in cont.items()))
+    return ("Valores de cada coluna categorica (tabela inteira):\n" + "\n".join(linhas)) if linhas else ""
 
 
 _URL = re.compile(r"https?://[^\s<>\"')\]]+", re.I)

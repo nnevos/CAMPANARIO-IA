@@ -37,11 +37,17 @@ de cada documento.
 |---|---|---|---|
 | `indep` | depois da 1ª iteração de correções | `manual_do_cooperado.epub` (7 capítulos, `<pre>` com `#`, tabela), `ata_assembleia_2025.docx` (estilos de título, tabela de votação), `entregas_2025.xlsx` (135 linhas, estornos depois da linha 60), `boletim_irrigacao.html` (nav, tabela, `<pre>`), `perguntas_frequentes.md` (2021; Setext, código cercado) | `gerar_indep.py` (`gerar_documentos.py indep`) |
 | `indep2` | depois da 2ª iteração | `regimento_interno.txt` (títulos tipográficos, capítulos curtos), `despesas_2025.csv` (74 linhas, nota cancelada na última), `comunicado_09_2025.docx` (contradiz o regimento) | `gerar_indep2.py` |
+| `indep3` | M16.10, depois das correções da auditoria das conversas reais | `norma_frota.md` (5 níveis de título, capítulo curto que começa no fim de um trecho, tabela), `manual_motorista.docx` (título + 4 níveis, tabela, edição de 2021 que contradiz a norma de 2024), `abastecimento_2025.csv` (64 linhas, 4 estornos sem cupom) | `gerar_indep3.py` (também escreve `casos_indep3.json` e `estrutura_indep3.json` com `caminhos`) |
 
-Os casos estão em `casos_indep.json` (43 turnos) e `casos_indep2.json` (13 turnos); os títulos reais, em
+Os casos estão em `casos_indep.json` (43 turnos), `casos_indep2.json` (13 turnos) e `casos_indep3.json` (14 turnos); os títulos reais, em
 `estrutura_indep*.json`. Nenhuma pergunta repete o dev. Os números das planilhas foram calculados pelas funções do
 gerador. Os bytes do DOCX e do XLSX mudam a cada geração (datas internas do zip), mas o conteúdo não: os hashes
 registram os arquivos commitados.
 
 **Honestidade:** o `indep` revelou a perda de seções curtas no sumário e por isso orientou a 2ª iteração. Para esse
-aspecto, só o `indep2` é independente.
+aspecto, só o `indep2` é independente. Na M16.10, as conversas reais de `dev`, `indep` e `indep2` orientaram
+correções (coordenação, registro de proveniência, perfil de tabela, sumário): para medir essas correções, só o
+`indep3` é independente. **Ressalva:** na primeira medição determinística do `indep3`, a métrica de caminhos (19/20:
+"Parte IV" não aparecia como entrada própria do sumário) orientou uma correção (título ancestral juntado continua no
+sumário). Para a estrutura do sumário, o `indep3` deixou de ser independente; as conversas dele nunca rodaram e
+continuam inéditas. Qualquer nova correção orientada pelo `indep3` exige um `indep4` para medir.

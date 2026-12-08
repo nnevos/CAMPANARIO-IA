@@ -4,6 +4,100 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
+## M16.10 — rodada real pós-correção e 3.2.11 (08/12/2026, PARCIAL; sem commit)
+
+A rodada no PC de referência rodou indep, indep2 e indep3 com o código 3.2.10. Auditoria no
+`docs/M1610_RELATORIO.md` §12.
+- **Mesmos 56 turnos (indep e indep2):** erros 19 → 12; sem resposta 2 → 0; turnos sem consulta 29 → **34**.
+- **Todd abre:** 28 de 42 turnos em grupo, mais 12 de 14 no indep3.
+- **indep3:** 7 C, 2 P, 5 E. Todos os erros aconteceram sem consulta.
+
+**Confirmado:**
+- nenhuma pergunta sem resposta;
+- sumário com os capítulos.
+
+**Não atingido:**
+- "Morgana responde por padrão";
+- mais consulta em conversa longa;
+- fim das falas extras com invenção.
+
+**3.2.11** (só determinístico e simulado):
+- coordenação com os agentes em ordem de iniciativa e "reservado não abre a resposta";
+- `executar_codigo` orienta a usar `abrir_tabela` (6 turnos em 2 conjuntos tentaram ler o arquivo pelo nome);
+- a bateria grava `vez` por fala.
+
+**Testes:**
+- núcleo: 361 passaram e 1 foi pulado;
+- produto: as mesmas 25 falhas antigas; 1410 passaram.
+
+### Próxima tarefa (retomada): PC de referência, modelo real, versão 3.2.11
+1. Atualize o repositório (depois do commit) e rode a bateria completa, incluindo o `dev`, que não rodou depois da
+   M16.10:
+
+   ```bat
+   brainlab\M169_BATERIA.bat
+   ```
+
+2. Meça contra a §12.3 do relatório:
+   - quem abre os turnos em grupo;
+   - turnos sem consulta e erros sem consulta;
+   - falas extras, agora com `vez` registrado;
+   - turnos de planilha que tentam ler o arquivo pelo nome.
+3. Antes de nova correção orientada pelo indep3, crie um `indep4`.
+4. **Decisão pendente sua:** como tratar a resposta sem consulta em conversa longa (§12.4). As opções mais fortes
+   mudam os princípios 4 e 8.
+
+## M16.10 (08/12/2026): auditoria das conversas reais da M16.9 e correções (PARCIAL; sem commit)
+
+- **Documentos:** relatório `docs/M1610_RELATORIO.md` (auditoria dos 109 turnos, matriz de falhas, antes/depois);
+  decisões em `ARCHITECTURE_REVIEW.md` §32.
+- **Versão:** **3.2.10**; contrato da API inalterado (**17**).
+- **Parcial:** as correções foram verificadas só de forma determinística e simulada. Nenhuma conversa rodou com o
+  modelo real depois delas (sem Ollama no contêiner).
+- **Commit:** o usuário pediu para não fazer commit automático; as alterações estão na árvore de trabalho da branch.
+
+**O que mudou:**
+- **Grupo:** uma mensagem nova da pessoa sempre recebe uma resposta. "Ninguém" da coordenação vale só para falas
+  extras.
+- **Iniciativa:** Morgana 60 e Todd 35 gravados na criação do banco.
+- **Registro de fontes:** marca ids "citou sem reler nesta resposta". Uma frase no `SYSTEM` diz que respostas
+  anteriores não são fonte.
+- **Estrutura:**
+  - F1: hierarquia inteira;
+  - F2: alvos RST;
+  - F3: posição real das seções juntadas;
+  - F4: "continua em dN:cM";
+  - um pedaço não fecha só com o título;
+  - `TRECHOS_VERSAO = 5`, `LEITURA_TXT = 3`.
+- **`abrir_tabela`:** tipa números e mostra as categorias.
+- **Avaliador:** normalização tipográfica e ids sem colchetes. Os gabaritos não mudaram.
+- **Ferramentas novas:** `m169_reavaliar.py`; conjunto `indep3` (`m169/gerar_indep3.py`, 14 turnos, Morgana e
+  Todd).
+
+**Verificado aqui:**
+- Núcleo: 358 passaram e 1 foi pulado.
+- Produto: as mesmas 25 falhas antigas; 1410 passaram.
+- Componentes de dev, indep, indep2 e indep3: saídas em `docs/validacao/`. Os JSONL originais da M16.9 foram
+  preservados.
+
+### Tarefa anterior (já executada em parte: indep, indep2 e indep3 rodaram; ver acima)
+1. Atualize o repositório (depois do commit das alterações da M16.10) e abra o Ollama com `gpt-oss:20b`.
+2. Teste rápido do conjunto novo:
+
+   ```bat
+   brainlab\M169_BATERIA.bat --conversas --conjunto indep3 --ate 3
+   ```
+
+3. Bateria completa (dev, indep, indep2 e indep3; 123 turnos):
+
+   ```bat
+   brainlab\M169_BATERIA.bat
+   ```
+
+4. Compare com a M16.9 (`docs/M1610_RELATORIO.md` §7): turnos sem consulta, erros sem consulta, turnos sem
+   resposta e quem abre cada turno.
+5. Nos bancos reais, reprocesse os documentos antigos (`reprocess_document`) para ganhar a estrutura nova.
+
 ## M16.9 (07/12/2026): compreensão de documentos em conversas longas (PARCIAL)
 
 Relatório em `docs/M169_RELATORIO.md`; decisões em `ARCHITECTURE_REVIEW.md` §31. Versão **3.2.9**; contrato da API

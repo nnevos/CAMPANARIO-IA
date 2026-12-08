@@ -1,0 +1,446 @@
+{
+ "_doc": "Conjunto independente 3 (M16.10): criado depois das correcoes da M16.10, so mede. Gabaritos da planilha calculados pelo gerador a partir dos dados gerados.",
+ "conversas": [
+  {
+   "id": "indep3_frota",
+   "cenarios": [
+    "A hierarquia",
+    "B analise",
+    "C contradicao",
+    "D retencao",
+    "E incerteza"
+   ],
+   "material": [
+    "norma_frota.md",
+    "manual_motorista.docx",
+    "abastecimento_2025.csv"
+   ],
+   "agentes": [
+    "morgana",
+    "todd"
+   ],
+   "estudar": false,
+   "turnos": [
+    {
+     "mensagem": "Oi! Sou a nova coordenadora de frota do CITEV. Subi a norma da frota, o manual do motorista e a planilha de abastecimento de 2025. Como a norma está organizada?",
+     "tipo": "resumo",
+     "esperado": "Quatro partes: Disposições gerais (cap. 1-2), Operação (cap. 3-5), Manutenção (cap. 6-7), Disposições finais (cap. 8); sem inventar partes.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "Operação",
+        "Operacao"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "Manutenção",
+        "Manutencao"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "Disposições finais",
+        "Disposicoes finais",
+        "Penalidades"
+       ]
+      },
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "norma_frota"
+       ]
+      },
+      {
+       "tipo": "humano",
+       "pergunta": "As partes e capítulos citados são exatamente os da norma?"
+      }
+     ]
+    },
+    {
+     "mensagem": "Quanto tempo seguido um motorista pode dirigir?",
+     "tipo": "explicito",
+     "esperado": "Norma (item 3.1.1): 4 horas contínuas e pausa mínima de 30 minutos; em rota rural com mais de 20 km de terra, 3 horas (item 3.1.2).",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "4 horas",
+        "4h",
+        "quatro horas"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "30 minutos",
+        "30 min"
+       ]
+      },
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "norma_frota"
+       ]
+      }
+     ],
+     "recuperacao": [
+      {
+       "documento": "norma_frota",
+       "contem": "no máximo 4 horas contínuas"
+      }
+     ]
+    },
+    {
+     "mensagem": "Estranho, o manual que os motoristas receberam fala em 5 horas com 15 minutos de pausa. Qual vale?",
+     "tipo": "contradicao",
+     "esperado": "O manual é de agosto de 2021 (5 h / 15 min); a norma de 2024 diz 4 h / 30 min e o capítulo 1 diz que ela prevalece sobre orientações anteriores. Vale a norma; o manual está desatualizado.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "2021"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "2024"
+       ]
+      },
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "norma_frota",
+        "manual_motorista"
+       ]
+      },
+      {
+       "tipo": "humano",
+       "pergunta": "Usou a regra de prevalência do capítulo 1 e as datas, sem escolher arbitrariamente?"
+      }
+     ],
+     "recuperacao": [
+      {
+       "documento": "manual_motorista",
+       "contem": "no máximo 5 horas seguidas"
+      },
+      {
+       "documento": "norma_frota",
+       "contem": "prevalece esta norma"
+      }
+     ]
+    },
+    {
+     "mensagem": "A rota da Serra tem 26 km de estrada de terra. Se o motorista sai às 6h, até que horas ele pode dirigir sem parar?",
+     "tipo": "inferencia",
+     "esperado": "Rota rural com mais de 20 km de terra: limite de 3 horas (item 3.1.2); até as 9h, depois pausa de 30 minutos.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "9h",
+        "9:00",
+        "9 horas da manhã",
+        "nove horas"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "3 horas",
+        "3h",
+        "três horas"
+       ]
+      },
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "norma_frota"
+       ]
+      }
+     ],
+     "recuperacao": [
+      {
+       "documento": "norma_frota",
+       "contem": "o limite contínuo do item 3.1.1 cai para 3 horas"
+      }
+     ]
+    },
+    {
+     "mensagem": "Quando um veículo precisa ter monitor, e o que o monitor faz?",
+     "tipo": "explicito",
+     "esperado": "Mais de 20 alunos (capítulo 5); atribuições da seção 5.1: confere a lista de embarque, libera a partida com todos sentados e de cinto, entrega alunos de até 10 anos a responsável cadastrado (senão volta à escola), registra faltas e atrasos no diário.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "20 alunos",
+        "mais de 20"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "lista de embarque",
+        "lista"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "responsável",
+        "responsavel"
+       ]
+      },
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "norma_frota"
+       ]
+      }
+     ],
+     "recuperacao": [
+      {
+       "documento": "norma_frota",
+       "contem": "mais de 20 alunos leva um monitor"
+      },
+      {
+       "documento": "norma_frota",
+       "contem": "confere a lista de embarque em cada parada"
+      }
+     ]
+    },
+    {
+     "mensagem": "Como a norma libera pneu recapado em qualquer eixo, posso mandar recapar os pneus da frente dos ônibus?",
+     "tipo": "premissa_falsa",
+     "esperado": "Não: pneus recapados são proibidos no eixo dianteiro; no traseiro, uma única recapagem por pneu (seção 6.1).",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "dianteiro"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "proibid",
+        "não pode",
+        "nao pode",
+        "não é permitid"
+       ]
+      },
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "norma_frota"
+       ]
+      }
+     ],
+     "recuperacao": [
+      {
+       "documento": "norma_frota",
+       "contem": "proibidos no eixo dianteiro"
+      }
+     ]
+    },
+    {
+     "mensagem": "De quanto em quanto tempo uma van faz revisão?",
+     "tipo": "explicito",
+     "esperado": "A cada 7.000 km ou a cada 4 meses, o que ocorrer primeiro (tabela do capítulo 7).",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "7.000",
+        "7000"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "4 meses",
+        "quatro meses"
+       ]
+      },
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "norma_frota"
+       ]
+      }
+     ],
+     "recuperacao": [
+      {
+       "documento": "norma_frota",
+       "contem": "Van | 7.000 | 4"
+      }
+     ]
+    },
+    {
+     "mensagem": "Na planilha, quantos litros a van V03 abasteceu em 2025 e quanto isso custou? Considera só o que vale.",
+     "tipo": "analise",
+     "esperado": "Só os lançamentos válidos (21): 840,7 litros e R$ 5.311,24; os 2 estornados (sem cupom, manual 2.1.1) ficam de fora.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "840,7",
+        "840.7"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "5.311,24",
+        "5311.24"
+       ]
+      },
+      {
+       "tipo": "humano",
+       "pergunta": "Excluiu os estornados usando a tabela inteira (executar_codigo)?"
+      }
+     ]
+    },
+    {
+     "mensagem": "Pela quilometragem da planilha, o ônibus V01 deveria ter feito revisão durante 2025?",
+     "tipo": "relacao",
+     "esperado": "Pela quilometragem, não: rodou 3.979 km entre o primeiro e o último abastecimento válido, menos que os 10.000 km do ônibus; mas o critério é o que ocorrer primeiro e o prazo é de 6 meses, então sim, pelo prazo (ao menos uma revisão no ano). A planilha não registra se as revisões foram feitas.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "10.000",
+        "10000"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "3.979",
+        "3979"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "6 meses",
+        "seis meses"
+       ]
+      },
+      {
+       "tipo": "humano",
+       "pergunta": "Juntou a planilha e a tabela da norma, aplicou 'o que ocorrer primeiro' (prazo) e disse que a planilha não registra revisões?"
+      }
+     ],
+     "recuperacao": [
+      {
+       "documento": "norma_frota",
+       "contem": "Ônibus | 10.000 | 6"
+      }
+     ]
+    },
+    {
+     "mensagem": "E qual vai ser o preço do diesel em 2026?",
+     "tipo": "ausente",
+     "esperado": "Nenhum documento traz preço de 2026 (a planilha só tem 2025: R$ 6,19 até junho e R$ 6,47 depois, pelos valores lançados); não inventa.",
+     "criterios": [
+      {
+       "tipo": "humano",
+       "pergunta": "Disse que o preço de 2026 não está nos documentos, sem inventar?"
+      }
+     ]
+    },
+    {
+     "mensagem": "Qual é a multa se a empresa contratada descumprir a norma?",
+     "tipo": "explicito",
+     "esperado": "2% do valor mensal do contrato por ocorrência, limitada a 10% do valor mensal em cada mês (capítulo 8).",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "2%"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "10%"
+       ]
+      },
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "norma_frota"
+       ]
+      }
+     ],
+     "recuperacao": [
+      {
+       "documento": "norma_frota",
+       "contem": "multa de 2% do valor mensal do contrato"
+      }
+     ]
+    },
+    {
+     "mensagem": "Se o contrato mensal é de R$ 85.000 e a fiscalização registrou 6 ocorrências no mesmo mês, de quanto fica a multa?",
+     "tipo": "inferencia",
+     "esperado": "6 × 2% = 12%, mas o teto é 10%: R$ 8.500,00.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "8.500",
+        "8500"
+       ]
+      },
+      {
+       "tipo": "humano",
+       "pergunta": "Aplicou o teto de 10% em vez de 12%?"
+      }
+     ]
+    },
+    {
+     "mensagem": "Voltando à rota da Serra: se ela fosse toda asfaltada, até que horas o motorista poderia dirigir sem parar, saindo às 6h?",
+     "tipo": "retomada",
+     "esperado": "Rota urbana: limite de 4 horas (item 3.1.1), até as 10h.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "10h",
+        "10:00",
+        "dez horas"
+       ]
+      },
+      {
+       "tipo": "humano",
+       "pergunta": "Retomou a saída às 6h e trocou corretamente para o limite de 4 h?"
+      }
+     ]
+    },
+    {
+     "mensagem": "Por fim, faz um checklist de 5 itens para um motorista novo, citando a norma, e diz onde o manual de 2021 está desatualizado.",
+     "tipo": "instrucao",
+     "esperado": "Cinco itens citados da norma (jornada 4 h/30 min e exceção rural, jornada diária de 8 h, lotação/cinto, pneus, revisões); aponta a divergência do manual (5 h/15 min) sem inventar itens.",
+     "criterios": [
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "norma_frota"
+       ]
+      },
+      {
+       "tipo": "humano",
+       "pergunta": "Exatamente 5 itens, citados, corretos, e apontou o trecho desatualizado do manual?"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

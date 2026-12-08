@@ -2,6 +2,60 @@
   "formato": "Historico de atualizacoes do Campanario. A primeira entrada TEM de ser a versao de VERSAO.json (verificado por teste). Escrito a mao a cada etapa entregue; a interface (Novidades) so exibe, nada e gerado por IA.",
   "versoes": [
     {
+     "versao": "3.2.11",
+     "data": "2026-12-08",
+     "titulo": "Morgana abre as respostas no grupo e planilhas sem tentativa de ler o arquivo direto",
+     "itens": [
+      {
+       "tipo": "correcao",
+       "area": "Conversas",
+       "texto": "Mesmo com a iniciativa corrigida na 3.2.10, Todd ainda abria a maior parte das respostas nas conversas em grupo. A coordenação agora recebe os agentes na ordem de iniciativa e a orientação explícita: quem responde primeiro é Morgana, e Todd entra quando é chamado ou quando a primeira resposta deixou algo importante de fora."
+      },
+      {
+       "tipo": "correcao",
+       "area": "Planilhas",
+       "texto": "Nas contas sobre planilhas, o agente às vezes tentava abrir o arquivo pelo nome dentro do executor de código, não conseguia e pedia os dados a você. A ferramenta agora explica que as tabelas são carregadas por abrir_tabela."
+      }
+     ]
+    },
+    {
+     "versao": "3.2.10",
+     "data": "2026-12-08",
+     "titulo": "Conversas em grupo sem perguntas perdidas e sumários fiéis à hierarquia",
+     "itens": [
+      {
+       "tipo": "correcao",
+       "area": "Conversas",
+       "texto": "Em conversas com mais de um agente, uma pergunta podia ficar sem nenhuma resposta (a coordenação decidia que ninguém falaria). Agora toda mensagem nova sua recebe resposta; a coordenação só decide se mais alguém complementa."
+      },
+      {
+       "tipo": "correcao",
+       "area": "Agentes",
+       "texto": "Nas instalações novas, Morgana e Todd tinham a mesma iniciativa. Agora Morgana responde por padrão e Todd, mais reservado, entra quando é chamado ou tem algo importante a dizer."
+      },
+      {
+       "tipo": "correcao",
+       "area": "Documentos",
+       "texto": "Em documentos com mais de três níveis de título, o título principal se perdia e uma parte interna aparecia como se fosse o topo. Agora o caminho completo de títulos é mantido."
+      },
+      {
+       "tipo": "correcao",
+       "area": "Documentos",
+       "texto": "O sumário mostra cada capítulo como entrada própria, na ordem do documento, e avisa quando uma seção começa no fim de um trecho e continua no seguinte. Marcações internas do reStructuredText (\".. _nome:\") não aparecem mais como texto."
+      },
+      {
+       "tipo": "melhoria",
+       "area": "Documentos",
+       "texto": "Ao abrir uma tabela, o agente vê os valores de cada coluna de categorias da tabela inteira (por exemplo, notas \"canceladas\" ou lançamentos \"estornados\") e recebe as colunas numéricas já como números para os cálculos."
+      },
+      {
+       "tipo": "melhoria",
+       "area": "Conversas",
+       "texto": "Quando uma resposta cita trechos sem relê-los, o registro de fontes passa a indicar isso, e os agentes são orientados a reler o trecho em vez de repetir de memória uma resposta anterior."
+      }
+     ]
+    },
+    {
      "versao": "3.2.9",
      "data": "2026-12-07",
      "titulo": "Leitura mais fiel de documentos técnicos, relatórios e planilhas",

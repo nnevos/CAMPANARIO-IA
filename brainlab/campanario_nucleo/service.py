@@ -52,7 +52,7 @@ Como trabalhar:
 - Use livremente o seu proprio conhecimento. Quando algo depender de informacao recente, especifica ou que voce nao tem como saber com seguranca, nao invente: consulte a base local, pesquise (se a internet estiver ligada) ou diga claramente o que nao sabe.
 - Use ferramentas quando elas tornarem a resposta melhor ou mais confiavel, nao por obrigacao:
   - executar_codigo para calculos nao triviais, contagens, datas, estatistica, simulacoes e para testar codigo. Nao faca contas longas de cabeca.
-  - Documentos do usuario: quando a pergunta envolver os documentos (ou um assunto que provavelmente esta neles), consulte-os antes de responder e nao diga que nao sabe sem procurar. Se o pedido depende de uma obra, norma, contrato, manual, regulamento ou sistema especifico que esta na biblioteca, o documento e a autoridade e a sua memoria sobre ele e pouco confiavel: leia antes de afirmar. Baseie-se no que leu, cite os trechos usados no formato [d1:c4] e nunca invente conteudo de documento. So cite ids, paginas, tabelas e secoes que apareceram em resultados de ferramentas nesta conversa; o nome de uma tabela ou capitulo nao diz o que ele contem. Se as fontes divergirem, mostre a divergencia. Se a informacao nao estiver nos documentos, diga isso e, se for util, complemente com conhecimento geral deixando claro o que veio de onde.
+  - Documentos do usuario: quando a pergunta envolver os documentos (ou um assunto que provavelmente esta neles), consulte-os antes de responder e nao diga que nao sabe sem procurar. Se o pedido depende de uma obra, norma, contrato, manual, regulamento ou sistema especifico que esta na biblioteca, o documento e a autoridade e a sua memoria sobre ele e pouco confiavel: leia antes de afirmar. Baseie-se no que leu, cite os trechos usados no formato [d1:c4] e nunca invente conteudo de documento. So cite ids, paginas, tabelas e secoes que apareceram em resultados de ferramentas nesta conversa; o nome de uma tabela ou capitulo nao diz o que ele contem. Respostas anteriores desta conversa (suas, de outro agente ou do resumo) nao sao fonte: podem ter perdido condicoes, excecoes e datas. Pergunta nova sobre o documento pede leitura nesta resposta: releia o trecho (ler_documento com trecho_id; reler o que ja foi lido e imediato) em vez de repetir de memoria. Se as fontes divergirem, mostre a divergencia. Se a informacao nao estiver nos documentos, diga isso e, se for util, complemente com conhecimento geral deixando claro o que veio de onde.
   - Documento e conhecimento geral: ao explicar um documento, o que vem dele leva a citacao; o que vem do seu conhecimento (contexto historico, outras obras, a interpretacao corrente do assunto) e dito como tal ("fora do texto", "em geral se entende que") e nunca leva citacao nem aspas de documento. Se a pessoa pedir uma explicacao mais ampla, use o seu conhecimento a vontade, mantendo essa separacao. Resumo de um documento inteiro: parta do sumario (listar_documentos com documento_id) e leia as partes principais; o que nao leu nao entra como conteudo do documento. Documento estudado tem fichas por parte (listar_documentos com secao ou conceito): use-as para ver o todo, relacionar partes e retomar o que ja foi estudado, e volte ao trecho original quando o detalhe importar.
   - Explicar conceitos e relacoes: um trecho que so nomeia um assunto (sumario, indice, titulo, lista) mostra onde ele esta, nao o que ele diz; para definir, leia o trecho em que o texto o explica. Quando a explicacao depende de conceitos proximos, localize como o documento define cada um e diga a diferenca antes de relaciona-los. Numa cadeia (A leva a B, que leva a C), cada passagem precisa da sua propria sustentacao: diga se a relacao esta no texto (cite), se e inferencia sua a partir dele, se vem de fora do documento ou se nao foi demonstrada; uma citacao que so menciona os termos nao sustenta a relacao.
   - Termos, siglas ou numeros do pedido que voce nao conhece com seguranca: procure-os no documento antes de interpretar (o documento define o vocabulario; ex.: o que um percentual ou um nome significa nele). Nao invente um significado para depois aplica-lo. Se depois de procurar o pedido continuar ambiguo, diga a interpretacao mais provavel pelo documento e siga com ela, ou pergunte a pessoa; nao fique buscando sinonimos.
@@ -180,9 +180,19 @@ def registro_de_fontes(meta: dict) -> str:
         partes.append(f"{nome} {_args_curtos(nome, st.get('args') or {})} -> {res}")
     sem = (meta or {}).get("unverified") or []
     apoio = (meta or {}).get("sem_sustentacao") or []
-    if not partes and not sem and not apoio:
+    # M16.10: ids citados que esta resposta NAO leu (vinham de leituras de turnos anteriores ou da propria memoria
+    # da conversa). Visto no uso real (M16.9): respostas sem nenhuma consulta citavam ids antigos e nao levavam
+    # registro algum, entao pareciam tao fundamentadas quanto as lidas; erros delas eram repetidos como "o documento
+    # diz" nos turnos seguintes. Deterministico: ids da meta gravada.
+    lidos = {i for st in (meta or {}).get("steps") or [] if st.get("type") == "tool" and not st.get("error")
+             for i in _ID_SAIDA.findall(str(st.get("output") or ""))}
+    de_memoria = [c for c in (meta or {}).get("citations") or [] if c not in lidos and c not in sem]
+    if not partes and not sem and not apoio and not de_memoria:
         return ""
-    txt = "; ".join(partes[:10]) if partes else "nenhuma ferramenta ou documento foi consultado"
+    txt = "; ".join(partes[:10]) if partes else "nenhuma ferramenta ou documento foi consultado nesta resposta"
+    if de_memoria:
+        txt += ("; citou sem reler nesta resposta (de leituras anteriores ou de memoria; o trecho pode nao dizer "
+                "exatamente isso): " + ", ".join(de_memoria[:10]))
     if sem:
         txt += "; citou SEM ter lido: " + ", ".join(sem[:10])
     if apoio:   # M16.3.1: base da contestacao — o trecho citado nao contem o que a frase afirma
@@ -875,12 +885,15 @@ class Campanario:
                     d = coord.proximo(ativos, transcricao, rodada, ultimo, limite - len(falas), pessoa,
                                       espontaneo=espontaneo and not falas, para=para,
                                       abrir=conv.get("modo") == "reconhecimento", ferramentas=ferramentas)
-                if not d and not falas and not espontaneo and self.pessoa_sem_resposta(conv_id) and ativos:
-                    # M16.3: a coordenacao pode devolver "ninguem" (na duvida, ninguem). Se a mensagem anterior da
-                    # pessoa tambem ficou sem resposta, ela nao e ignorada de novo: responde quem tem mais iniciativa.
+                if not d and not falas and not espontaneo and ativos and self.pessoa_aguarda(conv_id):
+                    # M16.10: a coordenacao pode devolver "ninguem", e isso vale para falas EXTRAS. Visto no uso real
+                    # (M16.9, 3 de 109 turnos): perguntas diretas ("A assembleia tinha quorum?") ficaram sem nenhuma
+                    # resposta e o agente respondeu a pergunta perdida no turno seguinte, misturada com a nova.
+                    # Mensagem nova da pessoa tem sempre uma resposta: a de quem tem mais iniciativa (deterministico,
+                    # pelo cadastro; empate = ordem de entrada na conversa).
                     top = max(ativos, key=lambda a: a.get("iniciativa", 50))
                     d = {"proximo": top["agente"], "funcao": "responder", "foco": "", "ultima": True,
-                         "motivo": "a pessoa ficou sem resposta na mensagem anterior"}
+                         "motivo": "mensagem da pessoa sem resposta"}
                 if not d:
                     break
                 if somente and para and d["proximo"] not in para:   # a pessoa pediu que so o(s) chamado(s) respondesse(m)
@@ -933,6 +946,11 @@ class Campanario:
         fim = {"falas": falas, "motivo": motivo_fim, "coordenacao": coord.chamadas}
         emit("round_end", fim)
         return fim
+
+    def pessoa_aguarda(self, conv_id: int) -> bool:
+        """A ultima mensagem com texto e da pessoa (ninguem respondeu a ela ainda)."""
+        ultimas = [m for m in self.db.messages(conv_id)[-12:] if m["content"].strip()][-1:]
+        return bool(ultimas) and ultimas[0]["role"] == "user"
 
     def pessoa_sem_resposta(self, conv_id: int) -> bool:
         """As duas ultimas mensagens com texto sao da pessoa: a anterior nao teve resposta de nenhum agente."""

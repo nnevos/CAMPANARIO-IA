@@ -37,8 +37,19 @@ BASE = HERE / "m168"
 CONJUNTOS = ("dev", "val", "final")
 
 
+_HIFENS = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2212"), "-")
+_MILHAR = re.compile(r"(?<=\d)[ .](?=\d{3}(?!\d))")       # 8 767 / 8.767 -> 8767 (separador de milhar)
+_UNIDADE = re.compile(r"(?<=\d) (?=(?:%|h\b))")             # "15 %" -> "15%", "13 h" -> "13h"
+
+
 def _n(s: str) -> str:
-    return " ".join(fold(s or "").split())
+    """Normalizacao TIPOGRAFICA para os criterios `contem` (M16.10). Auditoria das conversas reais da M16.9: respostas
+    certas reprovavam por hifen nao separavel (U+2011 em "5-10"), espaco fino como separador de milhar ("8 767",
+    "R$ 1 500,00") e espaco antes de unidade ("15 %", "13 h"). Os gabaritos nao mudam; so a grafia e comparada igual."""
+    t = " ".join(fold(s or "").translate(_HIFENS).replace("\u00a0", " ").replace("\u202f", " ").split())
+    while _MILHAR.search(t):
+        t = _MILHAR.sub("", t)
+    return _UNIDADE.sub("", t)
 
 
 def _saida(parte: str) -> Path:
@@ -123,7 +134,8 @@ def _camp(args, tmp: Path):
 def _config(camp) -> dict:
     s = camp.settings
     return {"backend": s.backend, "url": s.url or "(padrao do backend)", "modelo": s.model, "contexto": s.num_ctx, "raciocinio": s.reasoning,
-            "temperatura": s.temperature, "embeddings": camp.store.embedding_coverage()}
+            "temperatura": s.temperature, "embeddings": camp.store.embedding_coverage(),
+            "iniciativa": {p["slug"]: p.get("iniciativa") for p in camp.personas.list()}}   # M16.10: quem responde por padrao
 
 
 def _com_semente(camp, semente):
@@ -220,7 +232,8 @@ def avaliar(caso: dict, texto: str, ferramentas: list[dict], doc_de: dict[int, s
     """Criterios objetivos. 'contem' confere fatos; 'cita_documento' confere a ORIGEM ([dN:...] do documento certo).
     Nenhum dos dois prova compreensao: o item 'humano' fica para a avaliacao com o documento aberto."""
     out = []
-    citados = {doc_de.get(int(n)) for n in re.findall(r"\[d(\d+):c\d+\]", texto)}
+    # M16.10: o produto reconhece o id com ou sem colchetes ("(secao 2, d1:c4)"); o criterio so aceitava "[d1:c4]"
+    citados = {doc_de.get(int(n)) for n in re.findall(r"\bd(\d+):c\d+\b", texto)}
     for cr in caso["criterios"]:
         t = cr["tipo"]
         if t == "contem":

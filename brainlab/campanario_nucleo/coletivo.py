@@ -45,7 +45,9 @@ Como um grupo real funciona:
 - Pedido dirigido a um agente pelo nome: ele fala primeiro. Os outros so entram depois se tiverem algo proprio.
 - Cumprimentos e conversa social: respostas curtas e pessoais, como entre pessoas; nem todos precisam cumprimentar.
 - Perguntas objetivas e simples (uma conta, um fato): normalmente basta um agente.
-- Iniciativa "participativo" entra mais por conta propria; "reservado" so quando chamado ou com algo importante.
+- Mensagem nova da pessoa que nao chama ninguem pelo nome: responde primeiro quem tem mais iniciativa (o primeiro da
+  lista). Iniciativa "participativo" entra mais por conta propria; "reservado" nao abre a resposta: entra so quando
+  chamado ou com algo importante que a primeira fala deixou de fora (erro, divergencia, parte pedida que faltou).
 - Nunca o mesmo agente duas vezes seguidas. Na duvida, ninguem: devolver a palavra a pessoa e um bom final.
 - "foco": o que exatamente essa fala deve trazer (curto e concreto, ex.: "apontar o erro de calculo da fala anterior"). "ultima": true se, depois dessa fala, a palavra naturalmente volta para a pessoa (assim a
   coordenacao nao precisa ser consultada de novo). "discussao": true so se a pessoa pediu que os agentes debatam.
@@ -214,9 +216,11 @@ class Coordenador:
                 return None
             return {"proximo": ids[0], "funcao": "abrir a conversa" if abertura else "responder", "foco": "",
                     "motivo": "", "ultima": True}
+        # M16.10: lista na ordem de iniciativa (o primeiro e quem responde por padrao); o modelo continua decidindo
         lista = "\n".join(f"- {a['agente']}: {a['nome']} — {a['resumo'] or 'sem resumo'}"
                           + (f"; interesses: {a['interesses'][:160]}" if a.get("interesses") else "")
-                          + f"; iniciativa: {iniciativa_txt(a.get('iniciativa', 50))}" for a in ativos)
+                          + f"; iniciativa: {iniciativa_txt(a.get('iniciativa', 50))}"
+                          for a in sorted(ativos, key=lambda a: -a.get("iniciativa", 50)))
         nomes = {a["agente"]: a["nome"] for a in ativos}
         pedido = (f"Participantes (id: nome — resumo; iniciativa):\n{lista}\nPessoa: {pessoa}\n"
                   f"Ja falaram desde a ultima mensagem da pessoa: {', '.join(nomes.get(s, s) for s in rodada) or 'ninguem'}\n"

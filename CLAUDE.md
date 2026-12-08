@@ -195,6 +195,19 @@ interlocutor conversacional.
   - meça `titulos_no_sumario` (o que o agente vê);
   - bateria em `viability/m169/` (dev, indep, indep2) com o lançador `brainlab\M169_BATERIA.bat`;
   - um conjunto independente que orientou uma correção exige um novo conjunto para medir.
+- **M16.10 (§32):**
+  - antes de mexer em prompt ou modelo, conte os turnos **sem consulta**;
+  - mensagem nova da pessoa sempre tem uma resposta ("ninguém" vale só para falas extras);
+  - o registro de fontes marca ids citados sem reler nesta resposta;
+  - seções juntadas guardam a posição real, e o sumário diz onde o corpo continua;
+  - a reavaliação de respostas gravadas vai para arquivo novo, sem mudar gabaritos;
+  - `indep3` já orientou uma correção, então uma nova correção orientada por ele exige um `indep4`.
+  - rodada real pós-correção: a iniciativa sozinha não fez Morgana abrir as respostas. A coordenação recebe os
+    agentes em ordem de iniciativa e "reservado não abre a resposta" (3.2.11);
+  - tabelas entram no sandbox só por `abrir_tabela`;
+  - a bateria grava `vez` por fala;
+  - resposta sem consulta em conversa longa continua sendo a maior fonte de erro, e como tratá-la é decisão pendente
+    da pessoa.
 
 ## Eficiência de trabalho (tokens) — sem reduzir a qualidade
 - **Contexto:**

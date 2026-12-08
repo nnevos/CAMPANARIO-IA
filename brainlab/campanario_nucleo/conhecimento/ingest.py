@@ -33,6 +33,7 @@ class Block:
     table: pd.DataFrame | None = None
     title: str | None = None
     absorvidas: list = field(default_factory=list)   # M16.9: secoes minusculas juntadas a este trecho (store)
+    antes: list = field(default_factory=list)        # M16.10: secoes juntadas que vem ANTES da secao dona (titulo solto)
 
 
 @dataclass
@@ -114,7 +115,7 @@ _MD_TITULO = re.compile(r"^(#{1,6})(?:\s+(.*?))?\s*#*\s*$")   # titulo ATX na co
 _MD_SEP = re.compile(r"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$")
 
 
-LEITURA_TXT = 2   # M16.4: titulos de texto puro pela tipografia; M16.8/M16.9: titulos sublinhados e codigo ignorado
+LEITURA_TXT = 3   # M16.10: alvos de link do RST ignorados; M16.4: titulos de texto puro pela tipografia; M16.8/M16.9: titulos sublinhados e codigo ignorado
 
 _ADORNO = set("=-~^*\"+#`':.<>_")     # caracteres de sublinhado de titulo do reStructuredText
 _CERCA = re.compile(r"^\s{0,3}(`{3,}|~{3,})")    # bloco de codigo cercado do Markdown
@@ -264,10 +265,16 @@ def _split_markdown(text: str, page: int | None = None, formato: str = "markdown
                 blocks.append(Block("table", df_to_markdown(df), page, section, df,
                                     title=(title or section)))
             continue
+        if formato == "rst" and _RST_ALVO.match(line):
+            i += 1                  # M16.10 (F2): alvo de link do RST (".. _nome:") e marcacao invisivel, nao texto
+            continue
         buf.append(line)
         i += 1
     flush()
     return blocks
+
+
+_RST_ALVO = re.compile(r"^\.\. _[^:\s][^:]*:\s*$")    # sintaxe de alvo de hiperlink do reStructuredText
 
 
 MIN_TEXT_CHARS = 25        # pagina com menos texto que isso e tratada como imagem (precisa de OCR)
@@ -425,7 +432,7 @@ def _texto_por_colunas(words: list[dict], x0: float, x1: float, depth: int = 0) 
 
 
 TITULO_FATOR = 1.15     # linha com fonte >= 15% maior que o corpo da pagina = titulo (geometria, nao conteudo)
-SECAO_NIVEIS = 3        # profundidade do caminho de secao guardado ("OCULTISTA > TRILHAS > CONDUITE")
+SECAO_NIVEIS = 8        # M16.10: teto de exibicao do caminho (raiz + os mais proximos); a pilha guarda TODOS os niveis
 
 
 def _tamanho(ln: list[dict]) -> float:
@@ -444,7 +451,13 @@ def _corpo(linhas: list[list[dict]]) -> float:
 
 
 def _secao(pilha: list[tuple[float, str]]) -> str | None:
-    return " > ".join(t for _, t in pilha) or None
+    """Caminho de titulos do trecho. M16.10 (auditoria M16.9, F1): a pilha era cortada nos 3 ultimos niveis e a raiz se
+    perdia de vez (no sqlite, "Explanation" virava topo do documento). Agora a pilha guarda todos os niveis; so a
+    exibicao de caminhos muito fundos (> SECAO_NIVEIS) omite niveis do meio, mantendo sempre a raiz."""
+    nomes = [t for _, t in pilha]
+    if len(nomes) > SECAO_NIVEIS:
+        nomes = nomes[:1] + nomes[-(SECAO_NIVEIS - 1):]
+    return " > ".join(nomes) or None
 
 
 def _empilha(pilha: list[tuple[float, str]], nivel: float, texto: str) -> None:
@@ -452,7 +465,6 @@ def _empilha(pilha: list[tuple[float, str]], nivel: float, texto: str) -> None:
     while pilha and pilha[-1][0] <= nivel + 0.01:
         pilha.pop()
     pilha.append((nivel, texto[:120]))
-    del pilha[:-SECAO_NIVEIS]
 
 
 _NEGRITO = re.compile(r"(?i)bold|black|heavy|semibold|demibold|,b$|-b$")   # nome da FONTE (metadado), nao texto

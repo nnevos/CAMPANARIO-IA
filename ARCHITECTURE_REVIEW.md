@@ -1690,3 +1690,101 @@ São 7 conversas longas (109 turnos) com Morgana e Todd e 62 frases de recupera�
   documentos criados depois (aqui, `indep2`).
 - O que o agente **vê** (sumário, trecho, aviso) é parte da extração: meça `titulos_no_sumario`, não só o rótulo do
   trecho.
+
+## 32. Decisão (M16.10): auditoria das conversas reais da M16.9 — coordenação, proveniência por resposta e estrutura fiel
+
+Relatório: `docs/M1610_RELATORIO.md`. Base: os 109 turnos reais da M16.9 (gpt-oss:20b, Ollama, contexto 32768),
+lidos inteiros e conferidos com os documentos abertos. Resultado: 52 corretos, 21 parciais, 33 errados, 3 sem
+resposta.
+
+### 32.1 Diagnóstico
+- **A falha dominante não é de recuperação.** 26 dos 33 erros aconteceram sem nenhuma consulta no turno: o agente
+  respondeu a partir de respostas anteriores (próprias ou do outro agente), do resumo ou da memória do modelo.
+  Com consulta, o acerto foi de 65%; sem consulta, de 33%.
+- **No código havia uma assimetria:** uma resposta sem ferramenta não levava registro de fontes, mesmo citando ids.
+  Para o modelo, ela parecia tão fundamentada quanto uma resposta lida, e o erro ecoava como "o documento diz".
+- **A coordenação podia deixar uma pergunta direta sem nenhuma resposta** (3 turnos). A resposta aparecia no turno
+  seguinte, misturada com a nova pergunta.
+- **Em banco novo, a iniciativa dos agentes de exemplo ficava empatada em 50,** porque o `UPDATE` rodava antes da
+  semente. Não havia quem respondesse por padrão, e Todd abriu metade dos turnos.
+
+### 32.2 Decisões
+- **Mensagem nova da pessoa sempre tem resposta.** Revisa a M16.3 ("na dúvida, ninguém"). A coordenação continua
+  decidindo se mais alguém fala; para a primeira fala, um `null` vira a de quem tem mais iniciativa (determinístico,
+  pelo cadastro). `pessoa_sem_resposta` continua existindo, mas a rodada usa `pessoa_aguarda`.
+- **Iniciativa dos exemplos gravada na criação:** Morgana 60 (responde por padrão) e Todd 35 ("reservado": entra
+  quando chamado ou com algo importante). Bancos existentes não mudam.
+- **Registro de fontes por resposta:** ids citados que a própria resposta não leu entram como "citou sem reler nesta
+  resposta (de leituras anteriores ou de memória…)". Uma resposta sem consulta passa a ser marcada quando cita algo.
+  Determinístico, a partir da meta gravada.
+- **Na regra de documentos do `SYSTEM`, uma frase:** respostas anteriores (próprias, de outro agente ou do resumo)
+  não são fonte; pergunta nova sobre o documento pede releitura (reler é imediato pelo cache).
+  - Não há portão nem obrigação de consulta (princípios 4 e 8);
+  - o efeito depende do modelo e **não foi medido**.
+- **Estrutura:**
+  - a pilha de títulos guarda todos os níveis; a exibição omite o meio só acima de 8 níveis, mantendo a raiz;
+  - as seções juntadas guardam a posição real, com `ord` negativo antes da dona, e ficam só no pedaço que contém o
+    título;
+  - o título que é prefixo do caminho da dona continua como entrada do sumário;
+  - o sumário informa "começa no fim do trecho; continua em dN:cM";
+  - alvos de link do RST são marcação;
+  - um pedaço não fecha só com o título;
+  - `TRECHOS_VERSAO = 5`, `LEITURA_TXT = 3`.
+- **`abrir_tabela`:**
+  - tipa colunas em que todos os valores são números simples (sem separador de milhar nem zero à esquerda);
+  - mostra os valores das colunas de poucas categorias da tabela inteira, por exemplo uma nota "cancelada". Nada é
+    filtrado nem decidido pela ferramenta.
+- **Avaliador da bateria:**
+  - normalização tipográfica (hífens, separador de milhar, espaço antes de % e h);
+  - ids sem colchetes contam como citação.
+  - Os gabaritos não mudam. A reavaliação das respostas gravadas vai para arquivo novo (`m169_reavaliar.py`).
+- **Métricas novas de estrutura na bateria:**
+  - títulos no `outline`, incluindo os juntados;
+  - títulos falsos no `outline`;
+  - inversões de ordem;
+  - caminhos completos, com gabarito `caminhos`.
+
+### 32.3 Não alterado de propósito
+- **Verificação semântica de citação:** citação de fonte externa inventada e seção fabricada com conclusão certa
+  continuam sem verificador. Seria uma segunda revisão (§27).
+- **Prompt do resumo da conversa:** registrou afirmações inventadas como fatos, mas não há medição que separe esse
+  efeito da falta de releitura.
+- **Gabaritos e cenários dos conjuntos existentes,** incluindo o falso negativo "presença" (ata T10) e a ordem do
+  gabarito do manual da cooperativa.
+
+### 32.4 Regras que ficam
+- Antes de mudar prompt ou modelo, conte os turnos **sem consulta**: é a primeira medida de fundamentação em
+  conversa longa.
+- Placar automático não é veredito: há falsos negativos (grafia) e falsos positivos (valor genérico que casa com o
+  gabarito). A auditoria lê o turno com o documento aberto.
+- `indep3` mede a M16.10. Ele já orientou uma correção de estrutura (título ancestral). Uma nova correção orientada
+  pelas conversas dele exige um `indep4`.
+
+### 32.5 Rodada real pós-correção (3.2.10) e 3.2.11
+Relatório: `docs/M1610_RELATORIO.md` §12.
+
+**Rodada real com o código 3.2.10:**
+- Confirmou B: nenhuma pergunta sem resposta.
+- Confirmou o sumário por capítulos.
+- Desmentiu C: com iniciativa 60/35, a coordenação ainda escolheu Todd para abrir 40 de 56 turnos em grupo. O rótulo
+  "reservado" sozinho não bastou.
+- Não mostrou efeito da frase de releitura (A): os turnos sem consulta subiram de 29 para 34 nos mesmos 56.
+
+**Decisões da 3.2.11:**
+- **Coordenação:**
+  - a instrução diz que quem responde primeiro a uma mensagem nova, não dirigida a ninguém, é o de maior iniciativa;
+  - "reservado" não abre a resposta;
+  - a lista vai em ordem de iniciativa;
+  - a escolha continua do modelo. Não há regra por nome nem escolha fixa, porque a chamada pelo nome é decidida pelo
+    próprio coordenador.
+- **`executar_codigo`:** a descrição diz que os arquivos da biblioteca não ficam no sandbox e que a tabela vem por
+  `abrir_tabela`.
+- **Bateria:** grava `meta.vez` por fala, para que as falas extras (D) sejam diagnosticadas com evidência e não por
+  hipótese.
+
+**Não decidido (cabe à pessoa):** como tratar a resposta sem consulta em conversa longa. Obrigar leitura ou
+reescrever a resposta sem consulta mexe nos princípios 4 e 8.
+
+**Independência dos conjuntos:**
+- o indep3 contribuiu com evidência para a 3.2.11; uma medida limpa exige um `indep4`;
+- indep e indep2 também orientaram as correções.

@@ -1,0 +1,84 @@
+{
+ "_doc": "Titulos reais do conjunto independente 3 (do gerador). `caminhos`: caminho completo de cada titulo pelo nivel (metrica de hierarquia da M16.10).",
+ "titulos": {
+  "norma_frota": [
+   "Norma Técnica CITEV nº 3/2024 — Frota do Transporte Escolar",
+   "Parte I — Disposições gerais",
+   "Capítulo 1 — Objeto e vigência",
+   "Capítulo 2 — Definições",
+   "Parte II — Operação",
+   "Capítulo 3 — Jornada dos motoristas",
+   "Seção 3.1 — Tempo de direção",
+   "Item 3.1.1 — Limite contínuo",
+   "Item 3.1.2 — Exceção de rota rural",
+   "Seção 3.2 — Jornada diária",
+   "Capítulo 4 — Lotação e embarque",
+   "Capítulo 5 — Monitores",
+   "Seção 5.1 — Atribuições do monitor",
+   "Parte III — Manutenção",
+   "Capítulo 6 — Pneus",
+   "Seção 6.1 — Recapagem",
+   "Seção 6.2 — Troca",
+   "Capítulo 7 — Revisões periódicas",
+   "Parte IV — Disposições finais",
+   "Capítulo 8 — Penalidades"
+  ],
+  "abastecimento_2025": [
+   "csv"
+  ],
+  "manual_motorista": [
+   "Manual do Motorista — CITEV (edição de agosto de 2021)",
+   "1 Jornada",
+   "1.1 Direção contínua",
+   "1.2 Diário de bordo",
+   "2 Abastecimento",
+   "2.1 Postos credenciados",
+   "2.1.1 Comprovante",
+   "2.1.2 Cartão perdido",
+   "3 Ocorrências na rota",
+   "3.1 Acidentes",
+   "3.1.1 Acidente sem vítimas",
+   "Registro fotográfico",
+   "3.2 Contatos"
+  ]
+ },
+ "caminhos": {
+  "norma_frota": [
+   "Norma Técnica CITEV nº 3/2024 — Frota do Transporte Escolar",
+   "Norma Técnica CITEV nº 3/2024 — Frota do Transporte Escolar > Parte I — Disposições gerais",
+   "Norma Técnica CITEV nº 3/2024 — Frota do Transporte Escolar > Parte I — Disposições gerais > Capítulo 1 — Objeto e vigência",
+   "Norma Técnica CITEV nº 3/2024 — Frota do Transporte Escolar > Parte I — Disposições gerais > Capítulo 2 — Definições",
+   "Norma Técnica CITEV nº 3/2024 — Frota do Transporte Escolar > Parte II — Operação",
+   "Norma Técnica CITEV nº 3/2024 — Frota do Transporte Escolar > Parte II — Operação > Capítulo 3 — Jornada dos motoristas",
+   "Norma Técnica CITEV nº 3/2024 — Frota do Transporte Escolar > Parte II — Operação > Capítulo 3 — Jornada dos motoristas > Seção 3.1 — Tempo de direção",
+   "Norma Técnica CITEV nº 3/2024 — Frota do Transporte Escolar > Parte II — Operação > Capítulo 3 — Jornada dos motoristas > Seção 3.1 — Tempo de direção > Item 3.1.1 — Limite contínuo",
+   "Norma Técnica CITEV nº 3/2024 — Frota do Transporte Escolar > Parte II — Operação > Capítulo 3 — Jornada dos motoristas > Seção 3.1 — Tempo de direção > Item 3.1.2 — Exceção de rota rural",
+   "Norma Técnica CITEV nº 3/2024 — Frota do Transporte Escolar > Parte II — Operação > Capítulo 3 — Jornada dos motoristas > Seção 3.2 — Jornada diária",
+   "Norma Técnica CITEV nº 3/2024 — Frota do Transporte Escolar > Parte II — Operação > Capítulo 4 — Lotação e embarque",
+   "Norma Técnica CITEV nº 3/2024 — Frota do Transporte Escolar > Parte II — Operação > Capítulo 5 — Monitores",
+   "Norma Técnica CITEV nº 3/2024 — Frota do Transporte Escolar > Parte II — Operação > Capítulo 5 — Monitores > Seção 5.1 — Atribuições do monitor",
+   "Norma Técnica CITEV nº 3/2024 — Frota do Transporte Escolar > Parte III — Manutenção",
+   "Norma Técnica CITEV nº 3/2024 — Frota do Transporte Escolar > Parte III — Manutenção > Capítulo 6 — Pneus",
+   "Norma Técnica CITEV nº 3/2024 — Frota do Transporte Escolar > Parte III — Manutenção > Capítulo 6 — Pneus > Seção 6.1 — Recapagem",
+   "Norma Técnica CITEV nº 3/2024 — Frota do Transporte Escolar > Parte III — Manutenção > Capítulo 6 — Pneus > Seção 6.2 — Troca",
+   "Norma Técnica CITEV nº 3/2024 — Frota do Transporte Escolar > Parte III — Manutenção > Capítulo 7 — Revisões periódicas",
+   "Norma Técnica CITEV nº 3/2024 — Frota do Transporte Escolar > Parte IV — Disposições finais",
+   "Norma Técnica CITEV nº 3/2024 — Frota do Transporte Escolar > Parte IV — Disposições finais > Capítulo 8 — Penalidades"
+  ],
+  "manual_motorista": [
+   "Manual do Motorista — CITEV (edição de agosto de 2021)",
+   "Manual do Motorista — CITEV (edição de agosto de 2021) > 1 Jornada",
+   "Manual do Motorista — CITEV (edição de agosto de 2021) > 1 Jornada > 1.1 Direção contínua",
+   "Manual do Motorista — CITEV (edição de agosto de 2021) > 1 Jornada > 1.2 Diário de bordo",
+   "Manual do Motorista — CITEV (edição de agosto de 2021) > 2 Abastecimento",
+   "Manual do Motorista — CITEV (edição de agosto de 2021) > 2 Abastecimento > 2.1 Postos credenciados",
+   "Manual do Motorista — CITEV (edição de agosto de 2021) > 2 Abastecimento > 2.1 Postos credenciados > 2.1.1 Comprovante",
+   "Manual do Motorista — CITEV (edição de agosto de 2021) > 2 Abastecimento > 2.1 Postos credenciados > 2.1.2 Cartão perdido",
+   "Manual do Motorista — CITEV (edição de agosto de 2021) > 3 Ocorrências na rota",
+   "Manual do Motorista — CITEV (edição de agosto de 2021) > 3 Ocorrências na rota > 3.1 Acidentes",
+   "Manual do Motorista — CITEV (edição de agosto de 2021) > 3 Ocorrências na rota > 3.1 Acidentes > 3.1.1 Acidente sem vítimas",
+   "Manual do Motorista — CITEV (edição de agosto de 2021) > 3 Ocorrências na rota > 3.1 Acidentes > 3.1.1 Acidente sem vítimas > Registro fotográfico",
+   "Manual do Motorista — CITEV (edição de agosto de 2021) > 3 Ocorrências na rota > 3.2 Contatos"
+  ]
+ }
+}

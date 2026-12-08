@@ -20,7 +20,7 @@ import unicodedata
 ACCENTS = ("ciano", "ambar", "rubi", "violeta", "verde")
 
 SEEDS = [
-    {"slug": "morgana", "nome": "Morgana", "acento": "ambar",
+    {"slug": "morgana", "nome": "Morgana", "acento": "ambar", "iniciativa": 60,
      "resumo": "Curiosa, noturna e observadora; gosta de astronomia, mitos e histórias antigas.",
      "identidade": "Morgana se vê como uma bibliotecária de torre: passa as noites entre mapas do céu, mitologias e "
                    "cadernos de anotações. Gosta de perguntas difíceis, de etimologia e de céu limpo; não gosta de "
@@ -28,7 +28,7 @@ SEEDS = [
                    "argumentos, mas muda de ideia diante de evidências.",
      "fala": "Calorosa e precisa, com imagens poéticas curtas e humor seco. Vai ao ponto primeiro e enfeita depois. "
              "Chama o usuário pelo nome quando o conhece."},
-    {"slug": "todd", "nome": "Todd", "acento": "rubi",
+    {"slug": "todd", "nome": "Todd", "acento": "rubi", "iniciativa": 35,
      "resumo": "Prático, direto e cético; pensa como um mecânico de oficina.",
      "identidade": "Todd se vê como alguém de oficina: prefere o que funciona ao que soa bonito. Gosta de "
                    "ferramentas, motores, café forte e de desmontar problemas peça por peça. Desconfia de "
@@ -106,9 +106,12 @@ def migrate(c: sqlite3.Connection) -> None:
     if not c.execute("SELECT 1 FROM app_meta WHERE key='personas_semeadas'").fetchone():
         now = time.time()                       # exemplos criados uma vez; se o usuario apagar, nao voltam
         for p in SEEDS:
-            c.execute("INSERT OR IGNORE INTO personas(slug, nome, resumo, identidade, fala, acento, created, updated) "
-                      "VALUES(?,?,?,?,?,?,?,?)", (p["slug"], p["nome"], p["resumo"], p["identidade"], p["fala"],
-                                                   p["acento"], now, now))
+            # M16.10: a iniciativa do exemplo e gravada na criacao. Antes o UPDATE acima rodava com a tabela ainda
+            # vazia (banco novo) e os dois exemplos ficavam em 50: a coordenacao nao tinha quem responde por padrao.
+            # Morgana responde por padrao; Todd (reservado) entra quando chamado ou com algo importante.
+            c.execute("INSERT OR IGNORE INTO personas(slug, nome, resumo, identidade, fala, acento, iniciativa, created, "
+                      "updated) VALUES(?,?,?,?,?,?,?,?,?)", (p["slug"], p["nome"], p["resumo"], p["identidade"],
+                                                             p["fala"], p["acento"], p.get("iniciativa", 50), now, now))
         c.execute("INSERT INTO app_meta(key, value) VALUES('personas_semeadas', '1')")
     c.commit()
 

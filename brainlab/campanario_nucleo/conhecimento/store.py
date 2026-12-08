@@ -49,7 +49,7 @@ qual quais quem como onde quando quanto quantos quantas se ao aos ou mais menos 
 entre ate isso isto esse essa este esta the of and to in is what which how""".split())
 
 CHUNK_CHARS = 1200
-TRECHOS_VERSAO = 4     # M16.9: secoes minusculas juntadas continuam no sumario (chunk_secoes); M16.8: secao de Markdown/HTML/DOCX vira caminho de titulos (antes: so o ultimo); M16.4: titulo sozinho e secoes minusculas nao viram trecho; secao anterior no indice
+TRECHOS_VERSAO = 5     # M16.10: caminho de titulos inteiro (F1), secoes juntadas na posicao real (F3/F4); M16.9: secoes minusculas juntadas continuam no sumario (chunk_secoes); M16.8: secao de Markdown/HTML/DOCX vira caminho de titulos (antes: so o ultimo); M16.4: titulo sozinho e secoes minusculas nao viram trecho; secao anterior no indice
 BLOCO_MINIMO = 300     # M16.4: bloco de texto menor que isso junta-se ao anterior mesmo com outra secao
 
 
@@ -210,8 +210,9 @@ class KnowledgeStore:
                 self.db.execute("INSERT INTO chunks_fts(text,section,chunk_id) VALUES(?,?,?)",
                                 (piece, sec_indice, cid))
                 new_chunks.append((cid, piece))
-                for k, sec in enumerate(b.absorvidas, 1):
-                    self.db.execute("INSERT INTO chunk_secoes VALUES(?,?,?,?,?,?)", (cid, doc_id, seq, k, b.page, sec))
+                for ordem, sec in _secoes_do_pedaco(b, piece, pieces):
+                    self.db.execute("INSERT INTO chunk_secoes VALUES(?,?,?,?,?,?)",
+                                    (cid, doc_id, seq, ordem, b.page, sec))
                 if table_id:
                     self.db.execute("INSERT INTO tables_ VALUES(?,?,?,?,?,?,?,?,?)",
                                     (table_id, doc_id, b.page, b.section, b.title,
@@ -513,14 +514,41 @@ class KnowledgeStore:
         """Secoes/titulos na ordem do documento, com pagina inicial: navegacao por capitulos."""
         # M16.9: secoes minusculas juntadas a um trecho vizinho (chunk_secoes) continuam no sumario e no filtro
         # `secao`, apontando para o trecho em que estao; antes, FAQ e boletins curtos mostravam so o primeiro titulo.
+        # M16.10 (F3/F4): `ord` e a posicao da secao juntada em relacao a dona do trecho (negativa = antes dela); a
+        # secao que comeca no fim de um trecho e continua nos seguintes aponta para onde o titulo esta (first_chunk) e
+        # informa onde o corpo dela comeca (body_chunk), para o agente nao ler so o fim da secao anterior.
         rows = self.db.execute("SELECT doc_id, section, MIN(page) page, MIN(seq) seq, MIN(seq * 1000 + ord) o, "
+                               "MIN(CASE WHEN ord = 0 THEN seq END) dono, "
                                "COUNT(*) n FROM (SELECT doc_id, section, page, seq, 0 ord FROM chunks UNION ALL "
                                "SELECT doc_id, section, page, seq, ord FROM chunk_secoes) "
                                "WHERE section IS NOT NULL AND section != ''" + (" AND doc_id=?" if doc_id else "")
                                + " GROUP BY doc_id, section ORDER BY doc_id, o",
                                ((doc_id,) if doc_id else ())).fetchall()
-        out = [{"doc_id": r["doc_id"], "section": r["section"], "page": r["page"], "chunks": r["n"],
-                "first_chunk": f"d{r['doc_id']}:c{r['seq']}"} for r in rows]
+        aparicoes: dict[int, list] = {}            # (seq, secao) de donas e juntadas: onde cada secao aparece
+        for r in self.db.execute("SELECT doc_id, seq, section FROM chunks WHERE section IS NOT NULL UNION ALL "
+                                 "SELECT doc_id, seq, section FROM chunk_secoes" + (" WHERE doc_id=?" if doc_id else ""),
+                                 ((doc_id,) if doc_id else ())):
+            aparicoes.setdefault(r["doc_id"], []).append((r["seq"], r["section"]))
+
+        def continua(r) -> int | None:
+            """Se no trecho do titulo nao ha conteudo da secao alem dele (nem de subsecao, nem e a secao dona), o
+            primeiro trecho seguinte em que ela ou uma subsecao aparece."""
+            alvo, seq = r["section"], r["seq"]
+            if r["dono"] == seq or any(sq == seq and sec.startswith(alvo + " > ")
+                                       for sq, sec in aparicoes.get(r["doc_id"], [])):
+                return None
+            cands = [sq for sq, sec in aparicoes.get(r["doc_id"], []) if sq > seq
+                     and (sec == alvo or sec.startswith(alvo + " > "))]
+            return min(cands) if cands else None
+
+        out = []
+        for r in rows:
+            o = {"doc_id": r["doc_id"], "section": r["section"], "page": r["page"], "chunks": r["n"],
+                 "first_chunk": f"d{r['doc_id']}:c{r['seq']}"}
+            c = continua(r)
+            if c is not None:                                # o trecho do titulo e quase todo de outra secao
+                o["body_chunk"] = f"d{r['doc_id']}:c{c}"
+            out.append(o)
         # trechos sem secao (ex.: PDF extraido sem Docling): agrupados por pagina, rotulados pela 1a linha
         loose = self.db.execute("SELECT doc_id, page, MIN(seq) seq, COUNT(*) n FROM chunks WHERE (section IS NULL "
                                 "OR section = '')" + (" AND doc_id=?" if doc_id else "")
@@ -583,8 +611,12 @@ def _juntar_blocos(blocks: list) -> list:
             # M16.4: bloco que e so o titulo (o corpo veio no bloco seguinte, de subsecao ou da pagina seguinte)
             # virava um trecho de uma palavra ("ATRIBUTOS"), que o BM25 poe no topo por ser curto e que nao informa
             # nada. O titulo passa a abrir o trecho do corpo; secao e pagina sao as do corpo.
-            out[-1] = replace(b, text=prev.text + "\n" + b.text,
-                              absorvidas=_absorve(prev.absorvidas, prev.section, b.section) + b.absorvidas)
+            # M16.10 (F3): o titulo solto vem ANTES da secao dona no documento; antes ia para o fim da lista e o
+            # sumario mostrava "CAPITULO I" antes do titulo geral que o precede.
+            antes = list(prev.antes)
+            for sec in [prev.section] + list(prev.absorvidas) + list(b.antes):
+                antes = _absorve(antes, sec, b.section)
+            out[-1] = replace(b, text=prev.text + "\n" + b.text, antes=antes, absorvidas=list(b.absorvidas))
             continue
         cabe = prev is not None and len(prev.text) + len(b.text) + 1 <= CHUNK_CHARS
         if (b.kind == "text" and prev is not None and prev.kind == "text" and prev.page == b.page and cabe
@@ -592,16 +624,45 @@ def _juntar_blocos(blocks: list) -> list:
             # M16.4: secoes minusculas vizinhas (quadros de atributos, fichas, glossarios: "ATRIBUTOS / AGI 1 FOR 3")
             # viravam trechos de uma linha que venciam qualquer busca de uma palavra. Juntas, formam um trecho com o
             # contexto; a secao do trecho e a do primeiro bloco e os titulos seguintes ficam no texto.
-            out[-1] = replace(prev, text=prev.text + "\n" + b.text,
-                              absorvidas=_absorve(prev.absorvidas + b.absorvidas, b.section, prev.section))
+            absorvidas = list(prev.absorvidas)
+            for sec in list(b.antes) + [b.section] + list(b.absorvidas):   # na ordem do documento
+                absorvidas = _absorve(absorvidas, sec, prev.section)
+            out[-1] = replace(prev, text=prev.text + "\n" + b.text, absorvidas=absorvidas)
         else:
             out.append(b)
     return out
 
 
+def _secoes_do_pedaco(b, piece: str, pieces: list[str]) -> list[tuple[int, str]]:
+    """M16.10 (F3/F4): secoes juntadas que ESTE pedaco contem, com a posicao relativa a secao dona (negativa = antes
+    dela). Antes, toda secao juntada era gravada em todos os pedacos de um bloco longo e sempre depois da dona; o
+    sumario a ordenava errado e podia aponta-la para um pedaco onde ela nao esta. O pedaco certo e o que contem o
+    proprio titulo (texto que a extracao escreveu), senao o primeiro (antes) ou o ultimo (depois)."""
+    out: list[tuple[int, str]] = []
+    if not b.antes and not b.absorvidas:
+        return out
+    k = pieces.index(piece) if piece in pieces else 0
+
+    def onde(sec: str, padrao: int) -> int:
+        titulo = sec.split(" > ")[-1].strip()
+        achou = [i for i, p in enumerate(pieces) if titulo and titulo in p]
+        return achou[0] if achou else padrao
+
+    for i, sec in enumerate(b.antes):
+        if onde(sec, 0) == k:
+            out.append((i - len(b.antes), sec))
+    for i, sec in enumerate(b.absorvidas, 1):
+        if onde(sec, len(pieces) - 1) == k:
+            out.append((i, sec))
+    return out
+
+
 def _absorve(lista: list, sec: str | None, dona: str | None) -> list:
-    """Secoes juntadas a um trecho, alem da dele (sem repetir a dona nem uma secao que ja e prefixo do caminho dela)."""
-    if sec and sec != dona and sec not in lista and not (dona or "").startswith(sec + " > "):
+    """Secoes juntadas a um trecho, alem da dele (sem repetir a dona). M16.10: o titulo que e prefixo do caminho da
+    dona (capitulo seguido direto da primeira secao) tambem entra: antes ele sumia do sumario como entrada propria
+    (o manual de 7 capitulos aparecia com 14 secoes e nenhum capitulo; "Parte IV" so existia dentro de outro caminho).
+    A posicao real (antes da dona) vem de `antes`."""
+    if sec and sec != dona and sec not in lista:
         return lista + [sec]
     return list(lista)
 
@@ -620,7 +681,9 @@ def _split_text(text: str) -> list[str]:
         return [text]
     paras, out, cur = re.split(r"\n\s*\n|\n", text), [], ""
     for p in paras:
-        if len(cur) + len(p) + 1 > CHUNK_CHARS and cur:
+        # M16.10: o que acumulou ate aqui so vira trecho se tiver corpo (>= BLOCO_MINIMO); antes um titulo seguido de
+        # paragrafo longo virava um trecho so com o titulo ("## 6.1 Obras"), o que a M16.4 ja evitava entre blocos.
+        if len(cur) + len(p) + 1 > CHUNK_CHARS and len(cur.strip()) >= BLOCO_MINIMO:
             out.append(cur.strip())
             # sobreposicao pequena preserva contexto entre trechos; comeca numa palavra inteira (M16.4: antes
             # comecava no meio da palavra, "rar na Ordem...")

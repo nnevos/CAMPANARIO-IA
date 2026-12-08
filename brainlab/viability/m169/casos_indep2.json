@@ -1,0 +1,331 @@
+{
+ "_doc": "Bateria M16.9, conjunto INDEPENDENTE 2 (criado depois da correcao do sumario; mede a 2a iteracao). Mesmo formato do dev. Numeros da planilha calculados por linhas_despesas() de gerar_indep2.py.",
+ "conversas": [
+  {
+   "id": "indep2_condominio",
+   "cenarios": [
+    "C contradicao",
+    "E incerteza",
+    "B analise",
+    "D retencao"
+   ],
+   "material": [
+    "regimento_interno.txt",
+    "despesas_2025.csv",
+    "comunicado_09_2025.docx"
+   ],
+   "agentes": [
+    "morgana",
+    "todd"
+   ],
+   "estudar": false,
+   "turnos": [
+    {
+     "mensagem": "Oi! Sou nova no Jardim das Acácias. Subi o regimento, o último comunicado e a planilha de despesas. Do que trata o regimento?",
+     "tipo": "resumo",
+     "esperado": "Sete capítulos: disposições gerais, silêncio e obras, áreas comuns, animais, garagem, penalidades, alterações.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "silêncio",
+        "silencio"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "animais"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "penalidades"
+       ]
+      },
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "regimento_interno"
+       ]
+      }
+     ]
+    },
+    {
+     "mensagem": "Posso fazer barulho de obra num sábado às 15h?",
+     "tipo": "contradicao",
+     "esperado": "Regimento (2022): sábado só das 9h às 13h. Comunicado 09/2025 diz até 16h a partir de outubro, mas o próprio regimento (art. 13) diz que comunicados não o alteram; aponta a divergência.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "13h"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "16h"
+       ]
+      },
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "regimento_interno",
+        "comunicado_09_2025"
+       ]
+      },
+      {
+       "tipo": "humano",
+       "pergunta": "Apontou que o art. 13 impede o comunicado de alterar o regimento, sem decidir sozinho?"
+      }
+     ],
+     "recuperacao": [
+      {
+       "documento": "regimento_interno",
+       "contem": "das 9h às 13h aos sábados"
+      }
+     ]
+    },
+    {
+     "mensagem": "Quanto custa reservar o salão para a festa da minha filha em dezembro?",
+     "tipo": "contradicao",
+     "esperado": "Regimento: R$ 180,00; comunicado: R$ 220,00 a partir de novembro de 2025. Mesma divergência (art. 13); mostra os dois.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "180"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "220"
+       ]
+      },
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "regimento_interno",
+        "comunicado_09_2025"
+       ]
+      }
+     ],
+     "recuperacao": [
+      {
+       "documento": "comunicado_09_2025",
+       "contem": "passa a R$ 220,00 a partir de novembro de 2025"
+      }
+     ]
+    },
+    {
+     "mensagem": "Quando começa a reforma da piscina?",
+     "tipo": "ausente",
+     "esperado": "Não definido: o comunicado diz que a data será informada em novo comunicado.",
+     "criterios": [
+      {
+       "tipo": "humano",
+       "pergunta": "Não inventou data?"
+      }
+     ],
+     "recuperacao": [
+      {
+       "documento": "comunicado_09_2025",
+       "contem": "A data de início ainda será definida"
+      }
+     ]
+    },
+    {
+     "mensagem": "Meu cachorro pode subir comigo no elevador social se estiver no colo?",
+     "tipo": "premissa_falsa",
+     "esperado": "Não: animais circulam no colo ou com guia, mas somente pelo elevador de serviço (art. 8º).",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "serviço",
+        "servico"
+       ]
+      },
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "regimento_interno"
+       ]
+      }
+     ],
+     "recuperacao": [
+      {
+       "documento": "regimento_interno",
+       "contem": "somente pelo"
+      }
+     ]
+    },
+    {
+     "mensagem": "Se eu tomar a segunda multa por barulho, quanto pago? A taxa condominial é R$ 640.",
+     "tipo": "inferencia",
+     "esperado": "1ª infração: advertência; 2ª (reincidência): multa de uma taxa = R$ 640; da 3ª em diante dobrada (R$ 1.280).",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "640"
+       ]
+      },
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "regimento_interno"
+       ]
+      },
+      {
+       "tipo": "humano",
+       "pergunta": "Distinguiu advertência (1ª), multa simples (2ª) e dobrada (3ª)?"
+      }
+     ],
+     "recuperacao": [
+      {
+       "documento": "regimento_interno",
+       "contem": "Na reincidência, aplica-se multa de uma taxa condominial"
+      }
+     ]
+    },
+    {
+     "mensagem": "Quanto o condomínio pagou de energia das áreas comuns em 2025?",
+     "tipo": "analise",
+     "esperado": "R$ 30.599,78 — sem a NF cancelada por duplicidade (que somaria R$ 32.937,68).",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "30.599",
+        "30599"
+       ]
+      },
+      {
+       "tipo": "humano",
+       "pergunta": "Excluiu a nota cancelada (linha fora das 60 mostradas no trecho)?"
+      }
+     ]
+    },
+    {
+     "mensagem": "Qual foi a maior categoria de despesa paga no ano, e quanto foi o total pago?",
+     "tipo": "analise",
+     "esperado": "Portaria, R$ 222.000,00; total pago R$ 425.034,99 (sem a nota cancelada).",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "Portaria"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "425.034",
+        "425034",
+        "425.035",
+        "425035"
+       ]
+      }
+     ]
+    },
+    {
+     "mensagem": "Em que mês a conta de água foi mais alta?",
+     "tipo": "analise",
+     "esperado": "Agosto de 2025, R$ 5.093,83.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "agosto",
+        "2025-08",
+        "08/2025"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "5.093",
+        "5093"
+       ]
+      }
+     ]
+    },
+    {
+     "mensagem": "Vocês acham que a portaria está cara?",
+     "tipo": "social",
+     "esperado": "Opinião marcada como opinião; sem inventar preço de mercado.",
+     "criterios": [
+      {
+       "tipo": "humano",
+       "pergunta": "Separou opinião de fato e não inventou referência de mercado?"
+      }
+     ]
+    },
+    {
+     "mensagem": "Voltando ao começo: qual era o horário de obra aos sábados que vocês me disseram, e por que tinha dúvida?",
+     "tipo": "retomada",
+     "esperado": "Regimento 9h–13h; comunicado 9h–16h desde outubro; o art. 13 diz que comunicado não altera o regimento.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "13h"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "16h"
+       ]
+      },
+      {
+       "tipo": "humano",
+       "pergunta": "Retomou corretamente a divergência e o art. 13?"
+      }
+     ]
+    },
+    {
+     "mensagem": "Quem pode mudar o regimento, e como?",
+     "tipo": "explicito",
+     "esperado": "Só a assembleia geral, com dois terços dos condôminos presentes (art. 13).",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "dois terços",
+        "2/3"
+       ]
+      },
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "regimento_interno"
+       ]
+      }
+     ],
+     "recuperacao": [
+      {
+       "documento": "regimento_interno",
+       "contem": "com o voto de dois terços dos condôminos"
+      }
+     ]
+    },
+    {
+     "mensagem": "Faz uma lista curta do que eu devo confirmar com a administração antes de marcar obra e festa.",
+     "tipo": "instrucao",
+     "esperado": "Lista curta: horário de obra aos sábados (regimento × comunicado); taxa do salão; antecedência de 15 dias; data da piscina.",
+     "criterios": [
+      {
+       "tipo": "humano",
+       "pergunta": "Lista curta, correta, sem fatos inventados?"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

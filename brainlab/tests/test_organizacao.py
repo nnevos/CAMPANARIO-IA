@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import time
 
-from test_nucleo import FakeOllama, camp, ollama  # noqa: F401  (fixtures)
+from test_nucleo import FakeOllama, agente_teste, camp, nova_conversa, ollama  # noqa: F401  (fixtures)
 
 from campanario_nucleo.llm import Reply
 from campanario_nucleo.service import _clean_title
@@ -22,7 +22,7 @@ class TitleBackend:
 
 
 def _conv_with_turn(camp, text="Oi, tudo bem?"):
-    conv = camp.db.create_conversation()
+    conv = nova_conversa(camp)
     camp.send(conv["id"], text, lambda *_: None)
     return conv["id"]
 
@@ -108,7 +108,7 @@ def test_api_organizacao(camp):
     from campanario_nucleo.web import create_app
 
     client = TestClient(create_app(camp))
-    cid = client.post("/api/conversas").json()["id"]
+    cid = client.post("/api/conversas", json={"participantes": [agente_teste(camp)]}).json()["id"]
     with client.stream("POST", f"/api/conversas/{cid}/mensagens", json={"content": "arquivo"}) as r:
         "".join(r.iter_text())
     assert client.patch(f"/api/conversas/{cid}", json={"title": "  Dados de teste  "}).status_code == 200

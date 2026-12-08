@@ -1,6 +1,6 @@
 # CLAUDE.md — diretrizes permanentes do Campanário
 
-## Estado (sessão 10b)
+## Estado (sessão 10b; ver também sessão 14 abaixo)
 O produto oficial é o **Campanário original** (`src/campanario`, versão 3.0) com a inteligência substituída pelo
 **núcleo** (`brainlab/campanario_nucleo`), montado como `APIRouter`, e uma **interface unificada Dark Matter**
 (`src/campanario/web/app/`). Abre pelo `START.bat`/`CAMPANARIO.bat` (`python -m campanario.app.iniciar`, porta 8770),
@@ -14,8 +14,8 @@ Decisões: `ARCHITECTURE_REVIEW.md` §13–15; interface e design system: `docs/
 Missão: uma IA generalista que compreende, aprende, raciocina, percebe, age e se comunica. Os **quatro cérebros**
 (Cognitivo, Execução, Percepção, Comunicação) são **conjuntos de competências** do mesmo sistema, não modelos,
 agentes ou processos separados. Por cima deles: integração, Auto Forge e personas.
-- **Ordem:** competência → integração → personalidade. As personas são opcionais, removíveis e não mudam fatos,
-  cálculos nem permissões. O Campanário funciona inteiro sem elas.
+- **Ordem:** competência → integração → personalidade. Os agentes (antes "personas") não mudam fatos,
+  cálculos nem permissões. Sem agentes, as áreas do sistema funcionam, mas não há conversa (sessão 14).
 - **Como evoluir:** capacidades novas entram como ferramentas ou como contexto do mesmo laço, nunca como orquestrador
   ou camada em volta dele. Reaproveite a infraestrutura existente (mesmo SQLite, base de conhecimento, sandbox,
   eventos SSE) e o open source maduro.
@@ -31,8 +31,202 @@ agentes ou processos separados. Por cima deles: integração, Auto Forge e perso
 - **Retomada:** a **próxima tarefa** fica sempre no topo do `DEVELOPMENT_PROGRESS.md`, sem precisar repetir o
   pedido original.
 
+## Sistema e agentes (desde a sessão 12)
+O **Campanário é o sistema; os agentes são a ponte com a pessoa.** Fluxo: pessoa → agentes → competências → agentes →
+pessoa. **Sessão 14: a conversa neutra foi revogada** (substitui a decisão da sessão 12 de "tudo funciona sem agentes
+(modo neutro)"). Sem agentes existe um ambiente funcional (biblioteca, memória, ferramentas, ajustes), mas não existe
+interlocutor conversacional.
+- **Agentes:**
+  - têm identidade, valores, gostos, iniciativa, voz e memória individual (`persona`) e relacional (`relacao`);
+  - sabem que são artificiais e não inventam experiências físicas;
+  - todos usam o **mesmo modelo, laço e ferramentas**;
+  - a personalidade **nunca** muda fatos, cálculos, fontes, competências ou permissões;
+  - evoluem só por experiência real: reflexão (`reflexao.py`) que cita as mensagens de evidência. Nada roteirizado.
+- **Conversa coletiva:** participantes por conversa (`coletivo.py`).
+  - O Campanário **coordena** a vez (chamada curta ao mesmo modelo, JSON), mas **não é uma personalidade**.
+  - Quem fala é decidido pelo modelo, nunca por regex: mencionar um nome não equivale a chamar o agente.
+  - Proteções: limite de falas, ninguém duas vezes seguidas, nada de concordância vazia, ferramentas
+    reaproveitadas entre falas.
+- **Pessoas:**
+  - perfis (`usuarios.py`) e sessão anônima; o criador é um perfil marcado, **nunca** suposto como quem digita;
+  - cada mensagem tem autor e cada memória tem dono, autor e origem;
+  - escopos: `usuario`/`episodio` por perfil; `persona` por agente; `relacao` por agente e participante presente;
+    `fato`/`procedimento` globais;
+  - nada pessoal vaza entre perfis ou agentes. Memória importada ou antiga é "confirme antes de afirmar".
+- **Voz:**
+  - um motor de fala (`fala.py`), com GPU→CPU automático e dependências instaladas pelo START.bat
+    (`dependencias.py`), sem configuração manual;
+  - voz própria por agente, fila sem sobreposição, filtro de eco da própria voz.
+- **Composição × endereçamento (sessão 13):**
+  - a pessoa escolhe **quem integra** a conversa (painel "Integrantes da conversa", persistente), nunca quem
+    responde a cada mensagem; o campo de mensagem é coletivo por padrão e não tem seletor de agentes;
+  - o Campanário **não conta** como agente nem integrante: sem integrantes são 0 agentes. Contagens, nomes e
+    estados vêm do gerenciamento real (`integrantes_block`), nunca de suposição do modelo;
+  - chamada pelo nome ou @menção dá prioridade sem mudar a composição; "só ele responde" é opção explícita
+    (`somente`); silenciado acompanha e não fala.
+- **Contrato versionado:** `API_VERSION` (`campanario_nucleo/web.py`) em `/api/whoami` e `/api/estado`. Mudou uma
+  rota ou um campo que a interface usa? Suba a versão e a constante em `js/main.js`. O lançador recusa abrir o
+  navegador num servidor de outra versão.
+- **Memória não confirmada** (`importado`/`anterior`) não entra sozinha no prompt; só por `recordar`, com rótulo,
+  ou depois de confirmada pela pessoa.
+- **Sistema sem conversa neutra (sessão 14):**
+  - sem agente disponível o núcleo **não gera** (nem por API): `SemInterlocutor` → HTTP 409 com `codigo`
+    (`sem_agentes`, `sem_integrantes`, `agentes_indisponiveis`, `todos_silenciados`) e mensagem operacional
+    determinística. Nada de agente invisível, implícito, temporário ou "fallback" do Campanário;
+  - toda resposta conversacional tem autor `agente:<slug>`; mensagens antigas `campanario` ficam como registro
+    histórico ("Campanario (registro antigo)"), nunca reatribuídas;
+  - avisos do sistema são visualmente distintos (`.sys-notice`), sem personalidade e sem voz;
+  - conversa nova recebe todos os agentes **habilitados** (`personas.habilitado`); a escolha vale só para ela;
+  - **Reconhecimento** (`conversations.modo='reconhecimento'`): o sistema só abre a conversa; os agentes se
+    apresentam e aprendem como a pessoa quer ser chamada (`registrar_tratamento` → `usuarios.tratamento`).
+    "Perfil principal" é identificador interno, nunca nome nem tratamento;
+  - os agentes distinguem fato verificado, inferência, hipótese, opinião e incerteza; a personalidade nunca muda
+    fatos. Selecionado não significa obrigado a responder nem N chamadas ao modelo.
+- Decisões: `ARCHITECTURE_REVIEW.md` §17–20.
+
+## Convivência, atualidade e rotinas (desde a sessão 15)
+- **Conversa entre agentes sem botão:** o coordenador recebe a situação ("já respondida", quem falou, o que foi
+  dito) e decide continuar ou parar; resultados de ferramentas são compartilhados entre as falas (cache da caixa de
+  ferramentas). Não recrie botões do tipo "Deixar conversarem" nem gatilhos artificiais equivalentes.
+- **Tempo:** `tempo.py` + `Settings.fuso`; o prompt recebe data, hora, dia da semana e fuso reais.
+- **Atualidade:** notícias e clima só por ferramenta (`buscar_noticias`, `consultar_clima`, `atualidades.py`), com
+  data por item e fonte; o que não foi encontrado é dito como não encontrado, nunca completado pelo modelo.
+- **Rotinas** (`rotinas.py`): motor geral (gatilhos, condições, ações reutilizáveis, agentes, histórico). Gatilhos
+  de frase ou intenção são decididos pelo modelo (`detectar`), nunca por regex. Internet **por rotina**, autorizada só
+  pela pessoa; um agente nunca cria rotina com internet. "Bom dia" é só a rotina de referência, editável.
+- **Tarefas** (`tarefas.py`): um agente nunca conclui uma tarefa: pede "revisão" e a pessoa confirma.
+- **Central do Sistema** (`sistema.py`): só valores lidos do sistema; o que não pode ser lido é "indisponível".
+- **Novidades e versão — obrigação permanente:** toda entrega que mude o produto atualiza `CHANGELOG.json`
+  (estruturado, escrito à mão, item com `tipo` novo/melhoria/correcao/removido) **e** `VERSAO.json`, com a versão
+  mais recente do CHANGELOG igual à instalada (o teste `test_sessao15_produto` confere). A tela Novidades lê esse
+  arquivo; nunca gere o histórico por IA.
+- **Navegação:** Ambiente (Conversas, Agentes, Conhecimento, Sobre você) · Atividades (Tarefas, Rotinas,
+  Navegação, Arquivos) · Sistema (Novidades, Configurações). Notas e Calculadoras saíram da navegação; as notas
+  antigas migram para o Conhecimento sem apagar os originais (`/api/produto/migracao`).
+- Decisões: `ARCHITECTURE_REVIEW.md` §21.
+
+## Roteiro em macrossessões e Cognição (desde a macrossessão 16)
+- **Roteiro:** Fundação (sessões 01–15, versão 3.1.0) → **M16 Cognição** → M17 Execução → M18 Percepção →
+  M19 Comunicação → M20 Integração → expansões posteriores (Auto Forge avançado, Mobile, Modo Patrulha,
+  integração ambiental).
+  - Subdivisões (16.1, 16.2…) são permitidas; avançar depende de maturidade medida, não de número de sessões.
+  - Não avance para a macrossessão seguinte nem antecipe expansões sem pedido explícito.
+  - Critérios: `DEVELOPMENT_ROADMAP.md`.
+- **A Cognição não é um agente.** É o conjunto de competências que todos os agentes usam. Nunca crie um agente
+  "Cognitivo" nem reintroduza o Campanário como interlocutor.
+- **Competências cognitivas são ferramentas do laço único**, uma por área com `acao`: `aprofundar`,
+  `autoconhecimento`, `projetos`, `relacoes`, `planos`, `decidir`, `investigacao`, `aprender`.
+  - Estruturas em `cognicao.py`; cálculos e revisões em `metacognicao.py`.
+  - Nada é obrigatório: o modelo decide quando usar.
+- **Esforço adaptativo:** só o modelo amplia (`aprofundar`), uma vez por resposta, com restauração garantida. Nunca
+  crie classificador de esforço nem inferência extra obrigatória por mensagem.
+- **Supervisão:**
+  - só a pessoa aprova planos;
+  - etapa concluída por agente exige evidência;
+  - procedimentos e experiências nunca executam nada nem concedem permissões;
+  - a consolidação só arquiva ou marca, nunca apaga;
+  - investigação externa só com internet autorizada;
+  - nenhum ajuste de pesos em produção.
+- **Sem inventar:**
+  - valor ausente fica ausente (a decisão mostra um intervalo);
+  - a mesma origem não é corroboração;
+  - confiança é qualitativa (sem porcentagens);
+  - níveis do catálogo só sobem com evidência (testes simulados não contam).
+- **Catálogo persistente:** `docs/COMPETENCIAS_COGNITIVAS.json`. Atualize nível, evidências e limitações a cada
+  entrega cognitiva. Arquitetura e pesquisa: `docs/ARQUITETURA_COGNITIVA.md`. Decisões: `ARCHITECTURE_REVIEW.md`
+  §22.
+
+## Confiabilidade do conhecimento (desde a M16.2)
+- **Proveniência no histórico:** cada resposta de assistente recente leva, no histórico enviado ao modelo, um
+  "registro do sistema" (`service.registro_de_fontes`) com o que foi realmente consultado e o que foi citado sem
+  leitura. É gerado pelo sistema, nunca gravado no texto da resposta. Não remova: é a base da contestação.
+- **Citação sem leitura:** `[dN:cM]` que nenhuma ferramenta mostrou volta **uma vez** ao modelo para consultar e
+  reescrever (`agent.citacoes_sem_leitura`). Não é portão: se persistir, a interface só avisa. Não crie validador
+  rígido nem segunda revisão.
+- **Falha de ferramenta:** o erro volta ao modelo com orientação de recuperação (`agent.RECUPERACAO`), nunca com
+  "peça para repetir". O limite de etapas segue sendo a única proteção contra laço.
+- **Documentos:** o nome de uma tabela ou capítulo não diz o conteúdo; documento sem paginação responde isso
+  explicitamente; numeração impressa do PDF (PageLabels) é informada ao ler uma página. Aplicar regras = localizar a
+  estrutura e as regras de cada parte, aplicar, calcular com `executar_codigo`, marcar pendências.
+- Nada disso usa regex de conteúdo: os únicos padrões são os ids que o próprio sistema gera. Decisões:
+  `ARCHITECTURE_REVIEW.md` §23.
+- **M16.3 (consolidação, §24):** antes de mexer no prompt ou no modelo, verifique a **extração e o contexto entregue**
+  (o que a busca devolve, em que ordem, com quanto contexto contínuo). PDF sem Docling é lido por colunas
+  (`ingest._texto_por_colunas`); trechos juntam parágrafos da mesma página/seção; resultados são gravados inteiros e
+  o cache só reaproveita resultados completos; documentos antigos melhoram só com `reprocess_document`. No grupo, a
+  última mensagem de outro agente leva a nota de vez (`nota_de_vez`) — não troque papéis de mensagem. Validação com
+  modelo real: `brainlab\M163_CONHECIMENTO.bat` no PC de referência (casos fixos; não crie baterias novas).
+- **M16.3.1 (§25):** trechos de PDF têm caminho de seção (`leitura_pdf = 3`, títulos por tamanho de fonte; Docling por
+  nível). A revisão única também confere se o trecho citado **contém** o que a frase afirma
+  (`agent.citacoes_sem_sustentacao`, lexical/numérica, nunca portão); o resto vai para `meta.sem_sustentacao`, aviso e
+  `registro_de_fontes`. `tokens_in` é soma; o contexto é `tokens_por_chamada` vs `contexto_max`.
+- **M16.4 (§26):** antes de culpar o modelo, meça a recuperação com o texto real (consulta → trecho certo no top-6).
+  Título sozinho e seção minúscula não viram trecho (`store._so_titulo`, `BLOCO_MINIMO`); a seção anterior entra no
+  índice e no cabeçalho ("antes:"); TXT ganha títulos pela tipografia; `listar_documentos(documento_id, secao)` é o
+  sumário. Frase mal citada recebe `sugestao` do trecho lido certo. Dado ausente do texto extraído é extração, não prompt.
+- **M16.5 (§27):** texto entre aspas com citação é conferido **palavra por palavra** (`agent._literal_confere`) e sai da
+  afirmação avaliada; aspas sobre o que já foi dito na conversa (`texto_da_conversa`) não são do documento. Fala de outro
+  agente é afirmação, não fonte. Depois de atendido um pedido de tarefa, fala extra do grupo precisa servir a ele; a
+  última fala da rodada é avisada pelo contador. `meta.vez` guarda a vez dada pela coordenação. Sem verificador
+  semântico por modelo (seria segunda revisão).
+- **M16.6 (§28):** um turno lê ~2% de um livro e só ids sobrevivem à resposta: compreensão de documento longo é o
+  **estudo** (`conhecimento/estudo.py`): uma chamada por unidade, em segundo plano e sob pedido, ficha conferida contra
+  os próprios trechos (id de fora descartado; sem sustentação = "a conferir"); níveis acima por **agregação
+  determinística**, nunca resumo de resumo. Acesso por `listar_documentos(secao|conceito)`; `estudar_documento` inicia.
+  Fichas são do Campanário (não do agente); conversas nunca escrevem nelas; reprocessar = `desatualizado`. Sumário
+  sem filtro cobre o documento inteiro.
+- **M16.7 (§29):** antes de adotar um mecanismo de outro projeto, leia o código dele e meça a lacuna no Campanário
+  (pesquisa em `docs/PESQUISA_M167_REFERENCIAS.md`). O sumário sem filtro nunca amostra (`tools._mapa`: nível de
+  títulos que separa, grupos consecutivos por linha, assuntos de todas as unidades que cruzam a linha); itens de ficha
+  levam `evidencia` literal localizada (não achada = "a conferir"); fichas entram em `buscar_documentos` pela tabela
+  `estudo_busca` (só conferidos liberam citação). Sem resumo hierárquico, grafo ou reranker sem medição real.
+- **M16.8 (§30):**
+  - bateria geral congelada em `brainlab/viability/m168/`, com documentos inéditos e conjuntos dev, val e final; o
+    final nunca orienta correções;
+  - executor `viability/m168_bateria.py` (`--componentes` determinístico; o resto com modelo real, sempre em pasta
+    temporária); lançador `brainlab\M168_BATERIA.bat`;
+  - toda ingestão guarda o **caminho de títulos** pelo nível (não só o último título);
+  - não altere gabaritos nem cenários da bateria para passar.
+- **M16.9 (§31):**
+  - títulos sublinhados (RST e Setext) e código (cercado, indentado, `<pre>`) são tratados pela sintaxe;
+  - PDF tira a moldura e intercala as tabelas;
+  - seções juntadas continuam no sumário (`chunk_secoes`);
+  - o resumo da conversa e o `_fit` guardam os ids lidos;
+  - meça `titulos_no_sumario` (o que o agente vê);
+  - bateria em `viability/m169/` (dev, indep, indep2) com o lançador `brainlab\M169_BATERIA.bat`;
+  - um conjunto independente que orientou uma correção exige um novo conjunto para medir.
+- **M16.10 (§32):**
+  - antes de mexer em prompt ou modelo, conte os turnos **sem consulta**;
+  - mensagem nova da pessoa sempre tem uma resposta ("ninguém" vale só para falas extras);
+  - o registro de fontes marca ids citados sem reler nesta resposta;
+  - seções juntadas guardam a posição real, e o sumário diz onde o corpo continua;
+  - a reavaliação de respostas gravadas vai para arquivo novo, sem mudar gabaritos;
+  - `indep3` já orientou uma correção, então uma nova correção orientada por ele exige um `indep4`.
+  - rodada real pós-correção: a iniciativa sozinha não fez Morgana abrir as respostas. A coordenação recebe os
+    agentes em ordem de iniciativa e "reservado não abre a resposta" (3.2.11);
+  - tabelas entram no sandbox só por `abrir_tabela`;
+  - a bateria grava `vez` por fala;
+  - resposta sem consulta em conversa longa continua sendo a maior fonte de erro, e como tratá-la é decisão pendente
+    da pessoa.
+
+## Eficiência de trabalho (tokens) — sem reduzir a qualidade
+- **Contexto:**
+  - recupere só o contexto relevante (grep e trechos, não arquivos inteiros);
+  - não releia o que já foi lido nem refaça investigações concluídas;
+  - use os documentos persistentes (PROGRESS, catálogo, ARCHITECTURE_REVIEW) como memória de desenvolvimento.
+- **Implementação e testes:**
+  - agrupe implementações relacionadas;
+  - rode testes direcionados durante o trabalho e as suítes completas nos checkpoints;
+  - prefira scripts determinísticos.
+- **Comunicação:**
+  - evite relatórios intermediários longos e benchmarks redundantes;
+  - não pare só para mostrar progresso;
+  - pergunte só em bloqueio real ou autorização necessária.
+- **Compactação:** preserve o essencial (estado, decisões, caminhos) e retome do último checkpoint commitado.
+- Economia de tokens não justifica reduzir a qualidade.
+
 ## Antes de começar
-Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.md` (seções 13–15) e, conforme o trabalho, `ARCHITECTURE.md` (Brain Lab),
+Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.md` (seções 13–23) e, conforme o trabalho, `ARCHITECTURE.md` (Brain Lab),
 `VALIDATION_PROTOCOL.md`, `DEVELOPMENT_ROADMAP.md`, `TECHNOLOGY_MAP.md`. Atualize o PROGRESS ao final de cada sessão.
 
 ## Onde está o quê
@@ -50,7 +244,17 @@ Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.
   Sessão 11: `memoria.py` (memória com tipos, FTS5), `percepcao.py` (visão/áudio), `documentos_saida.py`
   (docx/pdf), `sandbox/arquivos.py` (gráficos e planilhas do sandbox), `personas.py` (personas opcionais);
   interface `js/voz.js` (conversa por voz contínua). Decisões: ARCHITECTURE_REVIEW §16.
-- `brainlab/campanario_lab/` — Brain Lab (referência). `brainlab/viability/` — kit da sessão 8.
+  Sessão 12: `fala.py` (motor de fala), `dependencias.py` (instalação automática), `usuarios.py` (perfis/autoria),
+  `coletivo.py` (participantes e coordenador), `reflexao.py` (evolução dos agentes); voz própria em `voice25.py`.
+  Sessão 14: `coletivo.situacao`/`preencher_padrao`, `service.SemInterlocutor`, rota `/api/interlocutor`, Reconhecimento.
+  Sessão 15: `tempo.py`, `atualidades.py`, `rotinas.py`, `tarefas.py`, `sistema.py`; interface `js/atividades.js`
+  (Tarefas, Rotinas, Novidades, Central do Sistema); `CHANGELOG.json` + `VERSAO.json` na raiz.
+  M16: `cognicao.py` (projetos, relações, planos, investigações), `metacognicao.py` (decisão, consolidação,
+  diagnóstico, autoconhecimento), `conhecimento/formatos.py` (HTML/EPUB/JSON); interface Configurações › Cognição e
+  Tarefas › Planos/Projetos/Investigações (`js/atividades.js`); catálogo `docs/COMPETENCIAS_COGNITIVAS.json`.
+  M16.6: `conhecimento/estudo.py` (estudo de documento; roteiro `brainlab/M166_ESTUDO.bat`).
+- `brainlab/campanario_lab/` — Brain Lab (referência). `brainlab/viability/` — kit da sessão 8 e o roteiro da M16.3
+  (`m163_conhecimento.py`, `m163_casos.json`, lançador `brainlab/M163_CONHECIMENTO.bat`).
 - Testes: `cd brainlab && python -m pytest -q` (núcleo) e, na raiz, `python -m pytest -q tests` (produto; há falhas
   antigas registradas no PROGRESS: não aumente a lista). Não remova testes existentes.
 

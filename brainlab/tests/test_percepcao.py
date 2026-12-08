@@ -105,12 +105,15 @@ def test_rota_de_voz_transcreve_e_nao_guarda_audio(camp, monkeypatch):
     assert client.post("/api/voz/transcrever", content=b"x", headers={"Content-Type": "text/plain"}).status_code == 415
     seen = {}
 
-    def fake(self, path, language="pt"):
-        seen.update(exists=path.exists(), language=language, data=path.read_bytes())
+    def fake(self, path, language="pt", prompt=None):
+        seen.update(exists=path.exists(), language=language, data=path.read_bytes(), prompt=prompt)
         return {"text": "ola", "idioma": "pt"}
 
     monkeypatch.setattr(Percepcao, "stt_available", staticmethod(lambda: True))
     monkeypatch.setattr(Percepcao, "transcribe_text", fake)
     r = client.post("/api/voz/transcrever?idioma=auto", content=b"RIFFdados", headers={"Content-Type": "audio/wav"})
-    assert r.json() == {"text": "ola", "idioma": "pt"} and seen == {"exists": True, "language": None, "data": b"RIFFdados"}
+    assert r.json() == {"text": "ola", "idioma": "pt"}
+    prompt = seen.pop("prompt")
+    assert seen == {"exists": True, "language": None, "data": b"RIFFdados"}
+    assert "Campanário" in prompt and "Morgana" in prompt          # nomes viram dica de vocabulario do reconhecimento
     assert list((camp.root / "tmp").glob("voz-*")) == []           # a gravacao e apagada logo apos transcrever

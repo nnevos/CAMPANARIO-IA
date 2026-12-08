@@ -4,6 +4,799 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
+## M16.10 — rodada real pós-correção e 3.2.11 (08/12/2026, PARCIAL; sem commit)
+
+A rodada no PC de referência rodou indep, indep2 e indep3 com o código 3.2.10. Auditoria no
+`docs/M1610_RELATORIO.md` §12.
+- **Mesmos 56 turnos (indep e indep2):** erros 19 → 12; sem resposta 2 → 0; turnos sem consulta 29 → **34**.
+- **Todd abre:** 28 de 42 turnos em grupo, mais 12 de 14 no indep3.
+- **indep3:** 7 C, 2 P, 5 E. Todos os erros aconteceram sem consulta.
+
+**Confirmado:**
+- nenhuma pergunta sem resposta;
+- sumário com os capítulos.
+
+**Não atingido:**
+- "Morgana responde por padrão";
+- mais consulta em conversa longa;
+- fim das falas extras com invenção.
+
+**3.2.11** (só determinístico e simulado):
+- coordenação com os agentes em ordem de iniciativa e "reservado não abre a resposta";
+- `executar_codigo` orienta a usar `abrir_tabela` (6 turnos em 2 conjuntos tentaram ler o arquivo pelo nome);
+- a bateria grava `vez` por fala.
+
+**Testes:**
+- núcleo: 361 passaram e 1 foi pulado;
+- produto: as mesmas 25 falhas antigas; 1410 passaram.
+
+### Próxima tarefa (retomada): PC de referência, modelo real, versão 3.2.11
+1. Atualize o repositório (depois do commit) e rode a bateria completa, incluindo o `dev`, que não rodou depois da
+   M16.10:
+
+   ```bat
+   brainlab\M169_BATERIA.bat
+   ```
+
+2. Meça contra a §12.3 do relatório:
+   - quem abre os turnos em grupo;
+   - turnos sem consulta e erros sem consulta;
+   - falas extras, agora com `vez` registrado;
+   - turnos de planilha que tentam ler o arquivo pelo nome.
+3. Antes de nova correção orientada pelo indep3, crie um `indep4`.
+4. **Decisão pendente sua:** como tratar a resposta sem consulta em conversa longa (§12.4). As opções mais fortes
+   mudam os princípios 4 e 8.
+
+## M16.10 (08/12/2026): auditoria das conversas reais da M16.9 e correções (PARCIAL; sem commit)
+
+- **Documentos:** relatório `docs/M1610_RELATORIO.md` (auditoria dos 109 turnos, matriz de falhas, antes/depois);
+  decisões em `ARCHITECTURE_REVIEW.md` §32.
+- **Versão:** **3.2.10**; contrato da API inalterado (**17**).
+- **Parcial:** as correções foram verificadas só de forma determinística e simulada. Nenhuma conversa rodou com o
+  modelo real depois delas (sem Ollama no contêiner).
+- **Commit:** o usuário pediu para não fazer commit automático; as alterações estão na árvore de trabalho da branch.
+
+**O que mudou:**
+- **Grupo:** uma mensagem nova da pessoa sempre recebe uma resposta. "Ninguém" da coordenação vale só para falas
+  extras.
+- **Iniciativa:** Morgana 60 e Todd 35 gravados na criação do banco.
+- **Registro de fontes:** marca ids "citou sem reler nesta resposta". Uma frase no `SYSTEM` diz que respostas
+  anteriores não são fonte.
+- **Estrutura:**
+  - F1: hierarquia inteira;
+  - F2: alvos RST;
+  - F3: posição real das seções juntadas;
+  - F4: "continua em dN:cM";
+  - um pedaço não fecha só com o título;
+  - `TRECHOS_VERSAO = 5`, `LEITURA_TXT = 3`.
+- **`abrir_tabela`:** tipa números e mostra as categorias.
+- **Avaliador:** normalização tipográfica e ids sem colchetes. Os gabaritos não mudaram.
+- **Ferramentas novas:** `m169_reavaliar.py`; conjunto `indep3` (`m169/gerar_indep3.py`, 14 turnos, Morgana e
+  Todd).
+
+**Verificado aqui:**
+- Núcleo: 358 passaram e 1 foi pulado.
+- Produto: as mesmas 25 falhas antigas; 1410 passaram.
+- Componentes de dev, indep, indep2 e indep3: saídas em `docs/validacao/`. Os JSONL originais da M16.9 foram
+  preservados.
+
+### Tarefa anterior (já executada em parte: indep, indep2 e indep3 rodaram; ver acima)
+1. Atualize o repositório (depois do commit das alterações da M16.10) e abra o Ollama com `gpt-oss:20b`.
+2. Teste rápido do conjunto novo:
+
+   ```bat
+   brainlab\M169_BATERIA.bat --conversas --conjunto indep3 --ate 3
+   ```
+
+3. Bateria completa (dev, indep, indep2 e indep3; 123 turnos):
+
+   ```bat
+   brainlab\M169_BATERIA.bat
+   ```
+
+4. Compare com a M16.9 (`docs/M1610_RELATORIO.md` §7): turnos sem consulta, erros sem consulta, turnos sem
+   resposta e quem abre cada turno.
+5. Nos bancos reais, reprocesse os documentos antigos (`reprocess_document`) para ganhar a estrutura nova.
+
+## M16.9 (07/12/2026): compreensão de documentos em conversas longas (PARCIAL)
+
+Relatório em `docs/M169_RELATORIO.md`; decisões em `ARCHITECTURE_REVIEW.md` §31. Versão **3.2.9**; contrato da API
+inalterado (**17**). **Parcial:** nenhuma conversa rodou com o modelo real.
+- O contêiner não tem GPU nem Ollama.
+- O build do llama.cpp foi recusado pelo controle de permissões, e não tentei contornar.
+- Nenhuma pasta do PC estava disponível para conexão.
+
+### Próxima tarefa (retomada): PC de referência, modelo real (inclui as pendências da M16.8)
+1. Atualize o repositório. Abra o Ollama com `gpt-oss:20b` e, se houver, um modelo de embedding. A bateria usa uma
+   pasta temporária nova e não toca nos seus dados.
+2. Teste rápido (3 turnos por conversa):
+
+   ```bat
+   brainlab\M169_BATERIA.bat --conversas --conjunto dev --ate 3
+   ```
+
+3. Bateria completa (componentes e conversas de `dev`, `indep` e `indep2`; 109 turnos):
+
+   ```bat
+   brainlab\M169_BATERIA.bat
+   ```
+
+4. Depois, a bateria da M16.8 (instruções na seção M16.8 abaixo).
+5. Envie `docs\validacao\m169_*.jsonl` e `m168_*.jsonl`. Na análise:
+   - julgue os itens `humano` com o documento aberto;
+   - classifique cada falha por dimensão, severidade e etapa;
+   - rode `--componentes` antes de culpar o modelo.
+6. Reprocesse os documentos já importados (`TRECHOS_VERSAO = 4`, `LEITURA_PDF = 4`, `LEITURA_TXT = 2`).
+
+### O que foi feito
+- Auditoria do ambiente e do orçamento de contexto, com o tokenizador o200k real.
+- Bateria m169 com três conjuntos (dev antes; indep e indep2 depois) e linha de base congelada (commit d27527b).
+- Correções estruturais: RST e Setext, código não vira título, PDF (tabelas na ordem, moldura, negrito), seções
+  curtas no sumário (`chunk_secoes`), proveniência no resumo e no `_fit`, aviso de tabela longa.
+- Resultados (determinísticos):
+  - títulos no dev: 0/30 → 30/30, 0/32 → 30/32 (sumário 32/32), 11/12 → 12/12;
+  - falsos títulos: 10 → 0;
+  - sumários do indep: 1/9 → 9/9 e 3/7 → 7/7;
+  - indep2: 8/8 e 4/4;
+  - recuperação lexical: dev 32/36 (inalterada; falhas de idioma), indep 19/20, indep2 6/6.
+
+### Testes
+- `brainlab/tests/test_m169.py`: 11 testes determinísticos.
+- Núcleo: 349 passaram, 1 pulado.
+- Produto: as mesmas 25 falhas antigas, nenhuma nova.
+
+## M16.8 (04/12/2026): sistema geral de conhecimento (PARCIAL)
+
+Relatório em `docs/M168_RELATORIO.md`; decisões em `ARCHITECTURE_REVIEW.md` §30. Versão **3.2.8**; contrato da API
+inalterado (**17**). **Parcial:** nenhum cenário rodou com o modelo real nesta sessão.
+- O contêiner não tem GPU nem Ollama.
+- Montar o llama.cpp foi recusado pelo controle de permissões, e não tentei contornar.
+- Nenhuma pasta do PC estava disponível para conexão.
+
+### Tarefa da M16.8 (agora parte da próxima tarefa da M16.9, acima)
+1. Atualize o repositório. Abra o Ollama com `gpt-oss:20b` e, se houver, um modelo de embedding (a busca semântica
+   liga sozinha). O Campanário pode ficar fechado: a bateria usa uma pasta temporária nova e não toca nos seus dados.
+2. Rode a bateria na ordem abaixo, um passo de cada vez. O conjunto `final` só no fim.
+
+   - Coordenação e rotinas (12 sementes; perto de 260 chamadas curtas):
+
+     ```bat
+     brainlab\M168_BATERIA.bat --coordenacao --rotinas
+     ```
+
+   - Conhecimento, conjunto de desenvolvimento:
+
+     ```bat
+     brainlab\M168_BATERIA.bat --conhecimento --conjunto dev
+     ```
+
+   - Conhecimento, conjunto de validação:
+
+     ```bat
+     brainlab\M168_BATERIA.bat --conhecimento --conjunto val
+     ```
+
+   - Conhecimento, conjunto final (validação independente), só depois de analisar os dois anteriores:
+
+     ```bat
+     brainlab\M168_BATERIA.bat --conhecimento --conjunto final
+     ```
+
+   - Opcional, com estudo prévio dos documentos:
+
+     ```bat
+     brainlab\M168_BATERIA.bat --conhecimento --conjunto val --estudar
+     ```
+
+   Envie todos os arquivos `docs\validacao\m168_*.jsonl`.
+3. Na análise:
+   - coordenação: `proximo_cru` fora dos agentes deve cair em relação à S15 (`"null"`, `"Pessoa"`);
+   - conhecimento: critérios automáticos por conjunto e categoria;
+   - julgue os itens `humano` com o documento aberto;
+   - classifique cada falha: extração, recuperação, uso das ferramentas, raciocínio, citação ou coordenação.
+     Rode `--componentes` antes de culpar o modelo.
+   - Se o ruído do coordenador persistir, a alternativa é a saída estruturada do Ollama (§30.3).
+4. Pendências que continuam valendo: o estudo de O Capital e os cenários da M16.6 e da M16.7 (seção M16.7 abaixo).
+
+### O que foi feito
+- **Auditoria** (§1 do relatório) e **bateria congelada** antes das correções (commit 1185efa):
+  - 8 documentos inéditos;
+  - 37 cenários de conhecimento (A–E);
+  - 10 cenários de coordenação (F) e 12 de rotinas (G);
+  - conjuntos dev, val e final; 12 sementes.
+- **Executor:** `brainlab/viability/m168_bateria.py` e `brainlab/M168_BATERIA.bat`. As partes com modelo foram
+  verificadas aqui só com um backend falso (fiação; os resultados falsos foram apagados).
+- **Ingestão:** o caminho de títulos agora vale em Markdown, HTML, TXT, EPUB, JSON e DOCX; `TRECHOS_VERSAO = 3`.
+  Recuperação determinística (top-6) de 24/25 para 25/25: `docs/validacao/m168_componentes_*.jsonl`.
+- **Coordenador:** "proximo" é o id de um agente ou `null` sem aspas; a pessoa nunca é opção.
+- **llm:** semente opcional (só a validação a usa).
+
+### Testes
+- Novos: `brainlab/tests/test_m168.py`, 5 testes determinísticos. Três falham sem a correção (verificado).
+- Núcleo: 338 passaram, 1 pulado.
+- Produto: as mesmas 25 falhas antigas (lista idêntica à linha de base).
+
+## M16.7 (04/12/2026) — Pesquisa comparativa e mecanismos de referência para leitura e retenção
+
+Pesquisa por código em 18 projetos (`docs/PESQUISA_M167_REFERENCIAS.md`); decisões em `ARCHITECTURE_REVIEW.md` §29.
+Versão **3.2.7**; contrato da API inalterado (**17**).
+
+### Próxima tarefa (retomada) — PC de referência, modelo real (substitui a da M16.6)
+1. Atualize, **feche o Campanário** e rode `brainlab\M166_ESTUDO.bat --estudar capital` (retomável). Envie
+   `docs\validacao\m166_estudo_*.jsonl`. Se O Capital já tinha sido estudado na 3.2.6, só as partes cujo limite mudou
+   são refeitas; as fichas antigas continuam valendo (sem evidência literal).
+2. `brainlab\M166_ESTUDO.bat --modelo --atualizacao capital` (agora com `1b_estrutura`, `11_fonte_e_externo`,
+   `12_precisao_citacoes`) e, num segundo documento de outra natureza:
+   `brainlab\M166_ESTUDO.bat --estudar <nome>` e depois
+   `brainlab\M166_ESTUDO.bat --modelo --casos m167_casos_genericos.json --documento <nome>`. Envie os `m166_*.jsonl`.
+3. Na análise:
+   - fração de itens com evidência localizada;
+   - se o agente usa as linhas "Do estudo do documento";
+   - `embeddings` em cada turno (se a busca semântica estava ligada);
+   - tokens por resposta.
+   - Se o resumo integral (cenário 1) continuar raso mesmo com o mapa completo, a próxima frente é síntese por
+     capítulo a partir de itens com evidência (modelo do RAGFlow), não antes.
+
+### O que foi feito
+- Mapa sem amostragem (`tools._mapa`, `_assuntos_entre`, `Estudo.faixas`): no livro de regras real (439 seções
+  planas), seções visíveis no sumário sem filtro passaram de 94 para 439; no romance real, assuntos visíveis de 37/62
+  para 62/62.
+- Unidades de estudo em documentos planos (`SECAO_PROPRIA`): 582 → 436 chamadas no TXT real.
+- Evidência literal nas fichas (`evidencia`, `_literal_confere`; id corrigido dentro da unidade; senão "a conferir").
+- Fichas na busca (`estudo_busca` FTS5; `Toolbox._fichas_da_busca`); conceito sem nome exato mostra registros próximos.
+- Roteiro: cenários novos + `m167_casos_genericos.json`, `--casos`, `--documento`, `embedding_coverage` por turno.
+
+### Testes
+- Novos: `brainlab/tests/test_m167.py`, 8 determinísticos/simulados.
+- `test_m166`: ajustada só a frase do cabeçalho do sumário.
+- Núcleo: 333 passaram e 1 pulado.
+- Produto: as mesmas 25 falhas antigas (lista idêntica à linha de base).
+- Medição antes/depois com o código de 3.2.5, 3.2.6 e 3.2.7 sobre os mesmos documentos reais (estudo simulado só para
+  contar cobertura). Sem modelo real neste ambiente.
+
+## M16.6 (04/12/2026) — Estudo de documento: leitura integral, fichas conferidas e retenção
+
+Evidência: exportação "Resumo de O Capital" (3.2.5). Um turno lê ~2% de um livro (13 chamadas, ~50–60 de ≥ 2.758
+trechos), o sumário mostrava só as 60 primeiras seções e, na resposta seguinte, só os ids lidos sobreviviam.
+Diagnóstico, arquitetura, custos e rejeitados: `ARCHITECTURE_REVIEW.md` §28. Versão **3.2.6**; contrato da API **17**
+(`/api/documentos/{id}/estudo`, `documents[].estudo`).
+
+### Próxima tarefa (retomada) — PC de referência, modelo real
+1. Atualize, **feche o Campanário** e rode `brainlab\M166_ESTUDO.bat --estudar capital` (Ollama aberto). Demora
+   (estimativa 1,5–4 h; retomável: pode interromper e rodar de novo). Envie `docs\validacao\m166_estudo_*.jsonl`
+   (tempo por parte, itens, conferidos, descartados, falhas).
+2. Depois: `brainlab\M166_ESTUDO.bat --modelo --atualizacao capital` e envie os `m166_*.jsonl`. Avaliação humana com
+   o livro aberto, pelo campo `observar` de cada cenário. Comparar com a exportação da 3.2.5 (cenário 1).
+3. Se muitas fichas vierem "a conferir" ou com conhecimento prévio, a próxima frente é o PROMPT do fichamento ou o
+   raciocínio do estudo (medio), não a arquitetura. Se o agente não usar as fichas, é a descrição das ferramentas.
+
+### O que foi feito
+- `conhecimento/estudo.py`: unidades (≤ 6 mil caracteres, por parte), ficha por unidade (uma chamada), conferência
+  item a item, agregação determinística (sumário com assuntos, fichas, índice de conceitos), invalidação.
+- Ferramentas: `listar_documentos` (documento inteiro; `secao` = fichas; `conceito` = índice), `estudar_documento`.
+- Serviço: estudo em segundo plano revezando a GPU (`gpu_lock`), retomável e cancelável; reprocessar/apagar
+  desatualiza. Rotas e Biblioteca › Estudar documento. Prompt do agente: +1 frase.
+- Conferência: `citacoes_sem_sustentacao(..., mesma_lingua_garantida)` para as fichas (escritas na língua do texto).
+- Roteiro `brainlab/viability/m166_estudo.py` + `m166_casos.json` + `brainlab/M166_ESTUDO.bat` (exercitado com modelo
+  roteirizado neste ambiente; os registros desse ensaio foram apagados).
+
+### Testes
+- `brainlab/tests/test_m166.py` (9, determinísticos/simulados); `test_m164` (esquema aceita o novo parâmetro).
+- Núcleo: 325 passed, 1 skipped. Produto: 1410 passed, 25 failed (as mesmas 25 falhas antigas).
+- **Não executado:** modelo real, GPU, PDF de O Capital. Nenhum nível do catálogo subiu (nova competência
+  `conhecimento.estudo` entra no nível 3 = integrada com testes determinísticos).
+
+## M16.5 (04/12/2026) — Fidelidade do raciocínio sobre documentos e coordenação do grupo
+
+Evidência: exportação "Resumo do livro" (O Capital, `d9`, 3.2.4): um pedido gerou seis falas encadeadas, com
+definição apoiada no sumário, citações literais inventadas sem aviso e erro repetido de um agente para o outro.
+Diagnóstico, mudanças, medição e rejeitados: `ARCHITECTURE_REVIEW.md` §27. Versão **3.2.5**; contrato da API
+inalterado (`meta.vez` é campo novo e opcional).
+
+### Próxima tarefa (retomada) — uso normal no PC de referência
+1. Atualize e repita, em conversa nova com Morgana e Todd, um pedido sobre um documento longo (ex.: "faça um resumo
+   desse livro" e, depois, "explique a diferença entre fundo de consumo e fundo de acumulação"). Observe: quantas falas
+   por pedido, se o que vem de fora do texto aparece dito como tal, se os elos de uma explicação causal dizem de onde
+   vêm e se os avisos "citação literal não encontrada" aparecem quando há aspas inventadas.
+2. Se as falas extras continuarem abrindo temas, exporte a conversa: `meta.vez` agora mostra o foco que a coordenação
+   deu a cada fala (decide se o problema é o coordenador ou o agente).
+3. Pendências da M16.4 continuam valendo (reprocessar documentos; quadros do Combatente/Ocultista no PDF).
+
+### Matriz de validação (o que foi verificado e como)
+| Cenário | Verificado nesta sessão | Como | Falta |
+|---|---|---|---|
+| 1 Localização | sim (M16.4) | determinístico (busca, top-6) | modelo real |
+| 2 Interpretação | não | — | modelo real (não há verificação semântica no sistema) |
+| 3 Diferenciação | instrução entregue | simulado (texto do prompt) | modelo real |
+| 4 Relacionamento | instrução entregue | simulado | modelo real |
+| 5 Causalidade | instrução entregue; elo sem trecho não é detectado | simulado | modelo real |
+| 6 Ausência | sim (M16.4) | instrução + registro | modelo real |
+| 7 Contradição | parcial | citação literal e frase × trecho (determinístico) | modelo real |
+| 8 Conhecimento externo | instrução entregue; aspas de documento conferidas | determinístico + simulado | modelo real |
+| 9 Consistência | instrução entregue | simulado | modelo real em várias falas |
+| 10 Coordenação | última fala avisada e `meta.vez` gravado | simulado (rodada com FakeOllama) | modelo real (regra do coordenador) |
+
+### Testes
+- `brainlab/tests/test_m165.py` (7, determinísticos/simulados). Núcleo: 316 passed, 1 skipped. Produto: 1410 passed, 25 failed (as mesmas 25 falhas antigas).
+- **Não executado:** modelo real, GPU, PDF de O Capital (os ids do caso foram interpretados pela exportação).
+
+## M16.4 (04/12/2026) — Compreensão documental: estrutura, fragmentação, posição e citações
+
+Evidência: "Ficha Paranormal 30% NEX" e "Feedback sobre Elemento do Frio" (já na 3.2.3), o TXT do livro, a ficha
+C.R.I.S. de referência e o DOCX do romance (usados só localmente). Decisões, diagnóstico e medição:
+`ARCHITECTURE_REVIEW.md` §26. Versão **3.2.4**; contrato da API inalterado (`listar_documentos` ganhou parâmetros
+opcionais; `meta.sem_sustentacao[].sugestao` é opcional).
+
+### Próxima tarefa (retomada) — confirmar no PC de referência, sem novas competências
+1. Atualize, feche o Campanário e rode `brainlab\M163_CONHECIMENTO.bat --reprocessar todos --modelo` (Ollama aberto).
+   **O reprocessamento é obrigatório**: a regressão da 3.2.3 (trechos de uma palavra no topo da busca) só sai dos
+   documentos reprocessados.
+2. No diagnóstico (`docs\validacao\m163_*.jsonl`), confira se o PDF original tem os quadros de PV/PE/SAN do
+   **Combatente** e do **Ocultista** (no TXT fornecido eles não existem). Se não tiver, a próxima frente é extração
+   (Docling/OCR dos quadros), não prompt.
+3. Uso normal: ficha de Especialista NEX 10% comparada com a C.R.I.S. (PV 21, PE 8, SAN 20, Defesa 13, PE/turno 2).
+
+### O que foi feito
+- **Diagnóstico** (9 problemas, classificados em estrutura/modelo/configuração; §26.1). Regressão da 3.2.3 encontrada
+  e reproduzida (7/11 consultas com o trecho certo no top-6, contra 10/11 sem seções).
+- **Store:** título sozinho abre o trecho do corpo; seção minúscula junta-se ao bloco anterior; sobreposição em palavra
+  inteira; seção anterior no índice; índice `chunks(doc_id, seq)`.
+- **Ingestão TXT:** títulos por tipografia (`leitura_txt = 1`).
+- **Ferramentas:** cabeçalho "(antes: …)"; `listar_documentos(documento_id, secao)`; `trecho_id` "c127".
+- **Citações:** sugestão do trecho lido certo; ids sem prefixo ignorados; vocabulário inclui trechos lidos; revisão sem
+  relatório à pessoa; registro "confira antes de concluir que é falso"; registro imitado sai sem apagar a resposta.
+- **Instruções gerais:** parte do documento, estados epistêmicos, delegação e correções da pessoa.
+
+### Testes
+- `brainlab/tests/test_m164.py` (11, determinísticos/simulados). Ajustes: `test_m163` (blocos de tamanho normal
+  continuam separados; os minúsculos se juntam) e `test_m1631` (texto do registro).
+- Suítes: núcleo 309 passed, 1 skipped; produto 1410 passed, 25 failed (as mesmas 25 falhas antigas).
+- Comparação com os arquivos reais (sem modelo): §26.3. **Não executado:** modelo real, GPU, PDF original.
+
+### Limites
+- Valores ausentes do texto (Combatente/Ocultista) não podem ser recuperados; o modelo pode continuar transferindo o
+  valor de outra parte, agora com a parte visível no cabeçalho e a instrução de não transferir.
+- Conferência de citações lexical/numérica; coordenação do grupo (falas extras perguntando de novo) não alterada.
+
+## M16.3.1 (04/12/2026) — Confiabilidade do conhecimento central
+
+Evidência: conversa exportada "Ficha Ocultista 20% NEX". Decisões e causas: `ARCHITECTURE_REVIEW.md` §25. Versão
+**3.2.3**; contrato da API inalterado (só campos novos opcionais no `meta`: `sem_sustentacao`, `tokens_por_chamada`,
+`contexto_max`).
+
+### Próxima tarefa (retomada) — confirmar no PC de referência, sem novas competências
+1. Atualize e feche o Campanário. Rode `brainlab\M163_CONHECIMENTO.bat --reprocessar todos --modelo` (Ollama
+   aberto; ~10–20 min na GPU; casos numa **cópia** dos dados). O reprocessamento é necessário: os trechos antigos não
+   têm caminho de seção (`leitura_pdf` < 3) e o diagnóstico aponta quais.
+2. Confira nos `docs\validacao\m163_*.jsonl`: `secao` das sondas (capítulo da classe certa), `sem_sustentacao` e
+   `revisao_citacoes` dos casos `ficha_nex`/`tabela_classes`, e `tokens_por_chamada` (maior chamada vs `contexto_max`).
+3. Se o uso normal ainda mostrar regra de outra classe com aviso de sustentação ausente, o próximo passo é na
+   extração (títulos que o critério de fonte não pegou), não no prompt.
+
+### O que foi feito
+- **Diagnóstico** (comprovado no código e na exportação): PDF sem Docling não tinha seção; a verificação de
+  proveniência só conferia se o id fora lido; "131 mil tokens lidos" = soma das 8 chamadas (~16,4 mil cada, abaixo de
+  32.768); `/app` sem `Cache-Control` (versão da interface na conversa: indeterminada).
+- **Extração por seção** (`ingest`): pilha de títulos por tamanho de fonte (pdfplumber) e por nível (Docling);
+  `leitura_pdf = 3`.
+- **Sustentação das citações** (`agent.citacoes_sem_sustentacao`, `Toolbox.texto_trecho`) dentro da revisão única
+  existente (`mensagem_de_revisao`); resto em `meta.sem_sustentacao` → aviso na interface, registro na exportação e
+  `registro_de_fontes` (contestação).
+- **Tokens por chamada** no `meta` e no rodapé; `/app` com `no-cache`.
+- Roteiro `m163_conhecimento.py`: recomenda reprocessar PDFs com `leitura_pdf` < 3 e grava os campos novos.
+
+### Testes
+- Determinísticos/simulados: `brainlab/tests/test_m1631.py` (7) e `tests/test_m1631_produto.py` (1).
+  `test_m163` ajustado só no número da versão da leitura (`>= 2`).
+- Suítes: núcleo 298 passed, 1 skipped; produto 1410 passed, 25 failed (as mesmas 25 falhas antigas, idênticas à base).
+- **Não executado:** modelo real, PDF do livro, GPU (indisponíveis nesta sessão).
+
+### Limites
+- Conferência lexical/numérica, não semântica: um valor presente no trecho, mas de outra linha, não é detectado;
+  paráfrase com poucas palavras em comum pode gerar um aviso indevido (uma revisão, nunca bloqueio).
+- Títulos sem diferença de tamanho de fonte (só negrito) não viram seção no pdfplumber.
+- P1 (agente pedindo dados já dados): sem evidência de versão; nada alterado além do que já existia na 3.2.2.
+
+## M16.3 (04/12/2026) — Consolidação do funcionamento fundamental: conhecimento local e conversa básica
+
+Método novo (pedido da pessoa): sem novas competências; investigar causas antes de implementar; escopo reduzido.
+Decisões e causas: `ARCHITECTURE_REVIEW.md` §24. Versão **3.2.2**; contrato da API inalterado (nenhuma rota nova).
+
+**Base do repositório:** a branch da sessão estava na `main` ("bigulin", estado da sessão 11 + vozes Piper); a M16.2
+estava só em `claude/focused-ride-cac98g`. A M16.3 parte da M16.2, com as vozes da `main` incorporadas (merge
+`-s ours`: a árvore da M16.2 prevalece; nada da `main` além das vozes se perdeu, pois ela era um estado anterior).
+
+### Próxima tarefa (retomada) — confirmar no PC de referência, sem novas competências
+1. Atualize e feche o Campanário. Rode `brainlab\M163_CONHECIMENTO.bat` (só leitura): ele diz se o Docling está
+   instalado, o extrator e o tamanho dos trechos de cada documento, se a ordem do texto guardado difere da leitura
+   por colunas e o que a busca devolve para as sondas do livro.
+2. Se recomendar, rode `brainlab\M163_CONHECIMENTO.bat --reprocessar todos --modelo` (Ollama aberto; ~10–20 min na
+   GPU). Os casos rodam numa **cópia** dos dados.
+3. Envie os `docs\validacao\m163_*.jsonl` e, se algo falhar no uso normal, a conversa exportada (agora com autor e
+   registro das ferramentas). A próxima decisão depende desses números: escreva os valores `esperado` das sondas a
+   partir do livro, se quiser que a recuperação passe a ser pontuada.
+4. Só depois: fontes fora de `[dN:cM]`, frase citada que não está no trecho lido, quadros laterais (se o diagnóstico
+   mostrar que faltam), atrasos de resposta (fila de segundo plano).
+
+### O que foi feito
+- **Investigação** das cinco conversas exportadas e do fluxo documento → extração → trechos → índice → busca →
+  contexto → resposta, comparado com o da internet. Causas comprovadas, hipóteses e rejeições em §24.1–24.2.
+- **Conhecimento local:**
+  - PDF sem Docling (caminho padrão do produto) lia duas colunas misturadas na mesma linha → leitura por colunas
+    (`ingest._texto_por_colunas`, geometria), `stats.leitura_pdf = 2`;
+  - trechos de um parágrafo (Docling) → parágrafos da mesma página/seção juntos até 1.200 caracteres
+    (`store._juntar_blocos`);
+  - cache recarregado de passos cortados em 4.000 caracteres devolvia meia leitura → resultado gravado inteiro,
+    cache só com resultados completos;
+  - reimportar não refazia a extração (hash igual) → `reprocess_document` a partir do original guardado.
+- **Conversa básica:** vez anotada na última mensagem quando ela é de outro agente (`nota_de_vez`); fala vazia fora
+  do histórico do grupo; pessoa nunca ignorada duas vezes seguidas (`pessoa_sem_resposta`).
+- **Evidência de uso real:** exportação com autor, estado das falas sem texto e registro de ferramentas/ids/arquivos.
+  A hipótese da M16.2 sobre "versão anterior à sessão 14" vinha do defeito da exportação e foi invalidada.
+- **Roteiro curto** para o PC de referência: `brainlab\M163_CONHECIMENTO.bat` + `viability/m163_conhecimento.py` +
+  `viability/m163_casos.json` (8 casos fixos, sondas de recuperação, VRAM via `/api/ps`).
+- **Prompt:** nenhuma instrução nova.
+
+### Validação (separada por tipo)
+- Determinística: `brainlab/tests/test_m163.py`, 7 testes. Núcleo **291 passaram**, 1 pulado (eram 284). Produto:
+  **25 falhas, idênticas às da linha de base** (mesmos testes no commit 81f8052, conferido num worktree), 1.409
+  passaram. Ambiente: Linux, Python 3.13.
+- Simulada: o roteiro rodou de ponta a ponta com o Ollama falso (diagnóstico detectou a leitura antiga com
+  semelhança 0,586; reprocessamento corrigiu; casos gravaram o registro). Não prova competência.
+- **Modelo real: não executado** (sem GPU, sem o PDF do livro e sem internet neste ambiente). Nenhuma melhora de
+  resposta final foi medida.
+
+## Macrossessão 16.2 (03/12/2026) — Consolidação cognitiva e confiabilidade do conhecimento
+
+Decisões e causas: `ARCHITECTURE_REVIEW.md` §23. Diretriz: `CLAUDE.md` › "Confiabilidade do conhecimento".
+Registro das execuções com modelo real: `docs/validacao/m162_modelo_real.jsonl`. Versão: **3.2.1**; contrato da
+API **16** (inalterado: nenhuma rota ou campo da interface mudou).
+
+**Encerrada a pedido da pessoa** (sem novas rodadas). Retrospectiva das sessões 9–16.2 e recomendação de método:
+`docs/RETROSPECTIVA_S9_M16_2.md`. A Cognição **não** está concluída; a M16.3 **não** foi iniciada.
+
+### Próxima tarefa da M16.2 (substituída pela M16.3 acima)
+Antes de qualquer desenvolvimento, a pessoa decide sobre a recomendação da retrospectiva (§15: congelar
+capacidades, conjunto fixo de casos reais executado no PC de referência, medir extração e hardware primeiro).
+**Confirmar no Windows com o PDF original e o gpt-oss:20b na GPU** (a validação desta sessão foi em CPU, com o
+livro em TXT e janela de 16k):
+1. Pedido explícito: "criar ficha de ocultista 20% de NEX no sistema ordem paranormal". Confira PV/PE/SAN e
+   poderes com o livro. Observe quantas consultas faz e se aparecem as notas "nenhum trecho novo" / "progresso".
+2. Pedido original ("20% de morte"): o modelo deve dizer a interpretação ou perguntar, não buscar sinônimos.
+3. Contestação: "você inventou isso" → deve reconsultar, diagnosticar e corrigir (o registro do sistema mostra o
+   que foi lido).
+4. "Leia a página 319" → com o PDF a numeração impressa (PageLabels) aparece na leitura.
+Depois: pendências M16.3 no ROADMAP (vocabulário de compreensão, extração de quadros laterais, fontes fora de
+`[dN:cM]`, A/B de esquemas seletivos).
+
+### O que foi feito
+- **Investigação** da conversa exportada "Ficha Ocultista 20% Morte": causas comprovadas, prováveis, do modelo e
+  hipóteses em §23.1. Provável: a pessoa usava uma versão anterior à sessão 14 (mensagens com autor "Campanário").
+- **Núcleo:**
+  - proveniência no histórico (`service.registro_de_fontes`): o modelo vê o que foi lido e o que foi citado sem
+    leitura; `toolbox.seen` sobrevive ao reinício;
+  - citação sem leitura volta uma vez ao modelo (`agent.citacoes_sem_leitura`, `revisao_citacoes`);
+  - recuperação de falha de ferramenta (`agent.RECUPERACAO`), só para o modelo; aviso de formato e de resposta
+    vazia sem convite a desistir ou inventar; resposta degenerada ("{}") tratada como vazia;
+  - argumentos inventados são ignorados com aviso; resultados reaproveitados do cache contam como lidos;
+  - `_fit` reserva os tokens dos esquemas de ferramentas (evita estouro da janela);
+  - **convergência** (`agent.nota_de_convergencia`): resultado sem trecho novo é sinalizado e, a cada 6 consultas,
+    o modelo vê o progresso e é orientado a reformular, concluir com o que tem ou marcar pendência. Sem limite novo:
+    o limite de etapas segue sendo a única proteção;
+  - documentos: títulos de tabela não dizem o conteúdo; documento sem paginação responde isso; página inexistente
+    informa o total; numeração impressa do PDF (PageLabels) é informada;
+  - memória: lembranças parecidas registradas depois apontam para a anterior (atualização ou conflito);
+  - prompt: autoridade do documento, contestação em etapas, Reconhecimento atende tarefas primeiro, bloco de
+    Cognição compactado.
+- **Esquemas seletivos de ferramentas:** avaliados e adiados (§23.2 item 9). Medido: 25 esquemas = ~3,8 mil
+  tokens (~1,9 mil das cognitivas); carregar sob demanda custa uma etapa e quebra o reaproveitamento do prefixo.
+- **Testes:** `brainlab/tests/test_m162.py` (14 determinísticos/simulados); núcleo 280 passaram; produto 25 falhas
+  = as mesmas da linha de base, nenhuma nova.
+
+### Execuções com modelo real (CPU, 4 núcleos, gpt-oss-20b MXFP4 via llama.cpp, janela 16k, livro em TXT)
+| Rodada | Código | Resultado |
+|---|---|---|
+| 1 | inicial | 1 busca; chamada mal formada chegou vazia e o aviso antigo levou a uma ficha inventada → corrigido |
+| 2 | + resposta vazia | 6 consultas reais (inclui página 319 e busca literal), estouro da janela → corrigido (`_fit`) |
+| 3 | + contexto | 11 consultas em ~1,5 h sem convergir (sinônimos de "morte"); cortado pelo limite de 2 h → convergência |
+| 4 | 3.2.1 final, pedido explícito (NEX) | 1 chamada própria (~18 min): busca pertinente "ocultista pontos de vida"; interrompida no encerramento da M16.2, sem resposta. Convergência **não observada** |
+
+**A regressão não está resolvida:** nenhuma execução produziu uma ficha correta com modelo real. As correções
+eliminam a invenção por falha técnica e o estouro de contexto; a compreensão ("20% de morte") e a convergência
+dependem do modelo e precisam ser confirmadas na GPU.
+
+## Macrossessão 16.1 (03/12/2026) — Cérebro de Cognição
+
+Decisões: `ARCHITECTURE_REVIEW.md` §22. Arquitetura, pesquisa e matriz: `docs/ARQUITETURA_COGNITIVA.md`.
+Catálogo vivo: `docs/COMPETENCIAS_COGNITIVAS.json`. Diretrizes: `CLAUDE.md` › "Roteiro em macrossessões e
+Cognição" e "Eficiência de trabalho". Versão: **3.2.0**; contrato da API **16**.
+
+### Próxima tarefa da M16.1 (substituída pela M16.2 acima)
+**Validar a Cognição no uso normal (Windows, gpt-oss:20b na GPU).** Abra pelo START.bat (contrato 16) e use em
+conversas reais, sem bateria de benchmark:
+1. **Esforço:** uma pergunta simples ("quanto é 15% de 240?") deve continuar rápida, sem "aprofundar". Um problema
+   difícil com "pense com cuidado" pode aprofundar (o balão mostra a atividade).
+2. **Projeto:** "quero que vocês acompanhem meu projeto X" → em Tarefas › Projetos ele aparece com os itens. Numa
+   conversa vinculada, o agente sabe em que pé está.
+3. **Plano:** "organize em etapas…" → fica *Sugerido*. Aprove em Tarefas › Planos e use "Criar tarefas"; ao concluir
+   as tarefas, o progresso do plano acompanha.
+4. **Decisão:** compare 3 opções com números → a ferramenta mostra ranking, dominadas e sensibilidade, sem inventar
+   valores.
+5. **Investigação:** com 🌐 ligado, "investigue a fundo…" → hipóteses e evidências com fonte e data, e a avaliação
+   aponta quando duas fontes repetem a mesma origem.
+6. **Revisão da memória:** Configurações › Cognição → confira duplicatas e falhas recentes.
+
+Registre o que falhar com as mensagens reais (balão "atividade"). Corrija só descrições de ferramentas e
+instruções, nunca com regra por frase. Depois: pendências M16.2 no ROADMAP.
+
+### O que foi feito
+- **Checkpoint inicial** c52ed19 (tags são recusadas pelo proxy).
+- **Núcleo** (7e08364):
+  - `cognicao.py`: projetos com itens versionados, relações com proveniência (caminho, cronologia, conflitos),
+    planos hierárquicos (só a pessoa aprova; estado vindo das tarefas) e investigações (independência das fontes);
+  - `metacognicao.py`: decisão multicritério com intervalo para valor ausente, consolidação que só arquiva,
+    diagnóstico por categoria e autoconhecimento lido do sistema;
+  - memória com tipo `experiencia`, `dados`, `valido_ate`, `projeto` e correção tipada;
+  - busca por modo (híbrido, literal, conceito);
+  - ingestão de HTML, EPUB e JSON;
+  - `aprofundar` estende o laço (`passos_extras`) e restaura o raciocínio em `finally`;
+  - rotinas ganharam as ações `consolidacao` e `planos`;
+  - apagar um documento apaga as relações `doc:N`.
+- **API 16:** `/api/cognicao`, `/api/cognicao/consolidar`, `/api/planos`, `/api/projetos`, `/api/investigacoes`.
+- **Interface:**
+  - Configurações › Cognição;
+  - Tarefas › Planos, Projetos e Investigações;
+  - capturas em `docs/capturas/m16_*.png`.
+
+### Validação (separada por tipo)
+- **Determinística:** `brainlab/tests/test_cognicao.py`, 13 testes. Núcleo **272 passed**. Produto: só as **25
+  falhas antigas** (nenhuma nova).
+- **Simulada** (Ollama falso, só o fluxo): `aprofundar` dentro de um turno real do serviço restaura o raciocínio e
+  marca `meta.aprofundado`. Isso não prova escolha do modelo.
+- **Navegador** (Playwright, Ollama falso):
+  - aprovar → "Aprovado";
+  - "Criar tarefas" → 4 tarefas, com as etapas marcadas "tarefa";
+  - folha do projeto com o resumo;
+  - Cognição com 19 competências;
+  - "Aplicar revisão" → "nada a revisar";
+  - celular sem estouro horizontal;
+  - 0 erros de console.
+- **Modelo real:** gpt-oss-20b (GGUF MXFP4, llama.cpp, **CPU**, raciocínio baixo, semente 7). Foram reexecutados
+  os pedidos EXATOS do núcleo, só a primeira etapa (escolha da ferramenta). Registros em
+  `docs/validacao/m16_modelo_real.jsonl`. Duas rodadas: v1 = instruções iniciais; v2 = instruções reforçadas
+  (commit "instrucoes cognitivas mais diretas").
+
+  | Caso | v1 | v2 | Esperado |
+  |---|---|---|---|
+  | Pergunta simples (15% de 240) | resposta direta ✔ | resposta direta ✔ | nenhuma ferramenta nova |
+  | Problema difícil + "pense com cuidado" | `executar_codigo` | `executar_codigo` | aprofundar *ou* cálculo — razoável, mas não aprofundou |
+  | Comparar 3 notebooks com números | texto | texto | `decidir` ✘ |
+  | Investigar conta de luz "nas próximas semanas" | texto + perguntas | **`investigacao` abrir** ✔ | `investigacao` |
+  | Acompanhar romance (perfil novo) | pergunta o tratamento | pergunta o tratamento | `projetos` (o Reconhecimento teve prioridade) |
+  | Plano de mudança em etapas | plano em texto | plano em texto | `planos` ✘ |
+  | "Agora prefiro reuniões à tarde" com [m1] | `lembrar` | `lembrar` | `corrigir_memoria` (o `lembrar` avisa a memória parecida; a 2ª etapa não foi medida) |
+
+  **Conclusão honesta:**
+  - as estruturas funcionam quando chamadas;
+  - o gpt-oss:20b no raciocínio baixo raramente as escolhe sozinho: 1 adoção nova em 5 casos aplicáveis na v2,
+    0 na v1;
+  - não houve uso indevido na pergunta simples.
+
+  Por isso nenhuma competência nova subiu para o nível 4. A medição na GPU com raciocínio médio, no uso normal, é
+  a próxima tarefa.
+  Correção derivada do teste real: o projeto inventado pelo modelo não impede mais abrir uma investigação ou um
+  plano.
+- **Não executado:** Windows, GPU, internet real (proxy), uso prolongado.
+
+## Sessão 15 (03/12/2026) — convivência, Reconhecimento contínuo, atualidade verificável, rotinas e ambiente reorganizado
+
+Decisões, causas e limites: `ARCHITECTURE_REVIEW.md` §21. Diretrizes: `CLAUDE.md` › "Convivência, atualidade e
+rotinas". Versão do produto: **3.1.0** (`VERSAO.json` = topo do `CHANGELOG.json`).
+
+### Próxima tarefa (retomada)
+**Validar a sessão 15 no uso normal (Windows, gpt-oss:20b), antes de qualquer função nova.**
+1. Feche as janelas antigas e abra pelo START.bat (contrato da API 15).
+2. Cenários:
+   - **Grupo sem botão:** pergunta de fato ("quanto é 15% de 240?") deve ter uma resposta só; tema de opinião pode
+     ter réplica de outro agente sem você apertar nada;
+   - **Bom dia:** diga "bom dia" entre 05:00 e 11:00 → a rotina roda uma vez e os agentes apresentam; repita e ela não
+     roda de novo. Cole um e-mail que comece com "Bom dia" → não deve acionar;
+   - **Internet por rotina:** em Rotinas › Bom dia, ligue "Internet para esta rotina" e execute; clima e notícias
+     devem vir com fonte e data (não validado aqui: o proxy bloqueou os hosts). Desligue e confira o passo "não autorizado";
+   - **Notícias na conversa:** com 🌐 ligado, "quais as notícias de hoje?" → itens datados de hoje, anteriores separados;
+   - **Tarefas:** peça a um agente para criar e depois "concluir" uma tarefa → ela fica "em revisão" até você confirmar;
+   - **Sobre você / Reconhecimento:** o que foi dito aparece como declarado; inferências marcadas;
+   - **Migração:** Tarefas mostra o banner se houver notas/tarefas antigas; as notas vão para Conhecimento.
+3. Depois: pendências da sessão 15 no ROADMAP (Arquivos/Emergência nativos, agendador fora do app, celular), STT com
+   Silero VAD, memórias "não confirmada", motor legado do celular.
+
+### O que foi feito
+- **B — conversa coletiva** (f50b9d5): sem botão "Deixar conversarem"; `coletivo.situacao` com "já respondida",
+  quem falou e o quê; a última fala encerra a rodada sem chamada extra; cache compartilhado de ferramentas (30 min)
+  e `resultados_recentes`; iniciativa por nível.
+- **C — Reconhecimento e tempo** (66319b0): `tempo.py` + `Settings.fuso`; memória com `natureza`
+  (declarada/inferida), `topico`, tipo `pendencia`; `reconhecimento_block`; `/api/sobre` e página "Sobre você";
+  chip do perfil com o tratamento.
+- **D — atualidade** (e61d404): `atualidades.py` (Google News RSS + ddgs.news, hoje no fuso, anteriores e sem data
+  separados, agrupamento do mesmo fato), clima Open-Meteo, ferramentas `buscar_noticias`/`consultar_clima`, cache
+  de páginas 2 h com aviso de idade; ajustes de fuso, feeds e local.
+- **E/F — rotinas, tarefas, sistema e navegação** (8d78054): `rotinas.py` (gatilhos, condições, ações, agentes,
+  internet por rotina, histórico, agendador local; "Bom dia" semeado e editável), `tarefas.py` (revisão humana),
+  `sistema.py` (Central do Sistema real), rotas `/api/rotinas*`, `/api/tarefas*`, `/api/atividade`, `/api/sistema`,
+  `/api/produto/novidades`, `/api/produto/migracao`; interface `js/atividades.js`; trilho Ambiente/Atividades/Sistema;
+  Agentes como página; Conversa nova limpa; Notas/Calculadoras fora da navegação.
+- **H — validação e documentos:** agrupamento de falas seguidas do mesmo agente; CLAUDE.md (inclui a obrigação do
+  CHANGELOG/VERSAO), ARCHITECTURE_REVIEW §21, ROADMAP, interface, CHANGELOG.
+
+### Validação (o que foi executado de verdade)
+- **Determinístico:** núcleo 259/259; produto 1409 passaram e 25 falharam (as mesmas 25 antigas, nenhuma nova);
+  novos: `test_coletivo`, `test_sessao15` (11), `test_rotinas` (13), `test_sessao15_produto` (4).
+- **Simulado (FakeOllama, não prova inteligência):** navegador Chromium no servidor simulado: trilho com 10 itens,
+  Conversa nova sem sugestões/telemetria, Tarefas (criar, concluir, grupos, folha), Rotinas (editor, executar →
+  status "parcial" porque clima e notícias não tinham internet autorizada; passos registrados), Novidades 3.1.0,
+  Central do Sistema com valores reais da máquina e GPU "indisponível (nvidia-smi não encontrado)", Agentes, Arquivos,
+  Navegação, celular 390 px; zero erros de console.
+- **Modelo real (gpt-oss-20b GGUF, llama.cpp, CPU):** pedidos EXATOS capturados do núcleo, 2 sementes cada, raciocínio baixo (como o coordenador). **Coordenador após fato respondido** ("15% de 240"): 2/2 encerraram (um devolveu `"Pessoa"`, outro a string `"null"`; ambos não casam com nenhum agente e o código encerra a rodada — efeito correto, formato ruidoso). **Coordenador após opinião** (morar perto × longe): 2/2 chamaram Todd com foco novo (custo-benefício), sem repetir. **Detecção do Bom dia:** "Bom dia! Dormi mal…" acionou 2/2; e-mail citado "Bom dia a todos…" 0/2; pergunta sobre a origem da expressão 0/2. Amostra pequena (10 chamadas): indica o comportamento, não o mede. Saídas brutas: `docs/validacao/sessao15_modelo_real.jsonl`.
+- **Não executado:** notícias e clima reais (proxy 403 para Google News, DuckDuckGo e Open-Meteo); voz; Windows.
+
+## Sessão 14 (03/12/2026) — separação definitiva entre sistema e agentes (conversa neutra revogada)
+
+Decisão, causas e validação: `ARCHITECTURE_REVIEW.md` §20. Diretrizes: `CLAUDE.md` › "Sistema sem conversa neutra".
+**A decisão anterior de permitir conversação neutra (sessões 12–13) foi substituída**: sem agentes existe um
+ambiente funcional, mas não existe um interlocutor conversacional.
+
+### Próxima tarefa (sessão 14 — substituída pela da sessão 15 acima)
+**Validar a sessão 14 no uso normal (Windows, gpt-oss:20b), antes de qualquer função nova.**
+1. Feche as janelas antigas e abra pelo START.bat (contrato da API 14; uma versão antiga aberta é recusada).
+2. Cenários:
+   - **A, Campanário vazio:** Ajustes › Agentes, remova ou desabilite só se quiser testar; o estado vazio e a
+     criação rápida devem aparecer;
+   - **B, conversa nova:** todos os agentes vêm marcados;
+   - **C, só Todd:** "quanto é 25% de 80?";
+   - **D, interpretação coletiva:** um tema com opinião;
+   - **E, remover todos:** campo bloqueado e aviso do sistema;
+   - **F, Reconhecimento:** botão ✶ no histórico; dizer como quer ser chamado(a) e conferir em Ajustes › Pessoas e
+     perfis.
+3. Medir com o modelo real:
+   - a distinção explícita entre opinião própria e fato (fraca no teste: o agente falou "o que achamos" pelo grupo);
+   - o uso de ferramenta em cálculos não triviais;
+   - a qualidade do coordenador no Reconhecimento em grupo.
+4. Depois:
+   - itens pendentes da sessão 13 (memórias "não confirmada", STT com Silero VAD);
+   - migrar o motor legado do celular (`chat/`), que ainda responde pelo registro de agentes próprio.
+
+### O que foi feito
+- **Núcleo** (759d96d):
+  - `SemInterlocutor` → 409 com `codigo` antes de gravar ou gerar; evento SSE `sistema`; `_turno` exige agente;
+  - `personas.habilitado`; `preencher_padrao` (todos os habilitados); `/api/interlocutor`;
+  - prompt de agente (o Campanário é o sistema); guia com fato, inferência, hipótese, opinião e incerteza;
+  - `usuarios.tratamento` e `registrar_tratamento`;
+  - Reconhecimento (`conversations.modo`);
+  - mensagens antigas `campanario` como "registro antigo".
+- **Interface** (c29dc88):
+  - estado vazio com criação rápida; seletor de integrantes na conversa nova;
+  - campo, microfone e voz bloqueados, com a ação certa;
+  - avisos `.sys-notice`; bolha só para agente;
+  - Reconhecimento no histórico, no perfil e nas boas-vindas;
+  - voz sem fallback do Campanário; Ouvir com a voz do agente;
+  - Ajustes: habilitado e tratamento; API 14.
+- **Reconhecimento em grupo:** recém-aberto, não fica mudo (abre quem tem mais iniciativa só nesse modo).
+- **Dados preservados:** nenhuma conversa, memória, agente ou configuração é apagada. Ponto de restauração local:
+  tag `checkpoint-s13-estavel` (3920955).
+
+### Testes
+- **Núcleo:** 232 passaram.
+- **Produto:** 1405 passaram, com as mesmas 25 falhas antigas e nenhuma nova.
+- **Interface no Chromium com modelo simulado:** 13 cenários, sem erros de console
+  (`brainlab/viability/sessao14/`).
+- **Modelo real (CPU, primeiro passo do laço, seeds 7 e 11):**
+  - quem falou foi sempre o agente;
+  - a abertura do Reconhecimento pergunta o tratamento;
+  - "Pode me chamar de Lu" leva a `registrar_tratamento` 2/2;
+  - 25% de 80 = 20, sem ferramenta;
+  - Plutão: o fato está correto 2/2, com um erro secundário numa seed.
+  - Detalhes em §20.4.
+
+## Sessão 13 (03/12/2026) — correção urgente das regressões da sessão 12 e investigação de recusas
+
+Decisões e causas: `ARCHITECTURE_REVIEW.md` §18 (regressões) e §19 (recusas). Princípios novos em `CLAUDE.md`
+("Composição × endereçamento", contrato versionado, memória não confirmada).
+
+### Próxima tarefa (retomada)
+**Validar a sessão 13 no uso normal (Windows, gpt-oss:20b), antes de qualquer função nova.**
+1. **Antes de abrir:** feche todas as janelas antigas do Campanário. Se uma versão antiga continuar aberta, o
+   START.bat agora avisa e não abre o navegador nela.
+2. **Fluxo do pedido:**
+   - conversa neutra (0 agentes);
+   - adicionar Morgana e Todd pelo botão "Integrantes";
+   - mensagens seguidas: nem todos respondem; chamada pelo nome e por @;
+   - "só ele responde";
+   - silenciar, remover, reiniciar o app, voltar ao neutro, agente novo, voz em grupo.
+3. **Medir a qualidade das decisões do coordenador com o modelo real:** quem fala, falas vazias, discordância,
+   retomada de assunto, sem laços.
+4. **Memória:** em Memória, revisar as memórias "não confirmada" (importadas e anteriores) e confirmar, corrigir ou
+   apagar uma a uma.
+5. **Depois:**
+   - Etapa B da sessão 12 (STT em streaming com Silero VAD no servidor);
+   - decidir se o adaptador de raciocínio da branch experimental (nível em vez de `think:false`, folga de tokens)
+     entra no produto; recusas indevidas só voltam a ser tratadas se persistirem no uso normal (§19).
+
+### O que foi feito
+- **Correção urgente** (6ee90f7, branch `claude/focused-ride-cac98g`):
+  - contrato `API_VERSION` com detecção de servidor antigo no lançador e na interface;
+  - composição real no prompt: o Campanário não é agente, e sem integrantes são 0 agentes;
+  - silenciado único não fala; menção é prioridade; `somente` explícito;
+  - painel "Integrantes da conversa" e @menções, sem seletor por mensagem;
+  - memória importada não confirmada fora do contexto automático, com botão Confirmar.
+- **Investigação de recusas** (branch `experimental/contexto-recusas`, não integrada): origem nos pesos (canal
+  `analysis`), reproduzida com o modelo real. O contexto interpretativo v1/v2 piorou a patrulha e foi descartado.
+  Script e backup: `BACKUP_CAMPANARIO.bat` e `brainlab/viability/recusas/experimento.py` (na branch experimental).
+
+### Testes
+- **Núcleo:** 220 passaram (eram 212; mais 8 em `test_integrantes.py`).
+- **Produto:** 1405 passaram, com as mesmas 25 falhas antigas e nenhuma nova (mais 3 em `test_iniciar_versao.py`).
+- **Interface no Chromium** com modelo simulado: o fluxo completo de integrantes passou, todas as mutações HTTP
+  retornaram 200 e não houve erros no console.
+- **Modelo real (gpt-oss-20b em CPU, mesmos pedidos do núcleo):** "quantos agentes há?"
+  - **neutra:** a9706dd errou 3/3 ("um agente: eu, o Campanário"); a versão nova acertou 3/3;
+  - **grupo:** a9706dd acertou 1/3; a versão nova acertou 3/3 ("dois: Morgana e Todd");
+  - detalhes em §18.3.
+
+## Sessão 12 (03/12/2026) — comunicação, agentes como habitantes, conversa coletiva, pessoas e memória
+
+Diretrizes permanentes: `CLAUDE.md` › "Sistema e agentes". Decisões e medições: `ARCHITECTURE_REVIEW.md` §17.
+
+**Testes no marco:**
+- núcleo: 212 passaram (eram 181);
+- produto: 1402 passaram, com as mesmas 25 falhas antigas e nenhuma nova.
+
+### Próxima tarefa (retomada)
+**Etapa B · STT em streaming e chamada mais natural.**
+- **Servidor:**
+  - Silero VAD no servidor (o onnxruntime já vem com o faster-whisper; nada novo para instalar);
+  - endpoint de fala em pedaços com transcrição parcial enquanto a pessoa fala;
+  - fim de turno pela VAD neural, em vez de só silêncio por energia.
+- **Interface:** trocar `ScriptProcessorNode` por AudioWorklet e mostrar o texto parcial no painel de voz.
+- **Validar no uso normal (Windows, gpt-oss:20b):**
+  - grupo com 2–3 agentes: quem responde a menções e pedidos, se há falas vazias, se a rodada para no ponto certo;
+  - reflexões formadas, visíveis em Memória › autor "reflexão de X";
+  - voz em grupo com alto-falante, verificando o filtro de eco;
+  - START.bat numa máquina limpa: instalação automática de voz e GPU.
+- **Depois:** aprovação de ações externas (a próxima tarefa da sessão 11, que segue pendente), celular com perfis
+  e grupo.
+
+### Etapas concluídas
+- **A · Voz no Windows** (8624efb):
+  - `fala.py` com instância única do faster-whisper e decodificador próprio (contorna PyAV `metadata_errors`);
+  - DLLs CUDA registradas, GPU→CPU int8 automático, modelo automático com feixe 5 e prompt com os nomes;
+  - `dependencias.py` chamado pelo START.bat (extras `voz` e `gpu`, vozes e modelo);
+  - JSON em todo erro 500 e leitura robusta na interface; `instance.py` com trava correta.
+  - **Real:** WER medido em CPU (tabela §17.1); large-v3-turbo + nomes 4,9% limpo e 4,5% com ruído.
+- **C · Pessoas e escopos** (2ee6721):
+  - perfis, sessão anônima, autoria das mensagens, dono, autor e origem das memórias; escopos por perfil e por
+    agente; migração preservando dados;
+  - causa da presunção de identidade corrigida (§17.2); 7 testes determinísticos.
+- **D/E · Agentes e conversa coletiva** (738fd51):
+  - identidade profunda, modo orgânico, memória relacional, reflexão com evidência;
+  - participantes, coordenador (mesmo modelo, JSON), limites, discussão, `/continuar`, ferramentas reaproveitadas;
+  - 14 testes, simulados e determinísticos.
+- **G · Interface** (bdcf6ec):
+  - barra de participantes com estados e direção ("falar só com X"); autor = agente;
+  - criador rápido, detalhado ou em branco, com Experimentar;
+  - Pessoas e perfis; seletor de perfil; Memória com dono, autor e origem;
+  - voz própria em `voice25` (`/vozes`, `model`, `rate`).
+  - Verificado no Chromium com modelo falso, sem erros de console.
+- **F · Voz coletiva** (24cb153): fila sem sobreposição, voz por agente distinta na conversa, indicador de quem
+  fala, abaixar o volume e só interromper com fala real, filtro de eco, palavra de ativação, voz silenciável.
+  - **Real:** Piper com duas vozes distintas e ritmo; Piper → faster-whisper → filtro de eco reconheceu a própria
+    voz e não marcou uma fala nova.
+
+### Limites honestos
+- Sem Ollama/GPU neste ambiente, o coordenador e a reflexão só foram testados com decisões roteirizadas
+  (simulados). A qualidade das decisões com o gpt-oss:20b real **não foi medida**.
+- WER medido com fala sintética. A fala humana, com sotaque e microfone real, pode ser pior.
+- Só 3 vozes Piper pt-BR estão disponíveis; com mais agentes que vozes, alguma voz se repete.
+
 ## Sessão 11 (03/12/2026) — desenvolvimento contínuo dos quatro cérebros: etapas 1–5 concluídas
 
 Diretrizes permanentes: `CLAUDE.md` › "Desenvolvimento contínuo". Decisões: `ARCHITECTURE_REVIEW.md` §16.

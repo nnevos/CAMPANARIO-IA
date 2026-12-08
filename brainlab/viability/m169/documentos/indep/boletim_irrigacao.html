@@ -1,0 +1,33 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Boletim Técnico 07/2025</title>
+<style>body{font-family:sans-serif}</style></head><body>
+<nav><a href="/">Início</a> | <a href="/boletins">Boletins</a></nav>
+<h1>Boletim Técnico nº 07/2025 — Irrigação no período seco</h1>
+<p>Publicado pela assistência técnica da Cooperativa Agrícola Vale do Sereno em outubro de 2025.</p>
+<h2>1. Objetivo</h2>
+<p>Orientar o manejo da irrigação por gotejamento entre junho e setembro, quando quase não chove no vale.</p>
+<h2>2. Necessidade de água por cultura</h2>
+<p>Os valores abaixo são de evapotranspiração da cultura no pico do período seco, medidos na estação da Unidade
+Ponte Alta entre 2021 e 2024.</p>
+<table><tr><th>Cultura</th><th>Necessidade no pico (mm/dia)</th><th>Turno de rega sugerido</th></tr>
+<tr><td>Café arábica (adulto)</td><td>4,5</td><td>a cada 2 dias</td></tr>
+<tr><td>Milho (pendoamento)</td><td>6,0</td><td>diário</td></tr>
+<tr><td>Feijão (floração)</td><td>4,0</td><td>diário</td></tr></table>
+<h2>3. Programação do controlador</h2>
+<p>Exemplo de programação para um setor de café com gotejadores de 2 L/h espaçados de 0,5 m:</p>
+<pre># setor 3 - cafe adulto
+# lamina diaria alvo: 4,5 mm (turno de 2 dias = 9,0 mm por rega)
+setor=3
+inicio=05:30
+duracao_min=135
+dias=seg,qua,sex,dom</pre>
+<h3>3.1 Ajuste pela chuva</h3>
+<p>Chuva acima de 10 mm suspende a rega seguinte do setor. O pluviômetro da Unidade Ponte Alta ficou quebrado de
+março a agosto de 2025; por isso este boletim não traz o total de chuva de 2025.</p>
+<h2>4. Assistência técnica em 2026</h2>
+<p>A partir de janeiro de 2026, cada cooperado terá direito a 2 visitas técnicas gratuitas por ano; da terceira em
+diante, cada visita custará R$ 80,00.</p>
+<h2>5. Limitações</h2>
+<p>As recomendações valem para solos de textura média. Não há neste boletim dados de vazão dos poços nem de
+qualidade da água de irrigação.</p>
+<footer>Coopsereno · assistência técnica · boletins anteriores no site</footer>
+</body></html>

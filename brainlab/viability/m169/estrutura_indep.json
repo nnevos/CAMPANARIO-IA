@@ -1,0 +1,62 @@
+{
+ "_doc": "Titulos reais de cada documento do conjunto independente (do gerador).",
+ "titulos": {
+  "manual_do_cooperado": [
+   "1. Apresentação",
+   "2. Admissão e quotas-partes",
+   "3. Entrega da produção",
+   "4. Assistência técnica",
+   "5. Sobras e fundos",
+   "6. Assembleias",
+   "7. Saída da cooperativa",
+   "Como usar este manual",
+   "Breve histórico",
+   "Quem pode se associar",
+   "Valor e pagamento da quota-parte",
+   "Prazos e documentos",
+   "Estornos",
+   "Visitas",
+   "Como as sobras são calculadas",
+   "Exemplo de cálculo",
+   "Convocação e quórum",
+   "Votações",
+   "Tabela de quóruns",
+   "Demissão, eliminação e exclusão",
+   "Devolução das quotas-partes"
+  ],
+  "ata_assembleia_2025": [
+   "Ata da Assembleia Geral Extraordinária de 2025",
+   "Abertura",
+   "Deliberações",
+   "Contas e investimentos",
+   "Alterações estatutárias",
+   "Resultado das votações",
+   "Encerramento"
+  ],
+  "entregas_2025": [
+   "Entregas",
+   "Preços",
+   "Legenda"
+  ],
+  "boletim_irrigacao": [
+   "Boletim Técnico nº 07/2025 — Irrigação no período seco",
+   "1. Objetivo",
+   "2. Necessidade de água por cultura",
+   "3. Programação do controlador",
+   "3.1 Ajuste pela chuva",
+   "4. Assistência técnica em 2026",
+   "5. Limitações"
+  ],
+  "perguntas_frequentes": [
+   "Perguntas frequentes do cooperado",
+   "Admissão",
+   "Quanto custa entrar na cooperativa?",
+   "Preciso ter terra própria?",
+   "Entregas",
+   "Até quando posso entregar para entrar no acerto do mês?",
+   "Como confiro minhas entregas no sistema?",
+   "Sobras",
+   "Quando recebo as sobras?"
+  ]
+ }
+}

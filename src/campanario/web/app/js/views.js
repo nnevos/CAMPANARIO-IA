@@ -6,6 +6,7 @@
   // ================================================================== BIBLIOTECA
   const KIND = { arquivo: ["Arquivo", "file"], web: ["Página web", "globe"], nota: ["Nota", "note"], gerado: ["Gerado", "download"] };
   const L = { filter: "todos", query: "", docs: [], files: [], imports: [], open: false };
+  const nivelIni = (v) => { v = v ?? 50; return v < 40 ? 25 : v <= 65 ? 50 : 80; };
 
   async function loadLibrary() {
     L.open = true;
@@ -27,6 +28,7 @@
     $("#libImports").innerHTML = running.map((i) => `<div class="import-row"><div class="top"><span>${esc(i.name)}</span><span class="muted">${esc(i.stage || "")}${i.fraction ? " · " + Math.round(i.fraction * 100) + "%" : ""}</span></div>
       <div class="progress ${i.fraction ? "" : "progress--indeterminate"}"><i style="width:${Math.round((i.fraction || 0) * 100)}%"></i></div></div>`).join("");
     if (running.length) setTimeout(() => L.open && $("#shell").dataset.view === "library" && loadLibrary(), 1500);
+    else if (L.docs.some((d) => (d.estudo || {}).em_andamento)) setTimeout(() => L.open && $("#shell").dataset.view === "library" && loadLibrary(), 8000);
     const q = L.query.toLowerCase();
     const box = $("#libList");
     if (L.filter === "gerado") {
@@ -52,7 +54,8 @@
       let origin = "";
       if (d.kind === "web" && d.source_url) { try { origin = new URL(d.source_url).hostname.replace(/^www\./, ""); } catch (_) { origin = d.source_url; } }
       else if (d.kind === "nota") origin = `${((d.meta || {}).fontes || []).length} fonte(s)`;
-      else origin = [d.pages ? `${d.pages} pág.` : "", d.n_tables ? `${d.n_tables} tabela(s)` : "", `${d.n_chunks} trechos`].filter(Boolean).join(" · ");
+      else origin = [d.pages ? `${d.pages} pág.` : "", d.n_tables ? `${d.n_tables} tabela(s)` : "", `${d.n_chunks} trechos`,
+        (d.estudo || {}).em_andamento ? "estudando…" : (d.estudo || {}).fichadas ? `estudado (${d.estudo.fichadas} partes)` : ""].filter(Boolean).join(" · ");
       return `<div class="row" data-doc="${d.id}"><div class="row-icon">${icon(ic)}</div>
         <div class="row-main"><span class="row-title">${esc(d.name)}</span><span class="row-sub"><span class="lib-kind">${label}</span> · ${esc(origin)}${d.retrieved_at ? " · " + fmt.date(d.retrieved_at) : ""}${(d.warnings || []).length ? " · ⚠ " + esc(d.warnings[0]) : ""}</span></div>
         <div class="row-actions"><button class="btn btn--ghost btn--sm" data-attach title="Anexar à conversa atual">Usar na conversa</button>
@@ -66,10 +69,23 @@
         { label: "Ver conteúdo e origem", icon: "file", action: () => openItem(d) },
         { label: "Usar na conversa atual", icon: "clip", action: () => window.Chat.attachDoc(d.id, d.name) },
         ...(d.source_url ? [{ label: "Abrir original", icon: "external", action: () => window.open(d.source_url, "_blank", "noopener") }] : []),
+        ...(d.kind === "arquivo" ? [(d.estudo || {}).em_andamento
+          ? { label: "Interromper estudo", icon: "stop", action: () => study(d, "DELETE") }
+          : { label: (d.estudo || {}).fichadas ? "Continuar ou atualizar estudo" : "Estudar documento", icon: "library", action: () => study(d, "POST") }] : []),
         "-",
         { label: "Excluir da biblioteca", icon: "trash", danger: true, action: () => deleteDoc(d) },
       ]);
     });
+  }
+
+  async function study(d, method) {
+    // M16.6: o sistema le o documento inteiro em segundo plano e guarda um fichamento por parte, ligado aos trechos
+    try {
+      const e = await api(`/api/documentos/${d.id}/estudo`, { method });
+      toast(method === "POST" ? `Estudo de “${d.name}” em segundo plano: ${e.estudadas} de ${e.unidades} partes prontas. As conversas continuam funcionando enquanto isso.` : "Estudo interrompido; o que já foi fichado fica guardado.", "ok");
+      loadLibrary();
+      if (method === "POST") setTimeout(() => L.open && $("#shell").dataset.view === "library" && loadLibrary(), 5000);
+    } catch (err) { toast(err.message, "error"); }
   }
 
   function empty(title, text, withImport) {
@@ -132,11 +148,13 @@
 
   // ================================================================== MEMÓRIA
   const MEM_KIND = { usuario: ["Sobre você", "memory"], fato: ["Conhecimento", "library"], procedimento: ["Procedimento", "task"],
-    episodio: ["Acontecimento", "history"], persona: ["Persona", "spark"] };
+    episodio: ["Acontecimento", "history"], persona: ["De um agente", "spark"], relacao: ["Relação", "user"] };
+  const AUTHOR = (a) => !a ? "" : a === "usuario" ? "por você" : a === "importado" ? "importada do Campanário anterior — não confirmada, não é usada automaticamente" : a === "anterior" ? "antes dos perfis — não confirmada, não é usada automaticamente"
+    : a === "campanario" ? "pelo Campanário" : a.startsWith("agente:") ? "por " + a.slice(7) : a.startsWith("reflexao:") ? "reflexão de " + a.slice(9) : a;
   const M = { list: [], filter: "todos", query: "" };
   async function loadMemory() {
     const box = $("#memList");
-    try { M.list = await api("/api/memorias"); } catch (e) { box.innerHTML = `<div class="notice notice--danger">${esc(e.message)}</div>`; return; }
+    try { [M.list, M.users] = await Promise.all([api("/api/memorias"), api("/api/usuarios").then((r) => r.perfis).catch(() => [])]); } catch (e) { box.innerHTML = `<div class="notice notice--danger">${esc(e.message)}</div>`; return; }
     renderMemory();
   }
   function renderMemory() {
@@ -153,16 +171,23 @@
     if (!list.length) { box.innerHTML = `<div class="empty"><h3>Nada encontrado</h3><p>Ajuste o filtro ou a busca.</p></div>`; return; }
     box.innerHTML = `<div class="list">${list.map((m) => {
       const [label, ic] = MEM_KIND[m.kind] || MEM_KIND.usuario;
-      const sub = [label + (m.persona ? " · " + esc(m.persona) : ""), fmt.datetime(m.updated || m.created), m.supersedes ? "corrigida" : "", m.uses ? `usada ${m.uses}×` : ""].filter(Boolean).join(" · ");
+      const dono = m.user_id ? ((M.users || []).find((u) => u.id === m.user_id) || {}).nome || `perfil ${m.user_id}` : "";
+      const sobre = m.about ? (m.about.startsWith("usuario:") ? "sobre " + (((M.users || []).find((u) => "usuario:" + u.id === m.about) || {}).nome || "uma pessoa") : "sobre " + m.about.slice(7)) : "";
+      const sub = [label + (m.persona ? " · " + esc(m.persona) : ""), dono ? "de " + esc(dono) : "", esc(sobre), esc(AUTHOR(m.author)),
+        m.source_conv ? `conversa ${m.source_conv}` : "", fmt.datetime(m.updated || m.created), m.supersedes ? "corrigida" : "", m.uses ? `usada ${m.uses}×` : ""].filter(Boolean).join(" · ");
       return `<div class="row" data-mem="${m.id}"><div class="row-icon">${icon(ic, "ic--sm")}</div>
       <div class="row-main"><span class="row-title" style="white-space:normal">${esc(m.text)}</span><span class="row-sub">${sub}</span></div>
-      <div class="row-actions"><button class="icon-btn" data-edit aria-label="Corrigir">${icon("edit")}</button>${m.supersedes ? `<button class="icon-btn" data-hist aria-label="Histórico">${icon("history")}</button>` : ""}<button class="icon-btn" data-del aria-label="Apagar">${icon("trash")}</button></div></div>`;
+      <div class="row-actions">${m.author === "importado" || m.author === "anterior" ? `<button class="btn btn--sm" data-confirm title="Confirmar que isto é verdade sobre você. Memórias não confirmadas não são usadas automaticamente nas conversas.">${icon("check", "ic--sm")}Confirmar</button>` : ""}<button class="icon-btn" data-edit aria-label="Corrigir">${icon("edit")}</button>${m.supersedes ? `<button class="icon-btn" data-hist aria-label="Histórico">${icon("history")}</button>` : ""}<button class="icon-btn" data-del aria-label="Apagar">${icon("trash")}</button></div></div>`;
     }).join("")}</div>`;
     $$(".row[data-mem]", box).forEach((row) => {
       const m = M.list.find((x) => x.id === +row.dataset.mem);
       $("[data-del]", row).onclick = async () => {
         if (!(await dialog({ title: "Apagar esta memória?", text: "Ela e as versões anteriores são apagadas de verdade.", confirm: "Apagar", danger: true }))) return;
         await api(`/api/memorias/${m.id}`, { method: "DELETE" }); loadMemory();
+      };
+      const cf = $("[data-confirm]", row);
+      if (cf) cf.onclick = async () => {
+        try { await api(`/api/memorias/${m.id}/confirmar`, { method: "POST" }); toast("Memória confirmada: volta a ser usada nas conversas deste perfil.", "ok"); loadMemory(); } catch (e) { toast(e.message, "error"); }
       };
       $("[data-edit]", row).onclick = async () => {
         const t = await dialog({ title: "Corrigir memória", text: "A versão anterior fica no histórico e deixa de ser usada.", input: m.text, confirm: "Salvar" });
@@ -176,6 +201,69 @@
         sh.body.innerHTML = `<div class="list">${hist.map((x, i) => `<div class="row"><div class="row-main"><span class="row-title" style="white-space:normal">${esc(x.text)}</span><span class="row-sub">${i ? "versão anterior" : "atual"} · ${fmt.datetime(x.created)}</span></div></div>`).join("")}</div>`;
       };
     });
+  }
+
+  // ================================================================== SOBRE VOCÊ (sessão 15)
+  // Perfil local único na interface (os perfis internos continuam para autoria e escopos). Nada aqui é gerado pela IA:
+  // é a leitura direta do que está guardado (/api/sobre), com edição e exclusão reais.
+  async function loadAbout() {
+    const box = $("#aboutBody");
+    let s;
+    try { s = await api("/api/sobre"); } catch (e) { box.innerHTML = `<div class="notice notice--danger">${esc(e.message)}</div>`; return; }
+    if (!s.perfil) { box.innerHTML = `<div class="empty"><h3>Sem perfil local</h3><p>Abra uma conversa para começar.</p></div>`; return; }
+    const p = s.perfil;
+    $("#aboutTitle").textContent = p.tratamento ? `O que o Campanário sabe sobre ${p.tratamento}` : "O que o Campanário sabe sobre você";
+    const tag = (m) => m.tipo === "pendencia" ? "" : m.natureza === "inferida" ? `<span class="tag tag--warn" title="Um agente deduziu isto; não foi dito por você">inferência</span>`
+      : (m.autor === "importado" || m.autor === "anterior") ? `<span class="tag tag--warn">não confirmada</span>` : `<span class="tag">declarado</span>`;
+    const sub = (m) => [m.topico && esc(m.topico), m.agente && "de " + esc(m.agente), "registrado por " + esc(m.origem),
+      fmt.datetime(m.atualizada || m.criada), m.conversa && `conversa “${esc(m.conversa.titulo || String(m.conversa.id))}”`].filter(Boolean).join(" · ");
+    const row = (m) => `<div class="row" data-mem="${m.id}"><div class="row-main"><span class="row-title" style="white-space:normal">${esc(m.texto)}</span>
+      <span class="row-sub">${tag(m)} ${sub(m)}</span></div>
+      <div class="row-actions">${!m.confirmada ? `<button class="btn btn--sm" data-ok title="Confirmar que é verdade">${icon("check", "ic--sm")}Confirmar</button>` : ""}<button class="icon-btn" data-edit aria-label="Corrigir">${icon("edit")}</button><button class="icon-btn" data-del aria-label="Apagar">${icon("trash")}</button></div></div>`;
+    const agrupar = (lista, chave, padrao) => {
+      const g = {};
+      for (const m of lista) { const k = m[chave] || padrao; if (!g[k]) g[k] = []; g[k].push(m); }
+      return Object.entries(g);
+    };
+    const grupos = agrupar(s.memorias, "topico", "outros assuntos");
+    const porAgente = agrupar(s.relacoes, "agente", "agente");
+    const bloco = (pares) => pares.map(([t, ms]) => `<div class="eyebrow tool-section">${esc(t)}</div><div class="list">${ms.map(row).join("")}</div>`).join("");
+    const nota = [s.ultima_interacao ? "Última mensagem sua: " + fmt.datetime(s.ultima_interacao) + "." : "",
+      p.criador ? "Este é o perfil do criador deste Campanário." : "",
+      s.perfis > 1 ? `Há ${s.perfis} perfis internos (Ajustes › Pessoas e perfis).` : ""].filter(Boolean).join(" ");
+    box.innerHTML = `
+      <div class="card about-card"><div class="field"><label for="aboutTrat">Como prefere ser chamado(a)</label>
+        <div class="mem-add"><input class="input" id="aboutTrat" value="${esc(p.tratamento)}" placeholder="Ainda não definido — os agentes perguntam na conversa"><button class="btn" id="aboutTratSave">Salvar</button></div>
+        <span class="hint">${nota}</span></div></div>
+      <h2 class="section-title">Conhecimento sobre você <span class="count">${s.memorias.length}</span></h2>
+      ${s.memorias.length ? bloco(grupos) : `<div class="muted">Nada guardado ainda. Converse normalmente ou abra um Reconhecimento: os agentes registram o que você disser sobre si.</div>`}
+      <h2 class="section-title">Em aberto <span class="count">${s.pendencias.length}</span></h2>
+      <p class="muted">Perguntas, compromissos e próximos passos combinados com os agentes. Não são tarefas agendadas nem trabalho feito.</p>
+      ${s.pendencias.length ? `<div class="list">${s.pendencias.map(row).join("")}</div>` : `<div class="muted">Nada em aberto.</div>`}
+      <h2 class="section-title">Relação com os agentes</h2>
+      ${porAgente.length ? bloco(porAgente) : `<div class="muted">Os agentes ainda não registraram nada sobre a relação com você.</div>`}
+      <h2 class="section-title">Conversas de reconhecimento</h2>
+      ${s.reconhecimento.length ? `<div class="list">${s.reconhecimento.map((c) => `<button class="row" data-conv="${c.id}"><div class="row-main"><span class="row-title">${esc(c.title || "Reconhecimento")}</span><span class="row-sub">${fmt.datetime(c.updated)}</span></div></button>`).join("")}</div>` : `<div class="muted">Nenhuma ainda. O botão Reconhecimento abre uma, que continua até você encerrar.</div>`}`;
+    $("#aboutTratSave").onclick = async () => {
+      try { await api("/api/sobre", { method: "PUT", json: { tratamento: $("#aboutTrat").value.trim() } }); toast("Salvo.", "ok"); loadAbout(); if (window.Chat.loadProfiles) window.Chat.loadProfiles(); }
+      catch (e) { toast(e.message, "error"); }
+    };
+    const all = [...s.memorias, ...s.pendencias, ...s.relacoes];
+    $$(".row[data-mem]", box).forEach((r) => {
+      const m = all.find((x) => x.id === +r.dataset.mem);
+      $("[data-del]", r).onclick = async () => {
+        if (!(await dialog({ title: "Apagar?", text: "Apagado de verdade, com as versões anteriores.", confirm: "Apagar", danger: true }))) return;
+        await api(`/api/memorias/${m.id}`, { method: "DELETE" }); loadAbout();
+      };
+      $("[data-edit]", r).onclick = async () => {
+        const t = await dialog({ title: "Corrigir", text: "A versão anterior fica no histórico e deixa de ser usada. A correção conta como dita por você.", input: m.texto, confirm: "Salvar" });
+        if (!t || t.trim() === m.texto) return;
+        try { await api(`/api/memorias/${m.id}`, { method: "PUT", json: { text: t } }); loadAbout(); } catch (e) { toast(e.message, "error"); }
+      };
+      const ok = $("[data-ok]", r);
+      if (ok) ok.onclick = async () => { await api(`/api/memorias/${m.id}/confirmar`, { method: "POST" }); loadAbout(); };
+    });
+    $$("[data-conv]", box).forEach((b) => (b.onclick = () => { window.App.go("chat"); window.Chat.openConv(+b.dataset.conv); }));
   }
 
   // ================================================================== FERRAMENTAS
@@ -224,6 +312,12 @@
     body.innerHTML = `<iframe src="/ferramentas/embutido?embed=1#${encodeURIComponent(id)}" title="${esc(t.title)}"></iframe>`;
   }
 
+  // Recursos locais como páginas próprias (sessão 15): mapa nativo; arquivos/emergência pela central de utilidades.
+  const frameHTML = (id, title) => `<iframe src="/ferramentas/embutido?embed=1#${encodeURIComponent(id)}" title="${esc(title)}"></iframe>`;
+  function mountFrame(body, id, title) { if (!body.dataset.tool) { body.innerHTML = frameHTML(id, title); body.dataset.tool = id; } }
+  function mountMapView() { const b = $("#mapBody"); if (!b.dataset.tool) { b.dataset.tool = "mapa"; mountMap(b); } }
+  async function loadAgents() { await secPersonas($("#agentsBody")); }
+
   let mapScripts = null;
   function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.body.appendChild(s); }); }
   async function mountMap(body) {
@@ -265,7 +359,7 @@
   // ================================================================== CONFIGURAÇÕES
   const SECTIONS = [
     ["geral", "Geral", "settings"], ["modelo", "Modelo de IA", "spark"], ["internet", "Internet", "globe"], ["documentos", "Documentos", "library"],
-    ["voz", "Voz", "mic"], ["personas", "Personas", "spark"], ["dados", "Dados e histórico", "folder"], "-", ["sistema", "Sistema (avançado)", "pulse"],
+    ["voz", "Voz", "mic"], ["perfis", "Pessoas e perfis", "user"], ["dados", "Dados e histórico", "folder"], "-", ["central", "Central do Sistema", "pulse"], ["cognicao", "Cognição", "spark"], ["atividade", "Atividade e auditoria", "history"], ["emergencia", "Emergência", "shield"], ["sistema", "Avançado", "settings"],
   ];
   const C = { section: "geral", cfg: null, status: null, product: null };
 
@@ -280,7 +374,9 @@
       [C.cfg, C.product] = await Promise.all([api("/api/config"), api("/api/produto")]);
       C.status = window.App.status;
     } catch (e) { body.innerHTML = `<div class="notice notice--danger">${icon("alert")}<div>Configurações indisponíveis: ${esc(e.message)}</div></div>`; return; }
-    ({ geral: secGeral, modelo: secModelo, internet: secInternet, documentos: secDocs, voz: secVoz, personas: secPersonas, dados: secDados, sistema: secSistema }[C.section] || secGeral)(body);
+    ({ geral: secGeral, modelo: secModelo, internet: secInternet, documentos: secDocs, voz: secVoz, perfis: secPerfis, dados: secDados, sistema: secSistema,
+      central: (b) => window.Atividades.secCentral(b), cognicao: (b) => window.Atividades.secCognicao(b), atividade: (b) => window.Atividades.secAtividade(b),
+      emergencia: (b) => { b.innerHTML = `<h2>Emergência</h2><p class="muted">Contatos, planos e suprimentos — disponível offline. O Campanário nunca aciona serviços de emergência sozinho.</p><div class="frame-inline">${frameHTML("emergencia", "Emergência")}</div>`; } }[C.section] || secGeral)(body);
   }
 
   const row = (label, hint, ctl) => `<div class="set-row"><div class="lbl"><span>${label}</span>${hint ? `<small>${hint}</small>` : ""}</div><div class="ctl">${ctl}</div></div>`;
@@ -314,6 +410,9 @@
         <span class="hint">Tom, formato e contexto sobre você. Isto não é uma persona: o Campanário continua o mesmo.</span></div></div>
       <div class="set-group"><h3>Conversas</h3>
         ${sw("auto_titles", "Títulos automáticos", "Depois da primeira resposta, o modelo dá um título curto à conversa, em segundo plano e só quando estiver livre. Títulos que você define nunca são trocados.")}
+      </div>
+      <div class="set-group"><h3>Data e hora</h3>
+        ${row("Fuso horário", `Nome IANA, ex.: America/Sao_Paulo. Vazio = fuso do sistema. Este navegador está em: ${esc(Intl.DateTimeFormat().resolvedOptions().timeZone || "?")}. Define o “hoje” das notícias, as saudações e as rotinas.`, `<input class="input" data-k="fuso" value="${esc(C.cfg.fuso || "")}" placeholder="America/Sao_Paulo">`)}
       </div>${saveBar()}`;
     bindSave(body);
   }
@@ -367,43 +466,132 @@
   async function secPersonas(body) {
     let list = [];
     try { list = await api("/api/personas"); } catch (e) { body.innerHTML = `<div class="notice notice--danger">${esc(e.message)}</div>`; return; }
-    body.innerHTML = `<h2>Personas</h2><p class="muted">Opcionais. Uma persona muda o jeito de falar, os gostos e as opiniões do Campanário numa conversa — nunca os fatos, os cálculos, as fontes ou as permissões. Ela sabe que é artificial, tem memória própria e evolui com o uso. Escolha a persona de cada conversa pelo botão ao lado de Internet/Offline; sem persona, o Campanário é neutro e completo.</p>
-      <div class="set-group"><h3>Suas personas</h3><div class="list" id="personaList">${list.length ? list.map((p) => `<div class="row" data-slug="${esc(p.slug)}">
-        <div class="row-icon"><span class="persona-dot" data-accent="${esc(p.acento)}"></span></div>
-        <div class="row-main"><span class="row-title">${esc(p.nome)}</span><span class="row-sub" style="white-space:normal">${esc(p.resumo || "Sem descrição")}</span></div>
-        <div class="row-actions"><button class="icon-btn" data-edit aria-label="Editar ${esc(p.nome)}">${icon("edit")}</button><button class="icon-btn" data-del aria-label="Remover ${esc(p.nome)}">${icon("trash")}</button></div></div>`).join("")
-        : `<div class="empty"><h3>Nenhuma persona</h3><p>O Campanário funciona inteiro sem elas.</p></div>`}</div>
-        <div style="margin-top:12px"><button class="btn" id="personaNew">${icon("plus", "ic--sm")}Nova persona</button></div></div>`;
-    $("#personaNew").onclick = () => personaSheet(null);
+    body.innerHTML = `<h2>Agentes</h2><p class="muted">O Campanário é o sistema; os agentes são quem conversa com você — cada um com identidade, memória e jeito próprios. Sem agentes, o Campanário continua funcional (biblioteca, memória, ferramentas), mas não há interlocutor. Todos usam a mesma inteligência, as mesmas ferramentas e o mesmo modelo: a personalidade muda o jeito de conversar, os gostos e as opiniões — nunca os fatos, os cálculos, as fontes ou as permissões. Eles sabem que são artificiais e evoluem com experiências reais (Memória › De um agente / Relação). Toda conversa nova começa com todos os agentes habilitados; ajuste quem participa no início da conversa ou em Integrantes. Desabilitar um agente o tira do padrão sem apagar nada.</p>
+      <div class="set-group"><h3>Agentes</h3><div class="list" id="personaList">${list.length ? list.map((p) => `<div class="row" data-slug="${esc(p.slug)}">
+        <div class="row-icon"><span class="agent-av" data-accent="${esc(p.acento)}">${esc((p.simbolo || p.nome).slice(0, p.simbolo ? 2 : 1).toUpperCase())}</span></div>
+        <div class="row-main"><span class="row-title">${esc(p.nome)}${p.modo === "organico" ? ' <span class="badge">em formação</span>' : ""}${p.habilitado === 0 || p.habilitado === false ? ' <span class="badge">desabilitado</span>' : ""}</span><span class="row-sub">${esc(p.resumo || (p.modo === "organico" ? "Identidade construída pelas experiências." : ""))}</span></div>
+        <div class="row-actions"><label class="switch" title="Habilitado: entra por padrão nas conversas novas e pode falar"><input type="checkbox" data-hab ${p.habilitado === 0 || p.habilitado === false ? "" : "checked"} aria-label="Habilitar ${esc(p.nome)}"><span></span></label><button class="btn btn--sm" data-try title="Abrir uma conversa nova só com este agente">${icon("chat", "ic--sm")}Experimentar</button><button class="icon-btn" data-edit aria-label="Editar">${icon("edit")}</button><button class="icon-btn" data-del aria-label="Remover">${icon("trash")}</button></div></div>`).join("")
+        : `<div class="empty"><h3>Nenhum agente</h3><p>Seu Campanário está vazio: crie o primeiro agente para começar a conversar.</p></div>`}</div>
+        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn--primary" data-new="rapido">${icon("plus", "ic--sm")}Criação rápida</button>
+          <button class="btn" data-new="detalhado">${icon("edit", "ic--sm")}Criação detalhada</button>
+          <button class="btn" data-new="organico" title="Sem personalidade pronta: a identidade se forma pelas conversas">${icon("spark", "ic--sm")}Em branco (orgânico)</button></div></div>`;
+    $$("[data-new]", body).forEach((b) => (b.onclick = () => personaSheet(null, b.dataset.new)));
     $$("#personaList .row[data-slug]").forEach((row) => {
       const p = list.find((x) => x.slug === row.dataset.slug);
-      $("[data-edit]", row).onclick = () => personaSheet(p);
+      $("[data-edit]", row).onclick = () => personaSheet(p, p.modo === "organico" ? "organico" : "detalhado");
+      $("[data-try]", row).onclick = () => tryAgent(p);
+      $("[data-hab]", row).onchange = async (e) => {
+        try { await api(`/api/personas/${encodeURIComponent(p.slug)}`, { method: "PUT", json: { habilitado: e.target.checked } }); }
+        catch (err) { toast(err.message, "error"); e.target.checked = !e.target.checked; return; }
+        toast(e.target.checked ? `${p.nome} habilitado.` : `${p.nome} desabilitado: não entra nas conversas novas nem fala (nada foi apagado).`, "", 2600);
+        window.Chat && window.Chat.loadPersonas(); secPersonas(body);
+      };
       $("[data-del]", row).onclick = async () => {
-        if (!(await dialog({ title: `Remover ${p.nome}?`, text: "A persona e as memórias dela são apagadas. As conversas continuam, com o Campanário neutro.", confirm: "Remover", danger: true }))) return;
+        if (!(await dialog({ title: `Remover ${p.nome}?`, text: "O agente e as memórias dele (individuais e relacionais) são apagados. As conversas continuam; ele sai delas.", confirm: "Remover", danger: true }))) return;
         await api(`/api/personas/${encodeURIComponent(p.slug)}`, { method: "DELETE" });
-        toast(`${p.nome} removida.`, "ok"); window.Chat && window.Chat.loadPersonas(); secPersonas(body);
+        toast(`${p.nome} removido.`, "ok"); window.Chat && window.Chat.loadPersonas(); secPersonas(body);
       };
     });
   }
-  function personaSheet(p) {
-    const sh = sheet(p ? `Editar ${p.nome}` : "Nova persona");
-    const v = p || { nome: "", resumo: "", identidade: "", fala: "", acento: "ciano" };
+  async function tryAgent(p) {
+    window.App.go("chat");
+    window.Chat.newChat();
+    window.Chat.S.pendingParts = [p.slug]; window.Chat.S.pickTouched = true;
+    await window.Chat.loadPersonas();
+    toast(`Conversa de experimentação com ${p.nome}. Escreva para começar.`, "", 2600);
+  }
+  const TRAITS = [["abertura", "Abertura a ideias"], ["extroversao", "Extroversão"], ["amabilidade", "Amabilidade"], ["conscienciosidade", "Organização"],
+    ["estabilidade", "Estabilidade emocional"], ["humor", "Humor"], ["ceticismo", "Ceticismo"]];
+  function personaSheet(p, mode = "detalhado") {
+    const v = p || { nome: "", resumo: "", identidade: "", fala: "", acento: "ciano", valores: "", motivacoes: "", interesses: "", desgostos: "", inspiracao: "", simbolo: "", tracos: {}, iniciativa: 50, voz: {}, modo: mode === "organico" ? "organico" : "definido" };
+    const titles = { rapido: "Novo agente · rápido", detalhado: p ? `Editar ${p.nome}` : "Novo agente · detalhado", organico: p ? `Editar ${p.nome}` : "Novo agente em branco" };
+    const sh = sheet(titles[mode] || titles.detalhado);
+    const f = (id, label, val, ph, rows = 0, hint = "") => `<div class="field"><label for="${id}">${label}</label>${rows ? `<textarea class="textarea" id="${id}" rows="${rows}" placeholder="${esc(ph)}">${esc(val || "")}</textarea>` : `<input class="input" id="${id}" value="${esc(val || "")}" placeholder="${esc(ph)}">`}${hint ? `<span class="hint">${hint}</span>` : ""}</div>`;
+    const tr = v.tracos || {};
+    const detailed = mode === "detalhado";
     sh.body.innerHTML = `<form id="personaForm">
-      <div class="field"><label for="pNome">Nome</label><input class="input" id="pNome" required maxlength="60" value="${esc(v.nome)}"></div>
-      <div class="field"><label for="pResumo">Em uma frase</label><input class="input" id="pResumo" maxlength="300" value="${esc(v.resumo)}" placeholder="Ex.: Paciente e didática; adora explicar com analogias."></div>
-      <div class="field"><label for="pIdent">Identidade</label><textarea class="textarea" id="pIdent" rows="6" placeholder="História, personalidade, gostos, opiniões, o que valoriza.">${esc(v.identidade)}</textarea><span class="hint">Lembranças e opiniões que surgirem nas conversas ficam na memória dela (Memória › Persona).</span></div>
-      <div class="field"><label for="pFala">Jeito de falar</label><textarea class="textarea" id="pFala" rows="3" placeholder="Tom, ritmo, vocabulário, humor.">${esc(v.fala)}</textarea></div>
-      <div class="field"><label for="pAcento">Cor de acento</label><select class="select" id="pAcento">${ACCENTS.map(([k, t]) => `<option value="${k}" ${v.acento === k ? "selected" : ""}>${t}</option>`).join("")}</select></div>
-      <button class="btn btn--primary">${p ? "Salvar" : "Criar persona"}</button></form>`;
+      ${f("pNome", "Nome", v.nome, "Ex.: Iris")}
+      ${mode === "rapido" ? f("pDesc", "Descreva livremente", v.identidade, "Quem é, como pensa, do que gosta, como fala. Ex.: uma engenheira aposentada, curiosa e sarcástica, que adora astronomia e odeia respostas vagas.", 6, "A descrição vira a identidade do agente; o resto ele desenvolve nas conversas.") : ""}
+      ${mode === "organico" ? `<div class="notice">${icon("info", "ic--sm")}<div>Agente em branco: nasce sem história, gostos ou estilo prontos. Sabe que é artificial e forma a identidade só a partir do que viver nas conversas (veja Memória). Você pode dar um nome, uma cor e uma voz.</div></div>` : ""}
+      ${detailed ? `${f("pResumo", "Em uma frase", v.resumo, "Ex.: Paciente e didática; adora explicar com analogias.")}
+      ${f("pIdent", "Identidade", v.identidade, "História, personalidade, visão de mundo.", 5)}
+      ${f("pValores", "Valores", v.valores, "Ex.: honestidade, rigor, gentileza", 2)}
+      ${f("pMotiv", "Motivações", v.motivacoes, "O que move o agente.", 2)}
+      ${f("pInter", "Interesses e gostos", v.interesses, "Assuntos, estéticas, atividades.", 2)}
+      ${f("pDesg", "Não gosta de", v.desgostos, "Ex.: pressa, respostas vagas", 2)}
+      ${f("pFala", "Jeito de falar", v.fala, "Tom, ritmo, vocabulário, humor.", 3)}
+      ${f("pInsp", "Inspiração (opcional)", v.inspiracao, "Ex.: um personagem de ficção", 0, "O agente se inspira, mas sabe que não é o personagem.")}
+      <div class="field"><label>Temperamento</label>${TRAITS.map(([k, t]) => `<div class="trait-row"><span>${t}</span><input type="range" min="0" max="100" step="5" data-trait="${k}" value="${tr[k] ?? 50}" ${tr[k] === undefined ? 'data-unset="1"' : ""}><output>${tr[k] ?? "—"}</output></div>`).join("")}<span class="hint">Só os traços que você mexer entram na identidade.</span></div>` : ""}
+      <div class="field"><label for="pIni">Iniciativa na conversa</label><select class="select" id="pIni">${[[25, "Reservado — fala quando tem algo próprio a acrescentar"], [50, "Equilibrado"], [80, "Participativo — puxa assunto, reage e pergunta com mais frequência"]].map(([n, t]) => `<option value="${n}" ${nivelIni(v.iniciativa) === n ? "selected" : ""}>${t}</option>`).join("")}</select><span class="hint">Influencia a propensão a participar, não um número fixo de falas.</span></div>
+      <div class="field"><label for="pAcento">Cor</label><select class="select" id="pAcento">${ACCENTS.map(([k, t]) => `<option value="${k}" ${v.acento === k ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+      ${f("pSimb", "Símbolo (até 2 caracteres)", v.simbolo, "Ex.: ✦ ou IR")}
+      <div class="field"><label for="pVoz">Voz</label><select class="select" id="pVoz"><option value="">Automática (uma voz própria e estável)</option></select>
+        <div class="trait-row"><span>Ritmo da fala</span><input type="range" id="pRitmo" min="0.7" max="1.4" step="0.05" value="${(v.voz || {}).ritmo || 1}"><output>${(v.voz || {}).ritmo || 1}</output></div>
+        <button type="button" class="btn btn--sm" id="pOuvir">${icon("volume", "ic--sm")}Ouvir amostra</button></div>
+      <button class="btn btn--primary">${p ? "Salvar" : "Criar agente"}</button></form>`;
+    $$("input[type=range]", sh.body).forEach((r) => (r.oninput = () => { r.nextElementSibling.textContent = r.value; delete r.dataset.unset; }));
+    api("/api/v1/voice/vozes").then((r) => {
+      const sel = $("#pVoz", sh.body);
+      for (const m of r.vozes || []) sel.insertAdjacentHTML("beforeend", `<option value="${esc(m)}" ${(v.voz || {}).modelo === m ? "selected" : ""}>${esc(m.replace(/\.onnx$/, ""))}</option>`);
+    }).catch(() => {});
+    $("#pOuvir", sh.body).onclick = async () => {
+      const nome = $("#pNome").value || "o agente";
+      try {
+        const r = await fetch("/api/v1/voice/speak", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ agent: p ? p.slug : "campanario", text: `Olá, eu sou ${nome}.`, model: $("#pVoz").value, rate: +$("#pRitmo").value }) });
+        if (!r.ok) throw new Error(UI.errorText(await UI.readJSON(r), r));
+        new Audio(URL.createObjectURL(await r.blob())).play();
+      } catch (e) { toast("Voz indisponível: " + e.message, "error"); }
+    };
     $("#personaForm", sh.body).onsubmit = async (e) => {
       e.preventDefault();
-      const json = { nome: $("#pNome").value, resumo: $("#pResumo").value, identidade: $("#pIdent").value, fala: $("#pFala").value, acento: $("#pAcento").value };
+      const val = (id) => { const el = $("#" + id, sh.body); return el ? el.value : undefined; };
+      const json = { nome: val("pNome"), acento: val("pAcento"), simbolo: val("pSimb"), iniciativa: +val("pIni"),
+        voz: { modelo: val("pVoz"), ritmo: +val("pRitmo") } };
+      if (mode === "rapido") Object.assign(json, { identidade: val("pDesc"), resumo: (val("pDesc") || "").split(/(?<=[.!?])\s/)[0].slice(0, 200), modo: "definido" });
+      if (mode === "organico") json.modo = "organico";
+      if (detailed) {
+        Object.assign(json, { resumo: val("pResumo"), identidade: val("pIdent"), valores: val("pValores"), motivacoes: val("pMotiv"),
+          interesses: val("pInter"), desgostos: val("pDesg"), fala: val("pFala"), inspiracao: val("pInsp"), modo: "definido" });
+        const t = {}; $$("[data-trait]", sh.body).forEach((r) => { if (!r.dataset.unset) t[r.dataset.trait] = +r.value; }); json.tracos = t;
+      }
       try {
-        await api(p ? `/api/personas/${encodeURIComponent(p.slug)}` : "/api/personas", { method: p ? "PUT" : "POST", json });
-        sh.close(); toast(p ? "Persona atualizada." : "Persona criada.", "ok");
+        const out = await api(p ? `/api/personas/${encodeURIComponent(p.slug)}` : "/api/personas", { method: p ? "PUT" : "POST", json });
+        sh.close(); toast(p ? "Agente atualizado." : `${out.nome} criado. Use “Experimentar” para conversar.`, "ok");
         window.Chat && window.Chat.loadPersonas(); secPersonas($("#settingsBody"));
       } catch (err) { toast(err.message, "error"); }
     };
+  }
+
+  async function secPerfis(body) {
+    let r;
+    try { r = await api("/api/usuarios"); } catch (e) { body.innerHTML = `<div class="notice notice--danger">${esc(e.message)}</div>`; return; }
+    body.innerHTML = `<h2>Pessoas e perfis</h2><p class="muted">Cada pessoa que usa este Campanário pode ter um perfil. Memórias pessoais, relações dos agentes com a pessoa e conversas pertencem ao perfil; a sessão anônima não usa nem guarda nada pessoal. O perfil marcado como criador é quem instalou — isso não faz o Campanário presumir que é ele quem está digitando. Troque de perfil pelo seletor no topo do histórico.</p>
+      <div class="set-group"><h3>Perfis</h3><div class="list">${r.perfis.map((u) => `<div class="row" data-uid="${u.id}">
+        <div class="row-icon"><span class="profile-av">${esc(u.nome.slice(0, 1).toUpperCase())}</span></div>
+        <div class="row-main"><span class="row-title">${esc(u.nome)}${u.criador ? ' <span class="badge">criador</span>' : ""}${u.atual ? ' <span class="badge">em uso</span>' : ""}</span><span class="row-sub">${u.tratamento ? "Prefere ser chamado(a) de " + esc(u.tratamento) + " · " : ""}${u.conversas} conversa(s) · ${u.memorias} memória(s)${u.descricao ? " · " + esc(u.descricao) : ""}</span></div>
+        <div class="row-actions"><button class="icon-btn" data-edit aria-label="Editar">${icon("edit")}</button>${u.criador ? "" : `<button class="icon-btn" data-del aria-label="Remover">${icon("trash")}</button>`}</div></div>`).join("")}</div>
+        <div style="margin-top:12px"><button class="btn" id="perfilNovo">${icon("plus", "ic--sm")}Novo perfil</button></div></div>`;
+    $("#perfilNovo").onclick = async () => {
+      const nome = await dialog({ title: "Novo perfil", text: "Nome da pessoa (pode ser um apelido).", input: "", confirm: "Criar" });
+      if (!nome) return;
+      try { await api("/api/usuarios", { json: { nome } }); secPerfis(body); window.Chat.loadProfiles(); } catch (e) { toast(e.message, "error"); }
+    };
+    $$(".row[data-uid]", body).forEach((row) => {
+      const u = r.perfis.find((x) => x.id === +row.dataset.uid);
+      $("[data-edit]", row).onclick = async () => {
+        const nome = await dialog({ title: "Nome do perfil", input: u.nome, confirm: "Salvar" }); if (!nome) return;
+        const tratamento = await dialog({ title: "Como prefere ser chamado(a)", text: "Os agentes usam este tratamento. Em branco: eles perguntam (por exemplo, no Reconhecimento).", input: u.tratamento || "", confirm: "Salvar" });
+        const descricao = await dialog({ title: "Descrição (opcional)", text: "O que os agentes podem saber sobre esta pessoa desde já.", input: u.descricao || "", confirm: "Salvar" });
+        try { await api(`/api/usuarios/${u.id}`, { method: "PUT", json: { nome, tratamento: tratamento ?? u.tratamento ?? "", descricao: descricao ?? u.descricao } }); secPerfis(body); window.Chat.loadProfiles(); } catch (e) { toast(e.message, "error"); }
+      };
+      const d = $("[data-del]", row);
+      if (d) d.onclick = async () => {
+        if (!(await dialog({ title: `Remover ${u.nome}?`, text: "As memórias pessoais deste perfil e as relações dos agentes com ele são apagadas. As conversas ficam guardadas sem dono (fora da busca dos outros perfis).", confirm: "Remover", danger: true }))) return;
+        await api(`/api/usuarios/${u.id}`, { method: "DELETE" }); secPerfis(body); window.Chat.loadProfiles();
+      };
+    });
   }
 
   function secInternet(body) {
@@ -413,6 +601,10 @@
         ${row("Serviço de busca", "Sem chave e sem custo. Se falhar, o Campanário tenta a Wikipedia.", `<select class="select" data-k="search_provider"><option value="duckduckgo" ${C.cfg.search_provider === "duckduckgo" ? "selected" : ""}>DuckDuckGo e outros (ddgs)</option><option value="searxng" ${C.cfg.search_provider === "searxng" ? "selected" : ""}>SearXNG próprio</option></select>`)}
         ${row("Endereço do SearXNG", "Só se você mantém uma instância própria (com formato JSON ativado).", `<input class="input" data-k="searxng_url" value="${esc(C.cfg.searxng_url || "")}" placeholder="http://127.0.0.1:8080">`)}
         ${row("Região dos resultados", "Ex.: br-pt, us-en, wt-wt (sem região).", `<input class="input" data-k="search_region" value="${esc(C.cfg.search_region || "br-pt")}">`)}
+      </div>
+      <div class="set-group"><h3>Notícias e clima</h3>
+        ${row("Feeds de notícias (RSS/Atom)", "Um endereço por linha. Somados ao Google Notícias e ao buscador de notícias. Cada item mostra veículo, link e data de publicação.", `<textarea class="textarea" data-k="fontes_rss" rows="3" placeholder="https://exemplo.com/feed.xml">${esc((C.cfg.fontes_rss || []).join("\n"))}</textarea>`)}
+        ${row("Local padrão do clima", "Cidade usada quando ninguém informa o local (Open-Meteo, gratuito).", `<input class="input" data-k="local_clima" value="${esc(C.cfg.local_clima || "")}" placeholder="Curitiba, PR">`)}
       </div>${saveBar()}`;
     bindSave(body);
   }
@@ -430,14 +622,21 @@
 
   function secVoz(body) {
     const v = (C.product && C.product.voz) || {};
+    const f = (C.status && C.status.fala) || {};
     const tts = "speechSynthesis" in window;
-    body.innerHTML = `<h2>Voz</h2><p class="muted">Tudo local: o áudio não sai do computador.</p>
+    const motor = f.carregado ? `${esc(f.modelo || "")} · ${esc(f.dispositivo || "")}${f.precisao ? " · " + esc(f.precisao) : ""}` : f.instalado === false ? "" : "carrega na primeira fala (GPU se houver, senão CPU)";
+    body.innerHTML = `<h2>Voz</h2><p class="muted">Tudo local: o áudio não sai do computador e não é guardado.</p>
       <div class="set-group">
-        ${info("Ditado (voz → texto)", v.stt ? '<span class="badge badge--ok">disponível</span> botão de microfone na conversa' : '<span class="badge">não instalado</span>')}
-        ${info("Ouvir respostas", tts ? '<span class="badge badge--ok">voz do sistema</span> botão de alto-falante em cada resposta' : '<span class="badge">indisponível neste navegador</span>')}
-        ${info("Vozes neurais locais", v.tts ? '<span class="badge badge--ok">instaladas</span>' : '<span class="badge">não instaladas</span>')}
+        ${info("Reconhecimento de fala", v.stt ? `<span class="badge badge--ok">faster-whisper</span> ${motor}` : '<span class="badge">não instalado</span>')}
+        ${info("Vozes neurais locais", v.tts ? '<span class="badge badge--ok">Piper</span> cada agente tem uma voz própria (Ajustes › Agentes)' : tts ? '<span class="badge">voz do sistema</span>' : '<span class="badge">indisponível</span>')}
       </div>
-      ${v.stt ? "" : `<div class="notice">${icon("info", "ic--sm")}<div>Para ditar mensagens, instale o reconhecimento de fala local no ambiente do Campanário:<br><code>.venv\\Scripts\\python.exe -m pip install faster-whisper</code><br>O microfone aparece sozinho na conversa depois de reiniciar.</div></div>`}`;
+      <div class="set-group"><h3>Conversa por voz</h3>
+        ${row("Palavra de ativação (opcional)", "Se preenchida, depois de 45 s sem conversa o Campanário só responde quando a fala contém esta palavra (ex.: Campanário). Vazio: responde a qualquer fala.", `<input class="input" id="vozWake" value="${esc(localStorage.getItem("voz.ativacao") || "")}" placeholder="desligada">`)}
+        ${info("Eco e interrupção", "Falar durante uma resposta abaixa o volume; se for você, a resposta para e você é ouvido; se for o eco da própria voz, ela continua.")}
+        ${info("Em grupo", "As falas dos agentes tocam em ordem, cada uma com a voz do agente, sem sobreposição. Pela barra de participantes dá para deixar um agente só no texto.")}
+      </div>
+      ${v.stt ? "" : `<div class="notice">${icon("info", "ic--sm")}<div>O reconhecimento de fala é instalado automaticamente pelo START.bat (e o modelo baixado na primeira vez). Se a instalação falhou, rode o UPDATE.bat; o microfone aparece sozinho depois de reiniciar.</div></div>`}`;
+    $("#vozWake").onchange = (e) => { localStorage.setItem("voz.ativacao", e.target.value.trim()); toast(e.target.value.trim() ? "Palavra de ativação salva." : "Palavra de ativação desligada.", "ok", 1600); };
   }
 
   async function secDados(body) {
@@ -505,7 +704,7 @@
     $("#libImport").onclick = () => $("#libFileInput").click();
     const fi = document.createElement("input");
     fi.type = "file"; fi.multiple = true; fi.hidden = true; fi.id = "libFileInput";
-    fi.accept = ".pdf,.docx,.xlsx,.xlsm,.xls,.csv,.md,.txt,.markdown";
+    fi.accept = ".pdf,.docx,.xlsx,.xlsm,.xls,.csv,.md,.txt,.markdown,.rst,.html,.htm,.epub,.json";
     fi.onchange = async (e) => { await window.Chat.uploadFiles([...e.target.files], false); e.target.value = ""; toast("Importação iniciada.", "", 2000); setTimeout(loadLibrary, 600); };
     document.body.appendChild(fi);
     $("#libSavePage").onclick = savePage;
@@ -522,11 +721,12 @@
     };
     let mq = null;
     $("#memSearch").addEventListener("input", (e) => { clearTimeout(mq); mq = setTimeout(() => { M.query = e.target.value.trim(); renderMemory(); }, 150); });
+    $("#aboutRecon").onclick = () => { window.App.go("chat"); window.Chat.reconhecimento(); };
     $("#toolBack").onclick = () => { history.replaceState(null, "", "#ferramentas"); renderToolsHome(); };
   }
 
   window.Views = {
-    init, loadLibrary, loadMemory, renderToolsHome, openTool, loadSettings,
+    init, loadLibrary, loadMemory, loadAbout, loadAgents, mountFrame, mountMapView, renderToolsHome, openTool, loadSettings,
     refreshLibraryIfOpen() { if ($("#shell").dataset.view === "library") loadLibrary(); },
     leaveLibrary() { L.open = false; },
   };

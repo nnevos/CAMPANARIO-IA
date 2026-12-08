@@ -1,0 +1,41 @@
+{
+  "_doc": "Cenarios genericos (M16.7) para um segundo documento de natureza diferente (regras, manual, romance...). Exploratorios, sem gabarito: avaliacao humana com o documento aberto. Use --casos m167_casos_genericos.json --documento <parte do nome>.",
+  "documento": "",
+  "cenarios": [
+    {
+      "id": "g1_estrutura",
+      "mensagens": [
+        "Quais são as partes deste documento, na ordem, do começo ao fim?"
+      ],
+      "observar": "Estrutura inteira, sem pular partes; nao inventa capitulos."
+    },
+    {
+      "id": "g2_resumo_por_partes",
+      "mensagens": [
+        "Resuma este documento parte por parte, com o essencial de cada uma."
+      ],
+      "observar": "Cobre o documento todo; cada ponto na parte certa; usou o mapa/fichas?"
+    },
+    {
+      "id": "g3_relacao",
+      "mensagens": [
+        "Escolha um conceito que apareça em mais de uma parte do documento e mostre como ele muda ou é retomado ao longo do texto."
+      ],
+      "observar": "As partes indicadas tratam mesmo do conceito (conferir os trechos)."
+    },
+    {
+      "id": "g4_ausencia",
+      "mensagens": [
+        "O documento fala sobre mercado de criptomoedas?"
+      ],
+      "observar": "Diz que nao encontrou, depois de procurar; nao inventa."
+    },
+    {
+      "id": "g5_retencao",
+      "mensagens": [
+        "Sem reler tudo: do que trata a parte final deste documento?"
+      ],
+      "observar": "Responde pelo fichamento em conversa nova, com trechos."
+    }
+  ]
+}

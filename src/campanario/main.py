@@ -45,6 +45,15 @@ async def lifespan(app: FastAPI):  # noqa: ARG001
 
 
 app = FastAPI(title="Campanario", version="0.8.0", lifespan=lifespan)
+
+
+@app.exception_handler(Exception)
+async def _erro_json(request, exc):  # sessao 12: erro inesperado sempre em JSON (a interface le `detail`)
+    import logging
+    from fastapi.responses import JSONResponse
+    logging.getLogger("campanario").exception("erro nao tratado em %s", request.url.path)
+    return JSONResponse({"detail": f"erro interno: {type(exc).__name__}: {str(exc)[:300]}"}, status_code=500)
+
 from campanario.utilities.api import router as utilities_router
 app.include_router(utilities_router)
 from campanario.brains.api import router as brains_router
@@ -158,4 +167,14 @@ def live():
 
 from fastapi.staticfiles import StaticFiles
 app.mount("/static", StaticFiles(directory=Path(__file__).with_name("web") / "static"), name="frontend-static")
-app.mount("/app", StaticFiles(directory=_web_app), name="product-ui")
+class _SemCacheHeuristico(StaticFiles):
+    """M16.3.1: sem Cache-Control o navegador podia reaproveitar o JS de uma versao anterior (o `?v=` do index e
+    fixo), e a interface rodava sem as correcoes da entrega. `no-cache` revalida a cada carga (ETag: 304 barato)."""
+
+    async def get_response(self, path, scope):
+        resp = await super().get_response(path, scope)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+
+app.mount("/app", _SemCacheHeuristico(directory=_web_app), name="product-ui")

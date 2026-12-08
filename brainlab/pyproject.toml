@@ -33,7 +33,8 @@ dependencies = [
 docling = ["docling>=2.50"]  # MIT - layout/tabelas/OCR de alta qualidade (baixa modelos na 1a execucao)
 dev = ["pytest>=8", "pytest-asyncio>=0.24", "reportlab>=4", "httpx>=0.27"]
 desktop = ["pywebview>=5.4,<7"]  # janela nativa opcional (campanario.app.desktop); o padrao abre no navegador
-voz = ["faster-whisper>=1.1"]  # MIT - transcricao local de audio (ferramenta transcrever_audio; baixa o modelo na 1a vez)
+voz = ["faster-whisper>=1.1", "piper-tts>=1.3"]  # MIT/GPL-3 - fala local: whisper (ouvir) e Piper (falar); modelos baixados na 1a vez
+gpu = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12>=9,<10"]  # so com placa NVIDIA: DLLs CUDA (cublas64_12/cuDNN) para o whisper na GPU
 
 [project.scripts]
 brainlab = "campanario_lab.cli:main"

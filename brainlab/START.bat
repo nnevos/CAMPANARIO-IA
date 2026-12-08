@@ -24,12 +24,30 @@ if errorlevel 1 (
 set "EXTRAS=dev"
 .venv\Scripts\python.exe -c "import docling" >nul 2>nul && set "EXTRAS=dev,docling"
 .venv\Scripts\python.exe -c "import faster_whisper" >nul 2>nul && set "EXTRAS=%EXTRAS%,voz"
+.venv\Scripts\python.exe -c "import nvidia.cublas" >nul 2>nul && set "EXTRAS=%EXTRAS%,gpu"
 call uv pip install --python .venv\Scripts\python.exe -e ".[%EXTRAS%]"
 if errorlevel 1 (
   echo ERRO ao instalar dependencias. Rode UPDATE.bat e envie a mensagem acima.
   pause & exit /b 1
 )
 :deps_ok
+
+rem Voz (sessao 12): instala faster-whisper/Piper, as bibliotecas CUDA (se houver placa NVIDIA), o modelo de
+rem reconhecimento e as vozes pt-BR que faltarem. So age quando falta algo; nunca impede a abertura.
+.venv\Scripts\python.exe -c "import faster_whisper, piper" >nul 2>nul
+if errorlevel 1 goto prep_voz
+if not exist "..\vozes\*.onnx" goto prep_voz
+where nvidia-smi >nul 2>nul
+if errorlevel 1 goto voz_ok
+.venv\Scripts\python.exe -c "import nvidia.cublas, nvidia.cudnn" >nul 2>nul
+if errorlevel 1 goto prep_voz
+goto voz_ok
+:prep_voz
+echo Preparando a conversa por voz (uma vez so; pode levar alguns minutos)...
+set "PATH=%USERPROFILE%\.local\bin;%PATH%"
+set "PYTHONPATH=%~dp0;%PYTHONPATH%"
+.venv\Scripts\python.exe -m campanario_nucleo.dependencias
+:voz_ok
 
 rem Inicia o Ollama se estiver instalado mas parado
 powershell -NoProfile -Command "try { Invoke-WebRequest -UseBasicParsing http://127.0.0.1:11434/api/version -TimeoutSec 2 | Out-Null; exit 0 } catch { exit 1 }"

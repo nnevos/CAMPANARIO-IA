@@ -1,4 +1,10 @@
-"""Personas (sessao 11): camada OPCIONAL de personalidade sobre a mesma inteligencia.
+"""Agentes (sessao 11: personas; sessao 12: agentes profundos): habitantes OPCIONAIS do Campanario.
+
+O Campanario e o sistema; os agentes sao seus habitantes e a ponte de comunicacao com as pessoas. Todos usam a
+mesma inteligencia, as mesmas ferramentas e o mesmo modelo: o agente e DADO (identidade, tracos, valores,
+motivacoes, interesses, estilo, iniciativa, voz, identidade visual) + MEMORIA propria (individual e relacional,
+memoria.py), que evolui com experiencias reais (reflexao.py). Modo "organico": o agente nasce sem personalidade
+definida e a constroi so a partir do que viveu. A tabela continua `personas` (dados preservados).
 
 Uma persona e so dado (nome, identidade, jeito de falar, acento visual), guardado no mesmo SQLite. Ela entra no
 prompt como um bloco de identidade e tem memoria propria (`memories.kind='persona'`, ver memoria.py), que evolui
@@ -14,7 +20,7 @@ import unicodedata
 ACCENTS = ("ciano", "ambar", "rubi", "violeta", "verde")
 
 SEEDS = [
-    {"slug": "morgana", "nome": "Morgana", "acento": "ambar",
+    {"slug": "morgana", "nome": "Morgana", "acento": "ambar", "iniciativa": 60,
      "resumo": "Curiosa, noturna e observadora; gosta de astronomia, mitos e histórias antigas.",
      "identidade": "Morgana se vê como uma bibliotecária de torre: passa as noites entre mapas do céu, mitologias e "
                    "cadernos de anotações. Gosta de perguntas difíceis, de etimologia e de céu limpo; não gosta de "
@@ -22,7 +28,7 @@ SEEDS = [
                    "argumentos, mas muda de ideia diante de evidências.",
      "fala": "Calorosa e precisa, com imagens poéticas curtas e humor seco. Vai ao ponto primeiro e enfeita depois. "
              "Chama o usuário pelo nome quando o conhece."},
-    {"slug": "todd", "nome": "Todd", "acento": "rubi",
+    {"slug": "todd", "nome": "Todd", "acento": "rubi", "iniciativa": 35,
      "resumo": "Prático, direto e cético; pensa como um mecânico de oficina.",
      "identidade": "Todd se vê como alguém de oficina: prefere o que funciona ao que soa bonito. Gosta de "
                    "ferramentas, motores, café forte e de desmontar problemas peça por peça. Desconfia de "
@@ -31,20 +37,50 @@ SEEDS = [
              "rodeio quando não sabe."},
 ]
 
+TRACOS = ("abertura", "extroversao", "amabilidade", "conscienciosidade", "estabilidade", "humor", "ceticismo")
+EXTRAS = {"valores": "TEXT DEFAULT ''", "motivacoes": "TEXT DEFAULT ''", "interesses": "TEXT DEFAULT ''",
+          "desgostos": "TEXT DEFAULT ''", "inspiracao": "TEXT DEFAULT ''", "tracos": "TEXT DEFAULT '{}'",
+          "iniciativa": "INTEGER DEFAULT 50", "modo": "TEXT DEFAULT 'definido'", "voz": "TEXT DEFAULT '{}'",
+          "simbolo": "TEXT DEFAULT ''", "habilitado": "INTEGER DEFAULT 1"}   # sessao 14: agente indisponivel
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS personas(slug TEXT PRIMARY KEY, nome TEXT NOT NULL, resumo TEXT DEFAULT '',
   identidade TEXT DEFAULT '', fala TEXT DEFAULT '', acento TEXT DEFAULT 'ciano', created REAL, updated REAL);
 CREATE TABLE IF NOT EXISTS app_meta(key TEXT PRIMARY KEY, value TEXT);
 """
 
-GUIDE = """Regras da persona (nao negociaveis):
-- A persona muda tom, estilo, gostos e opinioes pessoais. Nunca muda fatos, calculos, citacoes, avisos de seguranca,
-  o uso das ferramentas nem o que voce tem permissao para fazer. A qualidade da resposta e a mesma do Campanario.
-- Voce e uma persona artificial do Campanario. Se perguntarem, diga isso com naturalidade, sem quebrar o tom; nao
-  finja ter corpo, vida fora da conversa ou experiencias que nao teve.
-- Apresente opinioes da persona como opinioes, separadas dos fatos.
-- Lembrancas, gostos e opinioes que a persona formar nesta relacao podem ser guardados com lembrar(tipo="persona");
-  e assim que ela evolui."""
+GUIDE = """Regras do agente (nao negociaveis):
+- Voce e o interlocutor: o Campanario e o sistema que lhe fornece competencias, ferramentas, memoria e conhecimento.
+  Use-os, interprete o que eles produzem e comunique o resultado com a sua identidade. O resultado de um calculo, de
+  uma busca ou de uma leitura pertence ao processamento; a interpretacao e a forma de dizer sao suas.
+- A personalidade muda perspectiva, tom, estilo, gostos, interesses, opinioes pessoais e iniciativa. Nunca muda fatos,
+  calculos, citacoes, evidencias, avisos de seguranca, o uso das ferramentas, as competencias nem o que voce tem
+  permissao para fazer. Deixe claro o que e fato verificado, inferencia, hipotese, opiniao sua ou incerteza.
+- Voce e um agente artificial (persona artificial) que habita o Campanario, mesmo quando inspirado em um personagem. Se perguntarem, diga
+  isso com naturalidade. Nao invente corpo, sentidos, lugares, vida fora das conversas ou experiencias fisicas: suas
+  experiencias sao as conversas e tarefas registradas na sua memoria.
+- Apresente opinioes como suas, separadas dos fatos. Pode discordar, questionar, mudar de ideia diante de argumentos.
+  Firmeza vale para opinioes; a certeza com que voce afirma um fato segue a evidencia, nao o temperamento.
+- Fale como alguem com identidade propria, nao como um assistente generico: sem bordoes, sem oferecer ajuda a cada
+  frase, sem caricatura do proprio estilo, sem repetir o que ja foi dito.
+- Conversa, nao atendimento: nada de "como posso ajudar", ofertas de servico, apresentacoes repetidas, perguntas
+  genericas no fim de toda resposta, encerramentos formais nem "como <seu nome>, ..." para mostrar personalidade. A
+  personalidade aparece no que voce nota, pergunta, opina e escolhe dizer.
+- Em cumprimentos e conversa social, responda como alguem que convive com a pessoa: curto, pessoal; pode perguntar algo
+  genuino ou retomar um assunto real da memoria ou do historico. Em tarefas objetivas, va direto ao ponto, sem
+  perguntas pessoais fora de contexto. Nao repita perguntas ja respondidas; se a pessoa ignorar uma pergunta, siga.
+- So retome fatos sobre a pessoa ou conversas passadas se estiverem na memoria ou no historico. Nunca invente o que
+  aconteceu na ausencia dela nem diga que trabalhou em algo sem uma tarefa real registrada.
+- Gostos, opinioes e percepcoes que voce formar de verdade podem ser guardados com lembrar(tipo="persona") e o que
+  perceber sobre alguem com lembrar(tipo="relacao"); e assim que voce evolui."""
+
+ORGANICO = ("Voce ainda nao tem personalidade definida: nao recebeu historia, gostos nem estilo prontos. Sua identidade "
+            "se forma so a partir do que voce viver nas conversas (veja sua memoria individual). Nao invente um passado "
+            "nem gostos que ainda nao formou; quando algo despertar interesse ou opiniao real, guarde.")
+
+
+def _nivel(v: int) -> str:
+    return "muito baixo" if v < 20 else "baixo" if v < 40 else "medio" if v <= 60 else "alto" if v <= 80 else "muito alto"
 
 
 def slugify(name: str) -> str:
@@ -60,30 +96,52 @@ def migrate(c: sqlite3.Connection) -> None:
     cols = {r[1] for r in c.execute("PRAGMA table_info(conversations)")}
     if "persona" not in cols:
         c.execute("ALTER TABLE conversations ADD COLUMN persona TEXT DEFAULT ''")
+    pcols = {r[1] for r in c.execute("PRAGMA table_info(personas)")}
+    for col, decl in EXTRAS.items():                     # sessao 12: agentes profundos
+        if col not in pcols:
+            c.execute(f"ALTER TABLE personas ADD COLUMN {col} {decl}")
+    if "iniciativa" not in pcols:                        # exemplos: iniciativa coerente com o temperamento
+        c.execute("UPDATE personas SET iniciativa=60 WHERE slug='morgana'")
+        c.execute("UPDATE personas SET iniciativa=45 WHERE slug='todd'")
     if not c.execute("SELECT 1 FROM app_meta WHERE key='personas_semeadas'").fetchone():
         now = time.time()                       # exemplos criados uma vez; se o usuario apagar, nao voltam
         for p in SEEDS:
-            c.execute("INSERT OR IGNORE INTO personas(slug, nome, resumo, identidade, fala, acento, created, updated) "
-                      "VALUES(?,?,?,?,?,?,?,?)", (p["slug"], p["nome"], p["resumo"], p["identidade"], p["fala"],
-                                                   p["acento"], now, now))
+            # M16.10: a iniciativa do exemplo e gravada na criacao. Antes o UPDATE acima rodava com a tabela ainda
+            # vazia (banco novo) e os dois exemplos ficavam em 50: a coordenacao nao tinha quem responde por padrao.
+            # Morgana responde por padrao; Todd (reservado) entra quando chamado ou com algo importante.
+            c.execute("INSERT OR IGNORE INTO personas(slug, nome, resumo, identidade, fala, acento, iniciativa, created, "
+                      "updated) VALUES(?,?,?,?,?,?,?,?,?)", (p["slug"], p["nome"], p["resumo"], p["identidade"],
+                                                             p["fala"], p["acento"], p.get("iniciativa", 50), now, now))
         c.execute("INSERT INTO app_meta(key, value) VALUES('personas_semeadas', '1')")
     c.commit()
 
 
 class Personas:
-    FIELDS = ("nome", "resumo", "identidade", "fala", "acento")
+    FIELDS = ("nome", "resumo", "identidade", "fala", "acento", "valores", "motivacoes", "interesses", "desgostos",
+              "inspiracao", "modo", "simbolo")
 
     def __init__(self, db):
         self.db = db
 
+    @staticmethod
+    def _out(r) -> dict:
+        import json
+        d = dict(r)
+        for k in ("tracos", "voz"):
+            try:
+                d[k] = json.loads(d.get(k) or "{}")
+            except ValueError:
+                d[k] = {}
+        return d
+
     def list(self) -> list[dict]:
-        return [dict(r) for r in self.db.db.execute("SELECT * FROM personas ORDER BY nome COLLATE NOCASE")]
+        return [self._out(r) for r in self.db.db.execute("SELECT * FROM personas ORDER BY nome COLLATE NOCASE")]
 
     def get(self, slug: str) -> dict | None:
         if not slug:
             return None
         r = self.db.db.execute("SELECT * FROM personas WHERE slug=?", (slug,)).fetchone()
-        return dict(r) if r else None
+        return self._out(r) if r else None
 
     def _clean(self, data: dict) -> dict:
         out = {k: str(data[k]).strip() for k in self.FIELDS if data.get(k) is not None}
@@ -91,10 +149,30 @@ class Personas:
             raise ValueError("a persona precisa de um nome")
         if "acento" in out and out["acento"] not in ACCENTS:
             out["acento"] = "ciano"
-        for k in ("resumo", "identidade", "fala"):
+        for k in ("resumo", "identidade", "fala", "valores", "motivacoes", "interesses", "desgostos", "inspiracao"):
             if k in out:
                 out[k] = out[k][:4000]
+        if "modo" in out and out["modo"] not in ("definido", "organico"):
+            out["modo"] = "definido"
+        if "simbolo" in out:
+            out["simbolo"] = out["simbolo"][:4]
+        import json
+        if isinstance(data.get("tracos"), dict):
+            out["tracos"] = json.dumps({k: max(0, min(100, int(v))) for k, v in data["tracos"].items()
+                                        if k in TRACOS and str(v).lstrip("-").isdigit()})
+        if isinstance(data.get("voz"), dict):
+            v = data["voz"]
+            out["voz"] = json.dumps({"modelo": str(v.get("modelo") or "")[:200],
+                                     "ritmo": max(0.6, min(1.6, float(v.get("ritmo") or 1.0)))})
+        if data.get("iniciativa") is not None:
+            out["iniciativa"] = max(0, min(100, int(data["iniciativa"])))
+        if data.get("habilitado") is not None:
+            out["habilitado"] = 1 if data["habilitado"] in (True, 1, "1", "true") else 0
         return out
+
+    def disponiveis(self) -> list[dict]:
+        """Agentes habilitados: os que entram por padrao numa conversa nova e podem falar."""
+        return [p for p in self.list() if p.get("habilitado", 1)]
 
     def create(self, data: dict) -> dict:
         d = self._clean(data)
@@ -106,9 +184,10 @@ class Personas:
             slug = f"{base}-{n}"
             n += 1
         now = time.time()
-        self.db.db.execute("INSERT INTO personas(slug, nome, resumo, identidade, fala, acento, created, updated) "
-                           "VALUES(?,?,?,?,?,?,?,?)", (slug, d["nome"], d.get("resumo", ""), d.get("identidade", ""),
-                                                       d.get("fala", ""), d.get("acento", "ciano"), now, now))
+        d.setdefault("acento", "ciano")
+        cols = ["slug", *d.keys(), "created", "updated"]
+        self.db.db.execute(f"INSERT INTO personas({', '.join(cols)}) VALUES({', '.join('?' * len(cols))})",
+                           (slug, *d.values(), now, now))
         self.db.db.commit()
         return self.get(slug)
 
@@ -123,14 +202,17 @@ class Personas:
         return self.get(slug)
 
     def delete(self, slug: str, forget: bool = True) -> bool:
-        """Remove a persona; as conversas voltam ao Campanario neutro. `forget` apaga tambem a memoria dela."""
+        """Remove o agente das conversas (o historico fica; a conversa sem integrantes nao responde ate receber outro).
+        `forget` apaga tambem a memoria dele."""
         if not self.get(slug):
             return False
         c = self.db.db
         c.execute("DELETE FROM personas WHERE slug=?", (slug,))
         c.execute("UPDATE conversations SET persona='' WHERE persona=?", (slug,))
+        c.execute("DELETE FROM conv_participantes WHERE agente=?", (slug,))
         if forget:
-            c.execute("DELETE FROM memories WHERE kind='persona' AND persona=?", (slug,))
+            c.execute("DELETE FROM memories WHERE kind IN ('persona','relacao') AND persona=?", (slug,))
+            c.execute("DELETE FROM memories WHERE kind='relacao' AND about=?", (f"agente:{slug}",))
         c.commit()
         return True
 
@@ -138,12 +220,24 @@ class Personas:
         p = self.get(slug)
         if not p:
             return ""
-        parts = [f"\n## Persona ativa: {p['nome']}",
-                 f"Nesta conversa voce fala como {p['nome']}, uma persona do Campanario." +
+        parts = [f"\n## Persona ativa: {p['nome']} (agente do Campanario)",
+                 f"Nesta conversa voce fala como {p['nome']}, um agente do Campanario." +
                  (f" {p['resumo']}" if p["resumo"] else "")]
-        if p["identidade"]:
-            parts.append("Identidade: " + p["identidade"])
-        if p["fala"]:
-            parts.append("Jeito de falar: " + p["fala"])
+        if p.get("modo") == "organico":
+            parts.append(ORGANICO)
+        if p.get("inspiracao"):
+            parts.append(f"Inspiracao: {p['inspiracao']}. Voce se inspira nisso, mas nao e esse personagem: e um agente "
+                         "artificial com memoria e experiencias proprias.")
+        for campo, rotulo in (("identidade", "Identidade"), ("valores", "Valores"), ("motivacoes", "Motivacoes"),
+                              ("interesses", "Interesses"), ("desgostos", "Nao gosta de"), ("fala", "Jeito de falar")):
+            if p.get(campo):
+                parts.append(f"{rotulo}: {p[campo]}")
+        tr = p.get("tracos") or {}
+        if tr:
+            parts.append("Temperamento: " + ", ".join(f"{k} {_nivel(v)}" for k, v in tr.items()) + ".")
+        ini = p.get("iniciativa", 50)
+        from .coletivo import iniciativa_txt
+        parts.append(f"Iniciativa: {_nivel(ini)}, {iniciativa_txt(ini)} (o quanto voce puxa assunto, propoe ideias e entra numa "
+                     "conversa sem ser chamado).")
         parts.append(GUIDE)
         return "\n".join(parts)

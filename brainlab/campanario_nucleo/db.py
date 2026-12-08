@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS memories(id INTEGER PRIMARY KEY AUTOINCREMENT, text T
 CREATE TABLE IF NOT EXISTS web_cache(url TEXT PRIMARY KEY, final_url TEXT, title TEXT, text TEXT, meta TEXT,
   fetched_at REAL);
 """
-CACHE_SECONDS = 3 * 24 * 3600      # pagina lida ha menos de 3 dias e reaproveitada (menos acessos, funciona offline)
+CACHE_SECONDS = 2 * 3600          # sessao 15: era 3 dias (fazia 'hoje' valer ate 3 dias); a copia mostra a data
 
 
 class Database:
@@ -39,11 +39,17 @@ class Database:
             self.db.execute("ALTER TABLE conversations ADD COLUMN archived INTEGER DEFAULT 0")
         if "origin" not in cols:                                # reintegracao: conversa importada do legado
             self.db.execute("ALTER TABLE conversations ADD COLUMN origin TEXT DEFAULT ''")
+        if "modo" not in cols:                                  # sessao 14: '' ou 'reconhecimento'
+            self.db.execute("ALTER TABLE conversations ADD COLUMN modo TEXT DEFAULT ''")
         self.db.commit()
         from .memoria import migrate                            # sessao 11: memoria com tipos e busca (FTS5)
         migrate(self.db)
         from .personas import migrate as migrate_personas       # sessao 11: personas opcionais
         migrate_personas(self.db)
+        from .usuarios import migrate as migrate_usuarios       # sessao 12: perfis, autoria e escopos
+        migrate_usuarios(self.db)
+        from .coletivo import migrate as migrate_coletivo       # sessao 12: participantes por conversa
+        migrate_coletivo(self.db)
 
     @property
     def db(self) -> sqlite3.Connection:
@@ -56,10 +62,19 @@ class Database:
 
     # ---------------------------------------------------------------- conversas
     def create_conversation(self, title: str = "Nova conversa", origin: str = "", created: float | None = None,
-                            title_source: str = "provisorio") -> dict:
+                            title_source: str = "provisorio", user_id: int | None = -1, anonima: bool = False,
+                            modo: str = "") -> dict:
+        """user_id=-1 (padrao) = perfil atual escolhido na interface; anonima=True = sem perfil."""
         now = time.time()
-        cur = self.db.execute("INSERT INTO conversations(title, created, updated, title_source, origin) "
-                              "VALUES(?,?,?,?,?)", (title, created or now, created or now, title_source, origin))
+        if anonima:
+            user_id = None
+        elif user_id == -1:
+            r = self.db.execute("SELECT value FROM app_meta WHERE key='usuario_atual'").fetchone()
+            user_id = int(r[0]) if r and str(r[0]).isdigit() else None
+            anonima = user_id is None
+        cur = self.db.execute("INSERT INTO conversations(title, created, updated, title_source, origin, user_id, anonima, "
+                              "modo) VALUES(?,?,?,?,?,?,?,?)", (title, created or now, created or now, title_source,
+                                                                origin, user_id, 1 if anonima else 0, modo or ""))
         self.db.commit()
         return self.conversation(cur.lastrowid)
 
@@ -68,13 +83,19 @@ class Database:
         return dict(r) if r else None
 
     def conversations(self, query: str = "", archived: bool | None = False, limit: int = 0,
-                      offset: int = 0) -> list[dict]:
+                      offset: int = 0, user: int | str | None = "*") -> list[dict]:
         """Historico em ordem cronologica (mais recente primeiro). `query` procura no titulo e no conteudo;
         o resultado traz um trecho da mensagem encontrada. archived=None lista todas."""
         where, args = [], []
         if archived is not None:
             where.append("COALESCE(c.archived,0)=?")
             args.append(1 if archived else 0)
+        if user != "*":                          # sessao 12: cada perfil ve as proprias conversas
+            if user:
+                where.append("c.user_id=?")
+                args.append(int(user))
+            else:
+                where.append("COALESCE(c.anonima,0)=1")
         q = " ".join((query or "").split())
         if q:
             like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
@@ -82,7 +103,8 @@ class Database:
                          "AND m.content LIKE ? ESCAPE '\\'))")
             args += [like, like]
         sql = ("SELECT c.id, c.title, c.created, c.updated, c.web, c.title_source, COALESCE(c.archived,0) AS archived, "
-               "COALESCE(c.origin,'') AS origin FROM conversations c")
+               "COALESCE(c.origin,'') AS origin, c.user_id, COALESCE(c.anonima,0) AS anonima, COALESCE(c.persona,'') AS persona "
+               "FROM conversations c")
         if where:
             sql += " WHERE " + " AND ".join(where)
         sql += " ORDER BY c.updated DESC"
@@ -103,16 +125,24 @@ class Database:
                     r["snippet"] = ("..." if a else "") + text[a:i + len(q) + 70] + "..."
         return rows
 
-    def count_conversations(self, archived: bool = False) -> int:
-        return self.db.execute("SELECT COUNT(*) FROM conversations WHERE COALESCE(archived,0)=?",
-                               (1 if archived else 0,)).fetchone()[0]
+    def count_conversations(self, archived: bool = False, user: int | str | None = "*") -> int:
+        sql, args = "SELECT COUNT(*) FROM conversations WHERE COALESCE(archived,0)=?", [1 if archived else 0]
+        if user != "*":
+            sql += " AND user_id=?" if user else " AND COALESCE(anonima,0)=1"
+            args += [int(user)] if user else []
+        return self.db.execute(sql, args).fetchone()[0]
 
     def set_archived(self, conv_id: int, archived: bool) -> None:
         self.db.execute("UPDATE conversations SET archived=? WHERE id=?", (1 if archived else 0, conv_id))
         self.db.commit()
 
     def set_persona(self, conv_id: int, slug: str) -> None:
+        """Conversa com um agente so (ou nenhum): substitui os participantes."""
         self.db.execute("UPDATE conversations SET persona=? WHERE id=?", (slug or "", conv_id))
+        self.db.execute("DELETE FROM conv_participantes WHERE conv_id=?", (conv_id,))
+        if slug:
+            self.db.execute("INSERT INTO conv_participantes(conv_id, agente, entrou) VALUES(?,?,?)",
+                            (conv_id, slug, time.time()))
         self.db.commit()
 
     def set_web(self, conv_id: int, on: bool) -> None:
@@ -141,10 +171,17 @@ class Database:
 
     # ---------------------------------------------------------------- mensagens
     def add_message(self, conv_id: int, role: str, content: str, meta: dict | None = None,
-                    created: float | None = None) -> int:
+                    created: float | None = None, author: str = "") -> int:
         ts = created or time.time()
-        cur = self.db.execute("INSERT INTO messages(conv_id, role, content, meta, created) VALUES(?,?,?,?,?)",
-                              (conv_id, role, content, json.dumps(meta or {}, ensure_ascii=False), ts))
+        if not author:
+            if role == "user":
+                c = self.conversation(conv_id) or {}
+                author = f"usuario:{c['user_id']}" if c.get("user_id") else "anonimo"
+            else:
+                slug = ((meta or {}).get("persona") or {}).get("slug")
+                author = f"agente:{slug}" if slug else "campanario"
+        cur = self.db.execute("INSERT INTO messages(conv_id, role, content, meta, created, author) VALUES(?,?,?,?,?,?)",
+                              (conv_id, role, content, json.dumps(meta or {}, ensure_ascii=False), ts, author))
         self.db.execute("UPDATE conversations SET updated=MAX(COALESCE(updated,0),?) WHERE id=?", (ts, conv_id))
         self.db.commit()
         return cur.lastrowid
@@ -212,10 +249,13 @@ class Database:
         self.db.commit()
 
     # ---------------------------------------------------------------- memorias
-    def add_memory(self, text: str, kind: str = "usuario") -> int:
+    def add_memory(self, text: str, kind: str = "usuario", user_id: int | None = None, author: str = "") -> int:
         now = time.time()
-        cur = self.db.execute("INSERT INTO memories(text, created, updated, kind) VALUES(?,?,?,?)",
-                              (" ".join(text.split())[:1000], now, now, kind))
+        if user_id is None and kind in ("usuario", "episodio"):
+            r = self.db.execute("SELECT id FROM usuarios WHERE criador=1 ORDER BY id LIMIT 1").fetchone()
+            user_id = r[0] if r else None
+        cur = self.db.execute("INSERT INTO memories(text, created, updated, kind, user_id, author) VALUES(?,?,?,?,?,?)",
+                              (" ".join(text.split())[:1000], now, now, kind, user_id, author or "usuario"))
         self.db.commit()
         return cur.lastrowid
 

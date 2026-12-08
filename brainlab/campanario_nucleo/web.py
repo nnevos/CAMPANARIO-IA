@@ -13,18 +13,26 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import APIRouter, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 from .percepcao import media_kind
-from .service import ALLOWED_EXT, Campanario
+from .service import ALLOWED_EXT, Campanario, SemInterlocutor
 
 STATIC = Path(__file__).parent / "static"
 
 
+# Versao do contrato da API do nucleo. A interface e o lancador comparam com a deles: um servidor antigo ainda aberto
+# (que serve os arquivos novos do disco sem as rotas novas) e detectado em vez de responder "Not Found" (sessao 13).
+API_VERSION = 17            # 17: /api/documentos/{id}/estudo e documents[].estudo (M16.6); 16: /api/cognicao, /api/planos, /api/projetos, /api/investigacoes; 15: /api/sobre, memoria com natureza/topico/pendencia, fuso; 14: sem conversa neutra (409 sem agente), /api/interlocutor, conversa nova com integrantes
+
+
 class MessageIn(BaseModel):
     content: str
+    para: list[str] | None = None          # mencao pela interface (@Nome): prioridade, nao composicao do grupo
+    somente: bool = False                  # a pessoa pediu que so o(s) mencionado(s) responda(m)
 
 
 class TitleIn(BaseModel):
@@ -36,6 +44,56 @@ class MemoryIn(BaseModel):
     text: str
     kind: str | None = None
     persona: str | None = None
+    topico: str | None = None
+
+
+class RotinaIn(BaseModel):
+    nome: str | None = None
+    descricao: str | None = None
+    ativa: bool | None = None
+    gatilhos: list | None = None
+    condicoes: dict | None = None
+    acoes: list | None = None
+    agentes: list | None = None
+    internet: bool | None = None          # autorizacao da propria pessoa, pela interface
+    perdidas: str | None = None
+
+
+class ExecutarIn(BaseModel):
+    conversa: int | None = None
+
+
+class TarefaIn(BaseModel):
+    titulo: str | None = None
+    descricao: str | None = None
+    projeto: str | None = None
+    prioridade: str | None = None
+    prazo: str | None = None
+    estado: str | None = None
+    pai: int | None = None
+    responsavel: str | None = None
+    evidencia: str | None = None
+
+
+class PlanoEstadoIn(BaseModel):
+    estado: str | None = None
+    motivo: str = ""
+    materializar: bool = False
+
+
+class ProjetoIn(BaseModel):
+    nome: str | None = None
+    descricao: str | None = None
+    estado: str | None = None
+
+
+class ConsolidarIn(BaseModel):
+    aplicar: bool = False
+
+
+class SobreIn(BaseModel):
+    tratamento: str | None = None
+    descricao: str | None = None
 
 
 class PullIn(BaseModel):
@@ -48,6 +106,22 @@ class PersonaIn(BaseModel):
     identidade: str | None = None
     fala: str | None = None
     acento: str | None = None
+    valores: str | None = None
+    motivacoes: str | None = None
+    interesses: str | None = None
+    desgostos: str | None = None
+    inspiracao: str | None = None
+    modo: str | None = None
+    simbolo: str | None = None
+    tracos: dict | None = None
+    iniciativa: int | None = None
+    voz: dict | None = None
+    habilitado: bool | None = None
+
+
+class ParticipanteIn(BaseModel):
+    agente: str
+    silenciado: bool | None = None
 
 
 class PersonaSel(BaseModel):
@@ -67,6 +141,22 @@ class UrlIn(BaseModel):
     url: str
 
 
+class PerfilIn(BaseModel):
+    nome: str | None = None
+    descricao: str | None = None
+    tratamento: str | None = None
+
+
+class NovaConversaIn(BaseModel):
+    participantes: list[str] | None = None     # None = todos os agentes habilitados (padrao de conversa nova)
+    reconhecimento: bool = False
+    anonima: bool = False
+
+
+class PerfilAtual(BaseModel):
+    id: int | None = None
+
+
 def _sse(gen_target) -> StreamingResponse:
     """Roda `gen_target(emit)` numa thread e transmite os eventos como SSE."""
     q: queue.Queue = queue.Queue()
@@ -78,6 +168,8 @@ def _sse(gen_target) -> StreamingResponse:
     def worker():
         try:
             gen_target(emit)
+        except SemInterlocutor as exc:         # composicao mudou durante o envio: aviso do sistema, nao resposta
+            q.put(("sistema", {"codigo": exc.codigo, "message": str(exc)}))
         except Exception as exc:  # noqa: BLE001
             q.put(("error", {"message": f"{type(exc).__name__}: {exc}"}))
         finally:
@@ -144,12 +236,13 @@ def create_router(camp: Campanario) -> APIRouter:
 
     @r.get("/api/whoami")
     def whoami():
-        return {"app": "campanario-nucleo"}
+        return {"app": "campanario-nucleo", "api": API_VERSION}
 
     # ------------------------------------------------------------ estado e configuracoes
     @r.get("/api/estado")
     def estado():
-        return camp.status()
+        return {**camp.status(), "api": API_VERSION, "agentes": len(camp.personas.list()),
+                "agentes_disponiveis": len(camp.personas.disponiveis())}
 
     @r.get("/api/config")
     def get_config():
@@ -196,17 +289,300 @@ def create_router(camp: Campanario) -> APIRouter:
         return pulls[job]
 
     # ------------------------------------------------------------ conversas
+    def _perfil(perfil: str):
+        return "*" if perfil == "todos" else camp.usuarios.current_id()
+
     @r.get("/api/conversas")
-    def conversas(q: str = "", arquivadas: bool = False, limite: int = 0, inicio: int = 0):
-        return camp.db.conversations(q, arquivadas, max(0, min(limite, 500)), max(0, inicio))
+    def conversas(q: str = "", arquivadas: bool = False, limite: int = 0, inicio: int = 0, perfil: str = "atual"):
+        return camp.db.conversations(q, arquivadas, max(0, min(limite, 500)), max(0, inicio), user=_perfil(perfil))
 
     @r.get("/api/conversas-contagem")
-    def contagem():
-        return {"ativas": camp.db.count_conversations(False), "arquivadas": camp.db.count_conversations(True)}
+    def contagem(perfil: str = "atual"):
+        u = _perfil(perfil)
+        return {"ativas": camp.db.count_conversations(False, u), "arquivadas": camp.db.count_conversations(True, u)}
+
+    def _sem_interlocutor(situ: dict) -> JSONResponse:
+        """Mensagem OPERACIONAL do sistema (deterministica): nao ha agente para conversar. Nada e gerado."""
+        return JSONResponse(status_code=409, content={"detail": situ["mensagem"], "codigo": situ["codigo"],
+                                                      "sistema": True})
+
+    @r.get("/api/interlocutor")
+    def interlocutor(conversa: int | None = None):
+        if conversa is not None and not camp.db.conversation(conversa):
+            raise HTTPException(404, "conversa inexistente")
+        return camp.interlocutor(conversa)
 
     @r.post("/api/conversas")
-    def nova():
-        return camp.db.create_conversation()
+    def nova(anonima: bool = False, body: NovaConversaIn | None = None):
+        b = body or NovaConversaIn(anonima=anonima)
+        c = camp.db.create_conversation(anonima=b.anonima or anonima,
+                                        modo="reconhecimento" if b.reconhecimento else "")
+        ps = camp.participantes.preencher_padrao(c["id"], b.participantes)
+        return {**camp.db.conversation(c["id"]), "participantes": ps}
+
+    # ------------------------------------------------------------ perfis (sessao 12)
+    @r.get("/api/usuarios")
+    def usuarios():
+        return {"perfis": camp.usuarios.list(), "atual": camp.usuarios.current_id()}
+
+    @r.post("/api/usuarios")
+    def novo_usuario(body: PerfilIn):
+        try:
+            return camp.usuarios.create(body.nome or "", body.descricao or "")
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+
+    @r.put("/api/usuarios/atual")
+    def usuario_atual(body: PerfilAtual):
+        try:
+            return {"atual": camp.usuarios.set_current(body.id)}
+        except KeyError:
+            raise HTTPException(404, "perfil inexistente") from None
+
+    @r.put("/api/usuarios/{uid}")
+    def editar_usuario(uid: int, body: PerfilIn):
+        try:
+            u = camp.usuarios.update(uid, body.nome, body.descricao)
+            if body.tratamento is not None:
+                u = camp.usuarios.set_tratamento(uid, body.tratamento)
+            return u
+        except KeyError:
+            raise HTTPException(404, "perfil inexistente") from None
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+
+    # ------------------------------------------------------------ rotinas (sessao 15)
+    @r.get("/api/rotinas")
+    def rotinas():
+        from .rotinas import ACOES, GATILHOS
+        return {"rotinas": camp.rotinas.list(), "acoes": ACOES, "gatilhos": GATILHOS,
+                "executando": camp.rotinas.estado()}
+
+    @r.post("/api/rotinas")
+    def nova_rotina(body: RotinaIn):
+        try:
+            return camp.rotinas.criar(body.model_dump(exclude_none=True), internet_autorizada=bool(body.internet))
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(400, str(exc)) from None
+
+    @r.put("/api/rotinas/{rid}")
+    def editar_rotina(rid: int, body: RotinaIn):
+        try:
+            return camp.rotinas.atualizar(rid, body.model_dump(exclude_none=True), internet_autorizada=body.internet)
+        except KeyError:
+            raise HTTPException(404, "rotina inexistente") from None
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(400, str(exc)) from None
+
+    @r.delete("/api/rotinas/{rid}")
+    def apagar_rotina(rid: int):
+        if not camp.rotinas.apagar(rid):
+            raise HTTPException(404, "rotina inexistente")
+        return {"ok": True}
+
+    @r.post("/api/rotinas/{rid}/executar")
+    def executar_rotina(rid: int, body: ExecutarIn | None = None):
+        if not camp.rotinas.get(rid):
+            raise HTTPException(404, "rotina inexistente")
+        if rid in camp.rotinas.executando:
+            raise HTTPException(409, "esta rotina ja esta em execucao")
+        cid = body.conversa if body else None
+        if cid is not None:
+            if not camp.db.conversation(cid):
+                raise HTTPException(404, "conversa inexistente")
+            if cid in camp.cancels:
+                raise HTTPException(409, "esta conversa ainda esta respondendo")
+        return _sse(lambda emit: camp.rotinas.executar(rid, emit, conv_id=cid, gatilho="manual"))
+
+    @r.post("/api/rotinas/{rid}/parar")
+    def parar_rotina(rid: int):
+        return {"ok": camp.rotinas.parar(rid)}
+
+    @r.get("/api/rotinas/{rid}/execucoes")
+    def execucoes_rotina(rid: int):
+        return camp.rotinas.execucoes(rid)
+
+    @r.get("/api/atividade")
+    def atividade(limite: int = 60):
+        """Historico de rotinas executadas (auditoria), mais recente primeiro."""
+        nomes = {x["id"]: x["nome"] for x in camp.rotinas.list()}
+        return [{**e, "nome": nomes.get(e["rotina"], f"rotina {e['rotina']} (apagada)")}
+                for e in camp.rotinas.execucoes(None, max(1, min(limite, 300)))]
+
+    @r.get("/api/sistema")
+    def sistema_diag():
+        """Central do Sistema: so valores reais; o que nao puder ser lido vem como 'indisponivel'."""
+        from . import sistema
+        return sistema.diagnostico(camp)
+
+    # ------------------------------------------------------------ tarefas (sessao 15)
+    @r.get("/api/tarefas")
+    def tarefas():
+        from . import tempo
+        return {"tarefas": camp.tarefas.listar(camp.usuarios.current_id(), tempo.agora(camp.settings.fuso).date().isoformat()),
+                "agentes": [{"slug": p["slug"], "nome": p["nome"]} for p in camp.personas.list()]}
+
+    @r.post("/api/tarefas")
+    def nova_tarefa(body: TarefaIn):
+        d = body.model_dump(exclude_none=True)
+        try:
+            return camp.tarefas.criar(d.pop("titulo", ""), autor="usuario", user_id=camp.usuarios.current_id(), **d)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+
+    @r.put("/api/tarefas/{tid}")
+    def editar_tarefa(tid: int, body: TarefaIn):
+        try:
+            return camp.tarefas.atualizar(tid, autor="usuario", **body.model_dump(exclude_none=True))
+        except KeyError:
+            raise HTTPException(404, "tarefa inexistente") from None
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+
+    @r.delete("/api/tarefas/{tid}")
+    def apagar_tarefa(tid: int):
+        if not camp.tarefas.apagar(tid):
+            raise HTTPException(404, "tarefa inexistente")
+        return {"ok": True}
+
+    @r.get("/api/tarefas/{tid}/historico")
+    def historico_tarefa(tid: int):
+        return camp.tarefas.historico(tid)
+
+    # ------------------------------------------------------------ cognicao (macrossessao 16)
+    def _catalogo() -> dict:
+        p = Path(__file__).resolve().parents[2] / "docs" / "COMPETENCIAS_COGNITIVAS.json"
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {"competencias": [], "aviso": "catalogo indisponivel nesta instalacao"}
+
+    @r.get("/api/cognicao")
+    def cognicao():
+        """Central cognitiva: catalogo (documentado, com nivel e evidencia) + estado REAL lido agora."""
+        from .metacognicao import autoconhecimento, consolidar, diagnostico
+        return {"catalogo": _catalogo(), "contagens": camp.cognicao.contagens(),
+                "autoconhecimento": autoconhecimento(camp), "diagnostico": diagnostico(camp, 200),
+                "consolidacao": consolidar(camp, aplicar=False)}
+
+    @r.post("/api/cognicao/consolidar")
+    def cognicao_consolidar(body: ConsolidarIn):
+        from .metacognicao import consolidar
+        return consolidar(camp, aplicar=body.aplicar, autor="usuario")
+
+    @r.get("/api/planos")
+    def planos():
+        uid = camp.usuarios.current_id()
+        out = []
+        for p in camp.cognicao.planos(uid):
+            pr = camp.cognicao.progresso(p["id"])
+            out.append({**p, "etapas": camp.cognicao.etapas(p["id"]),
+                        "prontas": [e["id"] for e in pr["prontas"]], "bloqueadas": [e["id"] for e in pr["bloqueadas"]],
+                        "revisoes": [dict(x) for x in camp.db.db.execute(
+                            "SELECT * FROM plano_revisoes WHERE plano=? ORDER BY id DESC LIMIT 20", (p["id"],))]})
+        return {"planos": out}
+
+    @r.put("/api/planos/{plid}")
+    def plano_estado(plid: int, body: PlanoEstadoIn):
+        """So aqui (a pessoa, na interface) um plano e aprovado. Materializar cria uma tarefa por etapa-folha."""
+        if not camp.cognicao.plano(plid):
+            raise HTTPException(404, "plano inexistente")
+        try:
+            if body.estado:
+                camp.cognicao.mudar_plano(plid, body.estado, "usuario", body.motivo)
+            n = camp.cognicao.materializar(plid, camp.tarefas, camp.usuarios.current_id()) if body.materializar else 0
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        return {**camp.cognicao.plano(plid), "tarefas_criadas": n}
+
+    @r.get("/api/projetos")
+    def projetos():
+        uid = camp.usuarios.current_id()
+        out = []
+        for p in camp.cognicao.projetos(uid):
+            itens = camp.cognicao.itens(p["id"])
+            out.append({**p, "itens": itens, "conversas": [dict(x) for x in camp.db.db.execute(
+                "SELECT id, title FROM conversations WHERE projeto=? ORDER BY updated DESC LIMIT 20", (p["id"],))]})
+        return {"projetos": out}
+
+    @r.get("/api/projetos/{pid}")
+    def projeto(pid: int):
+        p = camp.cognicao.projeto(pid, camp.usuarios.current_id())
+        if not p:
+            raise HTTPException(404, "projeto inexistente")
+        return {**p, "resumo": camp.cognicao.resumo_projeto(p, camp.tarefas, limite_chars=20000),
+                "itens": camp.cognicao.itens(pid, todos=True)}
+
+    @r.put("/api/projetos/{pid}")
+    def editar_projeto(pid: int, body: ProjetoIn):
+        if not camp.cognicao.projeto(pid, camp.usuarios.current_id()):
+            raise HTTPException(404, "projeto inexistente")
+        try:
+            return camp.cognicao.atualizar_projeto(pid, "usuario", **body.model_dump(exclude_none=True))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+
+    @r.get("/api/investigacoes")
+    def investigacoes():
+        uid = camp.usuarios.current_id()
+        return {"investigacoes": [{**i, "detalhes": camp.cognicao.detalhes_investigacao(i["id"])}
+                                  for i in camp.cognicao.investigacoes(uid)]}
+
+    # ------------------------------------------------------------ Sobre voce (sessao 15)
+    @r.get("/api/sobre")
+    def sobre():
+        """Tudo o que o Campanario guarda sobre a pessoa do perfil local atual: tratamento, memorias (declaradas e
+        inferidas, por topico, com origem e data), pendencias, o que cada agente registrou da relacao com ela e as
+        conversas de Reconhecimento. E a tela para revisar, corrigir e apagar."""
+        uid = camp.usuarios.current_id()
+        u = camp.usuarios.get(uid) if uid else None
+        if not u:
+            return {"perfil": None, "memorias": [], "pendencias": [], "relacoes": [], "reconhecimento": [], "topicos": []}
+        nomes = {p["slug"]: p["nome"] for p in camp.personas.list()}
+
+        def item(m):
+            a = m.get("author") or ""
+            k, _, ref = a.partition(":")
+            origem = ("voce" if a == "usuario" or k == "usuario" else nomes.get(ref, ref) if k in ("agente", "reflexao")
+                      else {"importado": "Campanario anterior (importada)", "anterior": "antes dos perfis"}.get(a, a))
+            conv = camp.db.conversation(m["source_conv"]) if m.get("source_conv") else None
+            return {"id": m["id"], "texto": m["text"], "tipo": m["kind"], "topico": m.get("topico") or "",
+                    "natureza": m.get("natureza") or "declarada", "origem": origem, "autor": a,
+                    "confirmada": a not in ("importado", "anterior") and (m.get("natureza") or "declarada") == "declarada",
+                    "criada": m["created"], "atualizada": m.get("updated"), "agente": nomes.get(m.get("persona") or "", ""),
+                    "conversa": {"id": conv["id"], "titulo": conv.get("title") or ""} if conv else None}
+        mems = [item(m) for m in camp.memory.active(user_id=uid) if m["kind"] in ("usuario", "episodio")]
+        pend = [item(m) for m in camp.memory.active("pendencia", user_id=uid)]
+        rel = [item(m) for m in camp.memory.active("relacao") if (m.get("about") or "") == f"usuario:{uid}"]
+        recon = [dict(r) for r in camp.db.db.execute(
+            "SELECT id, title, created, updated FROM conversations WHERE modo='reconhecimento' AND user_id=? "
+            "ORDER BY updated DESC", (uid,))]
+        ult = camp.ultima_interacao(uid, -1)
+        return {"perfil": {"id": u["id"], "tratamento": u.get("tratamento") or "", "descricao": u.get("descricao") or "",
+                           "criador": bool(u.get("criador")), "criado": u.get("created")},
+                "memorias": mems, "pendencias": pend, "relacoes": rel, "reconhecimento": recon,
+                "topicos": camp.memory.topicos(uid), "ultima_interacao": ult,
+                "perfis": len(camp.usuarios.list())}
+
+    @r.put("/api/sobre")
+    def sobre_editar(body: SobreIn):
+        uid = camp.usuarios.current_id()
+        if not uid:
+            raise HTTPException(404, "sem perfil local")
+        if body.descricao is not None:
+            camp.usuarios.update(uid, None, body.descricao)
+        if body.tratamento is not None:
+            camp.usuarios.set_tratamento(uid, body.tratamento)
+        return sobre()
+
+    @r.delete("/api/usuarios/{uid}")
+    def apagar_usuario(uid: int, esquecer: bool = True):
+        try:
+            if not camp.usuarios.delete(uid, esquecer):
+                raise HTTPException(404, "perfil inexistente")
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        return {"ok": True, "atual": camp.usuarios.current_id()}
 
     @r.get("/api/conversas/{cid}")
     def conversa(cid: int):
@@ -217,7 +593,7 @@ def create_router(camp: Campanario) -> APIRouter:
         return {**c, "web": camp.web_enabled(c), "messages": camp.db.messages(cid),
                 "attached": [{"id": i, "name": docs[i]} for i in camp.db.attached(cid) if i in docs],
                 "media": [_media_out(m) for m in camp.db.media(cid)],
-                "busy": cid in camp.cancels}
+                "busy": cid in camp.cancels, "participantes": camp.participantes.list(cid)}
 
     def _media_out(m: dict) -> dict:
         return {"id": m["id"], "kind": m["kind"], "name": m["name"], "url": f"/api/midia/{m['id']}"}
@@ -272,12 +648,53 @@ def create_router(camp: Campanario) -> APIRouter:
             raise HTTPException(400, "mensagem vazia")
         if cid in camp.cancels:
             raise HTTPException(409, "esta conversa ainda esta respondendo")
-        return _sse(lambda emit: camp.send(cid, body.content, emit))
+        situ = camp.interlocutor(cid)
+        if not situ["ok"]:
+            return _sem_interlocutor(situ)
+        return _sse(lambda emit: camp.send(cid, body.content, emit, para=body.para, somente=body.somente))
+
+    # ------------------------------------------------------------ conversa em grupo (sessao 12)
+    @r.get("/api/conversas/{cid}/participantes")
+    def participantes(cid: int):
+        if not camp.db.conversation(cid):
+            raise HTTPException(404, "conversa inexistente")
+        return camp.participantes.list(cid)
+
+    @r.post("/api/conversas/{cid}/participantes")
+    def entrar(cid: int, body: ParticipanteIn):
+        if not camp.db.conversation(cid):
+            raise HTTPException(404, "conversa inexistente")
+        try:
+            return camp.participantes.add(cid, body.agente)
+        except KeyError:
+            raise HTTPException(404, "agente inexistente") from None
+
+    @r.patch("/api/conversas/{cid}/participantes/{slug}")
+    def silenciar(cid: int, slug: str, body: ParticipanteIn):
+        return camp.participantes.mute(cid, slug, bool(body.silenciado))
+
+    @r.delete("/api/conversas/{cid}/participantes/{slug}")
+    def sair(cid: int, slug: str):
+        return camp.participantes.remove(cid, slug)
+
+    @r.post("/api/conversas/{cid}/continuar")
+    def continuar(cid: int):
+        if not camp.db.conversation(cid):
+            raise HTTPException(404, "conversa inexistente")
+        if cid in camp.cancels:
+            raise HTTPException(409, "esta conversa ainda esta respondendo")
+        situ = camp.interlocutor(cid)
+        if not situ["ok"]:
+            return _sem_interlocutor(situ)
+        return _sse(lambda emit: camp.continuar(cid, emit))
 
     @r.post("/api/conversas/{cid}/refazer")
     def refazer(cid: int):
         if cid in camp.cancels:
             raise HTTPException(409, "esta conversa ainda esta respondendo")
+        situ = camp.interlocutor(cid)
+        if not situ["ok"]:
+            return _sem_interlocutor(situ)
         return _sse(lambda emit: camp.regenerate(cid, emit))
 
     @r.put("/api/conversas/{cid}/internet")
@@ -298,7 +715,7 @@ def create_router(camp: Campanario) -> APIRouter:
 
     # ------------------------------------------------------------ voz: fala curta -> texto (local)
     @r.post("/api/voz/transcrever")
-    async def voz_transcrever(request: Request, idioma: str = "pt"):
+    async def voz_transcrever(request: Request, idioma: str = "pt", conversa: int | None = None):
         ctype = request.headers.get("content-type", "")
         if not any(x in ctype for x in ("audio/", "application/octet-stream")):
             raise HTTPException(415, "envie o audio no corpo (audio/wav, audio/webm...)")
@@ -313,9 +730,10 @@ def create_router(camp: Campanario) -> APIRouter:
         path = tmp / f"voz-{uuid.uuid4().hex}{suffix}"      # apagado logo apos a transcricao: nenhum audio fica guardado
         try:
             path.write_bytes(data)
-            return await run_in_threadpool(camp.perception.transcribe_text, path, idioma if idioma != "auto" else None)
-        except RuntimeError as exc:
-            raise HTTPException(503, str(exc)) from None
+            return await run_in_threadpool(camp.perception.transcribe_text, path, idioma if idioma != "auto" else None,
+                                           camp.voice_prompt(conversa))
+        except Exception as exc:  # noqa: BLE001 - erro de modelo/decodificacao vira 503 com JSON, nunca 500 opaco
+            raise HTTPException(503, f"transcricao indisponivel: {str(exc)[:300]}") from None
         finally:
             path.unlink(missing_ok=True)
 
@@ -386,7 +804,30 @@ def create_router(camp: Campanario) -> APIRouter:
     # ------------------------------------------------------------ documentos
     @r.get("/api/documentos")
     def documentos():
-        return {"documents": camp.store.documents(), "imports": list(imports.values())[-20:]}
+        docs = camp.store.documents()
+        for d in docs:                              # M16.6: estado do estudo (fichas prontas e se esta rodando)
+            job = camp.estudos.get(d["id"])
+            d["estudo"] = {"fichadas": len(camp.estudo.assuntos(d["id"])),
+                           "em_andamento": bool(job and job["thread"].is_alive())}
+        return {"documents": docs, "imports": list(imports.values())[-20:]}
+
+    def _estudo(fn, doc_id: int):
+        try:
+            return fn(doc_id)
+        except KeyError:
+            raise HTTPException(404, "documento inexistente")
+
+    @r.get("/api/documentos/{doc_id}/estudo")
+    def estado_estudo(doc_id: int):
+        return _estudo(camp.estado_estudo, doc_id)
+
+    @r.post("/api/documentos/{doc_id}/estudo")
+    def iniciar_estudo(doc_id: int):
+        return _estudo(camp.estudar_documento, doc_id)
+
+    @r.delete("/api/documentos/{doc_id}/estudo")
+    def cancelar_estudo(doc_id: int):
+        return _estudo(camp.cancelar_estudo, doc_id)
 
     @r.post("/api/documentos")
     async def enviar_documento(file: UploadFile = File(...), conversa: int | None = None):
@@ -483,19 +924,30 @@ def create_router(camp: Campanario) -> APIRouter:
 
     # ------------------------------------------------------------ memoria
     @r.get("/api/memorias")
-    def memorias():
-        return camp.memory.active()
+    def memorias(perfil: int | None = None, agente: str | None = None, tipo: str | None = None):
+        """Inspecao: todas as memorias ativas (com dono, autor e origem), com filtros opcionais."""
+        out = camp.memory.active(tipo or None, agente if agente is not None else None, user_id=perfil)
+        return out
 
     @r.post("/api/memorias")
     def nova_memoria(body: MemoryIn):
         if not body.text.strip():
             raise HTTPException(400, "texto vazio")
-        return camp.memory.add(body.text, body.kind or "usuario", body.persona or "")
+        # escrita pela pessoa na interface: declarada por ela
+        return camp.memory.add(body.text, body.kind or "usuario", body.persona or "", topico=body.topico or "")
 
     @r.put("/api/memorias/{mid}")
     def corrigir_memoria(mid: int, body: MemoryIn):
         try:
-            return camp.memory.correct(mid, body.text)
+            # corrigida pela pessoa na interface: a nova versao e confirmada por ela (autor 'usuario')
+            return camp.memory.correct(mid, body.text, author="usuario")
+        except ValueError as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+    @r.post("/api/memorias/{mid}/confirmar")
+    def confirmar_memoria(mid: int):
+        try:
+            return camp.memory.confirm(mid)
         except ValueError as exc:
             raise HTTPException(404, str(exc)) from exc
 

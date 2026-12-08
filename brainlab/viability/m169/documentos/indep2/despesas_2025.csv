@@ -1,0 +1,75 @@
+Competência,Categoria,Nota fiscal,Valor (R$),Situação
+2025-01,Água e esgoto,NF 4301,3888.53,paga
+2025-01,Energia das áreas comuns,NF 4302,2702.88,paga
+2025-01,Limpeza,NF 4303,6200.00,paga
+2025-01,Portaria,NF 4304,18500.00,paga
+2025-01,Manutenção dos elevadores,NF 4305,1450.00,paga
+2025-01,Jardinagem,NF 4306,991.72,paga
+2025-02,Água e esgoto,NF 4307,3846.63,paga
+2025-02,Energia das áreas comuns,NF 4308,2388.18,paga
+2025-02,Limpeza,NF 4309,6200.00,paga
+2025-02,Portaria,NF 4310,18500.00,paga
+2025-02,Manutenção dos elevadores,NF 4311,1450.00,paga
+2025-02,Jardinagem,NF 4312,1044.98,paga
+2025-03,Água e esgoto,NF 4313,4263.46,paga
+2025-03,Energia das áreas comuns,NF 4314,2804.70,paga
+2025-03,Limpeza,NF 4315,6200.00,paga
+2025-03,Portaria,NF 4316,18500.00,paga
+2025-03,Manutenção dos elevadores,NF 4317,1450.00,paga
+2025-03,Jardinagem,NF 4318,1230.16,paga
+2025-03,Seguro predial,NF 4319,14820.00,paga
+2025-04,Água e esgoto,NF 4320,4965.12,paga
+2025-04,Energia das áreas comuns,NF 4321,2529.85,paga
+2025-04,Limpeza,NF 4322,6200.00,paga
+2025-04,Portaria,NF 4323,18500.00,paga
+2025-04,Manutenção dos elevadores,NF 4324,1450.00,paga
+2025-04,Jardinagem,NF 4325,1129.51,paga
+2025-05,Água e esgoto,NF 4326,5004.91,paga
+2025-05,Energia das áreas comuns,NF 4327,2616.42,paga
+2025-05,Limpeza,NF 4328,6200.00,paga
+2025-05,Portaria,NF 4329,18500.00,paga
+2025-05,Manutenção dos elevadores,NF 4330,1450.00,paga
+2025-05,Jardinagem,NF 4331,965.53,paga
+2025-06,Água e esgoto,NF 4332,4495.53,paga
+2025-06,Energia das áreas comuns,NF 4333,3171.09,paga
+2025-06,Limpeza,NF 4334,6200.00,paga
+2025-06,Portaria,NF 4335,18500.00,paga
+2025-06,Manutenção dos elevadores,NF 4336,1450.00,paga
+2025-06,Jardinagem,NF 4337,1223.59,paga
+2025-07,Água e esgoto,NF 4338,3840.64,paga
+2025-07,Energia das áreas comuns,NF 4339,2142.09,paga
+2025-07,Limpeza,NF 4340,6200.00,paga
+2025-07,Portaria,NF 4341,18500.00,paga
+2025-07,Manutenção dos elevadores,NF 4342,1450.00,paga
+2025-07,Jardinagem,NF 4343,1098.22,paga
+2025-08,Água e esgoto,NF 4344,5093.83,paga
+2025-08,Energia das áreas comuns,NF 4345,2337.90,paga
+2025-08,Limpeza,NF 4346,6200.00,paga
+2025-08,Portaria,NF 4347,18500.00,paga
+2025-08,Manutenção dos elevadores,NF 4348,1450.00,paga
+2025-08,Jardinagem,NF 4349,1277.07,paga
+2025-09,Água e esgoto,NF 4350,4628.14,paga
+2025-09,Energia das áreas comuns,NF 4351,2312.85,paga
+2025-09,Limpeza,NF 4352,6200.00,paga
+2025-09,Portaria,NF 4353,18500.00,paga
+2025-09,Manutenção dos elevadores,NF 4354,1450.00,paga
+2025-09,Jardinagem,NF 4355,1261.78,paga
+2025-10,Água e esgoto,NF 4356,4437.34,paga
+2025-10,Energia das áreas comuns,NF 4357,2108.16,paga
+2025-10,Limpeza,NF 4358,6200.00,paga
+2025-10,Portaria,NF 4359,18500.00,paga
+2025-10,Manutenção dos elevadores,NF 4360,1450.00,paga
+2025-10,Jardinagem,NF 4361,907.92,paga
+2025-11,Água e esgoto,NF 4362,4357.73,paga
+2025-11,Energia das áreas comuns,NF 4363,2899.32,paga
+2025-11,Limpeza,NF 4364,6200.00,paga
+2025-11,Portaria,NF 4365,18500.00,paga
+2025-11,Manutenção dos elevadores,NF 4366,1450.00,paga
+2025-11,Jardinagem,NF 4367,923.95,paga
+2025-12,Água e esgoto,NF 4368,3852.50,paga
+2025-12,Energia das áreas comuns,NF 4369,2586.34,paga
+2025-12,Limpeza,NF 4370,6200.00,paga
+2025-12,Portaria,NF 4371,18500.00,paga
+2025-12,Manutenção dos elevadores,NF 4372,1450.00,paga
+2025-12,Jardinagem,NF 4373,1086.42,paga
+2025-08,Energia das áreas comuns,NF 4374,2337.90,cancelada (duplicidade de NF 4345)

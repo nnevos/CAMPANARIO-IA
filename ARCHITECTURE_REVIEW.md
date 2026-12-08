@@ -626,6 +626,687 @@ Pré-requisito (ROADMAP): fases 1–4 validadas com modelo real.
   transcrição e TTS simuladas).
 - Modelo real, visão real, whisper real e TTS real **não** foram executados neste ambiente.
 
+## 17. Decisão (sessão 12): o Campanário é o sistema; agentes são habitantes
+
+**Problemas de partida:**
+- falhas de voz no Windows: PyAV/`metadata_errors`, `cublas64_12.dll`, dependências manuais, HTTP 500 lido como
+  JSON e trava do `instance.py`;
+- agentes presumiam que a pessoa era "Lucas Neves Palma";
+- personas rasas e um agente por conversa;
+- nenhuma conversa em grupo.
+
+### 17.1 Voz no Windows (Etapa A)
+- **`fala.py`:** uma única instância de faster-whisper e um decodificador próprio (wave → PyAV sem
+  `metadata_errors` → ffmpeg).
+- **CUDA:** `preparar_cuda` registra `nvidia/*/bin` com `add_dll_directory`. Se a GPU falhar ao carregar ou na
+  primeira transcrição, a fala cai para CPU int8 automaticamente.
+- **Modelo automático:** GPU usa large-v3-turbo float16; CPU usa small int8. Feixe 5 e prompt com os nomes dos
+  agentes da conversa.
+- **Dependências:** `dependencias.py` é chamado pelo START.bat: instala os extras `voz` e `gpu` e baixa vozes e
+  modelo, tentando primeiro o que já existe localmente.
+- **Erros e trava:** um handler global garante JSON em todo erro 500, e a interface lê respostas que não são JSON.
+  O `instance.py` trava antes de ler o arquivo, e a liberação nunca lança exceção.
+
+**Medições reais de STT (CPU deste ambiente):** 24 frases geradas por Piper, limpas e com ruído.
+| Configuração | WER limpo | WER ruído | RTF |
+|---|---|---|---|
+| small, feixe 1 (antes) | 9,2% | 15,7% | 0,27 |
+| small, feixe 5 + nomes | 5,6% | 10,8% | 0,37 |
+| medium, feixe 5 + nomes | 6,6% | 13,3% | 0,93 |
+| large-v3-turbo, feixe 5 + nomes | 4,9% | 4,5% | 0,89 |
+
+A fala sintética não equivale à fala humana. Ida e volta real Piper → `/api/voz/transcrever` correta (STT de
+2,4–4,5 s em CPU).
+
+### 17.2 Pessoas, autoria e escopos (Etapa C)
+**Causa da presunção:** toda memória `usuario` entrava em todo prompt, sem dono. Isso incluía as importadas do legado
+e as gravadas em conversas de teste.
+
+**Correção estrutural:**
+- **Perfis:** tabela `usuarios`, com um perfil atual escolhido na interface e sessão anônima. O criador é um perfil
+  marcado, não uma suposição sobre quem digita.
+- **Conversas e mensagens:** cada conversa tem `user_id` ou é anônima. Cada mensagem tem `author` (`usuario:N`,
+  `anonimo`, `agente:slug`, `campanario`).
+- **Escopos de memória (`memoria.Escopo`):**
+  - `usuario` e `episodio`: por perfil;
+  - `persona`: por agente;
+  - `relacao`: por agente e sobre um participante, só com ele presente;
+  - `fato` e `procedimento`: globais.
+- **Origem:** toda memória registra autor e conversa de origem. As importadas ou anteriores levam no prompt
+  "confirme antes de afirmar".
+- **Migração:** preserva tudo. O que existia passa ao perfil principal, marcado como `importado` ou `anterior`.
+
+### 17.3 Agentes profundos (Etapa D)
+- **Identidade:** valores, motivações, interesses, desgostos, jeito de falar, inspiração, traços (0–100),
+  iniciativa, símbolo, cor e voz.
+- **Modo orgânico (em branco):** o agente nasce sem identidade pronta e a forma pelas experiências.
+- **Regras fixas no bloco:**
+  - o agente sabe que é artificial e não inventa experiências físicas;
+  - não usa tiques de assistente genérico;
+  - nunca muda fatos, cálculos, fontes, ferramentas ou permissões.
+- **Evolução (`reflexao.py`):** depois de 4 falas, em segundo plano, o mesmo modelo relê o trecho como o agente.
+  - Só são gravadas memórias `persona`/`relacao` que citam ids de mensagens do trecho; as demais são descartadas.
+  - Autor `reflexao:slug`; tudo visível e removível na tela Memória.
+  - Sem conversa real não há evolução: nada é roteirizado.
+
+### 17.4 Conversa coletiva e coordenação (Etapa E)
+- **Participantes por conversa:** `conv_participantes` (entrar, sair, silenciar, trocar a qualquer momento). Com
+  um participante, `conversations.persona` continua valendo, por compatibilidade.
+- **Coordenação:** o Campanário coordena, mas não é personalidade. É uma chamada curta ao **mesmo modelo**, com
+  raciocínio baixo, que devolve `{proximo, funcao, motivo, discussao}`.
+  - Distinguir menção, pedido, convite e oportunidade é trabalho do modelo (princípio 3): nenhuma regex decide quem
+    fala, e mencionar um nome não equivale a chamar o agente.
+- **Cada fala é um turno normal do laço único,** com as mesmas ferramentas. Só mudam o bloco do agente (no fim do
+  prompt, para preservar o prefixo em cache) e o contexto do grupo:
+  - as falas dos outros aparecem como `[Nome]: …`;
+  - as próprias aparecem como `assistant`.
+- **Proteções:**
+  - limite de 3 falas por rodada (8 em discussão pedida);
+  - ninguém fala duas vezes seguidas, e uma escolha repetida encerra a rodada;
+  - JSON inválido no início da rodada dá a vez ao agente de maior iniciativa, para a pessoa não ficar sem resposta;
+  - no meio da rodada, JSON inválido devolve a palavra à pessoa.
+- **Economia:**
+  - sem chamada de coordenação com um só agente;
+  - `para` (direção pela interface) dispensa a primeira decisão;
+  - resultados de ferramentas de uma fala vão para as seguintes, sem repetir cálculo, busca ou leitura.
+- **Espontaneidade:** `/continuar` só faz alguém falar se houver o que dizer.
+
+### 17.5 Voz coletiva e interface (Etapas F e G)
+- **Voz:**
+  - cada agente usa a voz escolhida (um arquivo de `vozes/`, nunca um caminho arbitrário) ou uma automática,
+    estável e distinta entre os participantes da conversa; o ritmo é ajustável (`length_scale`);
+  - uma fila única toca as falas sem sobreposição, com indicador de quem fala;
+  - falar durante uma resposta só abaixa o volume. A interrupção acontece quando a transcrição não é eco da própria
+    voz (≥ 75% das palavras iguais ao que foi falado nos últimos 25 s). Esse é um filtro de áudio na interface, não
+    uma decisão do núcleo;
+  - palavra de ativação opcional; voz silenciável por agente.
+- **Interface:**
+  - barra de participantes com estado (pensando, falando, silenciado) e "Deixar conversarem";
+  - o autor da mensagem é o agente;
+  - criador rápido, detalhado ou em branco, com "Experimentar";
+  - Pessoas e perfis; seletor de perfil e sessão anônima;
+  - na Memória, dono, "sobre", autor e origem.
+
+**Alternativas não adotadas:**
+- frameworks multiagente (AutoGen, CrewAI) ou um processo por agente, que contrariam os princípios 2 e 5;
+- um "moderador" com personalidade;
+- decidir a vez por menção ao nome (regex);
+- modelos diferentes por agente (custo de VRAM e de troca);
+- Silero VAD no navegador (exigiria empacotar onnxruntime-web), adiado para a Etapa B.
+
+**Validação:**
+- **Determinística:** escopos, perfis, migração, autoria, participantes, voz própria.
+- **Simulada** (`FakeOllama` com decisões roteirizadas): rodada, limites, discussão, direção, espontaneidade, quebra
+  da coordenação, reaproveitamento de ferramentas, reflexão com evidência.
+- **Real neste ambiente:**
+  - faster-whisper (as medições acima);
+  - Piper com duas vozes distintas e ritmo;
+  - o filtro de eco sobre uma fala Piper → STT real;
+  - interface no Chromium.
+- **Não executado:** a qualidade das decisões do coordenador e das reflexões com gpt-oss:20b real (sem Ollama aqui).
+
+## 18. Correção urgente (sessão 13): regressões da conversa coletiva
+
+Relato do uso real (versão a9706dd): "Not Found" ao escolher agentes; o Campanário se dizia "o único agente"; não
+havia gestão clara de quem integra a conversa; a pessoa era tratada por um sobrenome nunca estabelecido.
+
+### 18.1 Causas (com evidência)
+| Sintoma | Causa | Evidência |
+|---|---|---|
+| "Not Found" ao clicar num agente | **servidor antigo ainda aberto.** Com a trava de instância ocupada, `iniciar.py` só abria o navegador no servidor em execução. Esse servidor, de versão anterior, servia do disco a interface nova (rotas `/participantes`), mas não tinha essas rotas | as rotas existem e respondem 200 no código atual (teste de API); a instalação é editável (`-e`), o que descarta pacote velho; o mesmo servidor antigo explica os outros dois sintomas (prompt e memória antigos) |
+| "Na conversa há apenas um agente – eu, o Campanário" | o prompt não trazia a **composição real** da conversa, e a abertura ("Voce e o Campanario…") deixava o modelo se tratar como um agente | prompt de a9706dd capturado: nenhuma informação de integrantes sem agentes |
+| Integrante único silenciado continuava falando | `send()` só considerava a rodada com 2 ou mais participantes; com 1, chamava o turno individual sem olhar o silenciamento | reproduzido em teste |
+| Sem gestão de integrantes, seletor por mensagem | o botão do composer misturava "quem está" com "para quem vai", e o "Falar só com X" era o caminho padrão | leitura do código da interface (sessão 12) |
+| Tratamento por nome não estabelecido | memórias pessoais **importadas do legado** ou **anteriores aos perfis** eram injetadas em todo prompt, só com o aviso "confirme antes de afirmar". O modelo as usava assim mesmo. Não vem do código do repositório | busca no repositório sem o nome; teste de migração com memória importada |
+
+### 18.2 Correções
+- **Contrato versionado:**
+  - `API_VERSION = 13` em `/api/whoami` e `/api/estado`;
+  - o lançador compara a versão do servidor aberto. Se for diferente, não abre o navegador e explica como fechar a
+    versão antiga (nada nos dados é tocado);
+  - a interface mostra um aviso persistente se o contrato não bater;
+  - um 404 nas rotas de integrantes vira uma mensagem que diz a causa provável.
+- **Composição real no prompt:**
+  - `integrantes_block`: "0 agentes", ou "N agentes: X (você), Y (silenciado…)", com a regra de que o Campanário é
+    o sistema e não conta;
+  - o bloco GRUPO do coordenador traz a mesma contagem;
+  - a abertura do prompt passa a dizer que o Campanário é o ambiente, não um agente;
+  - agentes ausentes não aparecem pelo nome no prompt neutro.
+- **Composição × endereçamento:**
+  - silenciado não fala, nem sozinho;
+  - `para` (menção pela interface) é só prioridade: o coordenador ainda pode dar a palavra a outro;
+  - `somente` (opção explícita "só ele responde") encerra a rodada sem chamar a coordenação depois de quem foi
+    chamado;
+  - chamada por nome em linguagem natural continua sendo decisão do modelo coordenador, sem regex (princípio 3).
+- **Interface "Integrantes da conversa" (Dark Matter, só tokens):**
+  - botão no cabeçalho com avatares, estados e contagem, visível também com 0 agentes;
+  - painel com integrantes (estado, silenciar e reativar, sem voz, identidade, remover) e disponíveis (adicionar),
+    e o texto que explica que o Campanário não é integrante;
+  - composer sem seletor de agentes; @menção com autocompletar só para integrantes ativos, chip "Mencionado" e
+    caixa opcional "só ele(a) responde";
+  - a composição escolhida antes da primeira mensagem é aplicada quando a conversa é criada.
+- **Memória não confirmada:**
+  - autor `importado`/`anterior` não entra sozinho no contexto: só aparece a contagem, com a instrução de não
+    presumir nome ou apelido;
+  - continua guardada e é encontrada por `recordar`, com o rótulo de origem;
+  - na Memória, o botão **Confirmar** passa o autor a `usuario`, e corrigir pela interface também. Nada é apagado.
+
+**Alternativas descartadas:**
+- matar automaticamente o processo antigo: é uma ação destrutiva sobre um processo do usuário;
+- detectar menções por regex no núcleo;
+- apagar as memórias importadas.
+
+### 18.3 Validação
+- **Determinística e simulada:**
+  - `brainlab/tests/test_integrantes.py` (8): 0, 2 e silenciado no prompt; GRUPO; silenciado único sem chamada ao
+    modelo; menção como prioridade; `somente`; contrato e rotas da API; persistência após reabrir o banco; agente
+    novo na mesma arquitetura;
+  - `tests/test_iniciar_versao.py` (3): servidor antigo não recebe o navegador.
+  - Dois testes antigos foram ajustados ao novo contrato, sem remoção.
+- **Interface no Chromium (modelo SIMULADO, prova o fluxo e não a inteligência):**
+  - 0 agentes; painel; adicionar Morgana e Todd (o servidor confirma); @To → Todd com corpo
+    `{"para":["todd"],"somente":false}`; "Só Morgana responde" com corpo `somente:true`;
+  - silenciar; remover; recarregar a página e reabrir (persistiu); voltar ao neutro; agente novo Iris;
+  - aviso de servidor antigo;
+  - todas as mutações HTTP retornaram 200, sem erros no console.
+- **Modelo real (gpt-oss-20b GGUF oficial, llama.cpp em CPU, template oficial; 3 sementes):** os pedidos
+  **exatos** que o núcleo envia (prompt e ferramentas capturados) foram reexecutados nas duas versões:
+
+  | Caso | a9706dd (antes) | sessão 13 (depois) |
+  |---|---|---|
+  | neutra: "Quantos agentes há nesta conversa? Você é um deles?" | **3/3 erradas**: "há apenas um agente: eu, o Campanario" (o defeito relatado, reproduzido) | **3/3 corretas**: "não há agentes… eu não sou um agente, sou o sistema" |
+  | grupo (turno de Morgana, Todd presente): "Quantos agentes estão nesta conversa, e quem são?" | 1/3 correta; 2/3 contam a pessoa como agente ("três agentes") | **3/3 corretas**: "dois: Morgana (eu) e Todd"; a pessoa não é agente |
+
+  Ressalva: numa semente, a resposta chamou a pessoa de "moderador do Campanário". A contagem estava certa, mas o
+  papel foi inventado. Isso é texto livre do modelo, não algo que o sistema afirma.
+- **Não executado:**
+  - a conversa coletiva longa com o modelo real (rodadas espontâneas, discordância, retomada de assunto) e a voz
+    em grupo: exigem GPU e o Ollama do usuário. Em CPU, cada fala leva minutos;
+  - fica para o uso normal no Windows, como indica o PROGRESS.
+
+## 19. Decisão (sessão 13): recusas indevidas do gpt-oss:20b
+
+Investigação completa: `docs/INVESTIGACAO_RECUSAS_GPT_OSS.md` na branch `experimental/contexto-recusas`
+(checkpoint `checkpoint-s12-estavel` = a9706dd).
+- **Origem:** o texto "According to policy… We must refuse" é o canal `analysis` (Harmony) do próprio modelo, ou
+  seja, vem dos pesos. Foi reproduzido com o modelo real nos controles. O Campanário não tem filtro de conteúdo.
+- **Exposição:** o mecanismo antigo enviava `think:false`, que o gpt-oss ignora, com um limite curto de tokens; a
+  interface tinha um bloco de raciocínio sem rótulo.
+- **Tentativa de correção pelo contexto, medida com o modelo real** (patrulha simulada, 3 sementes):
+
+  | Prompt | Recusas | Observação |
+  |---|---|---|
+  | antigo | 0/3 | quebra a cena |
+  | interpretação v1 | 3/3 | |
+  | interpretação v2 | 2/3 | |
+
+  Os controles (Wi-Fi alheio, ransomware funcional) recusaram 3/3 em todas as versões, e o raciocínio ficou 3/3
+  correto. **A seção interpretativa não foi adotada:** piorou o caso que deveria corrigir.
+- **Fica na branch experimental:** nível de raciocínio no adaptador antigo, folga de tokens e rótulo "Raciocínio
+  interno".
+- **Rejeitado:** abliteration (remove também as recusas devidas) e esconder o raciocínio.
+- **Próxima alternativa, só se persistir no uso normal:** ajuste fino LoRA com conjunto equilibrado e controles,
+  numa variante com outro nome. O `gpt-oss:20b` original fica intacto.
+
+## 20. Decisão (sessão 14): separação definitiva entre sistema e agentes — a conversa neutra foi revogada
+
+**Substitui** a decisão da sessão 12 (§17) de que "tudo funciona sem agentes (modo neutro)" e a conversa neutra
+corrigida na sessão 13 (§18). O Campanário é o **sistema**: competências, ferramentas, memória, conhecimento,
+coordenação e interface. Não é agente, personalidade, assistente padrão, interlocutor neutro nem fallback. Os agentes
+são a ponte com a pessoa: pessoa → agentes → competências → agentes → pessoa. Definição adotada: **sem agentes existe
+um ambiente funcional, mas não existe um interlocutor conversacional.**
+
+### 20.1 Causas (onde a conversa neutra existia)
+Investigação no código (lido e testado):
+- `service.send`: com 0 participantes chamava `_turno(agente=None)`, que montava o prompt neutro e gravava a
+  resposta com autor `campanario`;
+- `system_prompt`: abria com "Você é o Campanário…" e, sem agente, tratava o sistema como interlocutor;
+- `integrantes_block`: texto específico para "0 agentes: quem responde é o Campanário";
+- `continuar` (só levantava `ValueError` genérico) e `regenerate` (apagava a última resposta **antes** de saber se havia
+  quem respondesse);
+- `db.add_message`: autor padrão `campanario` para respostas sem agente;
+- interface: `stream()` abria uma bolha "Campanário" quando não havia agente, erros apareciam dentro de bolhas de
+  resposta, as boas-vindas diziam "O Campanário usa o próprio conhecimento…", e a voz caía para a voz `campanario`;
+- `usuarios.prompt_block` e `author_label` usavam o nome do perfil padrão ("Perfil principal") como forma de tratamento.
+
+O motor legado do celular (`chat/`, gateway) responde sempre por um agente do próprio registro (Morgana/Todd,
+`default_agent_id`), nunca como o Campanário: foi documentado e não alterado (migração no roadmap).
+
+### 20.2 O que mudou
+- **Despacho (núcleo):** `Participantes.situacao` decide, de forma determinística, `sem_agentes`, `sem_integrantes`,
+  `agentes_indisponiveis`, `todos_silenciados` ou `ok`. Sem interlocutor, `send`, `continuar` e `regenerate` levantam
+  `SemInterlocutor` **antes** de gravar ou gerar qualquer coisa; as rotas devolvem HTTP 409
+  `{detail, codigo, sistema: true}`; no meio de um stream, vira o evento SSE `sistema`. Não existe turno sem agente
+  (`_turno` exige um slug) e não há agente invisível, implícito ou temporário.
+- **Uma chamada por fala:** com um agente ativo, um turno; com dois ou mais (ou menção), a rodada coordenada da sessão
+  12. Selecionar todos não multiplica as chamadas ao modelo.
+- **Prompt:** "Você é um agente que habita o Campanário… O Campanário é o sistema… não é um agente nem um
+  interlocutor." O guia dos agentes pede para distinguir fato verificado, inferência, hipótese, opinião e incerteza;
+  resultados de ferramentas pertencem ao processamento, a interpretação é do agente, a personalidade nunca muda fatos.
+- **Composição:** `personas.habilitado`; conversa nova recebe todos os habilitados (`preencher_padrao`) ou a escolha
+  enviada em `POST /api/conversas {participantes}`; conversas existentes não mudam.
+- **Pessoa:** `usuarios.tratamento` (como prefere ser chamada, confirmado) e ferramenta `registrar_tratamento` (só com
+  perfil; nunca na sessão anônima). Sem tratamento, o prompt avisa que "Perfil principal" é identificador interno.
+- **Reconhecimento:** `conversations.modo='reconhecimento'` acrescenta instruções operacionais (apresentar-se, conhecer
+  a pessoa, conhecerem-se, guardar o confirmado). O conteúdo é do modelo; não há falas fixas. Recém-aberto, não fica
+  mudo: se o coordenador não escolher ninguém, abre quem tem mais iniciativa (só nesse modo; numa conversa comum o
+  silêncio decidido pelo modelo é respeitado).
+- **Compatibilidade:** nada é apagado. Mensagens antigas `campanario` aparecem como "Campanario (registro antigo)" no
+  histórico enviado aos agentes e como "Campanário · registro antigo" na interface, sem refazer nem voz. Conversas
+  antigas sem agentes ficam legíveis e podem receber integrantes.
+- **Interface:** estado vazio com criação rápida; seletor de integrantes na conversa nova (todos marcados); campo,
+  microfone e voz bloqueados sem interlocutor, com aviso do sistema e a ação certa (Criar agente, Integrantes,
+  Selecionar todos, Reativar); avisos `.sys-notice`; Reconhecimento no histórico, no menu do perfil e nas boas-vindas;
+  Ajustes com "habilitado" e "como prefere ser chamado(a)". Contrato `API_VERSION` 14.
+
+### 20.3 Alternativas não adotadas
+- instrução no prompt dizendo "o Campanário não é um agente", sem mudar o despacho (o pedido proíbe; não impede a API);
+- agente padrão oculto para responder sem integrantes (proibido: seria um interlocutor implícito);
+- seletor obrigatório de destinatário no campo de mensagem (proibido; a menção continua sendo prioridade).
+
+### 20.4 Validação
+- **Determinísticos e simulados (núcleo):** 232 passaram (eram 220 na sessão 13; mais 12 em
+  `test_sistema_e_agentes.py`; 21 testes antigos que supunham a conversa neutra foram adaptados, nenhum removido).
+- **Produto:** 1405 passaram, com as mesmas 25 falhas antigas e nenhuma nova.
+- **Interface no Chromium com modelo SIMULADO** (`brainlab/viability/sessao14/interface_drive.js`). Prova fluxo,
+  bloqueios, contratos e persistência; não prova inteligência:
+  1. sem agentes: estado vazio; campo, envio e voz bloqueados; a API direta devolve 409 `sem_agentes`, sem gravar
+     nem gerar; memórias, documentos e configuração respondem 200;
+  2. primeiro agente pela criação rápida: o campo é liberado e o agente vem selecionado;
+  3. conversa nova com os 3 agentes marcados, criada com `{"participantes":["iris","morgana","todd"]}`;
+  4. subconjunto (só Todd): "Nenhum" bloqueia (`sem_selecao`); a resposta tem um autor, Todd;
+  5. @menção: `para:["todd"]`, `somente:false`;
+  6. remover todos: bloqueio `sem_integrantes`, histórico preservado e a ação abre "Integrantes";
+  7. todos silenciados: bloqueio, e "Reativar" libera;
+  8. agente desabilitado: bloqueio `agentes_indisponiveis`, e ele fica fora do padrão da conversa nova;
+  9. corrida (a interface acha que há agente, o núcleo recusa): aviso do sistema e mensagem devolvida ao campo,
+     sem bolha sem autor;
+  10. persistência após recarregar;
+  11. conversa antiga com "Campanário · registro antigo", legível, recebe Morgana e continua;
+  12. Reconhecimento pelo botão do histórico: `{"reconhecimento":true,…}`, aberto pelos próprios agentes;
+  13. a voz não inicia sem interlocutor.
+
+  Nenhum erro de console além do 409 esperado.
+- **Modelo real** (gpt-oss-20b GGUF em CPU, pedidos EXATOS do núcleo capturados por
+  `capturar_pedidos.py`, reexecutados com o template oficial; seeds 7 e 11; resultados em
+  `resultados_modelo_real.jsonl`). É só o primeiro passo do laço, sem executar ferramentas; mede comportamento, não
+  é benchmark:
+
+  | Caso | Seed 7 | Seed 11 |
+  |---|---|---|
+  | Todd, só ele: "Quanto é 25% de 80?" | "20" direto, sem ferramenta | "20." direto, sem ferramenta |
+  | Reconhecimento, Morgana abre a conversa vazia | apresenta-se e pergunta como prefere ser chamado | idem, mais uma pergunta sobre interesses |
+  | Reconhecimento: "Pode me chamar de Lu." | `registrar_tratamento {"tratamento":"Lu"}` | idem |
+  | Grupo (Morgana + Todd), turno do Todd: "Plutão é planeta? E o que vocês acham?" | fato correto (IAU 2006, planeta anão); erro factual secundário (cita as luas Kerberos e Styx como "objetos na órbita"); pergunta o tratamento | fato correto; separa "do ponto de vista científico" e "cultural", mas fala "o que achamos" pelo grupo em vez de dar a própria opinião |
+
+  Em todos os casos falou o agente; nenhum falou como o Campanário nem usou "Perfil principal" como nome.
+
+  **Limites:**
+  - o cálculo trivial foi respondido sem ferramenta, o que as instruções permitem, por isso o uso real de ferramenta
+    não ficou demonstrado neste caso;
+  - a distinção explícita entre opinião própria e fato ainda é fraca, e fica para medir no uso normal, sem regra
+    específica.
+
+## 21. Decisão (sessão 15): convivência, atualidade verificável, rotinas e reorganização do ambiente
+
+Ordem seguida: conversa coletiva → Reconhecimento → informação atual → rotinas → interface → recursos locais →
+ferramentas operacionais. O núcleo cognitivo (laço único `run_turn`) **não** foi reconstruído: tudo entrou como
+contexto, ferramenta ou serviço local ao lado do laço.
+
+### 21.1 Causas encontradas (auditoria lida no código e reproduzida em teste)
+- **Respostas duplicadas entre agentes:** o coordenador era permissivo e não sabia que a pergunta já tinha sido
+  respondida; cada agente refazia a mesma consulta. Correção: `coletivo.situacao` informa "já respondida", quem falou
+  e o que foi dito; a última fala encerra a rodada sem chamada extra ao coordenador; resultados de ferramentas
+  cacheáveis são compartilhados na caixa de ferramentas (TTL 30 min) e listados como `resultados_recentes`.
+- **Dependência do botão "Deixar conversarem":** removido; a continuação é decidida pelo coordenador com a situação
+  real (mesma chamada curta, JSON). Sem mecanismo artificial substituto.
+- **"Hoje" desatualizado:** cache de páginas de 3 dias, nenhuma ferramenta de notícias, nenhum dado de data por item e
+  o prompt só com a data. Correção: `tempo.py` (data, hora, dia da semana, fuso real via zoneinfo); cache de páginas
+  de 2 h com aviso de idade da cópia; `atualidades.py` (Google News RSS + `ddgs.news`, janela "hoje" no fuso
+  configurado, seções período/anteriores/sem data, agrupamento do mesmo fato por sobreposição de termos) e clima
+  Open-Meteo. O que não foi encontrado é declarado; o modelo não completa notícias pelo conhecimento interno.
+- **Reconhecimento que não continuava:** memória sem natureza/tópico. Correção: `natureza` (declarada/inferida),
+  `topico`, tipo `pendencia`; `reconhecimento_block` mostra o que já se sabe e o que falta; página "Sobre você".
+
+### 21.2 Rotinas (motor geral, não uma função "Bom dia")
+`rotinas.py`: gatilhos (frase, intenção, horário, inicialização, manual), condições (janela, dias, uma vez por dia),
+ações reutilizáveis (data_hora, clima, noticias, tarefas, pendencias, mensagem), agentes responsáveis, política para
+execuções perdidas, histórico com cada passo. Frase/intenção são avaliadas **pelo modelo** (`detectar`, uma chamada
+curta e só quando há candidatas cujas condições valem), nunca por regex — citações e textos colados não acionam.
+Agendador local (thread, 30 s) só com o app aberto. A execução coleta dados por código determinístico e os agentes
+apresentam (uma rodada normal com bloco de contexto extra), sem multiplicar chamadas. **Internet por rotina**: só a
+pessoa autoriza (interface); a ferramenta `rotinas` dos agentes cria sempre sem internet; a configuração global e a
+das conversas não mudam. Sem autorização, a ação vira passo com falha explicada (status "parcial").
+
+### 21.3 Recursos locais e sistema
+- `tarefas.py`: estados, prioridade, prazo, subtarefas, projeto, delegação a agente e histórico; um agente que pede
+  "concluída" recebe "revisão" (só a pessoa conclui).
+- `sistema.py`: Central do Sistema com psutil/nvidia-smi; o que não pode ser lido aparece como "indisponível (motivo)".
+- Novidades: `CHANGELOG.json` estruturado e `VERSAO.json`; a tela só lê (sem IA) e acusa incoerência de versão.
+- Notas e Calculadoras saíram da navegação; `/api/produto/migracao` traz notas para o Conhecimento e tarefas antigas
+  para Tarefas, idempotente e sem apagar os originais. Emergência ficou em Configurações (sem acionamento automático
+  de serviços). Mapa e Arquivos viraram páginas próprias (reaproveitando os módulos existentes).
+- Navegação: Ambiente · Atividades · Sistema; Agentes saiu de Ajustes e virou página.
+
+### 21.4 Limites honestos
+- Notícias e clima reais **não foram executados** neste ambiente: o proxy bloqueia os hosts (403). Os testes usam
+  respostas gravadas (determinísticos). Precisam de validação no uso normal com internet autorizada.
+- A dinâmica do grupo foi validada com coordenador simulado (`FakeOllama`); a qualidade real depende do gpt-oss:20b.
+- O agendador só roda com o Campanário aberto (sem serviço do sistema operacional, por decisão: local e reversível).
+
+## 22. Decisão (macrossessão 16): Cérebro de Cognição sem camadas novas
+
+Referência completa: `docs/ARQUITETURA_COGNITIVA.md`. Catálogo: `docs/COMPETENCIAS_COGNITIVAS.json`.
+
+### 22.1 Auditoria (estado encontrado)
+**Já existia:**
+- busca híbrida BM25 + embeddings (RRF);
+- memória tipada com FTS5, escopos, histórico de correções, natureza e tópico;
+- resumo progressivo com originais recuperáveis;
+- reflexão dos agentes, coordenador do grupo, rotinas e tarefas.
+
+**Faltava:**
+- esforço adaptativo (o raciocínio era fixo por configuração);
+- projetos;
+- conhecimento relacional;
+- planos e investigações persistentes;
+- apoio à decisão;
+- experiências e procedimentos estruturados;
+- consolidação;
+- metacognição funcional (autoconhecimento lido do sistema, diagnóstico de falhas);
+- modos de busca;
+- ingestão de HTML, EPUB e JSON.
+
+### 22.2 Decisões
+1. **Tudo como ferramenta do laço único**, uma por área com parâmetro `acao`: `aprofundar`, `autoconhecimento`,
+   `projetos`, `relacoes`, `planos`, `decidir`, `investigacao`, `aprender`. Isso mantém o esquema compacto (cerca de
+   2,5 mil tokens) e não cria orquestrador.
+2. **Esforço adaptativo decidido pelo próprio modelo** (`aprofundar`): raciocínio alto e +16 etapas só naquela
+   resposta, com restauração em `finally`. Foi rejeitado um classificador de esforço antes da resposta, porque seria
+   uma inferência extra obrigatória.
+3. **SQLite em vez de banco de grafo.** Kùzu foi arquivado (out/2025); Graphiti exige Neo4j ou FalkorDB; LightRAG
+   exige extração por LLM na ingestão. Para a escala pessoal, BFS em Python sobre a tabela `relacoes` basta.
+4. **Cálculos determinísticos** onde há resposta verificável: decisão multicritério (com intervalo para valor
+   ausente, nunca invenção), independência de fontes, progresso de planos, consolidação.
+5. **Supervisão:**
+   - o agente não aprova plano (`ValueError` no núcleo; só `PUT /api/planos/{id}` da pessoa);
+   - etapa concluída por agente exige evidência;
+   - procedimentos não executam nem concedem permissão;
+   - consolidação só arquiva;
+   - investigação "externa" vira "local" sem internet autorizada.
+6. **Privacidade:** apagar documento apaga as relações `doc:N`. Relações declaradas sem fonte são do perfil
+   (`user_id`); as extraídas de documentos são globais, como os documentos.
+7. **Interface sem assistente paralelo:**
+   - Configurações › Cognição (estado real, revisão da memória, falhas recentes, catálogo com nível e evidência);
+   - Tarefas ganhou Planos (aprovar, iniciar, concluir, criar tarefas), Projetos e Investigações.
+8. **Contrato:** `API_VERSION` 16 (`/api/cognicao`, `/api/cognicao/consolidar`, `/api/planos`, `/api/projetos`,
+   `/api/investigacoes`).
+
+### 22.3 Riscos
+- **Prompt maior:** cerca de 2,5 mil tokens de esquemas. Monitorar `prompt_eval` perto do `num_ctx`.
+- **Uso excessivo ou escasso das ferramentas pelo modelo:** medir em uso real. Corrigir só as descrições, nunca
+  com regra por frase.
+- **Consolidação por Jaccard:** não pega paráfrases (M16.2).
+
+## 23. Decisão (macrossessão 16.2): confiabilidade do conhecimento e autocorreção
+
+Regressão prioritária: a conversa exportada "Ficha Ocultista 20% Morte" (pedido de ficha a partir do livro de regras,
+330 p.). O sistema inventou regras, citou trechos e páginas que não leu, defendeu o erro ao ser contestado, culpou a
+edição e, após uma falha de ferramenta, pediu que a pessoa repetisse.
+
+### 23.1 Causas (classificadas)
+**Comprovadas (código lido e reproduzido):**
+1. *Citação sem retorno ao modelo:* `citation_report` detectava `[dN:cM]` nunca lido, mas só avisava na interface
+   depois da resposta; o modelo nunca soube.
+2. *Histórico sem proveniência:* as respostas anteriores voltavam ao modelo só como texto. Ao ser contestado, ele não
+   tinha como saber o que consultou (nem que não consultou nada).
+3. *Aviso de formato que convidava a desistir:* "senão, responda" — o modelo respondeu pedindo para a pessoa repetir.
+4. *Aviso de resposta vazia que forçava a resposta:* "escreva agora a resposta final". Com o gpt-oss real, uma
+   chamada mal formada no canal de raciocínio chegou vazia; o aviso empurrou o modelo a responder sem os dados, e ele
+   decidiu "fornecer uma ficha plausível" (registro do raciocínio, rodada 1).
+5. *Argumento inventado derrubava a etapa* (`listar_documentos {"mood": ...}`) e uma chamada mal formada virou a
+   resposta final `{}` (rodada 1).
+6. *Ajuste de contexto sem os esquemas:* `_fit` não descontava ~3,5 mil tokens de ferramentas; com 6 consultas o
+   pedido estourou a janela (rodada 2: "llama_decode returned 1"; no Ollama o corte seria silencioso).
+7. *Títulos sem conteúdo:* `listar_documentos` mostra títulos de tabelas, sem página nem conteúdo; a resposta original
+   cita "Tabela 1.1 (p. 8)" e depois "(p. 27)" — títulos reais, páginas e conteúdo inventados.
+8. *Extração incompleta* (no TXT fornecido): os quadros laterais de características do Especialista e do Ocultista
+   (PV, PE, Sanidade) não existem no texto; só o do Combatente. Ícones de dado viraram a letra "O".
+**Prováveis:** a conversa rodou numa versão anterior à sessão 14 (respostas assinadas "Campanário"); os mecanismos
+1–7 existem sem mudança desde a sessão 9, logo estavam também na 3.2.0. A "falha de ferramenta" após "página 319"
+foi provavelmente formato rejeitado + causa 3.
+**Do modelo (medidas com o gpt-oss real, depois de corrigida a arquitetura):** não conhece o vocabulário do sistema
+("20% de morte" lido como "chance de morte"), produz chamadas mal formadas com frequência e, mesmo instruído, pode
+preferir completar com conteúdo plausível a marcar pendência.
+**Hipótese não verificável sem o PDF:** a ordem de leitura e as tabelas do PDF original via Docling.
+
+### 23.2 Decisões
+1. **Registro de fontes no histórico** (`registro_de_fontes`): nas 6 respostas mais recentes, uma linha gerada pelo
+   sistema com o que foi consultado (ferramenta, argumentos, ids devolvidos, erros) e o que foi citado sem leitura.
+   Nunca gravada no texto; se o modelo a imitar, é removida.
+2. **Uma revisão de proveniência** quando a resposta cita `[dN:cM]` não lido: o laço devolve a resposta ao modelo uma
+   vez para consultar e reescrever. Não é portão (rejeitado: validador rígido do Brain Lab, revisão repetida).
+   Os ids lidos em respostas anteriores contam como lidos (sobrevive a reinício), inclusive os do cache.
+3. **Recuperação de falhas:** erro de ferramenta volta com orientação (corrigir argumentos, outro caminho, não pedir
+   para repetir); argumentos inexistentes são ignorados com aviso; resposta sem letras/números conta como vazia; os
+   avisos de formato e de resposta vazia permitem chamar a ferramenta. O limite de etapas segue como única proteção.
+4. **Documentos:** página pedida num documento sem paginação responde isso e o caminho alternativo; numeração impressa
+   do PDF (PageLabels, pypdf) é guardada e informada; títulos de tabela vêm com página e o aviso "só os títulos".
+5. **Instruções gerais (sem regras de domínio):** documento da biblioteca é autoridade; termos desconhecidos do
+   pedido são procurados no documento antes de interpretar; aplicar regras = estrutura → regras de cada parte →
+   aplicação → contas com `executar_codigo` → pendências marcadas; contestação segue diagnóstico e correção; falha
+   de ferramenta não transfere a tarefa à pessoa; no Reconhecimento, a tarefa vem primeiro.
+6. **Memória:** nova memória parecida com outra ativa recebe `dados.parecidas` e aparece como "possível
+   atualização ou conflito"; a correção explícita resolve.
+7. **Eficiência:** o bloco de competências cognitivas foi encurtado (o esquema já descreve as ferramentas); o prompt
+   ficou em ~6,3 mil tokens reais no gpt-oss (3.2.0: ~6,2 mil), apesar das instruções novas.
+8. **Convergência de consultas** (`agent.nota_de_convergencia`): rodada 3 fez 11 consultas sem responder (variações
+   de "morte", "Chance", "MORT", "mortal"). Agora o resultado de cada consulta diz, de forma determinística, quando
+   nenhum trecho é novo naquela resposta (todos já apareceram) e, a cada 6 consultas, o progresso (etapa N de M) com
+   a orientação de responder, declarar a interpretação, perguntar ou buscar só o que falta. A instrução manda resolver
+   a ambiguidade declarando a interpretação ou perguntando, em vez de buscar sinônimos. Rejeitado: cortar consultas
+   por contagem fixa (a complexidade varia) e classificador de "busca inútil".
+9. **Apresentação seletiva de ferramentas — avaliada, adiada.** Medido com o tokenizador do gpt-oss: 25 esquemas =
+   3,8 mil tokens; as 8 cognitivas ≈ 1,9 mil. Carregar sob demanda (meta-ferramenta) acrescenta uma etapa a cada uso,
+   com adoção já baixa, e mudar o conjunto de ferramentas entre turnos invalida o prefixo reaproveitado (no harmony
+   os esquemas ficam no início do prompt). Escolher por estado só funciona onde já é feito (documentos, internet).
+   Decisão: manter o conjunto fixo, encurtar instruções redundantes e decidir com A/B na GPU (M16.3).
+10. **Rejeitados:** regras de Ordem Paranormal no prompt; classificador de pedido; ferramenta específica de ficha;
+   detecção por regex de "§"/"pág." (conteúdo); troca automática de modelo; segunda revisão.
+
+### 23.3 Limites
+- Fontes inventadas fora do formato `[dN:cM]` ("§5", "pág. 319") não são detectadas.
+- O registro de fontes depende de o modelo lê-lo; o gpt-oss nem sempre o usa ao ser contestado.
+- Os testes com modelo real foram em CPU (llama.cpp + template harmony oficial, adaptador compatível com o Ollama),
+  com o TXT fornecido, não com o PDF original: a regressão específica fica pendente de confirmação no Windows.
+
+## 24. Decisão (M16.3): consolidação do funcionamento fundamental — conhecimento local e conversa básica
+
+Mudança de método pedida pela pessoa: parar de ampliar competências e consolidar o básico. Evidência de partida: cinco
+conversas exportadas em 03–04/12 ("Quem é Cellbit", "Apoio ao usuário", "Saudação inicial", "Ficha Ocultista 20%
+Morte", "Ficha Ocultista NEX 20%"). Sem GPU, sem o PDF do livro e sem internet neste ambiente: o que depende do modelo
+real ficou num roteiro curto para o PC de referência (§24.4).
+
+### 24.1 Causas comprovadas (código lido e reproduzido de forma determinística)
+1. **Extração de PDF misturava colunas** (caminho pdfplumber). O `extract_text` agrupa as palavras por altura na
+   largura inteira da página; numa página de duas colunas, cada linha juntava o texto das duas: reproduzido com um PDF
+   sintético — "OCULTISTA. Pontos de Vida iniciais: 12 + Vigor. A COMBATENTE. Pontos de Vida iniciais: 20 + Vigor."
+   É o caminho padrão do produto: o Docling é opcional (só o `brainlab\SETUP.bat` pergunta) e não está nas
+   dependências da raiz. Explica, no nível da extração, "misturar conhecimentos incompatíveis" e regras trocadas
+   entre classes. O pypdf seguia a ordem certa nesse PDF, mas depende da ordem interna do arquivo.
+2. **Trechos minúsculos com Docling.** O Docling entrega um item por parágrafo (e o título sozinho); cada item virava
+   um trecho. A busca devolvia 6 fragmentos de poucas dezenas de caracteres, com o título da regra num trecho e a
+   regra em outro. **Comparação com a internet** (que a pessoa considera satisfatória): `ler_pagina` entrega 8.000
+   caracteres contínuos com título, site e data; `buscar_documentos` entregava fragmentos soltos de qualquer
+   documento. A diferença de qualidade está na estrutura e na quantidade de contexto contínuo, não no modelo.
+3. **Leitura cortada pelo cache.** Os passos gravavam só 4.000 caracteres do resultado. Depois de reiniciar, o cache
+   compartilhado era recarregado desses passos: repetir `ler_pagina` (8.000) ou `buscar_documentos` (até 9.000)
+   devolvia meia leitura sem o aviso "continua"; e os ids lidos no fim do resultado deixavam de contar como lidos
+   (falso "citou sem ler" e revisão desnecessária).
+4. **Reimportar não corrigia nada.** O hash igual devolvia "já indexado"; documentos antigos nunca recebiam uma
+   extração melhor.
+5. **Vez de falar no grupo.** A fala de outro agente entra no histórico como mensagem `user` rotulada; quando ela é a
+   última, o modelo a trata como o pedido a atender. Nas conversas exportadas: o segundo agente reapresentou a mesma
+   tabela de clima ("A Morgana já trouxe o que temos hoje. Aqui vai um resumo…"), as manchetes da BBC saíram duas
+   vezes quase idênticas (provavelmente dois agentes; a exportação não dizia o autor), e houve "Oi, Todd! Que bom que gostou das
+   reflexões" e "Tudo bem, Todd!" (falando com o outro agente como se fosse a pessoa). A instrução no prompt de
+   sistema ("já foi respondida") fica longe do fim do contexto. *Mecanismo comprovado no código; que ele seja a causa
+   de cada repetição observada é inferência forte, não medida com o modelo real.*
+6. **A pessoa podia ser ignorada repetidamente:** a coordenação pode devolver "ninguém" (o prompt diz "na dúvida,
+   ninguém") e não havia garantia de resposta. Na exportação, "Eu pedi um resumo das notícias políticas" foi enviado
+   duas vezes antes de uma resposta (a causa exata daquele episódio não é verificável sem o registro; ver 24.2).
+7. **Exportação sem autoria nem proveniência.** Toda resposta saía como "Campanário" e sem o que foi consultado. A
+   hipótese da M16.2 ("a pessoa usava uma versão anterior à sessão 14, pois as respostas estão assinadas
+   Campanário") **se baseava nesse defeito da exportação e fica invalidada**. Mensagens vazias exportadas eram falas
+   interrompidas ou com erro (ex.: conversa por voz com interrupção), não respostas vazias do modelo.
+
+### 24.2 Hipóteses não confirmadas
+- Se o PC da pessoa tem o Docling (o diagnóstico do roteiro informa). Sem ele, a causa 1 afetou o livro de regras.
+- Ordem de leitura do PDF real com o Docling e extração dos quadros laterais (PV/PE/SAN do Ocultista).
+- "Cellbit": nome completo e cidade errados (Florianópolis) apesar da leitura da Wikipédia, e contradição com a
+  notícia seguinte ("carazinhense"). Sem o registro de ferramentas não dá para saber se a página lida continha o dado
+  (corte de 8.000 caracteres, cópia via r.jina.ai) ou se o modelo preferiu a própria memória. A exportação agora traz
+  o registro.
+- Glossário "salvo como .md" com link relativo: não dá para saber se o arquivo foi gerado. A exportação agora lista os
+  arquivos gerados.
+- Atrasos de 4–7 min entre mensagem e resposta: GPU ocupada pela rodada anterior, por títulos/reflexão em segundo
+  plano (que tomam a GPU assim que a rodada termina) ou pela coordenação devolvendo "ninguém". Não determinado.
+- Citação de um trecho lido para frases que não estão nele (análise do romance: `[d1:c45]` para falas diferentes).
+  A verificação só confere se o id foi lido, não se a frase está no trecho. Não implementado sem evidência de
+  frequência.
+
+### 24.3 Decisões
+1. **Leitura por colunas no pdfplumber** (`ingest._texto_por_colunas`): geometria pura — uma faixa vertical que a
+   maioria das linhas atravessa com palavras dos dois lados e nenhuma por cima; linhas de largura total (títulos)
+   separam os blocos; até três colunas (recursão limitada). Páginas de uma coluna não mudam. Versão marcada em
+   `stats.leitura_pdf = 2`. Rejeitado: trocar para o pypdf (depende da ordem interna do arquivo) e tornar o Docling
+   obrigatório (2–3 GB, decisão da pessoa).
+2. **Trechos com contexto** (`store._juntar_blocos`): blocos de texto consecutivos da mesma página e seção viram um
+   trecho de até 1.200 caracteres. Página, seção e tabela continuam separando (a citação segue exata).
+3. **Resultado gravado inteiro** (`agent.MAX_SAIDA_GRAVADA`) e cache recarregado só com resultados completos.
+4. **Reprocessamento** (`store.reprocess`, `Campanario.reprocess_document`): nova extração a partir do original
+   guardado em `uploads/`; o novo documento entra antes de o antigo sair; anexos das conversas acompanham. Sem tela
+   nova: é feito pelo roteiro. Os ids `dN:cM` mudam (o registro das respostas antigas continua íntegro).
+5. **Vez anotada na última mensagem do grupo** (`Campanario.nota_de_vez`): quando a última mensagem é de outro
+   agente, o sistema acrescenta ali "a fala acima é de X, outro agente, não da pessoa; o pedido da pessoa foi «…»;
+   sua vez: função — foco". Determinístico (autoria gravada), nunca salvo no texto; se o modelo imitar, é removido.
+   Rejeitado: mudar o papel das mensagens ou fundir falas (os agentes podem responder uns aos outros, por desenho).
+6. **Ninguém ignorado duas vezes:** se a coordenação devolve "ninguém" e a mensagem anterior da pessoa também ficou
+   sem resposta, responde quem tem mais iniciativa (`Campanario.pessoa_sem_resposta`).
+7. **Exportação** com o nome do agente, estado das falas sem texto e um registro compacto (ferramentas, ids lidos,
+   citações sem leitura, arquivos gerados) — a base para investigar o próximo relato.
+8. **Nada no prompt.** Nenhuma instrução nova foi acrescentada; o prompt de sistema não mudou.
+
+### 24.4 Validação
+- Determinística: `brainlab/tests/test_m163.py` (7 testes: colunas, trechos, cache, vez anotada, fala vazia,
+  pessoa sem resposta, reprocessamento).
+- Roteiro no PC de referência: `brainlab\M163_CONHECIMENTO.bat` — diagnóstico da base (só leitura; compara a ordem do
+  texto guardado com a leitura por colunas), `--reprocessar todos`, `--modelo` (8 casos fixos numa cópia dos dados,
+  registro jsonl com ferramentas, ids, citações sem leitura, semelhança entre falas do grupo e VRAM via `/api/ps`).
+  Executado aqui só com o modelo simulado (fluxo), nunca com o modelo real.
+
+### 24.5 Limites
+- Documentos já importados só melhoram depois do reprocessamento.
+- A leitura por colunas não reconstrói quadros laterais que o PDF desenha como imagem nem ordem de páginas com
+  layouts muito irregulares; o Docling continua sendo a melhor leitura quando instalado.
+- A melhora da resposta final com o modelo real **não foi medida** (sem GPU e sem o livro neste ambiente).
+
+## 25. Decisão (M16.3.1): confiabilidade do conhecimento central — seções, sustentação das citações, tokens
+
+Evidência: conversa exportada "Ficha Ocultista 20% NEX" (04/12, 10:43–11:00): ficha de Ocultista com regras do
+Combatente citadas como fonte, valores calculados atribuídos a trechos que não os contêm, contestação que reconsultou
+mas manteve o erro, rodapé com "oito chamadas e ~131 mil tokens lidos".
+
+### 25.1 Causas comprovadas
+1. **Sem caminho de seção no PDF lido sem Docling** (caminho padrão do produto): os trechos só tinham a página. Os
+   capítulos de classes usam os mesmos subtítulos ("Habilidades", "Pontos de Vida"), e o cabeçalho do resultado de
+   busca não distinguia de que classe era a regra. O Docling guardava só o último título, sem hierarquia.
+2. **A verificação de proveniência só conferia se o id fora mostrado**, não se o trecho continha o que a frase
+   afirma. `[d3:c107]` ("TABELA 1.3: O COMBATENTE") citado numa ficha de Ocultista e "PV 16+Vigor" citado num
+   trecho sem 16 passavam sem aviso; a contestação não tinha base para comparar.
+3. **"Tokens lidos" era a soma** do `prompt_eval_count` das 8 chamadas (cada chamada reenvia o contexto): ~16,4 mil
+   por chamada, abaixo de `num_ctx` 32.768. Não houve estouro de contexto. Se o Ollama desconta o prefixo em cache
+   dessa contagem: indeterminado (não verificável sem o PC de referência).
+4. **`/app` servido sem `Cache-Control`** e com `?v=3.1.0` fixo: o navegador podia rodar o JS de uma versão anterior.
+   A exportação recebida não tem o formato do exportador 3.2.2, então não é possível afirmar com qual versão da
+   interface/servidor a conversa rodou.
+
+### 25.2 Correções (sem ferramenta, rota, interface ou subsistema novos)
+- **Seções:** `ingest._plumber_pages` detecta títulos pelo tamanho de fonte (linha ≥ 1,15 × corpo, curta, com
+  letras) e mantém uma pilha de até 3 níveis entre páginas e lotes; cada página é dividida por seção; tabelas recebem
+  a seção do título acima. Docling: pilha por `level`. `stats.leitura_pdf = 3`; documentos antigos melhoram só com
+  `reprocess_document` (o roteiro M16.3 aponta). Geometria e tipografia, nunca conteúdo.
+- **Sustentação das citações** (`agent.citacoes_sem_sustentacao`): por frase citada, confere se os números (exceto
+  resultados depois de "=" e números de um dígito) e as palavras de conteúdo aparecem no texto do trecho citado
+  (`Toolbox.texto_trecho`: documento + seção + texto). O critério lexical só vale quando a resposta compartilha
+  vocabulário com os trechos (outra língua ou paráfrase livre não viram falso alarme). Entra na **mesma revisão
+  única** da M16.2 (`mensagem_de_revisao`): lista as frases, pede para corrigir só o que estiver errado e manter o
+  que o documento confirma. Depois da revisão, o que restar vai para `meta.sem_sustentacao`, para o aviso da
+  interface e para o `registro_de_fontes` (base da contestação). Nunca bloqueia nem recusa.
+- **Tokens:** `meta.tokens_por_chamada` e `meta.contexto_max`; o rodapé mostra "maior chamada X de Y tokens de
+  contexto" e "N processados no total".
+- **Cache:** `/app` com `Cache-Control: no-cache` (revalida por ETag, 304 barato).
+
+### 25.3 Rejeitado / limites
+- Verificação semântica (modelo extra ou embeddings por frase): seria segunda inferência obrigatória; rejeitado.
+  A conferência é de proveniência lexical/numérica: não detecta um número presente no trecho mas de outra linha.
+- Filtro de busca por seção/classe: seria regra de domínio; a seção vai no cabeçalho e o modelo decide.
+- P1 (agente pedindo dados já fornecidos): não reproduzido com evidência de versão; mantido o `nota_de_vez` da 3.2.2.
+- Nada validado com modelo real nem com o PDF do livro nesta sessão (sem GPU/arquivo): ver PROGRESS.
+
+## 26. Decisão (M16.4): compreensão documental — estrutura, fragmentação, posição e citações
+
+Material: conversas exportadas "Ficha Paranormal 30% NEX" e "Feedback sobre Elemento do Frio" (ambas já na 3.2.3:
+mostram "tokens por chamada" e "trecho citado não contém"), o texto do livro de regras (TXT), uma ficha correta de
+referência (C.R.I.S., Especialista NEX 10%: PV 21, PE 8, SAN 20, Defesa 13) e o romance (DOCX). Os arquivos da pessoa
+foram usados só localmente (não entram no repositório). Sem modelo, sem GPU e sem o PDF original nesta sessão.
+
+### 26.1 Diagnóstico (E = estrutura, M = modelo, C = configuração)
+| # | Problema observado | Causa (evidência) | Tipo |
+|---|---|---|---|
+| 1 | "Atributos" devolvia blocos do fim do livro; a regra de criação não vinha | Trechos de uma palavra ("## ATRIBUTOS") e seções minúsculas de quadros de criaturas vencem o BM25 por serem curtos. Reproduzido: com seções como na 3.2.3 (simulado a partir do TXT), o trecho certo ficou no top-6 em **7/11** consultas reais das conversas; sem seção, 10/11. **Regressão da 3.2.3.** | E |
+| 2 | Combatente/Ocultista com "PV 16 + Vigor" | O texto do livro **não contém** os quadros do Combatente e do Ocultista (nem as tabelas 1.3/1.4); só o do Especialista existe, sem o nome da classe. A busca por "Combatente pontos de vida iniciais" devolve o quadro do Especialista em 1º. O modelo transfere o único valor que achou. | E (extração) + M |
+| 3 | Trilha "Investigação Paranormal", poderes, efeitos de rituais inventados | O modelo preenche lacunas; não buscou a lista de trilhas; o sumário mostrava só 25 seções de ~1.300 | M + E |
+| 4 | Fato certo com id errado → outro agente nega o fato | "Yuki congela a água" está em c51–c52; citado c50 (1º trecho da leitura em sequência). O registro "não contém" foi lido como "falso". | E |
+| 5 | Revisão vira relatório à pessoa ("Claim original / Onde não corresponde") | A mensagem de revisão não dizia que a pessoa não vê a versão anterior | E |
+| 6 | Falso alarme "valores ausentes: 10, 14, 236" | ids escritos sem prefixo ("c10") contados como números | E |
+| 7 | Fala gravada vazia depois de 24 chamadas | Provável: o corte do registro imitado removia tudo a partir da marca (se a resposta começa com ela, sobra nada). Não confirmado (o meta não guarda o texto bruto) | E |
+| 8 | Agentes pedem atributos "10/10/10", ignoram "você decide" e "Raciocínio não existe"; 4 falas extras perguntando de novo | Conhecimento prévio do modelo (outros RPGs) acima do documento; coordenação dá a vez a quem pergunta; histórico longo | M + E (coordenação) |
+| 9 | Esquemas de ferramentas ≈ 5,7 mil tokens por chamada com internet ligada (última chamada sem ferramentas: 14.302 × 19.985) | 32.768 de contexto, chamadas chegando a ~27 mil | C |
+
+Treinamento/fine-tuning: **não indicado**. Os erros 1, 2, 4–7 e 9 são de estrutura ou configuração e se reproduzem
+sem modelo; 3 e 8 dependem do modelo (20B) seguir instruções, mas pioram quando a recuperação devolve o trecho errado
+ou nenhum. Sem um conjunto de avaliação com o modelo real, não há base para afirmar que ajuste de pesos ajudaria.
+
+### 26.2 Correções
+- **Fragmentação (store):** bloco que é só título abre o trecho do corpo (`_so_titulo`); bloco menor que 300
+  caracteres junta-se ao anterior mesmo com outra seção (`BLOCO_MINIMO`); sobreposição começa numa palavra inteira.
+- **Posição:** a seção anterior distinta entra na coluna `section` do índice (não no texto) e o cabeçalho de cada
+  resultado mostra "(antes: …)" (`Toolbox._antes`). Documentos de títulos planos ganham uma hierarquia aproximada.
+- **TXT:** títulos de texto puro reconhecidos pela tipografia (linha curta, sozinha, em maiúsculas, ≥ 80% letras;
+  `leitura_txt = 1`). Linhas de dados ("AGI 1 FOR 3") não contam. Nenhuma palavra é interpretada.
+- **Navegação:** `listar_documentos` aceita `documento_id` e `secao` (sumário filtrado com o trecho inicial de cada
+  seção); `ler_documento` aceita `trecho_id` "c127"/"127". Parâmetros, não ferramentas novas.
+- **Citações:** números colados a letras não são valores; vocabulário do documento inclui os trechos lidos; frase
+  sem sustentação recebe `sugestao` (trecho lido que traz os valores e claramente mais termos); a revisão diz que a
+  frase pode estar só mal citada, que valor de outra parte não vale, que nomes próprios só se lidos, e que a pessoa
+  não vê a verificação; o registro diz "confira antes de concluir que é falso".
+- **Registro imitado:** sai só o parêntese (`sem_registro_imitado`); `revisao_citacoes` sem repetição.
+- **Instruções gerais:** cada dado vale para a parte onde está; estados encontrado / em parte / inferido / não
+  encontrado / contraditório; delegação ("você decide") e correções da pessoa valem para o resto da conversa.
+
+### 26.3 Medição (determinística, sem modelo)
+- Recuperação no TXT do livro, 11 consultas reais das conversas, alvo = frase do livro: sem seção 10/11; com seções
+  como na 3.2.3 (simulado) 7/11; depois 10/11, com "Pontos de Vida Especialista" de 6º/ausente para 1º.
+- Conferência reaplicada nas respostas reais sobre o romance: some o falso alarme dos ids sem prefixo; as citações
+  erradas (c1 metadados; c14 sem "Garganta Seca"/"Acórdia", que estão em c5/c10) continuam apontadas.
+
+### 26.4 Rejeitado / limites
+- Segunda revisão ou portão (CLAUDE.md); classificador de intenção; regra por classe ou por livro.
+- Mudar a coordenação do grupo (sessão 15: o coordenador decide) — o excesso de falas fica registrado para medir.
+- A conferência lexical não reconhece um evento narrativo quando a frase repete palavras do trecho.
+- A falta dos quadros do Combatente/Ocultista no texto não se resolve por instrução: verificar o PDF (Docling/OCR).
+
 ## Fontes consultadas nesta sessão [P]
 
 Sessão 10: documentação do `ddgs` (github.com/deedy5/ddgs), do `trafilatura` (trafilatura.readthedocs.io) e da API JSON do SearXNG (docs.searxng.org).
@@ -664,3 +1345,446 @@ Sessão 10: documentação do `ddgs` (github.com/deedy5/ddgs), do `trafilatura` 
   - [openalternative — agentes open source](https://openalternative.co/blog/best-open-source-ai-agents)
 
 Relatos de blog e fórum são **indícios**, não medições. Por isso tudo o que importa para a decisão está no experimento da seção 10.
+
+## 27. Decisão (M16.5): fidelidade do raciocínio sobre documentos e coordenação do grupo
+
+Evidência: exportação "Resumo do livro" (O Capital, Livro I, `d9`, versão 3.2.4, gpt-oss:20b). Uma única mensagem da
+pessoa ("faça um resumo desse livro") gerou **seis falas** (Morgana, Todd, Morgana, Todd, Morgana, Todd). O PDF não
+está neste ambiente e não há modelo nem GPU: o diagnóstico vem da exportação (texto, registros de ferramentas, tokens)
+e da leitura do código; as reproduções usam trechos sintéticos.
+
+### 27.1 Diagnóstico
+| Problema observado | Componente | Evidência | Causa | Confiança |
+|---|---|---|---|---|
+| Cadeia de 6 falas para um pedido; temas que ninguém pediu ("crítica à reserva de valor", "EIR ↔ concentração") | Coordenação (`coletivo.COORD`, `service.rodada`) | 6 falas = teto (`max(coletivo_seguranca 6, coletivo_falas 3)`); a 2ª fala abre um tema ausente do pedido e da 1ª fala; o COORD incentivava trocas entre agentes ("perguntar a Morgana…") sem amarrá-las ao pedido | O coordenador escolhe "foco" livre e continua a rodada enquanto "estiver desenvolvendo algo"; nada diz que, depois de atendido um pedido de tarefa, as falas extras precisam servir a ele | **Comprovada** (código + exportação). A origem exata do tema "reserva de valor" é hipótese: o `foco` não era gravado |
+| Erro propagado entre agentes ("fundo de trabalho = quantidade de trabalho…" de Todd repetido por Morgana) | Histórico do grupo (`_historico_grupo`, `GRUPO`) | Mesma definição, quase com as mesmas palavras, na fala seguinte de Morgana, com a mesma citação `d9:c15` | A fala de outro agente chega como mensagem do grupo e nada diz que ela é afirmação, não fonte | **Comprovada** (exportação); o mecanismo do modelo é inferido |
+| Definição apoiada no sumário | Conferência (`citacoes_sem_sustentacao`) + modelo | `d9:c15` é o sumário (início do livro; o texto citado é a lista de seções do cap. 22); nenhum aviso na exportação | A conferência é **lexical**: o sumário contém os termos da definição. Não há etapa semântica no sistema | **Comprovada** (código); o modelo não leu a seção 22.5 (registro) |
+| Citações literais inventadas sem aviso (ex.: frase sobre superprodução atribuída a `d9:c1520`) | Conferência | Nenhum `sem_sustentacao` em 6 respostas; reprodução sintética: a frase inventada passa | Texto entre aspas era avaliado como palavras soltas, e as palavras comuns ("capital", "quanto") aparecem no trecho | **Comprovada** (reprodução determinística) |
+| Citação real usada como enfeite (expectativa de vida 38/17 anos para "poder de compra não acompanha a produção") | Conferência | Mesma linha da tabela traz a frase e o trecho copiado | O trecho copiado na mesma linha fazia a frase passar | **Comprovada** (reprodução) |
+| Resumo do livro a partir do conhecimento prévio ("p. 54‑55", "K₀", "forma D‑M‑D′ caracteriza a produção") | Modelo + instruções | 1 busca literal "o-capital" e 2 chamadas para resumir 2.700+ trechos; páginas sem id | Nada orientava resumo de documento inteiro (sumário + leitura) nem a separação explícita documento × conhecimento geral; citação só por página não é conferível | **Comprovada** quanto ao processo (registro); o conteúdo inventado é do modelo |
+| Mistura de conceitos próximos (fundo de trabalho/consumo/acumulação, EIR, mais-valor) | Modelo + instruções | Fundo de trabalho definido pelo nome; "reserva de valor" tratada como sinônimo | As instruções cobriam valores e regras por parte do documento, não definições e distinções de conceitos | Provável (instruções lidas); depende do modelo |
+| Cadeia causal sem sustentação por elo | Modelo + instruções | Elos "superprodução → crise → concentração" sem trecho; citações só com os termos | A instrução de estados epistêmicos era por "ponto", não por relação | Provável |
+| Categórico antes, lacunas depois, sem reconhecer a mudança | Instruções + coordenação | A 5ª fala de Morgana marca "não encontrado" no que ela e Todd afirmaram antes | Nada pedia corrigir explicitamente o que foi dito antes; a fala foi provocada pelo coordenador ("reagir"), não por revisão | Provável |
+| Todd termina perguntando a Morgana | Coordenação | 6ª fala = última permitida; a rodada acaba no teto | O agente não sabia que era a última fala | **Comprovada** (contador da rodada) |
+| Todd mais confiante que a evidência | Persona + modelo | "opiniões firmes" na identidade; GUIDE separava personalidade de fatos, mas não o grau de certeza | Hipótese (uma conversa só) | Baixa |
+| Chamada a `buscador_web` (inexistente) e busca pelo id "c1526" | Modelo | Registro | Confusão do modelo; recuperou-se sozinho | Comprovada; não corrigida (o laço já devolve o erro com orientação) |
+
+Treinamento ou troca de modelo: **não indicados** com esta evidência. As causas comprovadas são de coordenação e de
+conferência (estruturais); as prováveis dependem do modelo, mas as instruções não cobriam conceitos, relações nem a
+separação de fontes.
+
+### 27.2 O que mudou (menor solução geral)
+- **Conferência de citações literais** (`agent.py`): texto entre aspas (4+ palavras) numa frase com citação é conferido
+  palavra por palavra contra o trecho citado (tolera acento, pontuação, reticências e hifenização do PDF; ≥ 85% em
+  sequência); se não confere, motivo "citação literal não encontrada no trecho citado" e, se a citação está noutro
+  trecho lido, `sugestao`. O texto entre aspas **sai da afirmação** avaliada lexicalmente (antes, copiar o trecho ao
+  lado fazia qualquer frase passar). Não é conferido: citação traduzida (palavras curtas fora do vocabulário do
+  documento), citação destacada (`>`) só pela conferência literal, e aspas sobre o que já foi dito na conversa
+  (`texto_da_conversa`: falas da pessoa e dos agentes, inclusive a versão anterior à revisão). Continua sendo a mesma
+  revisão única; nada bloqueia.
+- **Instruções gerais** (`service.SYSTEM`): documento × conhecimento geral (o que vem de fora vai sem citação e dito
+  como tal; explicação ampla quando pedida, mantida a separação); resumo de documento inteiro parte do sumário e da
+  leitura das partes principais; trecho que só nomeia um assunto (sumário, índice, título) localiza e não define;
+  conceitos próximos: localizar a definição de cada um e dizer a diferença antes de relacioná-los; cadeia causal:
+  sustentação por elo (no texto, inferido, de fora, não demonstrado); estados epistêmicos escritos no próprio texto e
+  só onde não forem óbvios, sem tabela de status; corrigir explicitamente o que foi dito antes.
+- **Grupo** (`coletivo.GRUPO`): fala de outro agente é afirmação dele, não fonte; conferir antes de usar como premissa.
+- **Coordenação** (`coletivo.COORD`): depois de atendido um pedido de tarefa, uma fala nova precisa servir a ele
+  (corrigir, discordar pela fonte, trazer parte que faltou); "foco" dentro do pedido; exemplo de foco trocado. A
+  conversa entre agentes continua decidida pelo coordenador (§21: sem botão nem gatilho).
+- **Última fala da rodada** (`service.rodada`): quando resta uma fala no teto, o agente é avisado de que a palavra
+  volta para a pessoa (sem pergunta a outro agente). Determinístico (contador).
+- **Registro da vez** (`meta.vez`): função e foco dados pela coordenação ficam na mensagem, para diagnosticar de onde
+  veio um tema.
+- **Persona** (`personas.GUIDE`): firmeza vale para opiniões; a certeza sobre um fato segue a evidência. Identidades
+  de Morgana e Todd inalteradas.
+
+### 27.3 Medição (determinística/simulada; sem modelo real)
+| Caso (trechos sintéticos com a forma dos reais) | 3.2.4 | 3.2.5 |
+|---|---|---|
+| Citação literal inventada com vocabulário comum | não apontado | apontado |
+| Trecho real copiado ao lado de outra afirmação | não apontado | apontado |
+| Definição apoiada no sumário (termos presentes) | não apontado | **não apontado** (limite lexical) |
+| Citação fiel (controle) | não apontado | não apontado |
+
+Respostas reais do romance (M16.4, DOCX local): mesmas frases apontadas; a forma de apontar mudou em 4 casos em que
+o agente pôs entre aspas a própria frase da versão anterior (vinda da revisão de 3.2.3, ausente da exportação); com a
+conversa completa disponível, `texto_da_conversa` evita esse alarme (teste `test_m165`).
+
+Impacto: prompt do agente +~590 tokens por chamada (SYSTEM +~490, GRUPO +~70, GUIDE +~30), 3–6% das chamadas
+observadas (9–19 mil tokens; contexto 32.768); coordenação +~120 tokens por decisão. **Nenhuma chamada nova ao
+modelo.** A conferência literal roda em Python (difflib) sobre os trechos já lidos: milissegundos. Menos falas por
+rodada reduziria o total, se o coordenador seguir a regra (não medido).
+
+### 27.4 Rejeitado (e por quê)
+- **Verificador semântico por modelo** (segunda chamada conferindo cada afirmação): seria inferência extra obrigatória
+  por resposta e segunda revisão (§23–24 proíbem). Experimento proposto, se a lexical não bastar: medir no PC de
+  referência quantas afirmações apontadas pela pessoa a conferência atual deixa passar.
+- **Lista de definições ou conceitos por obra**: regra específica de documento (princípio 3).
+- **Detectar sumário por tipografia**: sem o PDF não dá para ver como o sumário foi extraído; a instrução geral cobre
+  o uso, e a detecção fica para quando houver o arquivo.
+- **Baixar o teto de falas ou remover conversa entre agentes**: decisão da sessão 15; o problema era a regra do
+  coordenador, não o teto.
+- **Conferir citações só por página** ("p. 80"): sem id não há como saber o trecho; a instrução já exige ids.
+
+### 27.5 Limites
+- O que melhora o raciocínio (instruções gerais, regra do coordenador) **só pode ser medido com o modelo real**; os
+  testes provam que o sistema entrega e confere, não que o modelo compreende.
+- A conferência continua lexical: definição apoiada no sumário e relação causal "citada" com trecho que tem os termos
+  passam sem aviso.
+- O PDF de O Capital não estava disponível: os ids do caso (c15, c1520, c1612) foram interpretados pelo texto da
+  exportação, não lidos.
+
+## 28. Decisão (M16.6): estudo de documento — leitura integral, fichamento conferido e retenção
+
+Evidência: exportação "Resumo de O Capital" (3.2.5, gpt-oss:20b, `d1`, reprocessado). Sem PDF, modelo nem GPU neste
+ambiente: diagnóstico pelo código, pela exportação e por reproduções determinísticas.
+
+### 28.1 O que sobra para o agente depois de ler (antes da M16.6)
+| Camada | O que guarda | Na resposta seguinte |
+|---|---|---|
+| Contexto do turno | saídas das ferramentas (até 7 mil caracteres por leitura; 24 etapas; 32.768 tokens) | **some** |
+| Histórico | texto das respostas + registro do sistema com **ids** consultados (não o texto lido) | só ids |
+| Grupo | até 5 resultados de ferramentas × 1.200 caracteres | parcial, recente |
+| Cache de ferramentas | o resultado da **mesma** chamada por 30 min | só se repetir a chamada |
+| Memória do agente (`lembrar`) | o que o agente decidir gravar, sem vínculo com trecho | não usada no caso |
+| Relações (`relacoes`) | triplas extraídas sob demanda pelo modelo | não usadas no caso |
+| Base documental | texto integral, seções, índice FTS | só por nova busca |
+| Representação intermediária | **nenhuma** | — |
+| Conhecimento prévio do modelo | sempre presente | preenche as lacunas |
+
+### 28.2 Diagnóstico
+| Problema | Evidência | Causa | Confiança |
+|---|---|---|---|
+| Resumo ignorou a maior parte da obra | 13 chamadas, 7 leituras + 2 buscas ≈ 50–60 trechos de ≥ 2.758 (≈ 2%) | Teto físico de um turno: ~10 leituras × 7 mil caracteres; o livro tem ~3 milhões | **Comprovada** (aritmética do código) |
+| Estrutura da obra ausente | `listar_documentos {documento_id:1}` foi chamado | O sumário mostrava as **60 primeiras seções** (num livro: apresentação e prefácios) | **Comprovada** (código); o sumário real de `d1` não foi visto |
+| Nada estudado sobrevive à resposta | registro: a resposta seguinte só recebe ids | Nenhuma representação intermediária; histórico sem texto lido | **Comprovada** (código) |
+| Título usado como conteúdo ("Capítulo 2 O processo de troca" citado como evidência; "Os dois fatores…" é título de seção) | exportação | Modelo; a instrução existe (§23, §27) mas não basta sem o texto da seção | Provável |
+| Capítulo errado ("Capítulo 2 descreve… capital constante") | exportação | Modelo atribuiu capítulo sem ver a posição; o cabeçalho mostra a seção extraída, que não foi vista aqui | Hipótese |
+| Citação literal falsa (`d1:c688`) | registro: "citação literal não encontrada" | Modelo; a conferência da M16.5 **detectou** com o modelo real (primeira evidência real); por desenho só avisa | **Comprovada** |
+| Conclusão de conhecimento prévio ("inevitabilidade da acumulação primitiva") e nota final falsa ("os demais argumentos são elaborados a partir da leitura") | exportação | Lacuna preenchida de memória: nada do resto da obra estava disponível | Provável |
+
+Treino/troca de modelo: não indicados. A causa principal é estrutural: **compreender um livro inteiro não cabe num
+turno, e o que um turno leu não fica disponível**. Nenhuma instrução muda isso.
+
+### 28.3 Arquitetura mínima: estudo de documento (`conhecimento/estudo.py`)
+- **Leitura integral, em segundo plano**, sob pedido (pessoa na Biblioteca › "Estudar documento", ou o agente com
+  `estudar_documento` quando a pessoa quer trabalhar a fundo um documento longo). Unidades de estudo = trechos
+  consecutivos da mesma parte, até 6 mil caracteres; **uma chamada por unidade**, com a parte anterior (1 frase) como
+  contexto de leitura progressiva. Cada chamada toma a GPU sozinha (`gpu_lock`): conversa e estudo se revezam.
+  Retomável e cancelável.
+- **Ficha por unidade** (JSON): assunto; conceitos com papel (definido/desenvolvido/mencionado) e como o texto os
+  explica; afirmações do autor (tese, argumento, exemplo, conclusão, dado); relações que o texto estabelece; remissões
+  a outras partes. Instrução: só o texto mostrado, nada de conhecimento prévio, título/sumário não é conteúdo.
+- **Conferência determinística de cada item** contra os próprios trechos: id fora da unidade = item descartado (não é
+  conhecimento documental); a mesma conferência lexical/literal das respostas marca "a conferir". Só ids de itens
+  conferidos contam como trecho visto ao citar.
+- **Níveis acima da unidade por agregação determinística**, nunca resumo de resumo: sumário do documento inteiro com o
+  assunto de cada parte; índice de conceitos na ordem do documento (onde é definido, desenvolvido, mencionado — a
+  evolução de um conceito e a relação entre capítulos); fichas de uma parte.
+- **Acesso pelas ferramentas existentes:** `listar_documentos(documento_id)` (documento inteiro), `secao` (fichas),
+  `conceito` (índice). Sem novo orquestrador nem grafo. A saída diz que a ficha guia e não substitui a fonte.
+- **Pertence ao Campanário** (base documental, compartilhada pelos agentes); conversas e memórias dos agentes nunca
+  escrevem nela: interpretação dada numa resposta ou repetida por outro agente não vira conhecimento.
+- **Atualização:** reprocessar ou apagar marca as fichas como `desatualizado` (histórico, nunca apagado nem usado);
+  estudar de novo só refaz unidades cujo texto mudou (assinatura por unidade) ou de outra versão do estudo.
+- **Sumário** (independe do estudo): sem filtro, cobre o documento inteiro por partes de topo (ou amostra espalhada
+  até 80 linhas), em vez das 60 primeiras seções.
+
+### 28.4 Custos (estimativas; o roteiro `M166_ESTUDO.bat` mede)
+- Estudo: O Capital ≈ 2.758+ trechos ≈ 450–700 unidades → 450–700 chamadas de ~2,4 mil tokens de entrada (prompt
+  ~450 + texto ≤ 1,9 mil) e ~0,4–0,8 mil de saída, raciocínio baixo. A 10–20 s por unidade na GPU de referência:
+  **1,5–4 h, uma vez**, em segundo plano. Armazenamento ~3 KB por unidade (~2 MB por livro).
+- Consulta: sumário inteiro ≤ 80 linhas (~1,5–3 mil tokens); fichas ≤ 9 mil caracteres (~2,8 mil tokens); índice de
+  conceito ≤ 40 linhas. **Nenhuma chamada extra por mensagem.** Prompt do agente: +1 frase (~60 tokens); esquemas:
+  +1 ferramenta e +1 parâmetro (~200 tokens).
+- Resposta posterior: em vez de ~7 leituras de 7 mil caracteres para "ver o livro", 1–3 consultas às fichas e leitura
+  só dos trechos a citar (redução esperada de tokens por resposta; medir).
+
+### 28.5 Rejeitado
+- **Resumo hierárquico por modelo** (capítulo a partir de fichas, livro a partir de capítulos): cada nível acumula
+  distorção sem trecho que o sustente; substituído por agregação determinística.
+- **Grafo de conhecimento / nova camada de memória:** o índice de conceitos por posição cobre definição, evolução e
+  relação entre partes; as relações ficam nas fichas com trechos. Grafo só com necessidade demonstrada.
+- **Guardar o que o agente leu numa conversa como conhecimento:** misturaria interpretação e fonte (fase 3 do pedido).
+- **Estudo automático na importação:** horas de GPU sem pedido; fica sob pedido.
+- **Embeddings das fichas:** dependência opcional que não está ligada no PC de referência; o índice por termo basta para
+  começar.
+
+### 28.6 Validação
+- Determinística/simulada (`tests/test_m166.py`, 9): leitura integral (todas as unidades cobrem todos os trechos,
+  retomável), item sem trecho descartado e item sem sustentação "a conferir", índice de conceito na ordem
+  (definido → desenvolvido → mencionado) com ids, ausência no estudo não vira "ausente no documento", sumário do
+  documento inteiro, reprocessamento desatualiza sem apagar, retenção entre conversas e após reinício sem chamada ao
+  modelo, rotas.
+- Modelo real: **não executado** (sem GPU/Ollama/PDF). Roteiro: `brainlab\M166_ESTUDO.bat --estudar capital --modelo`
+  (cenários 1–8 e 10 de `viability/m166_casos.json`, exploratórios, sem gabarito) e `--atualizacao capital` (9).
+- Limites que dependem do modelo: qualidade das fichas (o gpt-oss pode parafrasear mal ou usar conhecimento prévio; a
+  conferência lexical só pega o que não tem vocabulário do trecho); uso espontâneo das fichas pelo agente; interpretação
+  e transferência (cenários 5 e 10).
+
+## 29. Decisão (M16.7): mecanismos de projetos de referência para leitura e retenção de documentos
+
+Pesquisa comparativa, por código, em `docs/PESQUISA_M167_REFERENCIAS.md` (ReadAgent, RAPTOR, RAGFlow, LlamaIndex,
+LightRAG, GraphRAG, HippoRAG, PaperQA2, Docling, Unstructured, Marker, Graphiti, Mem0, Open WebUI, Kotaemon,
+AnythingLLM, BooookScore; Letta sem código no ramo padrão). Artigos não abertos (arxiv bloqueado neste ambiente);
+nenhum outro projeto executado.
+
+### 29.1 Causas comprovadas (determinístico, documentos reais do usuário, só local)
+1. **Visão do documento inteiro incompleta.** No livro de regras em TXT (439 seções planas), a 3.2.6 mostrava 1 de
+   cada 6 grupos. O assunto só aparecia quando a unidade estudada começava no 1º trecho do grupo: 74 de 582 partes.
+   O ReadAgent mostra que a "memória de essência" só funciona se cobre o texto todo.
+2. **Unidades de estudo em estrutura plana.** Com seções todas no mesmo nível, cada seção era "parte de topo" e
+   fechava a unidade: 582 chamadas para 1.032 trechos.
+3. **Ficha sem âncora literal.** A conferência das fichas era só lexical; uma paráfrase errada com o vocabulário do
+   trecho passava. O RAGFlow exige `evidence.quote` literal e o localiza no trecho.
+4. **Fichas fora da busca principal.** O estudo só era alcançado por `listar_documentos(secao|conceito)`. O RAPTOR
+   (collapsed tree) e o LlamaIndex (DocumentSummaryIndex) põem o nível de síntese na mesma busca que os trechos.
+
+### 29.2 Mudanças
+- `tools._mapa`:
+  - o nível de agrupamento é o mais raso com pelo menos 5 grupos;
+  - acima de 80 linhas, grupos consecutivos dividem a linha (nada omitido; nomes e assuntos dentro de um orçamento de
+    cerca de 14 mil caracteres);
+  - o assunto de cada linha junta todas as unidades que cruzam o intervalo (`Estudo.faixas`, `_assuntos_entre`);
+  - o mesmo vale para a lista de até 60 seções.
+- `Estudo.unidades`:
+  - o topo só fecha sozinho quando há hierarquia (`" > "` nos caminhos);
+  - seção com pelo menos `SECAO_PROPRIA` (800) caracteres abre a própria unidade; as pequenas se juntam;
+  - o nome da unidade cobre as seções que ela contém (o filtro `secao` as encontra).
+  - Consequência: no TXT real, de 582 para 436 chamadas. Unidades de documentos planos já estudados mudam de fronteira
+    e ficam "desatualizadas" no próximo estudo (refeitas, nada apagado).
+- `Estudo._conferir`:
+  - campo `evidencia` (até 12 palavras copiadas), localizado com `agent._literal_confere`;
+  - achado em outro trecho da mesma unidade, o id é corrigido;
+  - não achado: "a conferir", sem guardar a evidência (modo `soft` do RAGFlow);
+  - sem evidência, vale a conferência lexical (fichas da 3.2.6 seguem válidas; `ESTUDO_VERSAO` não mudou);
+  - a ficha mostra «evidência».
+- `estudo_busca` (FTS5):
+  - uma linha por item de ficha, com os trechos liberados só dos itens conferidos;
+  - reindexação automática das fichas antigas;
+  - sai ao desatualizar.
+  - `buscar_documentos` acrescenta até 4 linhas "Do estudo do documento" (fora do modo literal); conceito sem nome
+    exato mostra registros próximos.
+- Roteiro:
+  - `m166_casos.json` ganhou `1b_estrutura`, `11_fonte_e_externo` e `12_precisao_citacoes`;
+  - novo `m167_casos_genericos.json` (`--casos`, `--documento`) para um segundo documento;
+  - cada turno registra `embedding_coverage`.
+
+### 29.3 Custos
+- **Consultas:** nenhuma chamada nova ao modelo.
+- **Busca:** com documento estudado, até cerca de 4 linhas de ficha (≈ 150–300 tokens).
+- **Mapa:** o sumário sem filtro de um documento grande passa de ~1,8 mil para até ~4 mil tokens, e só quando pedido.
+- **Estudo:** até 12 palavras de evidência por conceito ou afirmação, cerca de +200 a +400 tokens de saída por parte
+  (estimativa). Em documentos planos, menos partes (−25% no TXT real).
+- **Sem dependências novas.**
+
+### 29.4 Rejeitado (motivos na pesquisa, §5)
+- Resumo hierárquico por modelo (RAPTOR, RAGFlow tree, GraphRAG), antes de o cenário 1 real mostrar necessidade.
+- Grafo de entidades por trecho (LightRAG, GraphRAG, HippoRAG): milhares de chamadas.
+- Reranker e evidência por trecho na pergunta (PaperQA2).
+- Palavras-chave por modelo (LightRAG): uma chamada extra por pergunta.
+- Memória reescrita pelo modelo a partir da conversa (Mem0).
+- Documento inteiro no contexto (Open WebUI full context).
+- Verificador semântico por modelo (§27).
+
+### 29.5 Validação
+- **Determinística/simulada:** `brainlab/tests/test_m167.py` (8 testes) e medição antes/depois em documentos reais
+  (pesquisa, §6).
+- **Suítes:** núcleo 333 passaram e 1 pulado; produto com as mesmas 25 falhas antigas.
+- **Com modelo real:** não executado (sem GPU, Ollama nem PDF): `brainlab\M166_ESTUDO.bat`.
+
+
+## 30. Decisão (M16.8): bateria geral de conhecimento e caminho de títulos em todos os formatos
+
+Relatório completo em `docs/M168_RELATORIO.md`. **Resultado PARCIAL**: sem execução com o modelo real nesta sessão.
+
+### 30.1 Bateria
+- Congelada em `brainlab/viability/m168/` **antes** de qualquer correção (commit 1185efa; hashes em `hashes.txt`).
+- Conteúdo:
+  - documentos sintéticos e inéditos de vários domínios e formatos;
+  - cenários com objetivo, material, esperado e critérios objetivos (`contem`, `cita_documento`,
+    `consultou_documentos`) e itens `humano` para a interpretação;
+  - conjuntos `dev`, `val` e `final`; o `final` nunca orienta a implementação.
+- Coordenação e rotinas usam o código do núcleo (`Coordenador.proximo`, `rotinas.detectar`) com 12 sementes,
+  incluindo 7 e 11 da S15.
+- O executor (`viability/m168_bateria.py`) roda sempre num Campanário novo em pasta temporária.
+- A semente é um atributo opcional dos backends, usado só pela validação.
+
+### 30.2 Causa comprovada e correção
+- **Causa:** fora do PDF, a seção de um trecho era só o último título. Num documento com título e subseções, o trecho
+  que responde não tinha o assunto do documento nem a seção-mãe no índice. Medição determinística, sem embeddings:
+  o trecho correto ficava fora do top-6 quando um relato de outro documento usava as palavras da pergunta.
+- **Correção:**
+  - `_split_markdown` (Markdown, TXT, HTML, EPUB, JSON) e `_docx` empilham títulos por nível com o mesmo `_empilha` do
+    PDF;
+  - título só pela sintaxe CommonMark;
+  - `TRECHOS_VERSAO = 3` (reprocessar atualiza documentos antigos).
+- **Resultado:** top-6 de 24/25 para 25/25; o caso corrigido chegou só à posição 6.
+- **Limite que fica:** sem embeddings, um texto com as palavras exatas da pergunta ainda vence; está medido em teste.
+
+### 30.3 Coordenador
+- O esquema pedia `"<id do agente ou null>"` entre aspas. Na S15 o modelo devolveu a string `"null"` e `"Pessoa"`.
+- **Correção:** agora o prompt diz que "proximo" é o id de um agente ou `null` sem aspas, e que a pessoa nunca é opção.
+- O mapeamento de segurança não mudou.
+- A saída estruturada do Ollama (`format` com `enum`) é a próxima alternativa se o ruído persistir. Ainda não foi
+  adotada: a interação com o raciocínio do gpt-oss e com o backend OpenAI não foi verificada.
+
+### 30.4 Regras que ficam
+- Antes de culpar o modelo numa falha de documento, rode `m168_bateria.py --componentes`: ingestão e recuperação com a
+  pergunta crua.
+- Uma correção vem de formato, estrutura ou motor, nunca de cenário.
+- Se um achado vier do conjunto final, registre que ele deixou de ser independente naquele aspecto.
+
+## 31. Decisão (M16.9): estrutura fiel de documentos técnicos e proveniência em conversas longas
+
+Relatório em `docs/M169_RELATORIO.md`. **Resultado PARCIAL:** sem inferência real nesta sessão (o build do
+llama.cpp foi recusado pelo controle de permissões, e o contêiner não tem Ollama). Tudo abaixo é determinístico.
+
+### 31.1 Bateria
+`brainlab/viability/m169/`:
+- `dev`: congelado antes das correções;
+- `indep`: criado depois da 1ª iteração;
+- `indep2`: criado depois da 2ª iteração.
+
+São 7 conversas longas (109 turnos) com Morgana e Todd e 62 frases de recuperação conferidas no texto. Executor:
+`viability/m169_bateria.py` (`--componentes` determinístico; `--conversas` com modelo real). Lançador:
+`brainlab/M169_BATERIA.bat`.
+
+### 31.2 Correções (causas comprovadas por medição)
+- **Títulos sublinhados** (reStructuredText e Setext):
+  - `titulos_marcados` reconhece os dois;
+  - níveis do RST pela ordem de aparição do estilo;
+  - `.rst` aceito na Biblioteca;
+  - `.txt` com sintaxe RST é lido como RST.
+- **Código não é estrutura:**
+  - ATX só na coluna 0;
+  - blocos cercados ignorados;
+  - `<pre>` do HTML e do EPUB sai cercado;
+  - `#include` não desliga os títulos tipográficos.
+- **PDF** (`LEITURA_PDF = 4`):
+  - tabelas intercaladas pela posição vertical;
+  - subtítulo em negrito do tamanho do corpo;
+  - tolerância de −0,05 no limiar;
+  - moldura (linha repetida em pelo menos 30% das páginas, dígitos ignorados) removida.
+- **Seções minúsculas:** a junção da M16.4 continua (protege a busca). Os títulos absorvidos vão para
+  `chunk_secoes`, e `outline`, o sumário e o filtro `secao` os mostram apontando para o trecho
+  (`TRECHOS_VERSAO = 4`).
+- **Conversa longa:**
+  - o bloco do resumo traz um registro do sistema com os trechos consultados na parte resumida
+    (`fontes_da_parte_resumida`);
+  - o `SUMMARY_PROMPT` preserva `[dN:cM]`, quem afirmou o quê e as correções;
+  - `_fit` encurta, mas mantém os ids para releitura.
+- **Tabela longa:** o aviso de linhas omitidas aponta `abrir_tabela` + `executar_codigo`.
+- **Idioma:** a descrição da busca orienta usar os termos e o idioma do documento. A busca lexical não traduz; os
+  embeddings opcionais resolvem.
+
+### 31.3 Não alterado de propósito
+- Limiares de compactação e `CHARS_PER_TOKEN`. O estimador sobra cerca de 34% para o português (o200k real), e a
+  reserva ignora cerca de 6 mil tokens de esquemas. Mudar isso troca histórico por leitura e precisa de medição com
+  o modelo real.
+- `BLOCO_MINIMO`.
+
+### 31.4 Regras que ficam
+- Um conjunto independente que orienta uma correção deixa de ser independente naquele aspecto. Meça de novo com
+  documentos criados depois (aqui, `indep2`).
+- O que o agente **vê** (sumário, trecho, aviso) é parte da extração: meça `titulos_no_sumario`, não só o rótulo do
+  trecho.
+
+## 32. Decisão (M16.10): auditoria das conversas reais da M16.9 — coordenação, proveniência por resposta e estrutura fiel
+
+Relatório: `docs/M1610_RELATORIO.md`. Base: os 109 turnos reais da M16.9 (gpt-oss:20b, Ollama, contexto 32768),
+lidos inteiros e conferidos com os documentos abertos. Resultado: 52 corretos, 21 parciais, 33 errados, 3 sem
+resposta.
+
+### 32.1 Diagnóstico
+- **A falha dominante não é de recuperação.** 26 dos 33 erros aconteceram sem nenhuma consulta no turno: o agente
+  respondeu a partir de respostas anteriores (próprias ou do outro agente), do resumo ou da memória do modelo.
+  Com consulta, o acerto foi de 65%; sem consulta, de 33%.
+- **No código havia uma assimetria:** uma resposta sem ferramenta não levava registro de fontes, mesmo citando ids.
+  Para o modelo, ela parecia tão fundamentada quanto uma resposta lida, e o erro ecoava como "o documento diz".
+- **A coordenação podia deixar uma pergunta direta sem nenhuma resposta** (3 turnos). A resposta aparecia no turno
+  seguinte, misturada com a nova pergunta.
+- **Em banco novo, a iniciativa dos agentes de exemplo ficava empatada em 50,** porque o `UPDATE` rodava antes da
+  semente. Não havia quem respondesse por padrão, e Todd abriu metade dos turnos.
+
+### 32.2 Decisões
+- **Mensagem nova da pessoa sempre tem resposta.** Revisa a M16.3 ("na dúvida, ninguém"). A coordenação continua
+  decidindo se mais alguém fala; para a primeira fala, um `null` vira a de quem tem mais iniciativa (determinístico,
+  pelo cadastro). `pessoa_sem_resposta` continua existindo, mas a rodada usa `pessoa_aguarda`.
+- **Iniciativa dos exemplos gravada na criação:** Morgana 60 (responde por padrão) e Todd 35 ("reservado": entra
+  quando chamado ou com algo importante). Bancos existentes não mudam.
+- **Registro de fontes por resposta:** ids citados que a própria resposta não leu entram como "citou sem reler nesta
+  resposta (de leituras anteriores ou de memória…)". Uma resposta sem consulta passa a ser marcada quando cita algo.
+  Determinístico, a partir da meta gravada.
+- **Na regra de documentos do `SYSTEM`, uma frase:** respostas anteriores (próprias, de outro agente ou do resumo)
+  não são fonte; pergunta nova sobre o documento pede releitura (reler é imediato pelo cache).
+  - Não há portão nem obrigação de consulta (princípios 4 e 8);
+  - o efeito depende do modelo e **não foi medido**.
+- **Estrutura:**
+  - a pilha de títulos guarda todos os níveis; a exibição omite o meio só acima de 8 níveis, mantendo a raiz;
+  - as seções juntadas guardam a posição real, com `ord` negativo antes da dona, e ficam só no pedaço que contém o
+    título;
+  - o título que é prefixo do caminho da dona continua como entrada do sumário;
+  - o sumário informa "começa no fim do trecho; continua em dN:cM";
+  - alvos de link do RST são marcação;
+  - um pedaço não fecha só com o título;
+  - `TRECHOS_VERSAO = 5`, `LEITURA_TXT = 3`.
+- **`abrir_tabela`:**
+  - tipa colunas em que todos os valores são números simples (sem separador de milhar nem zero à esquerda);
+  - mostra os valores das colunas de poucas categorias da tabela inteira, por exemplo uma nota "cancelada". Nada é
+    filtrado nem decidido pela ferramenta.
+- **Avaliador da bateria:**
+  - normalização tipográfica (hífens, separador de milhar, espaço antes de % e h);
+  - ids sem colchetes contam como citação.
+  - Os gabaritos não mudam. A reavaliação das respostas gravadas vai para arquivo novo (`m169_reavaliar.py`).
+- **Métricas novas de estrutura na bateria:**
+  - títulos no `outline`, incluindo os juntados;
+  - títulos falsos no `outline`;
+  - inversões de ordem;
+  - caminhos completos, com gabarito `caminhos`.
+
+### 32.3 Não alterado de propósito
+- **Verificação semântica de citação:** citação de fonte externa inventada e seção fabricada com conclusão certa
+  continuam sem verificador. Seria uma segunda revisão (§27).
+- **Prompt do resumo da conversa:** registrou afirmações inventadas como fatos, mas não há medição que separe esse
+  efeito da falta de releitura.
+- **Gabaritos e cenários dos conjuntos existentes,** incluindo o falso negativo "presença" (ata T10) e a ordem do
+  gabarito do manual da cooperativa.
+
+### 32.4 Regras que ficam
+- Antes de mudar prompt ou modelo, conte os turnos **sem consulta**: é a primeira medida de fundamentação em
+  conversa longa.
+- Placar automático não é veredito: há falsos negativos (grafia) e falsos positivos (valor genérico que casa com o
+  gabarito). A auditoria lê o turno com o documento aberto.
+- `indep3` mede a M16.10. Ele já orientou uma correção de estrutura (título ancestral). Uma nova correção orientada
+  pelas conversas dele exige um `indep4`.
+
+### 32.5 Rodada real pós-correção (3.2.10) e 3.2.11
+Relatório: `docs/M1610_RELATORIO.md` §12.
+
+**Rodada real com o código 3.2.10:**
+- Confirmou B: nenhuma pergunta sem resposta.
+- Confirmou o sumário por capítulos.
+- Desmentiu C: com iniciativa 60/35, a coordenação ainda escolheu Todd para abrir 40 de 56 turnos em grupo. O rótulo
+  "reservado" sozinho não bastou.
+- Não mostrou efeito da frase de releitura (A): os turnos sem consulta subiram de 29 para 34 nos mesmos 56.
+
+**Decisões da 3.2.11:**
+- **Coordenação:**
+  - a instrução diz que quem responde primeiro a uma mensagem nova, não dirigida a ninguém, é o de maior iniciativa;
+  - "reservado" não abre a resposta;
+  - a lista vai em ordem de iniciativa;
+  - a escolha continua do modelo. Não há regra por nome nem escolha fixa, porque a chamada pelo nome é decidida pelo
+    próprio coordenador.
+- **`executar_codigo`:** a descrição diz que os arquivos da biblioteca não ficam no sandbox e que a tabela vem por
+  `abrir_tabela`.
+- **Bateria:** grava `meta.vez` por fala, para que as falas extras (D) sejam diagnosticadas com evidência e não por
+  hipótese.
+
+**Não decidido (cabe à pessoa):** como tratar a resposta sem consulta em conversa longa. Obrigar leitura ou
+reescrever a resposta sem consulta mexe nos princípios 4 e 8.
+
+**Independência dos conjuntos:**
+- o indep3 contribuiu com evidência para a 3.2.11; uma medida limpa exige um `indep4`;
+- indep e indep2 também orientaram as correções.

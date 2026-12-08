@@ -6,6 +6,20 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 // ------------------------------------------------------------------ API local
+// Lê a resposta como JSON SEM quebrar quando o servidor devolve texto/HTML (ex.: 500 de um proxy ou traceback):
+// devolve {detail} com o início do texto, para a mensagem de erro fazer sentido.
+async function readJSON(r) {
+  const raw = await r.text();
+  try { return raw ? JSON.parse(raw) : {}; } catch (_) {
+    const txt = raw.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
+    return { detail: txt || `${r.status} ${r.statusText}`, _nao_json: true };
+  }
+}
+function errorText(j, r) {
+  const d = j && j.detail !== undefined ? j.detail : `${r.status} ${r.statusText}`;
+  return typeof d === "string" ? d : JSON.stringify(d);
+}
+
 async function api(path, opts = {}) {
   const init = { ...opts };
   if (opts.json !== undefined) {
@@ -15,13 +29,9 @@ async function api(path, opts = {}) {
     delete init.json;
   }
   const r = await fetch(path, init);
-  if (!r.ok) {
-    let msg = `${r.status} ${r.statusText}`;
-    try { const j = await r.json(); msg = j.detail || msg; } catch (_) { /* resposta sem JSON */ }
-    throw new Error(typeof msg === "string" ? msg : JSON.stringify(msg));
-  }
+  if (!r.ok) throw new Error(errorText(await readJSON(r), r));
   const ct = r.headers.get("content-type") || "";
-  return ct.includes("json") ? r.json() : r.text();
+  return ct.includes("json") ? readJSON(r) : r.text();
 }
 
 async function readSSE(resp, on) {
@@ -47,6 +57,7 @@ async function readSSE(resp, on) {
 
 // ------------------------------------------------------------------ ícones (traço único, 24x24)
 const ICONS = {
+  user: '<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c1.4-3.8 4.2-5.6 7.5-5.6s6.1 1.8 7.5 5.6"/>',
   chat: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4H6.5A2.5 2.5 0 0 1 4 13.5z"/>',
   library: '<path d="M4 4.5h4v15H4zM10 4.5h4v15h-4z"/><path d="m16.2 5.3 3.7-1 3.1 14.6-3.7 1z" transform="translate(-2.4 .4)"/>',
   memory: '<path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z"/><path d="M12 12 20 7.5M12 12v9M12 12 4 7.5"/>',
@@ -249,4 +260,4 @@ function copyText(text, btn) {
   else { const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); done(); }
 }
 
-window.UI = { $, $$, esc, api, readSSE, icon, sigil, toast, menu, closeMenu, sheet, dialog, closeLayer, fmt, copyText };
+window.UI = { $, $$, esc, api, readJSON, errorText, readSSE, icon, sigil, toast, menu, closeMenu, sheet, dialog, closeLayer, fmt, copyText };

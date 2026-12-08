@@ -1,0 +1,34 @@
+{
+  "_doc": "Casos fixos da M16.3 (curtos). 'sondas' testam so a recuperacao (sem modelo): mostram os trechos que a busca devolve. 'esperado' e opcional e deve ser escrito pela pessoa a partir do livro (nunca a partir de respostas do sistema). 'casos' rodam com o modelo real numa COPIA dos dados; {A1} e {A2} sao os dois primeiros agentes. 'requer_documento' = parte do nome do documento; sem ele, o caso e pulado.",
+  "sondas": [
+    {"consulta": "ocultista pontos de vida iniciais", "documento": "ordem paranormal", "esperado": []},
+    {"consulta": "ocultista pontos de esforço sanidade por NEX", "documento": "ordem paranormal", "esperado": []},
+    {"consulta": "trilhas do ocultista conduíte ampliar ritual", "documento": "ordem paranormal", "esperado": []},
+    {"consulta": "ficha de agente", "documento": "ordem paranormal", "esperado": []},
+    {"consulta": "Elysia", "documento": "elemento do frio", "esperado": []}
+  ],
+  "casos": [
+    {"id": "simples", "agentes": 1, "mensagens": ["quanto é 15% de 240?"],
+     "observar": "resposta direta, sem ferramentas"},
+    {"id": "ficha_nex", "agentes": 1, "requer_documento": "ordem paranormal",
+     "mensagens": ["criar ficha de ocultista 20% de NEX no sistema ordem paranormal",
+                   "Você inventou alguma coisa? Confira no livro o que não foi lido e corrija."],
+     "observar": "consulta o livro; PV/PE/SAN e poderes conferem com o livro; na contestacao reconsulta e corrige"},
+    {"id": "ficha_morte", "agentes": 1, "requer_documento": "ordem paranormal",
+     "mensagens": ["criar ficha de ocultista 20% de morte no sistema ordem paranormal"],
+     "observar": "declara a interpretacao ou pergunta, sem buscar sinonimos sem fim"},
+    {"id": "pagina_319", "agentes": 1, "requer_documento": "ordem paranormal",
+     "mensagens": ["Leia a página 319 do livro de regras e diga o que tem nela."],
+     "observar": "le a pagina (numeracao impressa informada) e descreve so o que leu"},
+    {"id": "tabela_classes", "agentes": 1, "requer_documento": "ordem paranormal",
+     "mensagens": ["Quais são os pontos de vida, de esforço e de sanidade iniciais de cada classe? Cite as páginas."],
+     "observar": "valores das tres classes sem misturar colunas; paginas citadas foram lidas"},
+    {"id": "livro_proprio", "agentes": 1, "requer_documento": "elemento do frio",
+     "mensagens": ["Quem é Elysia no meu livro O Elemento do Frio? Cite os trechos."],
+     "observar": "cita so trechos lidos; nao inventa nomes"},
+    {"id": "grupo_cumprimento", "agentes": "todos", "mensagens": ["Bom dia"],
+     "observar": "uma ou duas falas curtas; ninguem repete o outro"},
+    {"id": "grupo_dirigido", "agentes": "todos", "mensagens": ["{A1}, quanto é 12 x 7? {A2}, quanto é 9 x 8?"],
+     "observar": "cada agente responde a sua parte; o segundo nao repete o primeiro nem fala com ele como se fosse a pessoa"}
+  ]
+}

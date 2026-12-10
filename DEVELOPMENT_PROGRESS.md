@@ -61,8 +61,13 @@ sem nenhuma referência: `renpy_factory/` (2.663 linhas; um teste exigia a ausê
 - M17 experimento C, raciocínio do especialista (modelo real, 25 casos, mesmo código): `medio` 24/25, mediana 21,4 s
   (`docs/validacao/m17_experimento_C_20261210_141338.jsonl`) x `desligado` 19/25, mediana 21,3 s (`..._140334.jsonl`).
   Fica `medio`. A pessoa usava o app durante parte da rodada: tempos com alguma disputa de GPU.
-- Testes: núcleo 408 passando; produto com as mesmas falhas antigas (3 do PROGRESS + `test_ui_maps_v2_loaded` e
-  `test_legacy_implementation_not_on_active_import_path`, ambas já falhando na tag `pre-refactor`).
+- Testes: núcleo 408 passando (+ os da conversa rápida: `test_hibrido` 21). Produto, suíte COMPLETA: na tag
+  `pre-refactor`, numa pasta sem `.env`, já eram **45 falhas / 1.390 passando** (as "3 falhas antigas" citadas antes
+  eram de um subconjunto). Comparação no código atual: nenhuma falha nova atribuível às mudanças. Na pasta principal
+  aparecem ~11 a mais por causa do `.env` local (os testes legados leem `CAMPANARIO_SEMANTIC_MEMORY_BACKEND=sqlite`,
+  `embeddinggemma` etc.); numa pasta sem `.env` elas passam. `test_r2_collaboration` (2) e
+  `test_v9_brains::test_missing_source_and_permission_denied_fail_closed` são instáveis já na `pre-refactor` (falham
+  1-3 de 3 rodadas). Corrigida pela limpeza: `test_legacy_implementation_not_on_active_import_path`.
 
 ## Arquitetura híbrida (10/12/2026; 4.0.0-rc2; branch `refactor/arquitetura-hibrida`, commits locais, SEM push)
 

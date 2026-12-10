@@ -62,3 +62,23 @@ vozes/*.mp3
 
 # Backups locais de dados (contem conversas pessoais)
 brainlab/campanario_dados_backups/
+
+# Arquitetura hibrida (2026-12): nada pesado ou pessoal entra no git, em qualquer pasta.
+# Pesos de modelos (Ollama guarda os LLMs fora do repositorio; aqui so voz/whisper locais)
+*.onnx
+*.gguf
+*.safetensors
+*.bin
+*.pt
+*.ckpt
+# Bases offline e dados de uso
+*.zim
+**/campanario_dados/
+**/campanario_dados_backups/
+**/uploads/
+*.sqlite3-wal
+*.sqlite3-shm
+# Caches de ferramentas
+.mypy_cache/
+.coverage
+htmlcov/

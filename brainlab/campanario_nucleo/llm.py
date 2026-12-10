@@ -73,6 +73,17 @@ def _error(status: int, body: str) -> LLMError:
     return LLMError(f"HTTP {status}: {body[:500]}")
 
 
+def _keep_alive(v):
+    """Ollama aceita duracao ("10m") ou segundos (numero; negativo = sempre carregado)."""
+    if v is None or str(v).strip() == "":
+        return None
+    t = str(v).strip()
+    try:
+        return int(t)
+    except ValueError:
+        return t
+
+
 def is_gpt_oss(model: str) -> bool:
     return "gpt-oss" in (model or "").lower()
 
@@ -81,9 +92,11 @@ class OllamaBackend:
     kind = "ollama"
 
     def __init__(self, model: str, url: str = "http://127.0.0.1:11434", num_ctx: int = 32768,
-                 reasoning: str = "medio", temperature: float | None = None, timeout: float = 900.0):
+                 reasoning: str = "medio", temperature: float | None = None, timeout: float = 900.0,
+                 keep_alive: str | int | None = None):
         self.model, self.url, self.num_ctx = model, url.rstrip("/"), num_ctx
         self.reasoning, self.temperature, self.timeout = reasoning, temperature, timeout
+        self.keep_alive = _keep_alive(keep_alive)
         self._no_think = False   # o modelo recusou o parametro think (nao suporta raciocinio)
 
     # ---------------------------------------------------------------- utilidades
@@ -134,6 +147,8 @@ class OllamaBackend:
              cancel=None, formato: dict | None = None) -> Reply:
         payload: dict = {"model": self.model, "messages": messages, "stream": True,
                          "options": {"num_ctx": self.num_ctx}}
+        if self.keep_alive is not None:      # quanto tempo o modelo fica carregado (perfil rapido x especialista)
+            payload["keep_alive"] = self.keep_alive
         if formato:                          # M17: saida estruturada (JSON Schema) para chamadas auxiliares do motor v4
             payload["format"] = formato
         if self.temperature is not None:
@@ -304,4 +319,4 @@ def make_backend(settings) -> OllamaBackend | OpenAIBackend:
         return OpenAIBackend(settings.model, settings.url or "http://127.0.0.1:8080", settings.temperature,
                              settings.reasoning, num_ctx=settings.num_ctx)
     return OllamaBackend(settings.model, settings.url or "http://127.0.0.1:11434", settings.num_ctx,
-                         settings.reasoning, settings.temperature)
+                         settings.reasoning, settings.temperature, keep_alive=getattr(settings, "keep_alive", None))

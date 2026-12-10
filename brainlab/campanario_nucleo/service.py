@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import logging
+import os
 import re
 import shutil
 import threading
@@ -38,6 +40,8 @@ from .percepcao import Percepcao, media_kind
 from .db import Database
 from .llm import is_gpt_oss, make_backend
 from .tools import Toolbox, citation_report, urls_in
+
+log = logging.getLogger(__name__)
 
 ALLOWED_EXT = {".pdf", ".docx", ".xlsx", ".xlsm", ".xls", ".csv", ".md", ".txt", ".markdown", ".rst", ".html", ".htm", ".xhtml",
                ".epub", ".json"}
@@ -293,13 +297,21 @@ class Campanario:
     # ---------------------------------------------------------------- configuracao
     @property
     def backend(self):
+        """Perfil especialista: documentos, evidencia, dados e tarefas."""
         if self._backend is None:          # reaproveitado: guarda o que aprendeu (ex.: modelo sem `think`)
             self._backend = self.backend_factory(self.settings)
         return self._backend
 
+    @property
+    def backend_rapido(self):
+        """Perfil rapido (`Settings.perfil("rapido")`): compreensao/rota, conversa simples e chamadas auxiliares."""
+        if getattr(self, "_backend_rapido", None) is None:
+            self._backend_rapido = self.backend_factory(self.settings.perfil("rapido"))
+        return self._backend_rapido
+
     def update_settings(self, values: dict) -> Settings:
         self.settings.update(values)
-        self._backend = None
+        self._backend = self._backend_rapido = None
         self.settings.save(self.settings_path)
         self._configure_embeddings()
         return self.settings
@@ -318,19 +330,47 @@ class Campanario:
             name = s.embed_model
             if name == "auto":
                 tags = httpx.get(f"{url}/api/tags", timeout=2).json().get("models", [])
-                name = next((m["name"] for m in tags if "embed" in m["name"].lower()), "")
+                familias = ("embed", "bge-", "e5-", "gte-", "minilm")   # nomes de modelos de embedding conhecidos
+                name = next((m["name"] for m in tags if any(f in m["name"].lower() for f in familias)), "")
             if not name:
                 return
+            keep = s.keep_alive_rapido   # o embedder acompanha o perfil rapido (pequeno, usado a cada busca)
 
-            def embed(texts: list[str], url=url, name=name) -> list[list[float]]:
-                r = httpx.post(f"{url}/api/embed", json={"model": name, "input": texts}, timeout=300)
+            def embed(texts: list[str], url=url, name=name, keep=keep) -> list[list[float]]:
+                r = httpx.post(f"{url}/api/embed", json={"model": name, "input": texts, "keep_alive": keep},
+                               timeout=300)
                 r.raise_for_status()
                 return r.json()["embeddings"]
 
             self.store.embedder, self.store.embed_model = embed, name
             self.memory.embedder = embed
         except Exception:  # noqa: BLE001 - sem Ollama ou sem modelo de embedding: busca so lexical
-            pass
+            return
+        self._reindexar_embeddings()
+
+    def _reindexar_embeddings(self) -> None:
+        """Trechos sem vetor do modelo atual (documentos antigos ou troca de modelo, ex.: embeddinggemma -> bge-m3)
+        ganham embeddings em segundo plano. Enquanto isso a busca segue hibrida com o que ja existe (BM25 sempre).
+        Uma reindexacao por vez; falha (Ollama fora, modelo ausente) so adia para a proxima abertura."""
+        if getattr(self, "_reindexando", False) or os.environ.get("CAMPANARIO_REINDEXAR_AUTO", "1") == "0":
+            return
+        try:
+            cov = self.store.embedding_coverage()
+        except Exception:  # noqa: BLE001
+            return
+        if not cov["enabled"] or cov["embedded"] >= cov["chunks"]:
+            return
+        self._reindexando = True
+
+        def trabalho():
+            try:
+                self.store.embed_missing()
+            except Exception as exc:  # noqa: BLE001
+                log.warning("reindexacao de embeddings adiada: %s", exc)
+            finally:
+                self._reindexando = False
+
+        threading.Thread(target=trabalho, name="reindexar-embeddings", daemon=True).start()
 
     def status(self) -> dict:
         b = self.backend
@@ -827,9 +867,8 @@ class Campanario:
 
     # ---------------------------------------------------------------- conversa coletiva
     def _coord_chat(self, messages: list[dict]) -> str:
-        from dataclasses import replace
-        b = self.backend_factory(replace(self.settings, reasoning="baixo"))
-        return b.chat(messages).content or ""
+        """Coordenacao, deteccao de rotinas e reflexao: perfil rapido."""
+        return self.backend_rapido.chat(messages).content or ""
 
     def resultados_recentes(self, conv_id: int, limite: int = 5, por_item: int = 1200) -> list[dict]:
         """Resultados REAIS de ferramentas ja obtidos nesta conversa (por qualquer agente), lidos do que foi gravado em
@@ -1073,9 +1112,8 @@ class Campanario:
         answer = next((m["content"] for m in msgs if m["role"] == "assistant"), "")
         if not user:
             return None
-        from dataclasses import replace
         factory = self.title_backend_factory or self.backend_factory
-        b = factory(replace(self.settings, reasoning="baixo"))
+        b = factory(self.settings.perfil("rapido"))
         rep = b.chat([{"role": "system", "content": TITLE_PROMPT},
                       {"role": "user", "content": f"Pedido do usuario:\n{user[:1500]}\n\nInicio da resposta:\n"
                                                   f"{answer[:700]}"}])

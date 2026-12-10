@@ -2,6 +2,33 @@
   "formato": "Historico de atualizacoes do Campanario. A primeira entrada TEM de ser a versao de VERSAO.json (verificado por teste). Escrito a mao a cada etapa entregue; a interface (Novidades) so exibe, nada e gerado por IA.",
   "versoes": [
     {
+     "versao": "4.0.0-rc2",
+     "data": "2026-12-10",
+     "titulo": "Arquitetura híbrida: respostas rápidas na conversa e um modelo especialista para os documentos",
+     "itens": [
+      {
+       "tipo": "melhoria",
+       "area": "Conversas",
+       "texto": "Dois modelos dividem o trabalho. Um modelo pequeno entende cada pedido e responde direto à conversa simples, como uma saudação. Pedidos que envolvem documentos, dados ou tarefas vão para o modelo especialista. Os dois cabem juntos na placa de vídeo, sem usar a memória do PC."
+      },
+      {
+       "tipo": "melhoria",
+       "area": "Sistema",
+       "texto": "O modelo padrão passa a ser o qwen3.5:9b, com 16 mil tokens de contexto. Títulos, coordenação, memória e reflexão usam o modelo rápido (qwen3:4b), sem raciocínio estendido."
+      },
+      {
+       "tipo": "melhoria",
+       "area": "Conhecimento",
+       "texto": "A busca por significado usa o bge-m3, multilíngue. Documentos já importados recebem os novos vetores sozinhos, em segundo plano, e a busca por palavras continua funcionando enquanto isso."
+      },
+      {
+       "tipo": "novo",
+       "area": "Sistema",
+       "texto": "Configuração central em config.yaml (modelos, contextos, roteamento) e prompts editáveis na pasta prompts/. O que você ajusta em Configurações continua valendo por cima."
+      }
+     ]
+    },
+    {
      "versao": "4.0.0-rc1",
      "data": "2026-12-08",
      "titulo": "Campanário V4 (candidata): o sistema conduz o procedimento e os agentes cuidam do conteúdo",

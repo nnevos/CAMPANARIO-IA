@@ -63,19 +63,21 @@ if errorlevel 1 (
   )
 )
 
-rem Modelo inicial: gpt-oss:20b (cerca de 13 GB). Se faltar, oferece baixar agora (tambem da para baixar pela interface).
+rem Arquitetura hibrida: modelos dos perfis rapido/especialista/embeddings (config.yaml + Configuracoes).
+rem Se algum faltar, oferece baixar agora (tambem da para baixar pela interface).
 where ollama >nul 2>nul
-if not errorlevel 1 (
-  ollama list 2>nul | findstr /i /c:"gpt-oss:20b" >nul
+if errorlevel 1 goto modelos_ok
+set "PYTHONPATH=%~dp0;%PYTHONPATH%"
+for /f "usebackq delims=" %%M in (`.venv\Scripts\python.exe -m campanario_nucleo.config 2^>nul`) do (
+  ollama list 2>nul | findstr /i /b /c:"%%M" >nul
   if errorlevel 1 (
-    if not exist "campanario_dados\configuracoes.json" (
-      echo.
-      echo O modelo recomendado gpt-oss:20b ainda nao esta instalado.
-      choice /c SN /m "Baixar agora (cerca de 13 GB)"
-      if not errorlevel 2 ollama pull gpt-oss:20b
-    )
+    echo.
+    echo O modelo %%M ainda nao esta instalado.
+    choice /c SN /m "Baixar agora"
+    if not errorlevel 2 ollama pull %%M
   )
 )
+:modelos_ok
 
 rem Configuracoes locais opcionais (CAMPANARIO_PORTA etc.) em brainlab.env, preservado pelo UPDATE.bat
 if exist "brainlab.env" for /f "usebackq eol=# tokens=1,* delims==" %%A in ("brainlab.env") do set "%%A=%%B"

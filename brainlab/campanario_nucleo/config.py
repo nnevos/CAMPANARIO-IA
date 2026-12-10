@@ -1,13 +1,58 @@
-"""Configuracao do Campanario: pasta de dados (variavel de ambiente) + preferencias editaveis pela interface
-(gravadas em `configuracoes.json` dentro da pasta de dados). Tudo local."""
+"""Configuracao do Campanario. Precedencia (cada camada sobrescreve a anterior):
+
+1. padroes deste arquivo;
+2. `config.yaml` na raiz do repositorio (versionado: modelos, roteamento, contextos) — ou `CAMPANARIO_CONFIG`;
+3. `configuracoes.json` na pasta de dados (o que a pessoa ajusta pela interface);
+4. variaveis de ambiente `CAMPANARIO_<CAMPO>`.
+
+Arquitetura hibrida: o perfil "especialista" (`model`) cuida de documentos, evidencia, dados e tarefas; o perfil
+"rapido" (`model_rapido`) faz a compreensao estruturada (que tambem decide a rota), a conversa simples e as chamadas
+auxiliares (titulos, coordenacao, memoria, reflexao). Ver `Settings.perfil`."""
 from __future__ import annotations
 
 import json
 import os
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 
-DEFAULT_MODEL = "gpt-oss:20b"
+DEFAULT_MODEL = "qwen3.5:9b"
+DEFAULT_MODEL_RAPIDO = "qwen3:4b"
+CONFIG_YAML = Path(__file__).resolve().parents[2] / "config.yaml"
+
+# config.yaml (aninhado, legivel) -> campos de Settings (planos)
+_YAML_CAMPOS = {
+    ("modelos", "especialista", "nome"): "model",
+    ("modelos", "especialista", "num_ctx"): "num_ctx",
+    ("modelos", "especialista", "raciocinio"): "reasoning",
+    ("modelos", "especialista", "keep_alive"): "keep_alive",
+    ("modelos", "rapido", "nome"): "model_rapido",
+    ("modelos", "rapido", "num_ctx"): "num_ctx_rapido",
+    ("modelos", "rapido", "keep_alive"): "keep_alive_rapido",
+    ("modelos", "embeddings", "nome"): "embed_model",
+    ("roteamento",): "roteamento",
+    ("servidor", "backend"): "backend",
+    ("servidor", "url"): "url",
+}
+
+
+def carregar_yaml(path: Path | None = None) -> dict:
+    """Le o config.yaml e devolve {campo_de_Settings: valor}. Arquivo ausente ou invalido = {} (padroes)."""
+    p = Path(os.environ.get("CAMPANARIO_CONFIG", "").strip() or (path or CONFIG_YAML))
+    if not p.is_file():
+        return {}
+    try:
+        import yaml
+        raw = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+    except Exception:  # noqa: BLE001 - configuracao quebrada nunca impede o app de abrir
+        return {}
+    out = {}
+    for chave, campo in _YAML_CAMPOS.items():
+        v = raw
+        for k in chave:
+            v = v.get(k) if isinstance(v, dict) else None
+        if v is not None:
+            out[campo] = str(v) if campo.startswith("keep_alive") else v
+    return out
 
 
 def data_dir() -> Path:
@@ -20,13 +65,19 @@ def data_dir() -> Path:
 class Settings:
     backend: str = "ollama"                 # ollama | openai (llama.cpp, LM Studio, vLLM)
     url: str = ""                           # vazio = padrao do backend
-    model: str = DEFAULT_MODEL
-    num_ctx: int = 32768                    # janela de contexto enviada ao servidor (o Ollama trunca em silencio)
+    model: str = DEFAULT_MODEL              # perfil especialista
+    num_ctx: int = 16384                    # janela do especialista (o Ollama trunca em silencio); cabe em 16 GB
+    keep_alive: str = "10m"                 # quanto tempo o especialista fica carregado apos usar
+    # Perfil rapido (roteador + conversa + auxiliares). roteamento=False = tudo no especialista (comportamento antigo)
+    model_rapido: str = DEFAULT_MODEL_RAPIDO
+    num_ctx_rapido: int = 8192
+    keep_alive_rapido: str = "30m"
+    roteamento: bool = True
     reasoning: str = "medio"                # baixo | medio | alto | desligado (o gpt-oss nao desliga)
     temperature: float | None = None        # None = padrao do modelo (o gpt-oss recomenda 1.0, ja no Modelfile)
     max_steps: int = 24                     # chamadas ao modelo por resposta (protecao contra laco infinito)
     user_instructions: str = ""             # preferencias do usuario (tom, formato); nao e persona
-    embed_model: str = "auto"               # auto (usa um modelo *embed* instalado, se houver) | off | nome
+    embed_model: str = "bge-m3"             # nome | auto (um modelo *embed* instalado) | off
     pdf_engine: str = "auto"                # auto | docling | pdfplumber
     # Internet (opcional, sessao 10). Desligada por padrao: cada conversa liga/desliga pelo botao no chat.
     internet_default: bool = False          # novas conversas comecam com internet ligada?
@@ -56,15 +107,19 @@ class Settings:
     backup_v4: bool = True                  # V4: backup consistente dos bancos antes da primeira escrita da V4
 
     @classmethod
-    def load(cls, path: Path) -> Settings:
-        s = cls()
+    def load(cls, path: Path, yaml_path: Path | None = None) -> Settings:
+        known = {f.name for f in fields(cls)}
+        valores = {k: v for k, v in carregar_yaml(yaml_path).items() if k in known}
         if path.exists():
             try:
                 raw = json.loads(path.read_text(encoding="utf-8"))
-                known = {f.name for f in fields(cls)}
-                s = cls(**{k: v for k, v in raw.items() if k in known})
+                valores.update({k: v for k, v in raw.items() if k in known})
             except (ValueError, TypeError):
                 pass
+        try:
+            s = cls(**valores)
+        except TypeError:
+            s = cls()
         for f in fields(cls):                # variaveis de ambiente CAMPANARIO_<CAMPO> tem prioridade
             env = os.environ.get(f"CAMPANARIO_{f.name.upper()}")
             if env:
@@ -73,7 +128,12 @@ class Settings:
         return s.normalized()
 
     def normalized(self) -> Settings:
-        self.num_ctx = max(4096, min(int(self.num_ctx or 32768), 262144))
+        self.num_ctx = max(4096, min(int(self.num_ctx or 16384), 262144))
+        self.num_ctx_rapido = max(2048, min(int(self.num_ctx_rapido or 8192), 262144))
+        self.model_rapido = str(self.model_rapido or "").strip()
+        self.keep_alive, self.keep_alive_rapido = str(self.keep_alive or "10m"), str(self.keep_alive_rapido or "30m")
+        if not isinstance(self.roteamento, bool):
+            self.roteamento = str(self.roteamento).lower() in ("1", "true", "sim", "on")
         self.max_steps = max(2, min(int(self.max_steps or 24), 60))
         if self.reasoning not in ("baixo", "medio", "alto", "desligado"):
             self.reasoning = "medio"
@@ -97,6 +157,20 @@ class Settings:
             self.temperature = max(0.0, min(float(self.temperature), 2.0))
         return self
 
+    def perfil(self, nome: str) -> Settings:
+        """Copia das configuracoes para um perfil de modelo.
+
+        - "especialista": o proprio `model`, com o raciocinio configurado;
+        - "rapido": `model_rapido`, sem raciocinio (think=false), contexto curto. Com `roteamento` desligado ou sem
+          modelo rapido, devolve o especialista com raciocinio baixo (o comportamento anterior das auxiliares).
+        """
+        if nome == "rapido":
+            if not self.roteamento or not self.model_rapido:
+                return replace(self, reasoning="baixo")
+            return replace(self, model=self.model_rapido, num_ctx=self.num_ctx_rapido,
+                           keep_alive=self.keep_alive_rapido, reasoning="desligado")
+        return replace(self)
+
     def save(self, path: Path) -> None:
         path.write_text(json.dumps(asdict(self), ensure_ascii=False, indent=2), encoding="utf-8")
 
@@ -106,3 +180,14 @@ class Settings:
             if k in known:
                 setattr(self, k, v)
         return self.normalized()
+
+
+def modelos_necessarios(s: Settings) -> list[str]:
+    """Modelos do Ollama que a configuracao atual usa (rapido, especialista, embeddings), sem repeticao."""
+    nomes = [s.model_rapido if s.roteamento else "", s.model,
+             "" if s.embed_model in ("off", "auto") else s.embed_model]
+    return list(dict.fromkeys(n for n in nomes if n))
+
+
+if __name__ == "__main__":   # usado pelo START.bat: um modelo por linha
+    print("\n".join(modelos_necessarios(Settings.load(data_dir() / "configuracoes.json"))))

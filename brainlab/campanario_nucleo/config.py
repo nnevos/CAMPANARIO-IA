@@ -16,7 +16,7 @@ from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 
 DEFAULT_MODEL = "qwen3.5:9b"
-DEFAULT_MODEL_RAPIDO = "qwen3:4b"
+DEFAULT_MODEL_RAPIDO = "qwen3:4b-instruct"   # "qwen3:4b" e a variante thinking: ignora think=false
 CONFIG_YAML = Path(__file__).resolve().parents[2] / "config.yaml"
 
 # config.yaml (aninhado, legivel) -> campos de Settings (planos)

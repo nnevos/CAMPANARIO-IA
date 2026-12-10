@@ -20,13 +20,13 @@ roteamento: true
 modelos:
   # Compreensão/rota, conversa simples, títulos, coordenação, memória e reflexão. Sem raciocínio (think=false).
   rapido:
-    nome: qwen3:4b
+    nome: qwen3:4b-instruct  # variante sem raciocinio: a tag "qwen3:4b" (thinking-2507) ignora think=false
     num_ctx: 8192              # o prompt de sistema da V4 + histórico curto cabem com folga
     keep_alive: 30m            # fica carregado: é ele que responde primeiro
 
   # Documentos, evidência (RAG), estudo, dados, extração estruturada e tarefas.
   especialista:
-    nome: qwen3.5:9b           # alternativa avaliada no A/B: qwen3:14b (~9,3 GB; aperta a VRAM)
+    nome: qwen3.5:9b           # A/B m17 C (25 casos): 9b 24/25, mediana 24 s; qwen3:14b 20/25, mediana 37 s
     num_ctx: 16384
     raciocinio: medio          # baixo | medio | alto | desligado
     keep_alive: 10m

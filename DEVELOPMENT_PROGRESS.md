@@ -4,6 +4,35 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
+## Arquitetura híbrida (10/12/2026; 4.0.0-rc2; branch `refactor/arquitetura-hibrida`, commits locais, SEM push)
+
+**Próxima tarefa prioritária:**
+1. Reiniciar o Ollama (bandeja › Quit e abrir de novo) para valer `OLLAMA_FLASH_ATTENTION`, `OLLAMA_KV_CACHE_TYPE`,
+   `OLLAMA_NUM_PARALLEL` e `OLLAMA_MAX_LOADED_MODELS`, já gravadas no usuário do Windows. Depois, reabrir o Campanário.
+2. Decisão pendente da pessoa: raciocínio do especialista (`config.yaml › especialista.raciocinio`). Com o Qwen,
+   `medio` vira `think=true` sem nível de esforço. Isso trouxe precisão, mas fez um caso levar 203 s de fala.
+3. Limpeza de código ainda não feita (exige rastreamento de execução antes):
+   - pipeline de IA legado em `src/campanario/{chat,brains,agents,response,runtime}` (o celular ainda usa `chat/`
+     e o gateway);
+   - `src/campanario/brains/environment.py` e `tools/verificar_python_unificado.py` ainda citam a pasta removida
+     `CAMPANARIO-PYTHON`;
+   - 3 testes de produto já falhavam antes, na tag `pre-refactor`.
+4. Reorganização de pastas (ex-`brainlab/campanario_nucleo` → `src/campanario/core`) só depois do item 3.
+
+**Feito:**
+- Perfis `rapido` (`qwen3:4b-instruct`, 8k, `think=false`) e `especialista` (`qwen3.5:9b`, 16k) em `Settings.perfil`.
+  A compreensão da V4 decide a rota (`MotorV4.rota`); as auxiliares usam o perfil rápido.
+- `config.yaml` central, `prompts/` com os prompts da V4, `keep_alive` por chamada, `bge-m3` com reindexação
+  automática, `START.bat` conferindo os modelos configurados.
+- Limpeza de disco (~4,2 GB): pasta `CAMPANARIO-PYTHON`, `brainlab/brainlab` aninhado, lixeira e cache WebView2
+  do DATABASE, zip do Kiwix, `.onnx` duplicado no git, caches.
+- Medição real ("oii" com prompt de ~4,7 mil tokens): rápido 0,3 s a quente e 4,3 s a frio. No mesmo hardware, o
+  qwen3.5:27b com 32k derrubou o servidor do Ollama (erro de CUDA). Os três modelos (rápido, 9b, bge-m3) ficam
+  100% na GPU, com 12,4 GB de VRAM usados incluindo o Windows.
+- Experimento C da m17 com o 9b: critérios automáticos 24/25. Nos 14 casos em comum com a rodada do gpt-oss:20b,
+  13/14 contra 12/14. Arquivo `docs/validacao/m17_experimento_C_20261210_123440.jsonl`. A/B com o qwen3:14b, mesmos
+  25 casos (`..._125810.jsonl`): 14b 20/25, mediana 36,6 s, contra 9b 24/25, mediana 24,1 s. O 9b fica como especialista.
+
 ## M17 — Campanário V4, Opção E (10/12/2026; 4.0.0-rc1; branch `rearchitecture/campanario-v4`, commits locais, SEM push)
 
 **Próxima tarefa prioritária:**

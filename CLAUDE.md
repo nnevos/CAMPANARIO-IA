@@ -4,7 +4,7 @@
 O produto oficial é o **Campanário original** (`src/campanario`, versão 3.0) com a inteligência substituída pelo
 **núcleo** (`brainlab/campanario_nucleo`), montado como `APIRouter`, e uma **interface unificada Dark Matter**
 (`src/campanario/web/app/`). Abre pelo `START.bat`/`CAMPANARIO.bat` (`python -m campanario.app.iniciar`, porta 8770),
-com o gpt-oss:20b como modelo inicial. Não existem dois produtos: a interface da sessão 9 é só diagnóstico
+com a arquitetura híbrida de modelos (seção "Arquitetura híbrida" abaixo). Não existem dois produtos: a interface da sessão 9 é só diagnóstico
 (`DIAGNOSTICO_NUCLEO.bat`, 8771) e a interface anterior fica em `/classico` só para reversão.
 O Brain Lab (`brainlab/campanario_lab/`) é **referência**: não evolua, não o torne dependência do núcleo e não
 reconstrua as camadas dele. A validação é o **uso normal**. Não crie novos kits de benchmark sem pedido explícito.
@@ -241,6 +241,25 @@ interlocutor conversacional.
 - **Contrato:** `turn_start` abre cada fala (com `de` = total da rodada), inclusive no modo neutro. API 18.
 - **Validação:** nada sobre qualidade é afirmado sem o `brainlab\M17_LABORATORIO.bat` com modelo real.
   Versão 4.0.0-rc1 até lá.
+
+## Arquitetura híbrida de modelos (desde 4.0.0-rc2)
+- **Hardware de referência:** RTX 5060 Ti 16 GB, 16 GB de RAM. Tudo tem de caber na VRAM: modelo que transborda
+  para a RAM torna até uma saudação lenta (o qwen3.5:27b tem 17 GB só de pesos).
+- **Perfis** (`Settings.perfil`), ambos com o mesmo laço e as mesmas ferramentas:
+  - **rápido** (`qwen3:4b-instruct`, 8k, `think=false`): compreensão estruturada da V4, conversa simples e as
+    chamadas auxiliares (títulos, coordenação, rotinas, memória, compactação, reflexão). Use a variante
+    *instruct*: a tag `qwen3:4b` é a thinking-2507 e ignora `think=false`;
+  - **especialista** (`qwen3.5:9b`, 16k): documentos, evidência, estudo, dados, tarefas e extração estruturada.
+- **A rota é da compreensão** (`MotorV4.rota`): só `estrategias == ["conversa"]` com compreensão válida vai ao rápido.
+  Compreensão que falhou fica no especialista. Nunca decida a rota por regex ou palavras da mensagem.
+- **Configuração:** `config.yaml` (raiz, versionado) < `configuracoes.json` (interface) < `CAMPANARIO_<CAMPO>`.
+  Prompts da V4 em `prompts/*.md` (`campanario_nucleo/prompts.py`). Segredos e caminhos ficam só no `.env`.
+- **Embeddings:** `bge-m3`. Trocar o modelo reindexa em segundo plano (`service._reindexar_embeddings`).
+- **Ollama** (variáveis do Windows): `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q8_0`,
+  `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=3`. `keep_alive` por perfil em cada chamada.
+- **Testes:** o conftest isola o `config.yaml` e fixa o cenário antigo (gpt-oss:20b, 32k, sem roteamento); o
+  roteamento é testado em `brainlab/tests/test_hibrido.py`.
+- A pasta `CAMPANARIO-PYTHON` foi removida: o único ambiente é `brainlab/.venv`.
 
 ## Eficiência de trabalho (tokens) — sem reduzir a qualidade
 - **Contexto:**

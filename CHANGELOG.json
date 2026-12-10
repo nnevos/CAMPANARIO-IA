@@ -14,7 +14,7 @@
       {
        "tipo": "melhoria",
        "area": "Sistema",
-       "texto": "O modelo padrão passa a ser o qwen3.5:9b, com 16 mil tokens de contexto. Títulos, coordenação, memória e reflexão usam o modelo rápido (qwen3:4b), sem raciocínio estendido."
+       "texto": "O modelo padrão passa a ser o qwen3.5:9b, com 16 mil tokens de contexto. Títulos, coordenação, memória e reflexão usam o modelo rápido (qwen3:4b-instruct), sem raciocínio estendido."
       },
       {
        "tipo": "melhoria",

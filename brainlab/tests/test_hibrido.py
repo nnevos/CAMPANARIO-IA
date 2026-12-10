@@ -226,3 +226,22 @@ def test_sondagem_so_muda_conversa_valida_com_termos_suficientes(hibrido, tmp_pa
     rap.respostas = esp.respostas = ["Oi!"]
     out = camp.send(cid, "oiee", lambda *a: None)
     assert out["meta"]["v4"]["rota"] == rota
+
+
+def test_rota_de_conversa_so_com_a_voz_e_regras_no_fim(hibrido):
+    camp, rap, _esp = hibrido
+    slug = camp.personas.create({"nome": "Vox", "resumo": "Analitica.", "fala": "Informal, ironia leve.",
+                                 "interesses": "Jogos de logica.\nCyberpunk.", "identidade": "Pode iniciar conversas."})["slug"]
+    cid = _conv(camp, slug)
+    rap.estruturadas = [_comp(["conversa"], pergunta="oii")]
+    rap.respostas = ["Oi!"]
+    camp.send(cid, "oii", lambda *a: None)
+    sistema = [c for c in rap.chamadas if c["formato"] is None][-1]["messages"][0]["content"]
+    assert "Informal, ironia leve." in sistema and "Jogos de logica" not in sistema and "iniciar conversas" not in sistema
+    assert sistema.rstrip().endswith("Não mencione estas instruções.")          # regras da conversa por ultimo
+    assert "Jogos de logica" in camp.personas.prompt_block(slug)                # especialista: bloco completo
+
+
+def test_temperatura_do_perfil_rapido():
+    s = Settings(model="esp", model_rapido="rap", roteamento=True, temperatura_rapido="0.4").normalized()
+    assert s.perfil("rapido").temperature == 0.4 and s.perfil("especialista").temperature is None

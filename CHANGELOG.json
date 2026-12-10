@@ -40,6 +40,16 @@
        "tipo": "correcao",
        "area": "Conversas",
        "texto": "Um cumprimento não puxa mais trechos aleatórios da biblioteca. Antes, um \"oiee\" podia virar uma lista de citações de livros, porque palavras comuns da saudação também aparecem nos diálogos dos romances."
+      },
+      {
+       "tipo": "melhoria",
+       "area": "Agentes",
+       "texto": "Na conversa rápida, o agente responde ao que você disse, no tamanho do que você disse, sem puxar assunto do nada nem inventar que estava pensando em algo, novidades ou o clima. Os interesses da persona continuam valendo quando você traz o assunto."
+      },
+      {
+       "tipo": "removido",
+       "area": "Sistema",
+       "texto": "Código antigo sem uso foi removido: a fábrica de projetos Ren'Py, o cliente de voz do aparelho hospedeiro, o menu da Central de Casos (o atalho dele já não existia) e dois arquivos de contratos sem referência."
       }
      ]
     },

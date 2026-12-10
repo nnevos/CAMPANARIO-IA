@@ -29,6 +29,7 @@ modelos:
     nome: qwen3:4b-instruct  # variante sem raciocinio: a tag "qwen3:4b" (thinking-2507) ignora think=false
     num_ctx: 8192              # o prompt de sistema da V4 + histórico curto cabem com folga
     keep_alive: 30m            # fica carregado: é ele que responde primeiro
+    temperatura: 0.4           # conversa: 0.7 (padrão do modelo) inventava assunto num "oii"
 
   # Documentos, evidência (RAG), estudo, dados, extração estruturada e tarefas.
   especialista:

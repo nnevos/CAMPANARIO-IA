@@ -7,12 +7,33 @@
 ## Correções de uso real (10/12/2026; 4.0.0-rc3; branch `refactor/arquitetura-hibrida`, commits locais, SEM push)
 
 **Próxima tarefa prioritária:**
-1. A pessoa reabre o Campanário (o servidor aberto ainda roda o código da rc2) e testa: saudação durante um estudo de
-   documento, pergunta sobre um livro (a resposta deve aparecer uma vez só) e uma conversa NOVA no celular.
-2. Migrar os usos restantes do pipeline legado antes de apagar `src/campanario/{chat,brains,agents,response,runtime}`:
-   sessões antigas do celular (UUID), publicação do pacote offline (`/devices/{id}/snapshot`, usa memórias e sessões
-   do legado), `/api/v1/*` (inclui `/api/v1/voice/*`, usado pela interface oficial) e o gateway (`/ws/v1/*`).
-3. Itens 3-4 da seção "Arquitetura híbrida" abaixo (referências a `CAMPANARIO-PYTHON`, reorganização de pastas).
+1. A pessoa reabre o Campanário e testa: saudação durante um estudo de documento, pergunta sobre um livro (resposta
+   aparece uma vez só) e conversa curta ("oii", "kkk", "do nada?") sem gancho inventado.
+2. **Celular:** decisão da pessoa (10/12): o APK atual é descartado; um APK novo, do zero (conexão estável, chat direto
+   com o núcleo, sem o legado), é uma frente própria, depois. Não evolua `apps/mobile` nem o companion legado.
+3. **Remoção do pipeline legado (precisa de OK da pessoa: apaga ~20 mil linhas e os testes delas).** Mapa de 10/12:
+   a interface oficial só usa `voice25.py` (`/api/v1/voice/*`, depende só do núcleo) e `/api/app/*` (pareamento do APK
+   antigo; `/api/app/status` usa `get_runtime_host`). As outras 66 rotas (`api.py` 33, `brains/api` 9,
+   `casework_api` 13, `utilities/api` 10, gateway 3) servem só `/classico` e o APK antigo. Passos: (a) `/api/app/status`
+   sem o runtime legado; (b) desmontar as rotas legadas do `main.py` (e `/classico`); (c) apagar
+   `src/campanario/{chat,brains,agents,response,runtime,gateway,companion,e2e,mobile}` e os testes só deles.
+4. Itens 3-4 da seção "Arquitetura híbrida" abaixo (referências a `CAMPANARIO-PYTHON`, reorganização de pastas).
+
+**Conversa no modelo pequeno (pedido de 10/12, export "Jogos de lógica e dedução"):** o 4b puxava gancho aleatório
+("tava pensando em jogos de lógica") em "oii", "qq tu ta falando?", "do nada?". Origem: o perfil da Morgana ("pode
+iniciar conversas", lista de interesses, iniciativa "puxa assunto") lido ao pé da letra sem assunto na mensagem.
+Correção: persona só com a voz na rota rápida, regras da conversa por último, temperatura 0.4 no perfil rápido.
+Medição real (4b, 3 amostras por mensagem, prompt gerado pelo código): "oii" sem gancho 0/3 → 2/3; "oi morgana" e
+"e aí" 3/3; "qq tu ta falando?" depois de um gancho: admite 0/3 → 2/3; "alguma novidade?" sem inventar 0/3 → 2/3;
+"boa noite" ainda 1/3 (inventa clima). Latência mediana 0,67 s. Limite do 4b: ~1 em 4 cumprimentos ainda escorrega;
+o 9b sem raciocínio segue as regras melhor (1-2 s) e é a próxima alavanca (`modelos.rapido.nome`), não mais prompt.
+
+**Limpeza segura do legado (10/12):** grafo estático de imports a partir de `campanario.main` (+ `app.iniciar`,
+`app.remote`, `app.desktop`, imports dinâmicos) e busca de referências em testes, `.bat` e pyproject. Removidos só os
+sem nenhuma referência: `renpy_factory/` (2.663 linhas; um teste exigia a ausência), `runtime/host_voice.py` +
+`voice/host_client.py` (idem), `brains/casework_cli.py` (lançador já não existia), `modules/contracts.py`,
+`runtime/contracts.py`. Mantidos: `migrations` (Alembic), `e2e` (`.bat`), `packaging/desktop_entry` (PyInstaller),
+`runtime.process` e `mobile.proof_client` (pyproject).
 
 **Diagnóstico (banco real, só leitura):**
 - "Aguardando outra resposta terminar..." e o "oii" de ~230 s: o estudo do livro (d8, ~260 trechos) rodava no

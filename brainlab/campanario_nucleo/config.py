@@ -28,6 +28,7 @@ _YAML_CAMPOS = {
     ("modelos", "rapido", "nome"): "model_rapido",
     ("modelos", "rapido", "num_ctx"): "num_ctx_rapido",
     ("modelos", "rapido", "keep_alive"): "keep_alive_rapido",
+    ("modelos", "rapido", "temperatura"): "temperatura_rapido",
     ("modelos", "embeddings", "nome"): "embed_model",
     ("roteamento",): "roteamento",
     ("interface", "transmitir_rascunho"): "transmitir_rascunho",
@@ -73,6 +74,8 @@ class Settings:
     model_rapido: str = DEFAULT_MODEL_RAPIDO
     num_ctx_rapido: int = 8192
     keep_alive_rapido: str = "30m"
+    # Conversa no modelo pequeno: 0.4 tirou quase todos os ganchos inventados num "oii" (padrao do qwen3: 0.7).
+    temperatura_rapido: float | None = 0.4
     roteamento: bool = True
     # Rota do especialista: False = a resposta aparece uma vez, ja conferida (sem rascunho que some na revisao de
     # citacoes); o raciocinio, as ferramentas e o status continuam visiveis durante o trabalho.
@@ -161,6 +164,10 @@ class Settings:
             self.temperature = None
         else:
             self.temperature = max(0.0, min(float(self.temperature), 2.0))
+        if self.temperatura_rapido in ("", None):
+            self.temperatura_rapido = None
+        else:
+            self.temperatura_rapido = max(0.0, min(float(self.temperatura_rapido), 2.0))
         return self
 
     def perfil(self, nome: str) -> Settings:
@@ -174,7 +181,8 @@ class Settings:
             if not self.roteamento or not self.model_rapido:
                 return replace(self, reasoning="baixo")
             return replace(self, model=self.model_rapido, num_ctx=self.num_ctx_rapido,
-                           keep_alive=self.keep_alive_rapido, reasoning="desligado")
+                           keep_alive=self.keep_alive_rapido, reasoning="desligado",
+                           temperature=self.temperatura_rapido if self.temperatura_rapido is not None else self.temperature)
         return replace(self)
 
     def save(self, path: Path) -> None:

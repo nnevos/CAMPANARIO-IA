@@ -125,7 +125,7 @@ class MotorV4:
         """Backend das chamadas auxiliares (compreensao/rota, estado, extracao): perfil rapido
         (`Settings.perfil("rapido")`; com o roteamento desligado, o especialista com raciocinio baixo)."""
         perfil = self.camp.settings.perfil("rapido")
-        cfg = (perfil.model, perfil.url, perfil.num_ctx, perfil.reasoning)
+        cfg = (perfil.model, perfil.url, perfil.num_ctx, perfil.reasoning, perfil.temperature)
         if self._aux is None or self._aux_cfg != cfg:
             self._aux = self.camp.backend_factory(perfil)
             self._aux_cfg = cfg
@@ -316,7 +316,7 @@ class MotorV4:
         # melhor o que vem primeiro; antes a persona ficava depois de ~1,7 mil caracteres de regras documentais.
         persona_primeiro = rota == "rapido" and bool(agente)
         if persona_primeiro:
-            partes = [camp.personas.prompt_block(agente).lstrip(), "\n" + SISTEMA_CONVERSA, camp.usuarios.prompt_block(conv)]
+            partes = [camp.personas.prompt_block(agente, so_voz=True).lstrip(), camp.usuarios.prompt_block(conv)]
         else:
             partes = [SISTEMA_V4, camp.usuarios.prompt_block(conv)]
         if s.user_instructions.strip():
@@ -355,6 +355,8 @@ class MotorV4:
                               "Responda a sua parte sem repetir o que ja foi dito.")
         from .. import tempo
         partes.append("\n## Tempo\n" + tempo.bloco(s.fuso, camp.ultima_interacao(uid, conv["id"])))
+        if persona_primeiro:      # regras da conversa por ULTIMO: o modelo pequeno segue mais o que vem no fim
+            partes.append("\n" + SISTEMA_CONVERSA)
         return "\n".join(p for p in partes if p)
 
     def _fala(self, conv_id: int, agente: str | None, c, ev: Evidencia, sumario: str, sel, emit, cancel,

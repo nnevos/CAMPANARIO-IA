@@ -271,10 +271,18 @@ interlocutor conversacional.
     duplicado entre eles.
   - **Rascunho:** na rota do especialista o texto parcial não vai à interface (`v4.motor.sem_rascunho`;
     `interface.transmitir_rascunho`). A revisão de citações cita o pedido original e proíbe narrar a revisão.
-  - **Celular:** sessões novas do companion (`/api/companion/v1`) são conversas do núcleo (`n<id>`, origem
+  - **Conversa no modelo pequeno:** `personas.prompt_block(slug, so_voz=True)` (resumo, jeito de falar, temperamento,
+    iniciativa, regras) e `prompts/sistema_conversa.md` POR ÚLTIMO no prompt; `modelos.rapido.temperatura` (0.4).
+    Listas de interesses e o texto de identidade viravam gancho puxado do nada num "oii". Não volte a pôr o bloco
+    completo da persona na rota rápida sem medir com o modelo real.
+  - **Celular:** a pessoa decidiu (10/12) descartar o APK atual e fazer um APK novo do zero, numa frente própria.
+    Não evolua `apps/mobile` nem o companion legado. Até lá: sessões novas do companion (`/api/companion/v1`) são conversas do núcleo (`n<id>`, origem
     `celular`); sessões antigas (UUID) seguem no legado. `CAMPANARIO_CELULAR_NUCLEO=0` reverte. O pipeline legado
     (`src/campanario/{chat,brains,agents,response,runtime}`) ainda atende essas sessões antigas, o snapshot do
     celular (`/devices/{id}/snapshot`), `/api/v1/*` e o gateway: não apague antes de migrar esses usos.
+  - **Legado (mapa de 10/12):** a interface oficial só usa do lado legado `voice25.py` (`/api/v1/voice/*`, depende só do
+    núcleo) e `/api/app/*` (pareamento/dispositivos do APK antigo; `/api/app/status` ainda usa `get_runtime_host`).
+    As outras 66 rotas (`api.py`, `brains`, `casework`, `utilities`, gateway) servem só `/classico` e o APK antigo.
 
 ## Eficiência de trabalho (tokens) — sem reduzir a qualidade
 - **Contexto:**

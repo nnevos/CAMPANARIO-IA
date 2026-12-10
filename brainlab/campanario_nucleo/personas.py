@@ -223,7 +223,11 @@ class Personas:
         c.commit()
         return True
 
-    def prompt_block(self, slug: str) -> str:
+    def prompt_block(self, slug: str, so_voz: bool = False) -> str:
+        """Bloco da persona no prompt. `so_voz` (rota de conversa, modelo pequeno): so resumo, jeito de falar,
+        temperamento, iniciativa e regras. Listas de interesses/motivacoes/valores e o texto longo de identidade viravam
+        assunto puxado do nada ("tava pensando em jogos de logica") num "oii"; elas valem quando a pessoa traz o tema,
+        e esse caso vai ao especialista com o bloco completo."""
         p = self.get(slug)
         if not p:
             return ""
@@ -231,6 +235,9 @@ class Personas:
         campos = ("identidade", "valores", "motivacoes", "interesses", "desgostos", "fala")
         for k in campos + ("inspiracao", "resumo"):
             p[k] = _compacto(p.get(k))
+        if so_voz:
+            for k in campos[:-1] + ("inspiracao",):
+                p[k] = ""
         if p["inspiracao"]:                    # texto colado em dois campos (ex.: o "jeito de falar" inteiro dentro
             insp = " ".join(p["inspiracao"].split())   # da inspiracao) ia duas vezes ao prompt
             for k in campos:

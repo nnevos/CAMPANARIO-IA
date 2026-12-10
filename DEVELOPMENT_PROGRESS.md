@@ -4,6 +4,54 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
+## Conversa no 9b, voz das personas e notícias que continuam (10/12/2026; 4.0.0-rc5; SEM push)
+
+**Próxima tarefa prioritária:**
+1. A pessoa testa no app: saudações, notícias seguidas de "e sobre política brasileira?" e "e na minha cidade?",
+   "consegue achar o site de X?", "todd, o que acha?" seguido de "e você, morgana?". Os "Exemplos de fala" da
+   Morgana e do Todd aparecem em Agentes (editáveis).
+2. Pendências medidas e não resolvidas (abaixo): a Morgana ainda reaproveita trechos e a pergunta final do Todd ao
+   dar a "vez dela" e às vezes fala com o Todd em vez da pessoa; notícias às vezes abrem com `---` ou título; algumas
+   saudações caem em "Como posso ajudar hoje?". Medir antes de mexer: nada de regra negativa.
+3. Memória 22 do Todd (RPG) continua no banco real; a pessoa decide.
+4. APK novo do zero (frente própria).
+
+**O que mudou:**
+- Perfil `conversa` (`Settings.perfil("conversa")`, `modelos.conversa` no config.yaml: `qwen3.5:9b`, 0,4): a
+  compreensão segue no 4b; a resposta da rota de conversa é do 9b sem raciocínio, com a janela/keep_alive do
+  especialista (sem recarregar) e a mesma trava (`gpu_lock`). Com `OLLAMA_NUM_PARALLEL=1` a conversa espera a geração
+  em curso do especialista; a interface mostra "Aguardando o modelo terminar outra resposta...".
+- `personas.exemplos` (campo novo, editável em Agentes › detalhado): trocas curtas no tom do agente, nas duas rotas.
+  A migração preenche só Morgana e Todd, só ao criar a coluna. Sem cumprimentos nos exemplos.
+- Compreensão: atualidade inclui continuação de assunto atual e "consegue achar o mapa/site/link"; "e você, Morgana?"
+  não é debate. `habitantes.selecionar`: debate com um único chamado vira "a vez dele" (coerência de campos).
+- `ESTRATEGIA_TXT["atualidade"]`: notícias como mensagem do agente, itens com fonte e data.
+- Rota de conversa com internet: "Nesta resposta nao houve busca: os fatos de fora ... sao os do historico".
+- `MotorV4._nota_outros`: com um só falante, falas recentes de outro agente ganham nota de autoria.
+- `sistema_conversa.md`: "texto corrido no ritmo dos seus exemplos" e de onde vêm os fatos de fora.
+
+**Diagnóstico das personas (dados reais, cópia somente leitura):** os campos da Morgana e do Todd são longos e
+descritivos ("calorosa", "acolhedora", "afeto") e a rota de conversa só levava resumo + jeito de falar + temperamento.
+O Qwen segue forma e exemplos mais do que adjetivos; o 4b ainda inventava céu e "novidades". No log, os turnos
+"e sobre politica brasileira?", "politica em maringá" e "sim" foram classificados como conversa (rota sem ferramentas,
+contexto 8192) e o modelo montou boletins inventados; "todd consegue achar o mapa" também foi conversa.
+
+**Medições com modelo real (cópia dos dados em pasta temporária; roteiros `scratchpad/real_rc5*.py`):**
+- Turnos do log: "quais são as noticias de hoje?", "e sobre politica brasileira?" e "politica em maringá" → `atualidade`
+  + `buscar_noticias`, todos com fonte; "sim" ficou na conversa e só retomou o que estava no histórico (sem inventar);
+  "todd consegue achar o mapa da prefeitura de maringá?" → Todd, `pesquisar_web` + `ler_pagina`, achou
+  `webpmm.maringa.pr.gov.br/mapas-e-leis/` no mesmo turno.
+- "meu querido": não apareceu em nenhuma rodada. Todd soa seco/cético; Morgana, irônica.
+- Saudações (12 por rodada): 9b a 0,6 limpo numa rodada e com céu/"neve"/novidade inventada em outra; a 0,4: 12/12
+  sem céu, clima ou novidade inventada, ~2 s cada; restam "Como posso ajudar hoje?" (2/12).
+- Exemplos com "oii" foram copiados palavra por palavra ("Chegou com cara de quem quer conversar" 2/2): trocados.
+- "e você, morgana?" antes da nota: a Morgana devolveu a fala do Todd palavra por palavra (1 caso). Depois: opinião
+  própria nos 2 casos, mas reaproveitando um parágrafo e a pergunta final do Todd em 1 e falando com ele ("Todd,
+  você acertou") em 2.
+- Debate falso ("todd, o que acha disso?", "e você, morgana?" com debate=true no 4b): corrigido, 0 nos 4 casos.
+- Notícias no especialista: 35–98 s; formato melhorou (lista com fonte e data) mas ainda abre com `---` ou título às
+  vezes.
+
 ## Legado removido e correções de uso real (10/12/2026; 4.0.0-rc4; branch `refactor/arquitetura-hibrida`, SEM push)
 
 **Próxima tarefa prioritária:**

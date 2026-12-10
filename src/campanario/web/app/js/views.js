@@ -513,7 +513,7 @@
   const TRAITS = [["abertura", "Abertura a ideias"], ["extroversao", "Extroversão"], ["amabilidade", "Amabilidade"], ["conscienciosidade", "Organização"],
     ["estabilidade", "Estabilidade emocional"], ["humor", "Humor"], ["ceticismo", "Ceticismo"]];
   function personaSheet(p, mode = "detalhado") {
-    const v = p || { nome: "", resumo: "", identidade: "", fala: "", acento: "ciano", valores: "", motivacoes: "", interesses: "", desgostos: "", inspiracao: "", simbolo: "", tracos: {}, iniciativa: 50, voz: {}, modo: mode === "organico" ? "organico" : "definido" };
+    const v = p || { nome: "", resumo: "", identidade: "", fala: "", acento: "ciano", valores: "", motivacoes: "", interesses: "", desgostos: "", inspiracao: "", exemplos: "", simbolo: "", tracos: {}, iniciativa: 50, voz: {}, modo: mode === "organico" ? "organico" : "definido" };
     const titles = { rapido: "Novo agente · rápido", detalhado: p ? `Editar ${p.nome}` : "Novo agente · detalhado", organico: p ? `Editar ${p.nome}` : "Novo agente em branco" };
     const sh = sheet(titles[mode] || titles.detalhado);
     const f = (id, label, val, ph, rows = 0, hint = "") => `<div class="field"><label for="${id}">${label}</label>${rows ? `<textarea class="textarea" id="${id}" rows="${rows}" placeholder="${esc(ph)}">${esc(val || "")}</textarea>` : `<input class="input" id="${id}" value="${esc(val || "")}" placeholder="${esc(ph)}">`}${hint ? `<span class="hint">${hint}</span>` : ""}</div>`;
@@ -530,6 +530,7 @@
       ${f("pInter", "Interesses e gostos", v.interesses, "Assuntos, estéticas, atividades.", 2)}
       ${f("pDesg", "Não gosta de", v.desgostos, "Ex.: pressa, respostas vagas", 2)}
       ${f("pFala", "Jeito de falar", v.fala, "Tom, ritmo, vocabulário, humor.", 3)}
+      ${f("pEx", "Exemplos de fala (opcional)", v.exemplos, "Pessoa: oii\nIris: Oi! Diz aí.", 4, "Trocas curtas no tom do agente. Mostram o ritmo melhor do que uma descrição; o assunto vem da conversa.")}
       ${f("pInsp", "Inspiração (opcional)", v.inspiracao, "Ex.: um personagem de ficção", 0, "O agente se inspira, mas sabe que não é o personagem.")}
       <div class="field"><label>Temperamento</label>${TRAITS.map(([k, t]) => `<div class="trait-row"><span>${t}</span><input type="range" min="0" max="100" step="5" data-trait="${k}" value="${tr[k] ?? 50}" ${tr[k] === undefined ? 'data-unset="1"' : ""}><output>${tr[k] ?? "—"}</output></div>`).join("")}<span class="hint">Só os traços que você mexer entram na identidade.</span></div>` : ""}
       <div class="field"><label for="pIni">Iniciativa na conversa</label><select class="select" id="pIni">${[[25, "Reservado — fala quando tem algo próprio a acrescentar"], [50, "Equilibrado"], [80, "Participativo — puxa assunto, reage e pergunta com mais frequência"]].map(([n, t]) => `<option value="${n}" ${nivelIni(v.iniciativa) === n ? "selected" : ""}>${t}</option>`).join("")}</select><span class="hint">Influencia a propensão a participar, não um número fixo de falas.</span></div>
@@ -562,7 +563,7 @@
       if (mode === "organico") json.modo = "organico";
       if (detailed) {
         Object.assign(json, { resumo: val("pResumo"), identidade: val("pIdent"), valores: val("pValores"), motivacoes: val("pMotiv"),
-          interesses: val("pInter"), desgostos: val("pDesg"), fala: val("pFala"), inspiracao: val("pInsp"), modo: "definido" });
+          interesses: val("pInter"), desgostos: val("pDesg"), fala: val("pFala"), inspiracao: val("pInsp"), exemplos: val("pEx"), modo: "definido" });
         const t = {}; $$("[data-trait]", sh.body).forEach((r) => { if (!r.dataset.unset) t[r.dataset.trait] = +r.value; }); json.tracos = t;
       }
       try {

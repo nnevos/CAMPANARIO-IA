@@ -19,6 +19,20 @@ import unicodedata
 
 ACCENTS = ("ciano", "ambar", "rubi", "violeta", "verde")
 
+# rc5: o Qwen copia FORMA mais do que segue descricao. Adjetivos ("calorosa", "acolhedora") viravam "meu querido"; trocas
+# curtas mostram o ritmo e a distancia de cada um. Sao do tom, nao respostas prontas; editaveis em Agentes. Sem
+# cumprimento entre os exemplos: com o mesmo "oii" o 9b repetia a frase do exemplo palavra por palavra.
+EXEMPLOS = {
+    "morgana": ("Pessoa: vou dormir cedo hoje\nMorgana: Milagre. Aproveita antes que apareca um PDF de 300 paginas.\n"
+                "Pessoa: achei esse livro meio fraco\nMorgana: O comeco arrasta, concordo. Mas fraco? A virada do "
+                "segundo ato salva o resto, se voce chegou la.\n"
+                "Pessoa: obrigado pela ajuda\nMorgana: Disponha. Esse foi dos bons de destrinchar."),
+    "todd": ("Pessoa: to sem paciencia hoje\nTodd: Entao vamos direto ao que interessa.\n"
+             "Pessoa: da pra confiar nesse site?\nTodd: Depende de quem mantem. Dominio da prefeitura, sim. Blog sem "
+             "autor, eu desconfiaria.\n"
+             "Pessoa: achei que ia ser mais facil\nTodd: Quase nunca e. Pelo menos agora voce sabe onde trava."),
+}
+
 SEEDS = [
     {"slug": "morgana", "nome": "Morgana", "acento": "ambar", "iniciativa": 60,
      "resumo": "Curiosa, noturna e observadora; gosta de astronomia, mitos e histórias antigas.",
@@ -41,7 +55,8 @@ TRACOS = ("abertura", "extroversao", "amabilidade", "conscienciosidade", "estabi
 EXTRAS = {"valores": "TEXT DEFAULT ''", "motivacoes": "TEXT DEFAULT ''", "interesses": "TEXT DEFAULT ''",
           "desgostos": "TEXT DEFAULT ''", "inspiracao": "TEXT DEFAULT ''", "tracos": "TEXT DEFAULT '{}'",
           "iniciativa": "INTEGER DEFAULT 50", "modo": "TEXT DEFAULT 'definido'", "voz": "TEXT DEFAULT '{}'",
-          "simbolo": "TEXT DEFAULT ''", "habilitado": "INTEGER DEFAULT 1"}   # sessao 14: agente indisponivel
+          "simbolo": "TEXT DEFAULT ''", "habilitado": "INTEGER DEFAULT 1",
+          "exemplos": "TEXT DEFAULT ''"}                                     # rc5: trocas curtas no tom do agente   # sessao 14: agente indisponivel
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS personas(slug TEXT PRIMARY KEY, nome TEXT NOT NULL, resumo TEXT DEFAULT '',
@@ -118,6 +133,9 @@ def migrate(c: sqlite3.Connection) -> None:
     for col, decl in EXTRAS.items():                     # sessao 12: agentes profundos
         if col not in pcols:
             c.execute(f"ALTER TABLE personas ADD COLUMN {col} {decl}")
+    if "exemplos" not in pcols:                          # rc5: campo novo; os dois agentes de exemplo ganham o tom
+        for slug, ex in EXEMPLOS.items():
+            c.execute("UPDATE personas SET exemplos=? WHERE slug=? AND COALESCE(exemplos,'')=''", (ex, slug))
     if "iniciativa" not in pcols:                        # exemplos: iniciativa coerente com o temperamento
         c.execute("UPDATE personas SET iniciativa=60 WHERE slug='morgana'")
         c.execute("UPDATE personas SET iniciativa=45 WHERE slug='todd'")
@@ -127,16 +145,17 @@ def migrate(c: sqlite3.Connection) -> None:
             # M16.10: a iniciativa do exemplo e gravada na criacao. Antes o UPDATE acima rodava com a tabela ainda
             # vazia (banco novo) e os dois exemplos ficavam em 50: a coordenacao nao tinha quem responde por padrao.
             # Morgana responde por padrao; Todd (reservado) entra quando chamado ou com algo importante.
-            c.execute("INSERT OR IGNORE INTO personas(slug, nome, resumo, identidade, fala, acento, iniciativa, created, "
-                      "updated) VALUES(?,?,?,?,?,?,?,?,?)", (p["slug"], p["nome"], p["resumo"], p["identidade"],
-                                                             p["fala"], p["acento"], p.get("iniciativa", 50), now, now))
+            c.execute("INSERT OR IGNORE INTO personas(slug, nome, resumo, identidade, fala, acento, iniciativa, exemplos, "
+                      "created, updated) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                      (p["slug"], p["nome"], p["resumo"], p["identidade"], p["fala"], p["acento"],
+                       p.get("iniciativa", 50), EXEMPLOS.get(p["slug"], ""), now, now))
         c.execute("INSERT INTO app_meta(key, value) VALUES('personas_semeadas', '1')")
     c.commit()
 
 
 class Personas:
     FIELDS = ("nome", "resumo", "identidade", "fala", "acento", "valores", "motivacoes", "interesses", "desgostos",
-              "inspiracao", "modo", "simbolo")
+              "inspiracao", "modo", "simbolo", "exemplos")
 
     def __init__(self, db):
         self.db = db
@@ -167,7 +186,8 @@ class Personas:
             raise ValueError("a persona precisa de um nome")
         if "acento" in out and out["acento"] not in ACCENTS:
             out["acento"] = "ciano"
-        for k in ("resumo", "identidade", "fala", "valores", "motivacoes", "interesses", "desgostos", "inspiracao"):
+        for k in ("resumo", "identidade", "fala", "valores", "motivacoes", "interesses", "desgostos", "inspiracao",
+                  "exemplos"):
             if k in out:
                 out[k] = out[k][:4000]
         if "modo" in out and out["modo"] not in ("definido", "organico"):
@@ -275,5 +295,9 @@ class Personas:
         from .coletivo import iniciativa_txt
         parts.append(f"Iniciativa: {_nivel(ini)}, {iniciativa_txt(ini)} (o quanto voce puxa assunto, propoe ideias e entra numa "
                      "conversa sem ser chamado).")
+        ex = (p.get("exemplos") or "").strip()
+        if ex:                  # rc5: o tom por exemplo (as quebras de linha sao a forma: nao compactar)
+            parts.append(f"Como {p['nome']} soa (trocas curtas de exemplo: o ritmo e a distancia, nao as palavras; o "
+                         f"assunto vem da conversa):\n{ex}")
         parts.append(GUIDE_VOZ if so_voz else GUIDE)
         return "\n".join(parts)

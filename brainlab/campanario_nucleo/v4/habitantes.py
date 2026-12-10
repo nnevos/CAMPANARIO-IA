@@ -59,7 +59,9 @@ def selecionar(texto: str, ativos: list[dict], *, para: list[str] | None, destin
     if not chamados:
         chamados = [s for s in destinatarios if s in slugs]
         motivo = "chamado na mensagem (compreensao)" if chamados else ""
-    if debate:
+    # rc5: um unico chamado e "a vez dele", nao debate. Medido com o 4b: "todd, o que acha disso?" e "e voce, morgana?"
+    # vinham com debate=true e os dois falavam. Coerencia entre campos da propria compreensao, sem ler o texto.
+    if debate and len(chamados) != 1:
         grupo = chamados if len(chamados) >= 2 else slugs
         if len(grupo) >= 2:
             return Selecao(falantes=grupo, debate=True, motivo="debate pedido", max_falas=max(2, debate_falas))

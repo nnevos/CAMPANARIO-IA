@@ -61,6 +61,11 @@ ESTRATEGIA_TXT = {
                     "propria evidencia; diga quais partes ficaram sem sustentacao.",
     "dados": "\n## Pedido com dados\nAbra as tabelas citadas (abrir_tabela) e calcule com executar_codigo. Diga de "
              "qual tabela e linha veio cada valor; celulas vazias ou formulas sem valor calculado sao ausentes.",
+    # rc5: medido com o 9b, as noticias saiam como boletim de TV (separadores, titulos com emoji, oferta no fim) e a
+    # voz do agente sumia. A forma de mensagem e dita aqui, em positivo.
+    "atualidade": "\n## Pedido de atualidade\nResponda como mensagem sua: uma abertura curta no seu tom, os itens em "
+                  "lista simples, cada um com a fonte e a data que a busca trouxe, e, se quiser, um comentario seu "
+                  "sobre o que chamou atencao. A resposta termina no ultimo item ou no seu comentario.",
 }
 
 
@@ -162,6 +167,27 @@ class MotorV4:
             if m["role"] == "user":
                 return None
         return None
+
+    def _nota_outros(self, history: list[dict], agente: str) -> str:
+        """rc5: com um so falante, as falas recentes de outro agente chegam como `[Nome]: ...` e nenhuma nota seguia
+        (a nota de vez so existe no grupo). Medido com o 9b: em "e voce, morgana?" logo depois do Todd, a Morgana
+        devolveu a fala dele palavra por palavra. Deterministico: autoria gravada, sem ler o conteudo."""
+        outros = []
+        for h in reversed(history[:-1]):
+            a = h.get("_autor") or ""
+            if a == f"agente:{agente}":
+                break
+            if a.startswith("agente:") and a not in outros:
+                outros.append(a)
+            if len(outros) >= 2:
+                break
+        if not outros:
+            return ""
+        from ..usuarios import author_label
+        nomes = " e ".join(author_label(a, self.camp.usuarios, self.camp.personas) for a in reversed(outros))
+        per = self.camp.personas.get(agente) or {}
+        return (f"\n\n(registro do sistema: as falas marcadas com [{nomes}] acima sao de outro agente desta conversa. "
+                f"Voce e {per.get('nome') or agente}: responda com a sua propria visao, nas suas palavras.)")
 
     def _historico_rotulado(self, conv: dict) -> list[dict]:
         from ..usuarios import author_label
@@ -392,6 +418,9 @@ class MotorV4:
         partes.append("Internet nesta conversa: " + (
             "ligada (noticias, clima e pesquisa sao buscados pelo Campanario quando o pedido e sobre isso)." if web else
             "desligada (a pessoa liga pelo botao 🌐 ao lado da caixa de mensagem)."))
+        if rota == "rapido" and web:   # rc5: a rota de conversa nao tem ferramentas; sem isto o modelo "continuava o
+            partes.append("Nesta resposta nao houve busca: os fatos de fora (noticias, nomes, numeros) que voce tem sao "
+                          "os do historico.")   # boletim" com projetos de lei e prefeitos inventados
         if persona_primeiro:      # regras da conversa por ULTIMO: o modelo pequeno segue mais o que vem no fim
             partes.append("\n" + SISTEMA_CONVERSA)
         return "\n".join(p for p in partes if p)
@@ -416,9 +445,9 @@ class MotorV4:
         toolbox.fuso = s.fuso
         toolbox.sandbox.cancel = cancel
         rota = self.rota(c)
-        if rota == "rapido":
-            perfil = s.perfil("rapido")
-            backend, ctx, modelo = camp.backend_rapido, perfil.num_ctx, perfil.model
+        if rota == "rapido":                  # rc5: a compreensao foi no rapido; a resposta, no perfil "conversa"
+            perfil = s.perfil("conversa")
+            backend, ctx, modelo = camp.backend_conversa, perfil.num_ctx, perfil.model
         else:
             backend, ctx, modelo = camp.backend, s.num_ctx, s.model
         meta_v4 = dict(base)
@@ -432,9 +461,9 @@ class MotorV4:
                             "motivo": sel.motivo,
                             "neutro": not agente, "ordem": ordem, "de": total})
         try:
-            trava = camp.trava(rota)
+            trava = camp.trava("conversa" if rota == "rapido" else rota)
             if trava.locked():
-                emit("status", {"text": "Aguardando outra resposta terminar..."})
+                emit("status", {"text": "Aguardando o modelo terminar outra resposta..."})
             with trava:
                 for m in camp.db.messages(conv_id)[-40:]:     # trechos lidos em respostas anteriores contam como lidos
                     for st in (m.get("meta") or {}).get("steps") or []:
@@ -454,6 +483,8 @@ class MotorV4:
                     {"role": m["role"], "content": m["content"]} for m in history]
                 if multi and len(messages) > 1 and agente:
                     messages[-1]["content"] += camp.nota_de_vez(history, agente, "debate" if sel.debate else "")
+                elif agente and len(messages) > 1 and messages[-1]["role"] == "user":
+                    messages[-1]["content"] += self._nota_outros(history, agente)
                 evid = bloco_evidencia(ev, toolbox, c)        # marca os ids como lidos (toolbox.seen)
                 if len(messages) > 1 and messages[-1]["role"] == "user":
                     messages[-1]["content"] += sumario + evid

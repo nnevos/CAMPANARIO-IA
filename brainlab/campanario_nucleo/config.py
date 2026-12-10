@@ -29,6 +29,8 @@ _YAML_CAMPOS = {
     ("modelos", "rapido", "num_ctx"): "num_ctx_rapido",
     ("modelos", "rapido", "keep_alive"): "keep_alive_rapido",
     ("modelos", "rapido", "temperatura"): "temperatura_rapido",
+    ("modelos", "conversa", "nome"): "model_conversa",
+    ("modelos", "conversa", "temperatura"): "temperatura_conversa",
     ("modelos", "embeddings", "nome"): "embed_model",
     ("roteamento",): "roteamento",
     ("interface", "transmitir_rascunho"): "transmitir_rascunho",
@@ -76,6 +78,10 @@ class Settings:
     keep_alive_rapido: str = "30m"
     # Conversa no modelo pequeno: 0.4 tirou quase todos os ganchos inventados num "oii" (padrao do qwen3: 0.7).
     temperatura_rapido: float | None = 0.4
+    # rc5: quem ESCREVE a resposta da rota de conversa (a compreensao continua no rapido). Vazio = o proprio rapido.
+    # A/B real (10/12): o 4b inventava ceu/clima em ~10/12 saudacoes; o 9b sem raciocinio, em nenhuma.
+    model_conversa: str = ""
+    temperatura_conversa: float | None = None   # None = temperatura_rapido
     roteamento: bool = True
     # Rota do especialista: False = a resposta aparece uma vez, ja conferida (sem rascunho que some na revisao de
     # citacoes); o raciocinio, as ferramentas e o status continuam visiveis durante o trabalho.
@@ -164,6 +170,11 @@ class Settings:
             self.temperature = None
         else:
             self.temperature = max(0.0, min(float(self.temperature), 2.0))
+        self.model_conversa = str(self.model_conversa or "").strip()
+        if self.temperatura_conversa in ("", None):
+            self.temperatura_conversa = None
+        else:
+            self.temperatura_conversa = max(0.0, min(float(self.temperatura_conversa), 2.0))
         if self.temperatura_rapido in ("", None):
             self.temperatura_rapido = None
         else:
@@ -177,6 +188,18 @@ class Settings:
         - "rapido": `model_rapido`, sem raciocinio (think=false), contexto curto. Com `roteamento` desligado ou sem
           modelo rapido, devolve o especialista com raciocinio baixo (o comportamento anterior das auxiliares).
         """
+        if nome == "conversa":
+            # resposta da rota de conversa: sem raciocinio. Sem modelo proprio = o perfil rapido de antes. Mesmo modelo
+            # do especialista = mesma janela e keep_alive (num_ctx diferente faria o Ollama recarregar o modelo a cada
+            # troca de rota) e a mesma vez na GPU (Service.trava).
+            if not self.roteamento or not self.model_conversa or self.model_conversa == self.model_rapido:
+                return self.perfil("rapido")
+            temp = self.temperatura_conversa if self.temperatura_conversa is not None else self.temperatura_rapido
+            mesmo = self.model_conversa == self.model
+            return replace(self, model=self.model_conversa, reasoning="desligado",
+                           num_ctx=self.num_ctx if mesmo else self.num_ctx_rapido,
+                           keep_alive=self.keep_alive if mesmo else self.keep_alive_rapido,
+                           temperature=temp if temp is not None else self.temperature)
         if nome == "rapido":
             if not self.roteamento or not self.model_rapido:
                 return replace(self, reasoning="baixo")
@@ -198,7 +221,7 @@ class Settings:
 
 def modelos_necessarios(s: Settings) -> list[str]:
     """Modelos do Ollama que a configuracao atual usa (rapido, especialista, embeddings), sem repeticao."""
-    nomes = [s.model_rapido if s.roteamento else "", s.model,
+    nomes = [s.model_rapido if s.roteamento else "", s.model, s.model_conversa if s.roteamento else "",
              "" if s.embed_model in ("off", "auto") else s.embed_model]
     return list(dict.fromkeys(n for n in nomes if n))
 

@@ -300,8 +300,22 @@ interlocutor conversacional.
   guarda o contexto de cada gosto.
 - **Integrantes no V4:** o prompt do agente leva `integrantes_block` (composição real), nas duas rotas.
 - **Sondagem em conversa pura** conta os termos da mensagem ORIGINAL da pessoa, não da reescrita da compreensão.
-- **Medição (10/12):** o 4b inventa céu/clima em saudações sem a regra explícita; o 9b sem raciocínio não. O modelo da
-  resposta de conversa é decisão pendente da pessoa (DEVELOPMENT_PROGRESS).
+
+## Desde 4.0.0-rc5
+- **Perfil `conversa`** (`Settings.perfil("conversa")`, `modelos.conversa` no config.yaml; decisão da pessoa, 10/12): a
+  compreensão segue no rápido (4b) e a RESPOSTA da rota de conversa é escrita pelo `qwen3.5:9b` sem raciocínio. Sendo o
+  mesmo modelo do especialista, usa a janela e o keep_alive dele (sem recarregar) e a MESMA trava (`service.trava
+  ("conversa")` = `gpu_lock`): com `OLLAMA_NUM_PARALLEL=1` uma conversa espera a geração em curso do especialista e a
+  interface mostra "Aguardando o modelo terminar outra resposta...". Vazio = o próprio rápido.
+- **Exemplos de fala** (`personas.exemplos`, campo editável): o Qwen copia forma mais do que segue adjetivos. Nada de
+  cumprimento nos exemplos (o 9b repetia a frase palavra por palavra). A migração preenche só a Morgana e o Todd e só
+  quando a coluna é criada.
+- **Atualidade** inclui continuação de assunto atual e "consegue achar..." (prompt da compreensão); `ESTRATEGIA_TXT
+  ["atualidade"]` dá a forma de mensagem às notícias. A rota de conversa com internet recebe "Nesta resposta nao houve
+  busca" (fato, não proibição).
+- **Grupo com um só falante:** falas recentes de outro agente ganham nota de autoria (`MotorV4._nota_outros`; sem ela o
+  9b devolveu a fala do Todd como da Morgana). Debate com um único chamado é "a vez dele" (`habitantes.selecionar`).
+- **Temperatura da conversa 0,4** (medida): a 0,6 o 9b voltou a inventar céu e "novidades".
 
 ## Eficiência de trabalho (tokens) — sem reduzir a qualidade
 - **Contexto:**

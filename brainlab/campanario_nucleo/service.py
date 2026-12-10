@@ -275,6 +275,7 @@ class Campanario:
         self.cancels: dict[int, threading.Event] = {}
         self.gpu_lock = threading.Lock()          # perfil especialista (e tudo, com o roteamento desligado)
         self.trava_rapida = threading.Lock()      # perfil rapido: cabe na VRAM junto do especialista e roda em paralelo
+        self._travas_extra: dict[str, threading.Lock] = {}   # perfil conversa com um terceiro modelo
         self.import_lock = threading.Lock()
         self._lock = threading.Lock()
         self._backend = None
@@ -305,10 +306,31 @@ class Campanario:
 
     def trava(self, perfil: str) -> threading.Lock:
         """Uma geracao por vez POR MODELO. Rapido e especialista ficam carregados juntos na GPU, entao uma saudacao nao
-        espera o estudo de um livro nem uma resposta documental longa. Sem roteamento ha um modelo so: uma trava."""
-        if perfil == "rapido" and self.settings.roteamento and self.settings.model_rapido:
+        espera o estudo de um livro nem uma resposta documental longa. Sem roteamento ha um modelo so: uma trava.
+        rc5: o perfil "conversa" usa a trava do modelo que ele usa. Com o 9b nos dois papeis (OLLAMA_NUM_PARALLEL=1) a
+        conversa ESPERA a geracao do especialista em curso (uma unidade de estudo ou uma resposta documental): a fila
+        e a do proprio Ollama; a trava so a torna visivel ("Aguardando...")."""
+        s = self.settings
+        if perfil == "conversa":
+            modelo = s.perfil("conversa").model
+            if modelo == s.model:
+                return self.gpu_lock
+            if s.roteamento and modelo == s.model_rapido:
+                return self.trava_rapida
+            return self._travas_extra.setdefault(modelo, threading.Lock())
+        if perfil == "rapido" and s.roteamento and s.model_rapido:
             return self.trava_rapida
         return self.gpu_lock
+
+    @property
+    def backend_conversa(self):
+        """Quem escreve a resposta da rota de conversa (`Settings.perfil("conversa")`)."""
+        p = self.settings.perfil("conversa")
+        if p.model == self.settings.perfil("rapido").model:
+            return self.backend_rapido
+        if getattr(self, "_backend_conversa", None) is None:
+            self._backend_conversa = self.backend_factory(p)
+        return self._backend_conversa
 
     @property
     def backend_rapido(self):
@@ -319,7 +341,7 @@ class Campanario:
 
     def update_settings(self, values: dict) -> Settings:
         self.settings.update(values)
-        self._backend = self._backend_rapido = None
+        self._backend = self._backend_rapido = self._backend_conversa = None
         self.settings.save(self.settings_path)
         self._configure_embeddings()
         return self.settings

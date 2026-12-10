@@ -31,6 +31,15 @@ modelos:
     keep_alive: 30m            # fica carregado: é ele que responde primeiro
     temperatura: 0.4           # conversa: 0.7 (padrão do modelo) inventava assunto num "oii"
 
+  # Quem ESCREVE a resposta das conversas simples (a compreensão acima continua no rápido). Sem raciocínio.
+  # Vazio = o próprio modelo rápido. A/B real (10/12): o 4b inventava céu/clima em ~10 de 12 saudações; o 9b sem
+  # raciocínio, em nenhuma (3-5 s). Sendo o mesmo modelo do especialista, usa a mesma janela (sem recarregar) e a
+  # mesma vez: com OLLAMA_NUM_PARALLEL=1 uma conversa espera a geração em curso do especialista (uma unidade de estudo
+  # ou uma resposta documental), mostrando "Aguardando o modelo terminar outra resposta...".
+  conversa:
+    nome: qwen3.5:9b
+    temperatura: 0.4           # medido (10/12): 0.4 limpo nas saudações; 0.6 voltou a inventar céu e "novidades"
+
   # Documentos, evidência (RAG), estudo, dados, extração estruturada e tarefas.
   especialista:
     nome: qwen3.5:9b           # A/B m17 C (25 casos): 9b 24/25, mediana 24 s; qwen3:14b 20/25, mediana 37 s

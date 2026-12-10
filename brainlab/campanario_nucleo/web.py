@@ -126,6 +126,7 @@ class PersonaIn(BaseModel):
     inspiracao: str | None = None
     modo: str | None = None
     simbolo: str | None = None
+    exemplos: str | None = None
     tracos: dict | None = None
     iniciativa: int | None = None
     voz: dict | None = None

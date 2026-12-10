@@ -310,6 +310,27 @@ class KnowledgeStore:
                         (kind, source_url, retrieved_at, json.dumps(meta or {}, ensure_ascii=False), doc_id))
         self.db.commit()
 
+    METADADOS = ("versao", "data", "autoridade", "autor", "substituido_por")
+
+    def set_metadados(self, doc_id: int, **valores) -> dict:
+        """M17-E2: versao, data, autoridade, autor e substituicao, informados pela PESSOA (o sistema nao inventa
+        hierarquia de autoridade). Mescla no JSON `meta` (procedencia) sem apagar o resto; valor vazio remove."""
+        d = self.document(doc_id)
+        if not d:
+            raise KeyError(doc_id)
+        meta = dict(d.get("meta") or {})
+        for k, v in valores.items():
+            if k not in self.METADADOS:
+                raise ValueError(f"metadado desconhecido: {k}")
+            v = " ".join(str(v or "").split())[:200]
+            if v:
+                meta[k] = v
+            else:
+                meta.pop(k, None)
+        self.db.execute("UPDATE documents SET meta=? WHERE id=?", (json.dumps(meta, ensure_ascii=False), doc_id))
+        self.db.commit()
+        return meta
+
     def find(self, kind: str, source_url: str | None = None, name: str | None = None) -> dict | None:
         """Localiza um item da base pela origem (paginas: URL) ou pelo titulo (notas). Usado para nao duplicar."""
         for d in self.documents(kind):

@@ -1,5 +1,9 @@
 # ARCHITECTURE — Campanário
 
+> **M17 (V4):** o fluxo de turno do sistema em uso é o motor V4 (`brainlab/campanario_nucleo/v4/`), em que o sistema
+> conduz o procedimento e o modelo cuida do conteúdo. Ver `ARCHITECTURE_REVIEW.md` §34 e
+> `docs/m17/M17_E1_NUCLEO_E_COGNICAO.md`.
+>
 > **Sessão 9:** este documento descreve o **Brain Lab** (referência). O sistema em uso é o núcleo mínimo descrito em
 > `ARCHITECTURE_REVIEW.md`, seção 13 (`brainlab/campanario_nucleo/`).
 >

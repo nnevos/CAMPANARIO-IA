@@ -201,7 +201,8 @@
     if (!V.on) return;
     if (ev === "turn_start") {                  // conversa em grupo: cada fala tem o próprio autor e a própria voz
       flushSentences(true);
-      V.group = true; V.agent = d.agente; V.spoke = false; V.inCode = false; V.pending = ""; V.streamDone = false;
+      // V4 informa quantas falas a rodada tem (de): fala única termina no "done"; o V3 (sem "de") termina no round_end
+      V.group = d.de === undefined ? true : d.de > 1; V.agent = d.agente; V.spoke = false; V.inCode = false; V.pending = ""; V.streamDone = false;
       return;
     }
     if (ev === "user_saved") { V.streamDone = false; return; }

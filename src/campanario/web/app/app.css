@@ -408,6 +408,9 @@ pre.diag{margin:0;padding:12px;border-radius:var(--r-2);background:var(--bg-1);b
 .msg-unsent .bubble{opacity:.55;border-style:dashed}
 .msg-legacy .who .who-name{color:var(--text-3)}
 .msg-legacy .content{color:var(--text-2)}
+/* V4 (M17): modo neutro (o sistema responde sem habitantes) nao e registro antigo: texto normal, rotulo discreto */
+.msg-neutro .content{color:var(--text-1)}
+.v4-proc{display:flex;align-items:center;gap:6px;margin-top:6px;color:var(--text-3)}
 .welcome-note{font-size:var(--fs-sm);color:var(--text-4)!important}
 .welcome-links a{color:var(--accent);font-size:var(--fs-sm)}
 .quick-agent{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;gap:8px;width:min(620px,100%);margin-top:6px}

@@ -150,6 +150,7 @@
   const MEM_KIND = { usuario: ["Sobre você", "memory"], fato: ["Conhecimento", "library"], procedimento: ["Procedimento", "task"],
     episodio: ["Acontecimento", "history"], persona: ["De um agente", "spark"], relacao: ["Relação", "user"] };
   const AUTHOR = (a) => !a ? "" : a === "usuario" ? "por você" : a === "importado" ? "importada do Campanário anterior — não confirmada, não é usada automaticamente" : a === "anterior" ? "antes dos perfis — não confirmada, não é usada automaticamente"
+    : a === "extraido" ? "proposta pelo sistema a partir do que você disse — a confirmar, não é usada automaticamente" : a === "sistema" ? "pelo Campanário (sistema)"
     : a === "campanario" ? "pelo Campanário" : a.startsWith("agente:") ? "por " + a.slice(7) : a.startsWith("reflexao:") ? "reflexão de " + a.slice(9) : a;
   const M = { list: [], filter: "todos", query: "" };
   async function loadMemory() {
@@ -410,6 +411,14 @@
         <span class="hint">Tom, formato e contexto sobre você. Isto não é uma persona: o Campanário continua o mesmo.</span></div></div>
       <div class="set-group"><h3>Conversas</h3>
         ${sw("auto_titles", "Títulos automáticos", "Depois da primeira resposta, o modelo dá um título curto à conversa, em segundo plano e só quando estiver livre. Títulos que você define nunca são trocados.")}
+      </div>
+      <div class="set-group"><h3>Motor de conversa</h3>
+        ${row("Motor", "V4: o sistema entende o pedido, busca na biblioteca, entrega a evidência ao agente e confere a resposta. V3: o motor anterior, mantido para comparação e reversão.", `<select class="select" data-k="motor">${[["v4", "V4 (padrão)"], ["v3", "V3 (anterior)"]].map(([v, t]) => `<option value="${v}" ${(C.cfg.motor || "v4") === v ? "selected" : ""}>${t}</option>`).join("")}</select>`)}
+        ${row("Quem responde por padrão", "Identificador do agente que responde quando ninguém é chamado (só no V4). Sem agentes na conversa, o Campanário responde em modo neutro.", `<input class="input" data-k="respondente_padrao" value="${esc(C.cfg.respondente_padrao || "morgana")}">`)}
+        ${row("Falas num debate", "Só quando você pede que os agentes debatam. Entre 2 e 10.", `<input class="input" type="number" data-num="1" data-k="debate_falas" min="2" max="10" value="${C.cfg.debate_falas ?? 4}">`)}
+        ${sw("memoria_automatica", "Propor lembranças automaticamente", "Depois de cada resposta, o sistema pode propor lembranças tiradas literalmente do que você disse. Ficam “a confirmar” e não são usadas até você confirmar.")}
+        ${sw("estudo_automatico", "Estudar documento quando preciso", "Quando um pedido exige visão geral de um documento ainda não estudado, o estudo começa em segundo plano.")}
+        ${sw("backup_v4", "Backup antes do primeiro uso do V4", "Guarda uma cópia verificada dos bancos na primeira abertura com o V4. Nunca sobrescreve backups.")}
       </div>
       <div class="set-group"><h3>Data e hora</h3>
         ${row("Fuso horário", `Nome IANA, ex.: America/Sao_Paulo. Vazio = fuso do sistema. Este navegador está em: ${esc(Intl.DateTimeFormat().resolvedOptions().timeZone || "?")}. Define o “hoje” das notícias, as saudações e as rotinas.`, `<input class="input" data-k="fuso" value="${esc(C.cfg.fuso || "")}" placeholder="America/Sao_Paulo">`)}

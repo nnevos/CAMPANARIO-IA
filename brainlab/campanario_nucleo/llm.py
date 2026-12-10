@@ -131,9 +131,11 @@ class OllamaBackend:
 
     # ---------------------------------------------------------------- inferencia
     def chat(self, messages: list[dict], tools: list[dict] | None = None, on_delta: Delta | None = None,
-             cancel=None) -> Reply:
+             cancel=None, formato: dict | None = None) -> Reply:
         payload: dict = {"model": self.model, "messages": messages, "stream": True,
                          "options": {"num_ctx": self.num_ctx}}
+        if formato:                          # M17: saida estruturada (JSON Schema) para chamadas auxiliares do motor v4
+            payload["format"] = formato
         if self.temperature is not None:
             payload["options"]["temperature"] = self.temperature
         if getattr(self, "seed", None) is not None:      # so a validacao repetivel define (M16.8); o produto nao
@@ -152,7 +154,7 @@ class OllamaBackend:
                     body = r.read().decode("utf-8", "replace")
                     if "does not support thinking" in body and "think" in payload:
                         self._no_think = True
-                        return self.chat(messages, tools, on_delta, cancel)
+                        return self.chat(messages, tools, on_delta, cancel, formato)
                     if "does not support tools" in body:
                         raise LLMError(f"O modelo {self.model} nao suporta ferramentas no Ollama. Escolha outro "
                                        "modelo nas configuracoes (ex.: gpt-oss:20b, qwen3).")
@@ -234,10 +236,13 @@ class OpenAIBackend:
         return {"role": "tool", "tool_call_id": call.id, "content": result}
 
     def chat(self, messages: list[dict], tools: list[dict] | None = None, on_delta: Delta | None = None,
-             cancel=None) -> Reply:
+             cancel=None, formato: dict | None = None) -> Reply:
         msgs = [{k: v for k, v in m.items() if k not in ("thinking", "tool_name")} for m in messages]
         payload: dict = {"model": self.model, "messages": msgs, "stream": True,
                          "stream_options": {"include_usage": True}}
+        if formato:                          # M17: saida estruturada (servidores compativeis com json_schema)
+            payload["response_format"] = {"type": "json_schema",
+                                          "json_schema": {"name": "saida", "schema": formato}}
         if self.temperature is not None:
             payload["temperature"] = self.temperature
         if getattr(self, "seed", None) is not None:

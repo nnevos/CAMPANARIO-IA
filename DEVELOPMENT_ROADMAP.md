@@ -17,6 +17,20 @@ permitidas; **avançar depende de maturidade medida, não de número de sessões
 | M20 — Integração | os quatro cérebros em tarefas completas de ponta a ponta | ⏳ |
 | Expansões posteriores | Auto Forge avançado, Mobile, Modo Patrulha, integração ambiental | ⏳ não antecipar |
 
+### M17 — Reconstrução arquitetural V4 (Opção E): entregue como candidata (4.0.0-rc1)
+**Nome:** a missão da pessoa usou o rótulo "M17" para a reconstrução do motor. As macros por cérebro da tabela acima
+(Execução, Percepção, Comunicação, Integração) continuam pendentes, na mesma ordem. A renumeração fica a cargo da
+pessoa.
+
+**Entregue:** motor V4, com testes determinísticos e simulados.
+
+**Critério de saída:** os critérios §44 da missão, medidos com o modelo real pelo `brainlab\M17_LABORATORIO.bat`:
+1. dev e val da m168;
+2. depois o `final`, uma única vez;
+3. conversas longas num conjunto novo (indep4), porque o indep3 já orientou correções.
+
+Estado e pendências: `docs/m17/M17_ESTADO_ATUAL.md`, `docs/m17/M17_PENDENCIAS.md`.
+
 ### M16 — critérios para encerrar a Cognição
 Catálogo `docs/COMPETENCIAS_COGNITIVAS.json` (nível 0–5 por evidência). Encerrar M16 exige, no mínimo:
 - competências estruturais (contexto, recuperação, memória, esforço adaptativo, integração) em **nível 4**

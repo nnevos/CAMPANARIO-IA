@@ -1788,3 +1788,67 @@ reescrever a resposta sem consulta mexe nos princípios 4 e 8.
 **Independência dos conjuntos:**
 - o indep3 contribuiu com evidência para a 3.2.11; uma medida limpa exige um `indep4`;
 - indep e indep2 também orientaram as correções.
+
+## 33. Auditoria (M16.12): causa-raiz e proposta de reestruturação — PROPOSTA, não adotada
+Documentos: `docs/M1612/` (diagnóstico, auditoria, pesquisa, opções, mapa de reutilização, arquitetura proposta,
+plano de migração). Nenhum código foi alterado. As decisões das seções 1–32 continuam valendo até aprovação.
+
+### 33.1 Diagnóstico
+- A maior fonte de erro real é **responder sem consultar**: 26 dos 33 erros da M16.9; todos os erros do indep3.
+  As correções da 3.2.10 reduziram os erros de 19 para 12, mas os turnos sem consulta subiram de 29 para 34.
+- Extração e recuperação estão boas nos conjuntos medidos (20/20, 10/10).
+- Causa-raiz:
+  - o sistema delega ao modelo de 20B toda decisão de procedimento (consultar, estudar, lembrar, quem fala),
+    num laço com cerca de 10 mil tokens fixos e 26 ferramentas;
+  - cada falha foi corrigida com mais instrução ao mesmo mecanismo.
+- Ferramentas cognitivas, de memória e `estudar_documento`: **zero** chamadas em 179 turnos reais.
+- `num_ctx` 32k numa GPU de 16 GB nunca foi medido.
+- O servidor monta dez roteadores legados, e a interface oficial usa só a voz e `/api/app`.
+- A versão 3.2.12 (M16.11) **não existe no repositório**.
+
+### 33.2 Proposta (opção E, híbrida)
+- Motor de turno v2, ao lado do atual (chave `motor`), com:
+  - evidência antecipada pela busca híbrida (escore numérico, sem inferência extra);
+  - prompt e ferramentas mínimos por rota;
+  - verificação preservada;
+  - registro pós-turno.
+- Conversa coletiva por configuração: respondente padrão; a classificação estruturada **substitui** o coordenador
+  por fala; debate só sob pedido.
+- Memória e resumo escritos pelo sistema, em estrutura, com "a confirmar".
+- Cognição reduzida ao que tem processo: estudo, plano executado pelo motor e decisão.
+- Legado fora da montagem no fim.
+
+### 33.3 Pontos que exigem decisão da pessoa
+1. Revisar o princípio 2 ("um único laço"): o laço continua sendo a geração, mas a busca deixa de depender da
+   iniciativa do modelo.
+2. Congelar capacidades novas durante a migração.
+3. Medição E0 no PC de referência antes de qualquer código, incluindo o `num_ctx`.
+4. Criar o `indep4` (o `indep3` já orientou correção).
+5. Opcional: comparar um segundo modelo local no mesmo conjunto.
+
+## 34. Decisão (M17): Campanário V4 — o sistema conduz o procedimento, o modelo cuida do conteúdo
+
+**Contexto:**
+- A auditoria do §33 mostrou que a maior fonte de erro era o turno sem consulta.
+- A missão M17 (`docs/m17/M17_MISSAO.md`) pediu a reconstrução integral, com a opção E da M16.12.
+
+**Decisão:**
+- Motor de turno V4 em `campanario_nucleo/v4/`, ao lado do v3 (`Settings.motor`).
+- Decisões D1–D10, com evidência, em `docs/m17/M17_DECISOES.md`. Duas revisam regras anteriores por pedido
+  explícito da missão:
+  - **D4:** uma compreensão estruturada por mensagem, que revisa "sem inferência extra obrigatória". Ela substitui a
+    chamada de coordenação que o v3 fazia **por fala**.
+  - **D8:** modo neutro sem habitantes, que revisa a sessão 14. "Todos silenciados" continua sem resposta.
+
+**Regras novas:**
+- **Busca:** a mensagem original da pessoa sempre entra na busca. A sondagem é sobreposição de termos, nunca lista de
+  palavras.
+- **Correção:** a verificação acrescenta números sem origem e resposta documental sem citação. Continua com uma
+  correção no máximo, e sem portão.
+- **Memória extraída:** autor `extraido`, não confirmada, fora do prompt até a pessoa confirmar.
+- **Planos:** etapa concluída pelo sistema exige conferência sem problemas graves.
+- **Migração:** aditiva. O backup nunca sobrescreve; a restauração preserva a pasta atual.
+
+**Situação:**
+- Implementado e verificado em testes determinísticos e simulados, inclusive no navegador.
+- **Qualidade com modelo real não medida.** Versão 4.0.0-rc1. Ver `docs/m17/M17_RELATORIO_FINAL.md`.

@@ -2,6 +2,73 @@
   "formato": "Historico de atualizacoes do Campanario. A primeira entrada TEM de ser a versao de VERSAO.json (verificado por teste). Escrito a mao a cada etapa entregue; a interface (Novidades) so exibe, nada e gerado por IA.",
   "versoes": [
     {
+     "versao": "4.0.0-rc1",
+     "data": "2026-12-08",
+     "titulo": "Campanário V4 (candidata): o sistema conduz o procedimento e os agentes cuidam do conteúdo",
+     "itens": [
+      {
+       "tipo": "novo",
+       "area": "Conversas",
+       "texto": "Novo motor de conversa (V4). Antes de cada resposta, o Campanário entende o pedido, busca na biblioteca e entrega a evidência ao agente. Depois confere a resposta e pede no máximo uma correção. Responder sem consultar os documentos era a maior fonte de erro e deixou de depender da iniciativa do agente."
+      },
+      {
+       "tipo": "novo",
+       "area": "Conversas",
+       "texto": "Cada resposta mostra o procedimento seguido: a estratégia, quantos trechos o sistema encontrou e o resultado da conferência. Números que não aparecem na evidência nem na conversa geram um aviso."
+      },
+      {
+       "tipo": "melhoria",
+       "area": "Agentes",
+       "texto": "Morgana responde por padrão, uma vez. Todd responde quando é chamado pelo nome ou por @menção. Debate só quando você pede, com limite de falas (Configurações › Geral › Motor de conversa)."
+      },
+      {
+       "tipo": "novo",
+       "area": "Conversas",
+       "texto": "Modo neutro: sem agentes na conversa, o próprio Campanário responde, sem personalidade e sem voz. Com todos os agentes silenciados, continua sem resposta, porque essa escolha é sua."
+      },
+      {
+       "tipo": "novo",
+       "area": "Sobre você",
+       "texto": "O sistema pode propor lembranças tiradas literalmente do que você disse. Elas ficam “a confirmar” e não são usadas até você confirmar."
+      },
+      {
+       "tipo": "melhoria",
+       "area": "Conversas",
+       "texto": "Conversas longas guardam um estado estruturado da parte antiga. Fatos só mantêm a fonte quando o trecho foi realmente lido; sem leitura, viram hipótese. O histórico original continua salvo."
+      },
+      {
+       "tipo": "novo",
+       "area": "Conhecimento",
+       "texto": "Documentos podem receber versão, data, autoridade e substituição. Essas informações aparecem junto dos trechos encontrados. O estado de cada documento (trechos, indexação, estudo, avisos) pode ser consultado."
+      },
+      {
+       "tipo": "melhoria",
+       "area": "Conhecimento",
+       "texto": "Planilhas avisam quando uma célula tem fórmula sem valor calculado no arquivo, em vez de tratar a célula como vazia."
+      },
+      {
+       "tipo": "novo",
+       "area": "Tarefas",
+       "texto": "Planos aprovados por você podem ser executados pelo sistema, etapa por etapa. A etapa só é concluída quando a resposta passa na conferência; senão ela fica bloqueada com o motivo e a execução para."
+      },
+      {
+       "tipo": "novo",
+       "area": "Sistema",
+       "texto": "Backup consistente dos bancos na primeira abertura com o V4. Ele nunca sobrescreve outro backup e é verificado por hash e integridade. Há também ensaio de migração numa cópia e restauração que preserva os dados atuais."
+      },
+      {
+       "tipo": "melhoria",
+       "area": "Sistema",
+       "texto": "O motor anterior (V3) continua disponível em Configurações › Geral, para comparação e reversão."
+      },
+      {
+       "tipo": "melhoria",
+       "area": "Conversas",
+       "texto": "A versão é candidata: o procedimento foi testado com modelo roteirizado e nos componentes, mas a qualidade com o modelo real ainda precisa ser medida no PC de referência (brainlab\\M17_LABORATORIO.bat)."
+      }
+     ]
+    },
+    {
      "versao": "3.2.11",
      "data": "2026-12-08",
      "titulo": "Morgana abre as respostas no grupo e planilhas sem tentativa de ler o arquivo direto",

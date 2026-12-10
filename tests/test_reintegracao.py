@@ -42,7 +42,9 @@ def test_produto_informa_nucleo_e_ferramentas_embutidas() -> None:
     client = TestClient(app)
     info = client.get("/api/produto").json()
     assert info["nucleo"]["ok"] is True and info["nucleo"]["versao"]
-    assert info["produto"]["version"].startswith("3.") and info["interface_classica"] == "/classico"
+    import json  # M17: a versao do produto e a de VERSAO.json (3.x ate a M16; 4.x desde a V4), nao um numero fixo
+    instalada = json.loads((ROOT / "VERSAO.json").read_text(encoding="utf-8"))["version"]
+    assert info["produto"]["version"] == instalada and info["interface_classica"] == "/classico"
     assert set(info["voz"]) == {"stt", "tts"}
     # rotas do nucleo montadas no produto
     assert client.get("/api/config").status_code == 200

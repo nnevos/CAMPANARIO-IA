@@ -211,4 +211,6 @@ def author_label(author: str, users: Usuarios | None = None, personas=None) -> s
         p = personas.get(ref)
         return p["nome"] if p else ref
     # 'campanario' so existe em mensagens antigas (antes da sessao 14): registro historico, nao um interlocutor atual
-    return {"campanario": "Campanario (registro antigo)", "anonimo": "Pessoa (anonima)"}.get(kind, author or "?")
+    # 'sistema' (M17/V4): resposta neutra quando nenhum habitante esta disponivel
+    return {"campanario": "Campanario (registro antigo)", "anonimo": "Pessoa (anonima)",
+            "sistema": "Campanario"}.get(kind, author or "?")

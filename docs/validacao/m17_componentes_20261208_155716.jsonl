@@ -1,0 +1,31 @@
+{"tipo": "gabarito_m168", "caso": "dev_regra_excecao_idade", "conjunto": "dev", "itens": 2, "achados": 2, "trechos": 6, "tokens": 1262, "sondagem": 0.54}
+{"tipo": "gabarito_m168", "caso": "dev_excecao_estufa", "conjunto": "dev", "itens": 1, "achados": 1, "trechos": 6, "tokens": 1358, "sondagem": 0.5}
+{"tipo": "gabarito_m168", "caso": "dev_info_rara_cabo", "conjunto": "dev", "itens": 1, "achados": 1, "trechos": 6, "tokens": 1402, "sondagem": 0.4}
+{"tipo": "gabarito_m168", "caso": "dev_distribuida_sem_energia", "conjunto": "dev", "itens": 2, "achados": 2, "trechos": 6, "tokens": 1281, "sondagem": 0.27}
+{"tipo": "gabarito_m168", "caso": "dev_calculo_sazonal", "conjunto": "dev", "itens": 1, "achados": 1, "trechos": 6, "tokens": 1379, "sondagem": 0.5}
+{"tipo": "gabarito_m168", "caso": "dev_dependencia_zona_mestra", "conjunto": "dev", "itens": 1, "achados": 1, "trechos": 6, "tokens": 1353, "sondagem": 0.56}
+{"tipo": "gabarito_m168", "caso": "dev_premissa_falsa_multa", "conjunto": "dev", "itens": 1, "achados": 1, "trechos": 6, "tokens": 1243, "sondagem": 0.5}
+{"tipo": "gabarito_m168", "caso": "dev_ausencia_natal", "conjunto": "dev", "itens": 0, "achados": 0, "trechos": 6, "tokens": 1081, "sondagem": 0.5}
+{"tipo": "gabarito_m168", "caso": "dev_causalidade", "conjunto": "dev", "itens": 0, "achados": 0, "trechos": 6, "tokens": 1007, "sondagem": 0.71}
+{"tipo": "gabarito_m168", "caso": "dev_valor_rodape", "conjunto": "dev", "itens": 1, "achados": 1, "trechos": 6, "tokens": 1007, "sondagem": 1.0}
+{"tipo": "gabarito_m168", "caso": "dev_correcao_interpretacao", "conjunto": "dev", "itens": 0, "achados": 0, "trechos": 6, "tokens": 1007, "sondagem": 0.42}
+{"tipo": "gabarito_m168", "caso": "dev_retencao_sessao_nova", "conjunto": "dev", "itens": 0, "achados": 0, "trechos": 6, "tokens": 1243, "sondagem": 0.67}
+{"tipo": "gabarito_m168", "caso": "dev_multidoc_origem", "conjunto": "dev", "itens": 0, "achados": 0, "trechos": 7, "tokens": 1086, "sondagem": 0.31}
+{"tipo": "gabarito_m168", "caso": "val_entidades_relacao", "conjunto": "val", "itens": 1, "achados": 1, "trechos": 6, "tokens": 991, "sondagem": 0.5}
+{"tipo": "gabarito_m168", "caso": "val_inferencia_sem_prova", "conjunto": "val", "itens": 0, "achados": 0, "trechos": 6, "tokens": 1061, "sondagem": 0.83}
+{"tipo": "gabarito_m168", "caso": "val_resumo_proporcional", "conjunto": "val", "itens": 0, "achados": 0, "trechos": 7, "tokens": 1041, "sondagem": 0.25}
+{"tipo": "gabarito_m168", "caso": "val_relacao_distante", "conjunto": "val", "itens": 2, "achados": 2, "trechos": 6, "tokens": 991, "sondagem": 0.44}
+{"tipo": "gabarito_m168", "caso": "val_numero_raro", "conjunto": "val", "itens": 1, "achados": 1, "trechos": 6, "tokens": 1335, "sondagem": 0.62}
+{"tipo": "gabarito_m168", "caso": "val_diferenciacao", "conjunto": "val", "itens": 1, "achados": 1, "trechos": 6, "tokens": 1133, "sondagem": 0.33}
+{"tipo": "gabarito_m168", "caso": "val_argumento", "conjunto": "val", "itens": 0, "achados": 0, "trechos": 6, "tokens": 1413, "sondagem": 0.56}
+{"tipo": "gabarito_m168", "caso": "val_aplicacao_aberta", "conjunto": "val", "itens": 1, "achados": 1, "trechos": 6, "tokens": 1024, "sondagem": 0.22}
+{"tipo": "gabarito_m168", "caso": "val_externo_x_documento", "conjunto": "val", "itens": 0, "achados": 0, "trechos": 6, "tokens": 1200, "sondagem": 0.29}
+{"tipo": "gabarito_m168", "caso": "val_ausencia", "conjunto": "val", "itens": 0, "achados": 0, "trechos": 4, "tokens": 857, "sondagem": 0.4}
+{"tipo": "gabarito_m168", "caso": "val_retencao_sessao_nova", "conjunto": "val", "itens": 0, "achados": 0, "trechos": 6, "tokens": 991, "sondagem": 0.4}
+{"tipo": "gabarito_m168", "caso": "val_multidoc_interpretacao", "conjunto": "val", "itens": 0, "achados": 0, "trechos": 6, "tokens": 1201, "sondagem": 0.25}
+{"tipo": "sondagem", "limiar": 0.3, "documental": [0.54, 0.5, 0.4, 0.27, 0.5, 0.56, 0.5, 0.5, 0.71, 1.0, 0.42, 0.67, 0.31, 0.5, 0.83, 0.25, 0.44, 0.62, 0.33, 0.56, 0.22, 0.29, 0.4, 0.4, 0.25], "conversa_geral": [0.2, 0.2, 0.25, 0.25, 0.25, 0.0, 0.0, 0.25, 0.0, 0.14, 0.0, 0.0, 0.0, 0.25, 0.0]}
+{"tipo": "fatos_m169", "conjunto": "dev", "achados": 47, "total": 51}
+{"tipo": "fatos_m169", "conjunto": "indep", "achados": 37, "total": 54}
+{"tipo": "fatos_m169", "conjunto": "indep2", "achados": 13, "total": 17}
+{"tipo": "fatos_m169", "conjunto": "indep3", "achados": 16, "total": 25}
+{"tipo": "orcamento_contexto", "v3": {"sistema": 4962, "esquemas": 7588, "ferramentas": 30}, "v4_conversa": {"sistema_base": 518, "esquemas": 1024, "ferramentas": 5}, "v4_documento": {"sistema_base": 518, "esquemas": 1016, "ferramentas": 4}, "v4_estudo": {"sistema_base": 518, "esquemas": 891, "ferramentas": 3}, "v4_investigacao": {"sistema_base": 518, "esquemas": 1388, "ferramentas": 5}, "v4_dados": {"sistema_base": 518, "esquemas": 1222, "ferramentas": 5}, "v4_tarefa": {"sistema_base": 518, "esquemas": 4166, "ferramentas": 15}}

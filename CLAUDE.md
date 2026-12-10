@@ -209,6 +209,39 @@ interlocutor conversacional.
   - resposta sem consulta em conversa longa continua sendo a maior fonte de erro, e como tratá-la é decisão pendente
     da pessoa.
 
+## V4 — o sistema conduz o procedimento (desde a M17, §34)
+- **Motor:**
+  - padrão `campanario_nucleo/v4/motor.py` (`Settings.motor`);
+  - o v3 continua como reversão; os testes antigos fixam `CAMPANARIO_MOTOR=v3` no conftest.
+- **Revisões de regras anteriores:**
+  - **sessão 14:** sem habitante disponível, o sistema responde em **modo neutro** (autor `sistema`, sem
+    personalidade e sem voz). "Todos silenciados" continua sem resposta;
+  - **"sem inferência extra obrigatória por mensagem":** uma compreensão estruturada (JSON Schema, raciocínio baixo)
+    por mensagem substitui a coordenação por fala do v3. Se ela falhar, vale o caminho determinístico.
+- **A busca é do sistema:**
+  - a mensagem original da pessoa sempre entra nas consultas;
+  - a sondagem é sobreposição de termos, nunca lista de palavras;
+  - não volte a deixar a consulta só à iniciativa do modelo.
+- **Habitantes:**
+  - ordem: interface > @menção > compreensão validada contra os participantes > `respondente_padrao` (morgana);
+  - uma resposta por padrão; debate só pedido, até `debate_falas`;
+  - o modelo nunca é o único seletor.
+- **Verificação:**
+  - números sem origem e resposta documental sem citação, além das conferências do laço;
+  - no máximo uma correção, adotada só se não piorar; nunca uma segunda revisão.
+- **Memória:**
+  - extraída só com citação literal da pessoa, autor `extraido` (não confirmada);
+  - estado estruturado em `v4_estado`; fato sem leitura vira hipótese.
+- **Planos:**
+  - só planos aprovados são executados (`v4/planos.py`);
+  - etapa concluída exige conferência sem problemas graves; senão fica bloqueada com o motivo.
+- **Migração:**
+  - aditiva (só tabelas `v4_*`);
+  - backup que nunca sobrescreve; restauração que preserva a pasta atual (`v4/migracao.py`).
+- **Contrato:** `turn_start` abre cada fala (com `de` = total da rodada), inclusive no modo neutro. API 18.
+- **Validação:** nada sobre qualidade é afirmado sem o `brainlab\M17_LABORATORIO.bat` com modelo real.
+  Versão 4.0.0-rc1 até lá.
+
 ## Eficiência de trabalho (tokens) — sem reduzir a qualidade
 - **Contexto:**
   - recupere só o contexto relevante (grep e trechos, não arquivos inteiros);

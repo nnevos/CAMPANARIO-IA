@@ -1,5 +1,13 @@
 # TECHNOLOGY_MAP — Campanário
 
+
+> **M17 (V4):**
+> - saída estruturada pelo parâmetro `format` (JSON Schema) do Ollama e `response_format` json_schema no backend
+>   compatível com OpenAI: **D** (documentação), **E** só com backend roteirizado;
+> - backup pela API `sqlite3.Connection.backup`: **E**;
+> - leitura de fórmulas e valores em cache com openpyxl (`data_only` False/True): **E**.
+>
+> Nenhuma dependência nova.
 Nível de evidência de cada item:
 - **E** = executado neste projeto (com teste ou execução real)
 - **C** = código-fonte inspecionado (baixado do PyPI e lido)

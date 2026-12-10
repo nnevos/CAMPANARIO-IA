@@ -46,6 +46,14 @@ class Settings:
     coletivo_seguranca: int = 6             # sessao 15: teto de seguranca de falas encadeadas (anti-ciclo), nao uma cota
     reflexao: bool = True                   # agentes refletem sobre conversas reais e guardam o que formaram
     stt_beam: int = 5                       # fala: feixe da transcricao (1 = mais rapido, 5 = mais preciso)
+    # M17 (V4): motor de turno. v4 = o sistema conduz o procedimento (compreensao estruturada, busca pelo sistema,
+    # verificacao); v3 = laco livre + coordenador (mantido para comparacao e reversao).
+    motor: str = "v4"
+    respondente_padrao: str = "morgana"     # V4: quem responde quando ninguem e chamado (se for integrante ativo)
+    debate_falas: int = 4                   # V4: falas de um debate pedido pela pessoa
+    memoria_automatica: bool = True         # V4: propor memorias da pessoa (a confirmar) depois da resposta
+    estudo_automatico: bool = True          # V4: pedido de visao geral inicia o estudo do documento em segundo plano
+    backup_v4: bool = True                  # V4: backup consistente dos bancos antes da primeira escrita da V4
 
     @classmethod
     def load(cls, path: Path) -> Settings:
@@ -69,6 +77,9 @@ class Settings:
         self.max_steps = max(2, min(int(self.max_steps or 24), 60))
         if self.reasoning not in ("baixo", "medio", "alto", "desligado"):
             self.reasoning = "medio"
+        if self.motor not in ("v3", "v4"):
+            self.motor = "v4"
+        self.debate_falas = max(2, min(int(self.debate_falas or 4), 10))
         if self.backend not in ("ollama", "openai"):
             self.backend = "ollama"
         if self.search_provider not in ("duckduckgo", "searxng"):

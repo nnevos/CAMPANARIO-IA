@@ -26,7 +26,7 @@ STATIC = Path(__file__).parent / "static"
 
 # Versao do contrato da API do nucleo. A interface e o lancador comparam com a deles: um servidor antigo ainda aberto
 # (que serve os arquivos novos do disco sem as rotas novas) e detectado em vez de responder "Not Found" (sessao 13).
-API_VERSION = 17            # 17: /api/documentos/{id}/estudo e documents[].estudo (M16.6); 16: /api/cognicao, /api/planos, /api/projetos, /api/investigacoes; 15: /api/sobre, memoria com natureza/topico/pendencia, fuso; 14: sem conversa neutra (409 sem agente), /api/interlocutor, conversa nova com integrantes
+API_VERSION = 18            # 18: motor v4 (autor sistema, meta.v4, /api/documentos/{id}/estado|metadados, /api/planos/{id}/executar, /api/v4/turnos/{id}, /api/v4/backup); 17: /api/documentos/{id}/estudo e documents[].estudo (M16.6); 16: /api/cognicao, /api/planos, /api/projetos, /api/investigacoes; 15: /api/sobre, memoria com natureza/topico/pendencia, fuso; 14: sem conversa neutra (409 sem agente), /api/interlocutor, conversa nova com integrantes
 
 
 class MessageIn(BaseModel):
@@ -79,6 +79,19 @@ class PlanoEstadoIn(BaseModel):
     estado: str | None = None
     motivo: str = ""
     materializar: bool = False
+
+
+class PlanoExecIn(BaseModel):
+    conv_id: int
+    max_etapas: int = 3
+
+
+class MetadadosIn(BaseModel):
+    versao: str | None = None
+    data: str | None = None
+    autoridade: str | None = None
+    autor: str | None = None
+    substituido_por: int | None = None
 
 
 class ProjetoIn(BaseModel):
@@ -495,6 +508,44 @@ def create_router(camp: Campanario) -> APIRouter:
             raise HTTPException(400, str(exc)) from None
         return {**camp.cognicao.plano(plid), "tarefas_criadas": n}
 
+    @r.post("/api/planos/{plid}/executar")
+    def plano_executar(plid: int, body: PlanoExecIn):
+        """M17: o sistema executa as proximas etapas de um plano aprovado (SSE); para em etapa sem evidencia."""
+        if not camp.cognicao.plano(plid):
+            raise HTTPException(404, "plano inexistente")
+        if camp.cognicao.plano(plid)["estado"] not in ("aprovado", "em_execucao"):
+            raise HTTPException(400, "so um plano aprovado pela pessoa pode ser executado")
+
+        def run(emit):
+            out = camp.executar_plano(plid, body.conv_id, emit, body.max_etapas)
+            emit("plano", out)
+        return _sse(run)
+
+    @r.get("/api/v4/turnos/{msg_id}")
+    def v4_turno(msg_id: int):
+        """Rastro do motor v4 de uma resposta (compreensao, evidencia, verificacao, tempos)."""
+        try:
+            row = camp.db.db.execute("SELECT * FROM v4_turnos WHERE msg_id=?", (msg_id,)).fetchone()
+        except Exception:  # noqa: BLE001 - tabela criada no primeiro uso do motor v4
+            row = None
+        if not row:
+            raise HTTPException(404, "sem rastro do motor v4 para esta mensagem")
+        d = dict(row)
+        for k, v in list(d.items()):
+            if isinstance(v, str) and v[:1] in "[{":
+                try:
+                    d[k] = json.loads(v)
+                except ValueError:
+                    pass
+        return d
+
+    @r.post("/api/v4/backup")
+    def v4_backup():
+        """Backup consistente (nunca sobrescreve) com manifesto verificado."""
+        from .v4 import migracao
+        pasta = migracao.backup(camp.root, motivo="pedido na interface")
+        return {"pasta": str(pasta), **migracao.verificar(pasta)}
+
     @r.get("/api/projetos")
     def projetos():
         uid = camp.usuarios.current_id()
@@ -816,6 +867,19 @@ def create_router(camp: Campanario) -> APIRouter:
             return fn(doc_id)
         except KeyError:
             raise HTTPException(404, "documento inexistente")
+
+    @r.get("/api/documentos/{doc_id}/estado")
+    def estado_documental(doc_id: int):
+        return _estudo(camp.estado_documental, doc_id)
+
+    @r.put("/api/documentos/{doc_id}/metadados")
+    def metadados(doc_id: int, body: MetadadosIn):
+        valores = {k: v for k, v in body.model_dump().items() if v is not None}
+        try:
+            camp.store.set_metadados(doc_id, **valores)
+        except KeyError:
+            raise HTTPException(404, "documento inexistente")
+        return _estudo(camp.estado_documental, doc_id)
 
     @r.get("/api/documentos/{doc_id}/estudo")
     def estado_estudo(doc_id: int):

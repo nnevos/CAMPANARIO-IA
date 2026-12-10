@@ -59,3 +59,6 @@ MANIFESTO_*_PATCH.json
 vozes/*.onnx
 vozes/*.wav
 vozes/*.mp3
+
+# Backups locais de dados (contem conversas pessoais)
+brainlab/campanario_dados_backups/

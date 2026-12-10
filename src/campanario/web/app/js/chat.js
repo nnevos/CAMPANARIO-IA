@@ -263,7 +263,14 @@
       if (m.length === 1) setMuted(m[0].agente, false); else membersPanel();
     } },
   };
+  // V4 (M17, decisão D8): sem habitante disponível o sistema responde em modo neutro; só "todos silenciados"
+  // (escolha da pessoa) continua sem resposta. O V3 mantém a regra da sessão 14.
+  const motorV4 = () => !window.App || !window.App.status || (window.App.status.motor || "v4") === "v4";
   function situacao() {
+    const code = situacaoV3();
+    return motorV4() && code !== "todos_silenciados" ? "ok" : code;
+  }
+  function situacaoV3() {
     if (!S.personasOk) return "ok";                     // ainda carregando: o núcleo decide (409)
     if (!S.personas.length) return "sem_agentes";
     const ps = parts();
@@ -345,7 +352,7 @@
     const c = $("#paraClear"); if (c) c.onclick = () => { stripMentions(); S.para = []; S.somente = false; renderPara(); };
     const o = $("#paraOnly"); if (o) o.onchange = () => { S.somente = o.checked; };
     const ativos = parts().filter((p) => !p.silenciado && habil(p));
-    $("#input").placeholder = ativos.length > 1 ? "Mensagem para a conversa… (@ para mencionar)" : ativos.length === 1 ? `Mensagem para ${ativos[0].nome}…` : "Sem agente disponível para conversar";
+    $("#input").placeholder = ativos.length > 1 ? "Mensagem para a conversa… (@ para mencionar)" : ativos.length === 1 ? `Mensagem para ${ativos[0].nome}…` : (motorV4() ? "Mensagem para o Campanário (modo neutro: sem agentes nesta conversa)…" : "Sem agente disponível para conversar");
   }
   function stripMentions() {
     const inp = $("#input");
@@ -679,14 +686,18 @@
 
   // Toda resposta tem um agente responsável. Sem agente, só aparecem registros ANTIGOS do Campanário (anteriores à
   // sessão 14), mantidos como histórico e nunca reatribuídos a um agente.
-  function aiShell(agent, accent, simbolo) {
+  // V4 (M17): sem habitantes o sistema responde em modo neutro (autor "sistema"): rótulo "Campanário · sistema",
+  // sem avatar de agente, sem voz e sem personalidade.
+  function aiShell(agent, accent, simbolo, kind) {
+    const neutro = kind === "sistema";
+    if (neutro) agent = null;
     const el = document.createElement("div");
-    el.className = "msg msg-ai" + (agent ? " msg-agent" : " msg-legacy");
+    el.className = "msg msg-ai" + (agent ? " msg-agent" : neutro ? " msg-legacy msg-neutro" : " msg-legacy");
     if (agent && accent) el.dataset.accent = accent;
     if (agent) el.dataset.agent = agent;
     const av = agent ? `<span class="agent-av" aria-hidden="true">${esc((simbolo || agent).slice(0, simbolo ? 2 : 1).toUpperCase())}</span>` : sigil(26, "idle");
     el.innerHTML = `<div class="avatar">${av}</div><div class="body">
-      <div class="who"><span class="who-name">${esc(agent || "Campanário")}</span>${agent ? "" : '<span class="who-kind">registro antigo</span>'}</div>
+      <div class="who"><span class="who-name">${esc(agent || "Campanário")}</span>${agent ? "" : `<span class="who-kind">${neutro ? "sistema · modo neutro" : "registro antigo"}</span>`}</div>
       <details class="activity" hidden><summary><span class="act-icon"></span><span class="act-label"></span>${icon("down", "ic--sm chev")}</summary><div class="act-log"></div></details>
       <div class="status-line" hidden><span class="spinner"></span><span class="st-text"></span></div>
       <div class="prose content"></div><div class="msg-extras"></div><div class="msg-foot"></div></div>`;
@@ -750,6 +761,17 @@
     if (meta.status === "limit") notes.push(["warn", "A resposta atingiu o limite de etapas e pode estar incompleta. Peça para continuar."]);
     if (meta.status === "cancelled") notes.push(["", "Resposta interrompida."]);
     const falha = meta.status === "error" ? `<div class="sys-notice" role="status"><span class="sys-tag">${icon("alert", "ic--sm")}Sistema</span><span class="sys-text">Falha técnica neste turno: ${esc(meta.error || "erro desconhecido")}</span></div>` : "";
+    const v4 = meta.v4;
+    if (v4) {                                     // V4: o procedimento que o SISTEMA conduziu (não é texto do modelo)
+      const c = v4.compreensao || {}, ev = v4.evidencia || {}, ver = v4.verificacao || {};
+      const partes = [];
+      if ((c.estrategias || []).length) partes.push(`estratégia: ${c.estrategias.join(", ")}${c.valida === false ? " (compreensão indisponível; caminho padrão)" : ""}`);
+      if ((ev.consultas || []).length && ev.ids) partes.push(ev.ids.length ? `evidência: ${ev.ids.length} trecho${ev.ids.length > 1 ? "s" : ""} buscado${ev.ids.length > 1 ? "s" : ""} pelo sistema` : "evidência: nada encontrado na biblioteca");
+      if (ver.status) partes.push(`conferência: ${ver.status === "ok" ? "sem pendências" : (ver.problemas || []).map((x) => x.tipo.replace(/_/g, " ")).join(", ") || ver.status}${v4.correcao ? (v4.correcao.adotada ? " (revisada uma vez)" : " (revisão não adotada)") : ""}`);
+      if (partes.length) html += `<div class="v4-proc muted small" title="Procedimento conduzido pelo Campanário">${icon("info", "ic--sm")}<span>${esc(partes.join(" · "))}</span></div>`;
+      const pend = (ver.problemas || []).filter((x) => x.tipo === "numero_sem_origem" || x.tipo === "documental_sem_citacao");
+      if (pend.length) notes.push(["warn", pend.map((x) => x.tipo === "numero_sem_origem" ? `Números sem origem na evidência ou na conversa: ${(x.numeros || []).map(esc).join(", ")}. Confira.` : "A resposta usa a biblioteca sem citar os trechos.").join(" ")]);
+    }
     if (meta.format_errors) notes.push(["", `O servidor rejeitou ${meta.format_errors} chamada(s) de ferramenta mal formatada(s); o Campanário tentou de novo.`]);
     html += notes.map(([k, t]) => `<div class="notice ${k ? "notice--" + k : ""}">${icon(k === "danger" ? "alert" : "info", "ic--sm")}<div>${t}</div></div>`).join("") + falha;
     box.innerHTML = html;
@@ -801,7 +823,7 @@
     const pm = meta.persona || {};
     const slug = (m.author || "").startsWith("agente:") ? m.author.slice(7) : (pm.slug || "");
     const per = slug ? personaOf(slug) : null;
-    const el = aiShell(meta.agente || pm.nome || (per && per.nome) || (slug || null), pm.acento || (per && per.acento), pm.simbolo || (per && per.simbolo));
+    const el = aiShell(meta.agente || pm.nome || (per && per.nome) || (slug || null), pm.acento || (per && per.acento), pm.simbolo || (per && per.simbolo), m.author === "sistema" ? "sistema" : "");
     const log = $(".act-log", el);
     for (const s of meta.steps || []) {
       if (s.type === "think") {
@@ -871,8 +893,8 @@
     await api(`/api/conversas/${S.conv.id}/parar`, { method: "POST" }).catch(() => {});
   }
 
-  function bubble(name, accent, simbolo) {
-    const el = aiShell(name, accent, simbolo);
+  function bubble(name, accent, simbolo, kind) {
+    const el = aiShell(name, accent, simbolo, kind);
     $("#messages").appendChild(el);
     const B = { el, av: $(".avatar .sigil", el), det: $(".activity", el), log: $(".act-log", el), label: $(".act-label", el),
       content: $(".content", el), statusLine: $(".status-line", el), stText: $(".st-text", el),
@@ -893,7 +915,7 @@
     const rodada = ativos.length >= 2 || !!(body && body.para) || url.endsWith("/continuar");
     let B = null, hadError = false, blocked = false;
     const all = [];
-    const open = (name, accent, simbolo) => { B = bubble(name, accent, simbolo); all.push(B); return B; };
+    const open = (name, accent, simbolo, kind) => { B = bubble(name, accent, simbolo, kind); all.push(B); return B; };
     // conversa individual: a bolha já é do único agente disponível; em rodada, cada turno abre a sua (turn_start)
     if (!rodada && ativos.length === 1) { const p = ativos[0]; open(p.nome, p.acento, p.simbolo).agente = p.agente; setPartState(p.agente, "pensando"); }
     const dropEmpty = () => { for (const x of [...all]) if (!x.finished && !x.draft && !x.steps) { x.el.remove(); all.splice(all.indexOf(x), 1); if (x === B) B = null; } };
@@ -914,7 +936,7 @@
         if (ev === "sistema") { blocked = true; dropEmpty(); sysMessage(d.message, d.codigo); refreshSituation(); return; }
         if (ev === "turn_start") {
           const reuse = B && !B.finished && !B.draft && !B.steps && B.agente === d.agente;
-          if (!reuse) { if (B && !B.finished && !B.draft && !B.steps) { B.el.remove(); all.pop(); } open(d.nome, d.acento, d.simbolo).agente = d.agente; }
+          if (!reuse) { if (B && !B.finished && !B.draft && !B.steps) { B.el.remove(); all.pop(); } open(d.nome, d.acento, d.simbolo, d.neutro ? "sistema" : "").agente = d.agente; }
           if (d.funcao && d.funcao !== "responder") B.setLabel(`${d.funcao[0].toUpperCase()}${d.funcao.slice(1)}…`);
           setPartState(d.agente, "pensando");
           return;
@@ -960,6 +982,9 @@
           b.log.insertAdjacentHTML("beforeend", `<div class="act-note">↻ nova tentativa: ${esc(d.reason)}</div>`);
         } else if (ev === "status") {
           b.stText.textContent = d.text || ""; b.statusLine.hidden = !d.text;
+        } else if (ev === "memorias_propostas") {     // V4: memórias extraídas ficam "a confirmar" (Sobre você)
+          const n = (d.memorias || []).length;
+          if (n) toast(`${n} lembrança${n > 1 ? "s" : ""} proposta${n > 1 ? "s" : ""} para você confirmar em Sobre você.`, "", 3500);
         } else if (ev === "user_saved") {
           loadConvs();
         } else if (ev === "done") {

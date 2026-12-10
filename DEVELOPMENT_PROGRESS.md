@@ -4,6 +4,42 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
+## M17 — Campanário V4, Opção E (10/12/2026; 4.0.0-rc1; branch `rearchitecture/campanario-v4`, commits locais, SEM push)
+
+**Próxima tarefa prioritária:**
+1. No PC de referência, rode `brainlab\M17_LABORATORIO.bat`:
+   - componentes, hardware;
+   - experimentos A (v3), B (evidência de gabarito) e C (v4) na m168 dev+val;
+   - conversas v4.
+   Envie os `docs\validacao\m17_*.jsonl`.
+2. Antes de usar com os dados reais, rode `python -m campanario_nucleo.v4.migracao ensaio`, em `brainlab`.
+3. Com os resultados:
+   - corrija orientado só pelo **dev**;
+   - rode o `final` da m168 **uma vez**;
+   - promova a 4.0.0 se os critérios do §44 forem atingidos.
+4. Push da branch só com autorização da pessoa.
+
+**Estado:**
+- **Motor V4** em `brainlab/campanario_nucleo/v4/` (padrão; o v3 continua em Configurações › Motor):
+  - compreensão estruturada;
+  - busca conduzida pelo sistema;
+  - contexto compacto;
+  - ferramentas por estratégia;
+  - verificação com uma correção;
+  - Morgana por padrão e Todd quando chamado;
+  - debate só pedido;
+  - modo neutro;
+  - estado estruturado;
+  - memória "a confirmar";
+  - execução de planos;
+  - backup, ensaio e restauração;
+  - API 18.
+- **Testes:** núcleo 388 passaram (1 pulado); produto com as mesmas 25 falhas antigas.
+- **Nenhum resultado com modelo real:** sem GPU nem Ollama aqui.
+
+Documentos em `docs/m17/` (relatório: `M17_RELATORIO_FINAL.md`; pendências: `M17_PENDENCIAS.md`).
+Decisões: `ARCHITECTURE_REVIEW.md` §34.
+
 ## M16.10 — rodada real pós-correção e 3.2.11 (08/12/2026, PARCIAL; sem commit)
 
 A rodada no PC de referência rodou indep, indep2 e indep3 com o código 3.2.10. Auditoria no

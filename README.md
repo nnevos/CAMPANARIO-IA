@@ -3,6 +3,16 @@
 Um só aplicativo: conversa com IA local (núcleo cognitivo), documentos, memória, mapa e ferramentas.
 O design system é Dark Matter. Tudo roda no seu computador; a internet é opcional e ligada por conversa.
 
+## Versão 4 (candidata)
+O motor de conversa V4 é o padrão. Antes de cada resposta, o Campanário entende o pedido, busca na biblioteca e
+confere a resposta.
+- **Sem agentes na conversa:** o próprio Campanário responde em modo neutro.
+- **Motor anterior:** Configurações › Geral › Motor de conversa › V3.
+- **Backup:** na primeira abertura, o V4 guarda um backup verificado dos bancos em `<pasta de dados>_backups`.
+- **Validação com o modelo real:** `brainlab\M17_LABORATORIO.bat`.
+
+Detalhes: `docs/m17/M17_RELATORIO_FINAL.md`.
+
 ## Instalar (Windows, uma vez)
 1. Instale o [Ollama](https://ollama.com). O `SETUP.bat` também oferece instalar.
 2. Abra a pasta `brainlab` e dê dois cliques em **`SETUP.bat`**. Ele cria o ambiente `brainlab\.venv` com tudo o que

@@ -145,7 +145,7 @@ class Escopo:
 TODOS = Escopo(todos=True)
 
 
-NAO_CONFIRMADAS = ("importado", "anterior")
+NAO_CONFIRMADAS = ("importado", "anterior", "extraido")   # M17: extraido = proposto pelo motor v4
 
 
 def confirmada(m: dict) -> bool:
@@ -158,7 +158,8 @@ def _origem(m: dict) -> str:
     if (m.get("natureza") or "declarada") == "inferida" and a not in NAO_CONFIRMADAS:
         return " (inferencia de um agente, nao dita pela pessoa; nao afirme como fato)"
     return {"importado": " (importada do Campanario anterior; confirme antes de afirmar)",
-            "anterior": " (registrada antes dos perfis; confirme antes de afirmar)"}.get(a, "")
+            "anterior": " (registrada antes dos perfis; confirme antes de afirmar)",
+            "extraido": " (proposta pelo sistema a partir de uma mensagem da pessoa; confirme antes de afirmar)"}.get(a, "")
 
 
 def _extra(m: dict, agente: str = "") -> str:

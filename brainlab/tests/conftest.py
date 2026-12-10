@@ -9,3 +9,6 @@ import os
 os.environ.setdefault("BRAINLAB_PDF_ENGINE", "pdfplumber")
 os.environ.setdefault("BRAINLAB_EMBED_MODEL", "off")   # nunca chamar um Ollama real nos testes
 os.environ.setdefault("BRAINLAB_AUTO_CONTINUE", "0")  # roteiros simulados fixos; testada explicitamente
+# M17: os roteiros simulados existentes descrevem o motor v3 (reversao). Os testes do v4 ligam motor="v4"
+# explicitamente (brainlab/tests/test_m17_v4.py).
+os.environ.setdefault("CAMPANARIO_MOTOR", "v3")

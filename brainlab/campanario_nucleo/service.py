@@ -281,6 +281,15 @@ class Campanario:
         self.background = False               # ligado pelo aplicativo (start_background); testes ficam deterministicos
         self.title_backend_factory = None     # testes podem trocar; padrao: o mesmo servidor, raciocinio baixo
 
+    @property
+    def motor_v4(self):
+        """M17: motor de turno v4, criado sob demanda (cria as tabelas v4_* de forma aditiva)."""
+        m = getattr(self, "_motor_v4", None)
+        if m is None:
+            from .v4.motor import MotorV4
+            m = self._motor_v4 = MotorV4(self)
+        return m
+
     # ---------------------------------------------------------------- configuracao
     @property
     def backend(self):
@@ -334,7 +343,7 @@ class Campanario:
                 models = []
         has = bool(version) and b.has_model()
         return {"version": __version__, "server": version, "server_ok": bool(version), "model": self.settings.model,
-                "model_ok": has, "models": models, "backend": self.settings.backend,
+                "model_ok": has, "models": models, "backend": self.settings.backend, "motor": self.settings.motor,
                 "embeddings": self.store.embed_model or None, "data_dir": str(self.root),
                 "brainlab_library": bool(self._brainlab_db() and not self.store.documents()),
                 "vision_model": self.perception.vision_model() if version else "",
@@ -620,6 +629,8 @@ class Campanario:
              somente: bool = False) -> dict:
         """Recebe a mensagem do usuario, roda o laco e grava a resposta. emit(evento, dados) recebe o streaming.
         Com dois ou mais agentes na conversa (ou `para` explicito), vira uma rodada coletiva (coletivo.py)."""
+        if self.settings.motor == "v4":       # M17: motor v4 (o sistema conduz o procedimento); v3 abaixo = reversao
+            return self.motor_v4.send(conv_id, text, emit, regenerate=regenerate, para=para, somente=somente)
         conv = self.db.conversation(conv_id)
         if conv is None:
             raise KeyError(conv_id)
@@ -651,7 +662,16 @@ class Campanario:
             self.cancels.pop(conv_id, None)
 
     def interlocutor(self, conv_id: int | None) -> dict:
-        """Situacao real do interlocutor da conversa (ou de uma conversa nova, com conv_id None)."""
+        """Situacao real do interlocutor da conversa (ou de uma conversa nova, com conv_id None).
+        M17 (V4): sem habitante disponivel o sistema responde de forma neutra (pedido explicito da missao M17, que
+        revisa a sessao 14); so "todos silenciados" continua sem resposta, porque e escolha da pessoa."""
+        sit = self._interlocutor_v3(conv_id)
+        if self.settings.motor == "v4" and not sit["ok"] and sit.get("codigo") != "todos_silenciados":
+            return {"ok": True, "codigo": "neutro",
+                    "mensagem": "Nenhum habitante disponivel: o Campanario responde de forma neutra."}
+        return sit
+
+    def _interlocutor_v3(self, conv_id: int | None) -> dict:
         if conv_id is None:
             if not self.personas.list():
                 return self.participantes.situacao(None)
@@ -1075,7 +1095,7 @@ class Campanario:
 
     def regenerate(self, conv_id: int, emit) -> dict:
         """Apaga a ultima resposta do assistente e gera outra para a mesma mensagem (pelos integrantes atuais)."""
-        situ = self.participantes.situacao(conv_id)
+        situ = self.interlocutor(conv_id)
         if not situ["ok"]:                     # antes de apagar: sem agente, nada e refeito nem perdido
             raise SemInterlocutor(situ)
         msgs = self.db.messages(conv_id)
@@ -1125,6 +1145,47 @@ class Campanario:
         else:
             est.update(em_andamento=False, erro=(job or {}).get("erro", ""))
         return est
+
+    def estado_documental(self, doc_id: int) -> dict:
+        """M17-E2: em que ponto do processamento o documento esta (importado, extraido, indexado, estudado), com os
+        avisos de extracao. Nenhum documento e dado como "compreendido" so por estar indexado."""
+        d = self.store.document(doc_id)
+        if not d:
+            raise KeyError(doc_id)
+        trechos = self.store.db.execute("SELECT COUNT(*) FROM chunks WHERE doc_id=?", (doc_id,)).fetchone()[0]
+        emb = 0
+        if self.store.embed_model:
+            emb = self.store.db.execute("SELECT COUNT(*) FROM embeddings e JOIN chunks c ON c.id=e.chunk_id WHERE "
+                                        "c.doc_id=? AND e.model=?", (doc_id, self.store.embed_model)).fetchone()[0]
+        est = self.estado_estudo(doc_id)
+        avisos = d.get("warnings") or []
+        if isinstance(avisos, str):
+            try:
+                avisos = json.loads(avisos)
+            except ValueError:
+                avisos = [avisos]
+        if not trechos:
+            rotulo = "importado sem texto extraido"
+        elif est.get("completo"):
+            rotulo = "estudado integralmente (todas as unidades fichadas)"
+        elif est.get("estudadas"):
+            rotulo = f"estudado parcialmente ({est['estudadas']}/{est['unidades']} unidades)"
+        else:
+            rotulo = "indexado (busca), ainda nao estudado"
+        if est.get("falhas"):
+            rotulo += f"; {est['falhas']} unidade(s) com falha no estudo"
+        if avisos:
+            rotulo += "; com avisos de extracao"
+        return {"doc_id": doc_id, "nome": d["name"], "rotulo": rotulo, "trechos": trechos,
+                "indexacao": {"lexical": trechos > 0, "semantica": f"{emb}/{trechos}" if self.store.embed_model
+                              else "desligada"},
+                "estudo": est, "avisos": avisos, "metadados": {k: (d.get("meta") or {}).get(k)
+                                                               for k in self.store.METADADOS}}
+
+    def executar_plano(self, plid: int, conv_id: int, emit=lambda *a: None, max_etapas: int = 3) -> dict:
+        """M17-E3: executa as proximas etapas de um plano aprovado pela pessoa (motor v4)."""
+        from .v4.planos import ExecutorDePlanos
+        return ExecutorDePlanos(self).executar(plid, conv_id, emit, max_etapas)
 
     def estudar_documento(self, doc_id: int) -> dict:
         """Inicia (ou retoma) o estudo em segundo plano. Uma chamada ao modelo por unidade ainda nao estudada; cada

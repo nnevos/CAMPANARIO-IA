@@ -707,10 +707,48 @@ def _spreadsheet(path: Path) -> ParsedDocument:
         sheets = {"csv": pd.read_csv(path, dtype=str, keep_default_na=False)}
     else:
         sheets = pd.read_excel(path, sheet_name=None, dtype=str, keep_default_na=False)
+    formulas = _formulas_xlsx(path) if path.suffix.lower() in (".xlsx", ".xlsm") else {}
     for name, df in sheets.items():
         df.columns = [str(c) for c in df.columns]
-        doc.blocks.append(Block("table", df_to_markdown(df), None, str(name), df, title=str(name)))
+        titulo = str(name)
+        f = formulas.get(str(name))
+        if f and f["total"]:
+            # M17-E2: o valor de uma formula e o ULTIMO calculado pelo Excel (cache do arquivo). Sem cache (arquivo
+            # gerado por programa e nunca aberto no Excel), a celula chega vazia: e ausente, nao zero.
+            nota = f"{f['total']} celulas com formula"
+            if f["sem_valor"]:
+                nota += f", {f['sem_valor']} sem valor calculado no arquivo (ausentes: {', '.join(f['exemplos'])})"
+                doc.warnings.append(f"Aba {name}: {f['sem_valor']} formulas sem valor calculado (ex.: "
+                                    f"{', '.join(f['exemplos'])}); esses valores estao ausentes, nao sao zero.")
+            titulo = f"{name} ({nota})"
+        doc.blocks.append(Block("table", df_to_markdown(df), None, str(name), df, title=titulo))
     return doc
+
+
+def _formulas_xlsx(path: Path) -> dict:
+    """Por aba: quantas celulas tem formula e quantas nao trazem o valor calculado (openpyxl, leitura apenas)."""
+    try:
+        import openpyxl
+        com_formula = openpyxl.load_workbook(path, data_only=False, read_only=True)
+        valores = openpyxl.load_workbook(path, data_only=True, read_only=True)
+    except Exception:  # noqa: BLE001 - sem openpyxl ou arquivo exotico: segue so com os valores do pandas
+        return {}
+    out = {}
+    for ws in com_formula.worksheets:
+        wv = valores[ws.title]
+        total, sem, exemplos = 0, 0, []
+        for row_f, row_v in zip(ws.iter_rows(), wv.iter_rows()):
+            for cf, cv in zip(row_f, row_v):
+                if isinstance(cf.value, str) and cf.value.startswith("="):
+                    total += 1
+                    if cv.value is None:
+                        sem += 1
+                        if len(exemplos) < 5:
+                            exemplos.append(cf.coordinate)
+        out[ws.title] = {"total": total, "sem_valor": sem, "exemplos": exemplos}
+    com_formula.close()
+    valores.close()
+    return out
 
 
 def parse_file(path: str | Path, prefer_docling: bool = True, progress: Progress | None = None,

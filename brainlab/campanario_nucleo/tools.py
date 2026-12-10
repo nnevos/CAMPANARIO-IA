@@ -1193,6 +1193,11 @@ class Toolbox:
                 extra = ["nota de conhecimento", _date(d.get("retrieved_at"), "guardada em")]
             else:
                 extra = []
+            # M17-E2: metadados de autoridade informados pela pessoa (nunca inferidos): versao, data, autoridade
+            m = d.get("meta") or {}
+            extra += [f"versao {m['versao']}" if m.get("versao") else "", f"data {m['data']}" if m.get("data") else "",
+                      f"autoridade: {m['autoridade']}" if m.get("autoridade") else "",
+                      "SUBSTITUIDO por outro documento" if m.get("substituido_por") else ""]
             cache[doc_id] = " | ".join(x for x in extra if x)
         return cache[doc_id]
 

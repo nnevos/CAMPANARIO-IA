@@ -1,5 +1,28 @@
 # VALIDATION_PROTOCOL — Campanário
 
+## 0. M17 (V4): como validar o motor novo
+- **Determinístico e simulado:**
+  - `brainlab/tests/test_m17_v4.py`;
+  - `python viability/m17_laboratorio.py --componentes`.
+- **Modelo real:** `brainlab\M17_LABORATORIO.bat`. O lançador roda os experimentos:
+  - A (v3);
+  - B (evidência de gabarito: teto do modelo);
+  - C (v4);
+  - D (v4 com `--modelo`);
+  - `--conversas v3|v4`;
+  - `--hardware`.
+
+  Tudo roda em pasta temporária.
+- **Leitura:** B ≫ A indica erro de procedimento; C ≈ B indica que o v4 resolve; B baixo indica limite do modelo.
+- **Ordem obrigatória:**
+  1. dev e val;
+  2. correções só orientadas pelo dev;
+  3. `--final` uma única vez.
+
+  Conjunto que orientou correção não mede (o indep3 já orientou).
+- **Migração:** `python -m campanario_nucleo.v4.migracao ensaio` sobre uma cópia dos dados reais. A perda deve ser
+  zero.
+
 ## 1. Três níveis de teste (nunca confundir)
 
 | Nível | O que prova | O que NÃO prova | Onde |

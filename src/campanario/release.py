@@ -1,5 +1,0 @@
-"""Distribution version and retained runtime event contract identity."""
-APP_VERSION = "0.8.0"
-UI_VERSION = "0.8.0"
-RELEASE_ID = "campanario-0.8.0-desktop-mobile-foundation"
-ARCHITECTURE_VERSION = "realtime-presence-f5c1"

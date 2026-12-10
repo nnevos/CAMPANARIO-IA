@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from campanario.app.security import require_local
 from campanario.app.status import system_status
-from campanario.companion.store import get_store
+from campanario.app.pareamento import get_store
 
 router = APIRouter(prefix="/api/app", dependencies=[Depends(require_local)])
 
@@ -43,78 +43,6 @@ def revoke(device_id: UUID, body: Confirmation):
     except KeyError:
         raise HTTPException(404, "Dispositivo inexistente")
     return {"revoked": True, "offline_copies_erased": False}
-
-
-class Publish(BaseModel):
-    memory_ids: list[UUID] = Field(default_factory=list, max_length=100)
-    session_ids: list[UUID] = Field(default_factory=list, max_length=30)
-    confirmation: str
-
-
-@router.post("/devices/{device_id}/snapshot")
-def publish(device_id: UUID, body: Publish):
-    if body.confirmation != "COMPARTILHAR":
-        raise HTTPException(422, "Digite COMPARTILHAR")
-    from campanario.api import list_messages
-    from campanario.bootstrap import get_runtime
-    runtime = get_runtime()
-    available = {m.id: m for m in runtime.experience.list_memories(limit=1000)}
-    sessions = {s.id: s for s in runtime.conversation.list_sessions()}
-    if any(mid not in available for mid in body.memory_ids) or any(sid not in sessions for sid in body.session_ids):
-        raise HTTPException(409, "Selecao nao encontrada; atualize a lista")
-    items = []
-    for mid in dict.fromkeys(body.memory_ids):
-        m = available[mid]
-        items.append({"id": str(mid), "kind": "memory", "title": str(m.key), "text": m.value, "source": "Memoria selecionada no PC"})
-    for sid in dict.fromkeys(body.session_ids):
-        transcript = list_messages(sid)
-        text = "\n\n".join(f"{m['agent_id'] or m['role']}: {m['content']}" for m in transcript)
-        items.append({"id": str(sid), "kind": "conversation", "title": sessions[sid].title or "Conversa", "text": text, "source": "Conversa selecionada no PC"})
-    try:
-        return get_store().publish(str(device_id), items)
-    except PermissionError as exc:
-        raise HTTPException(404, str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(413, str(exc)) from exc
-
-
-@router.get("/devices/{device_id}/notes")
-def notes(device_id: UUID):
-    try:
-        return get_store().sync_notes(str(device_id), [])
-    except PermissionError as exc:
-        raise HTTPException(404, str(exc)) from exc
-
-
-class RemoteStart(BaseModel):
-    host: str = Field(default="0.0.0.0", pattern=r"^\d{1,3}(?:\.\d{1,3}){3}$")
-    port: int = Field(default=8443, ge=1024, le=65535)
-    certificate: str = Field(min_length=1, max_length=1024)
-    private_key: str = Field(min_length=1, max_length=1024)
-    confirmation: str
-
-
-@router.get("/remote")
-def remote_status():
-    from campanario.app.remote import listener
-    return listener.status()
-
-
-@router.post("/remote/start")
-def remote_start(body: RemoteStart):
-    from campanario.app.remote import listener
-    if body.confirmation != "ATIVAR ACESSO MOBILE":
-        raise HTTPException(422, "Confirmacao necessaria")
-    try:
-        return listener.start(body.host, body.port, Path(body.certificate), Path(body.private_key))
-    except (OSError, ValueError) as exc:
-        raise HTTPException(400, f"Nao foi possivel iniciar o listener TLS: {exc}") from exc
-
-
-@router.post("/remote/stop")
-def remote_stop():
-    from campanario.app.remote import listener
-    return listener.stop()
 
 
 @router.get("/updates")

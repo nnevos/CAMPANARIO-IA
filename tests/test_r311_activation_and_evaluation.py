@@ -53,24 +53,3 @@ def test_no_private_env_no_creation(tmp_path):
     m = load('activate_local_capabilities')
     with pytest.raises(ValueError):
         m.apply(tmp_path / '.env', {'CAMPANARIO_CASE_OCR_ENABLED': 'true'})
-
-
-def test_score_perfect_confusion_and_precision():
-    m = load('evaluate_semantic_relations')
-    gold = [p[2] for p in m.CORPUS]
-    assert len(gold) >= 16
-    perfect = m.score(gold, gold)
-    assert perfect['accuracy'] == 1.0
-    predictions = ['none'] * len(gold)
-    result = m.score(gold, predictions)
-    assert result['accuracy'] < 1.0
-    assert result['by_class']['possible_paraphrase']['recall'] == 0.0
-    with pytest.raises(ValueError):
-        m.score(gold, predictions[:-1])
-
-
-def test_model_bad_output_is_inconclusive(monkeypatch):
-    m = load('evaluate_semantic_relations')
-    monkeypatch.setattr(m, '_local_model', lambda *a: {'pairs': 'invalid'})
-    with pytest.raises(RuntimeError):
-        m.classify_from_model('Primeiro', 'Segundo', 'local')

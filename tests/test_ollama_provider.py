@@ -1,4 +1,4 @@
-from campanario.chat.models import MessageRole
+from campanario.model.protocol import MessageRole
 from campanario.model.adapters.ollama import OllamaProvider
 from campanario.model.protocol import ModelMessage, ModelRequest
 

@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from ..prompts import prompt
 from . import estruturado
 
-ESTRATEGIAS = ("conversa", "documento", "estudo", "investigacao", "dados", "tarefa")
+ESTRATEGIAS = ("conversa", "documento", "estudo", "investigacao", "dados", "tarefa", "atualidade")
 DOCUMENTAIS = ("documento", "estudo", "investigacao", "dados")
 
 SCHEMA = {

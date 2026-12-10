@@ -64,10 +64,14 @@ def verificar(resposta: str, *, seen: set, texto_de, evidencia_ids: list[str], f
             "status": "ok" if not problemas else "avisos"}
 
 
-def corrigiveis(v: dict) -> list[dict]:
-    """O que justifica a unica volta de correcao do motor (evidencia vazia nao: nao ha o que reler)."""
-    return [p for p in v["problemas"] if p["tipo"] in ("numero_sem_origem", "documental_sem_citacao",
-                                                       "sem_sustentacao")]
+def corrigiveis(v: dict, consultou: bool = True) -> list[dict]:
+    """O que justifica a unica volta de correcao do motor (evidencia vazia nao: nao ha o que reler).
+    rc4: numero sem origem so pede correcao quando a resposta dependia de consulta (documentos, dados, atualidade
+    ou ferramentas usadas). Em conversa o modelo usa o proprio conhecimento (Principio 4): o numero continua
+    registrado na verificacao, mas nao forca uma reescrita."""
+    tipos = ("numero_sem_origem", "documental_sem_citacao", "sem_sustentacao") if consultou else \
+        ("documental_sem_citacao", "sem_sustentacao")
+    return [p for p in v["problemas"] if p["tipo"] in tipos]
 
 
 def mensagem_de_correcao(probs: list[dict]) -> str:
@@ -77,7 +81,7 @@ def mensagem_de_correcao(probs: list[dict]) -> str:
         if p["tipo"] == "numero_sem_origem":
             linhas.append("- Numeros que nao aparecem na evidencia, nas saidas das ferramentas nem nas mensagens da "
                           f"pessoa: {', '.join(p['numeros'][:12])}. Se vieram de um calculo, faca o calculo com "
-                          "executar_codigo; se nao tem origem, retire-os ou diga que nao foram encontrados.")
+                          "executar_codigo; se nao tem origem, retire-os.")
         elif p["tipo"] == "documental_sem_citacao":
             linhas.append("- A resposta trata do conteudo dos documentos, mas nao indica de qual trecho veio cada "
                           "afirmacao. Cite [dN:cM] dos trechos da evidencia que sustentam cada uma.")
@@ -87,5 +91,6 @@ def mensagem_de_correcao(probs: list[dict]) -> str:
                               "esse trecho nao contem o que ela afirma." +
                               (f" O trecho {', '.join(it['sugestao'])} parece conter." if it.get("sugestao") else ""))
     linhas.append("Reescreva a resposta inteira corrigindo so esses pontos; o que estiver certo continua igual. "
-                  "Se a evidencia nao basta, diga isso claramente.")
+                  "Se a evidencia nao basta, diga isso claramente. A pessoa so vera a versao nova e nao ve esta "
+                  "conferencia: escreva a resposta como se fosse a primeira, sem notas de correcao.")
     return "\n".join(linhas)

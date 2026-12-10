@@ -6,8 +6,11 @@ varios so quando pedidos; debate so quando explicitamente pedido; funcionamento 
 Sinais, em ordem:
 1. `para` explicito da interface (botao/selecao) e @mencao escrita pela pessoa (sintaxe estrutural, como os ids);
 2. destinatarios da compreensao (o modelo resolve nomes e enderecamento), validados contra os integrantes reais;
-3. respondente padrao configurado (Settings.respondente_padrao), se for integrante ativo;
-4. o primeiro integrante ativo por iniciativa.
+3. continuidade (rc4): quem respondeu a mensagem anterior da pessoa, se continua ativo. Sem isso, uma pergunta
+   seguinte sem chamado voltava ao padrao no meio do assunto (uso real: o Todd respondeu, a pergunta seguinte foi
+   da Morgana "sem criterio");
+4. respondente padrao configurado (Settings.respondente_padrao), se for integrante ativo;
+5. o primeiro integrante ativo por iniciativa.
 Debate: so com `debate` na compreensao, entre os chamados (ou todos os ativos) e com limite de falas.
 """
 from __future__ import annotations
@@ -44,7 +47,7 @@ def mencoes(texto: str, habitantes: list[dict]) -> list[str]:
 
 
 def selecionar(texto: str, ativos: list[dict], *, para: list[str] | None, destinatarios: list[str],
-               debate: bool, padrao: str, debate_falas: int = 4) -> Selecao:
+               debate: bool, padrao: str, debate_falas: int = 4, anterior: str | None = None) -> Selecao:
     if not ativos:
         return Selecao(neutro=True, motivo="nenhum habitante disponivel: o sistema responde sem persona")
     slugs = [h["agente"] for h in ativos]
@@ -62,6 +65,8 @@ def selecionar(texto: str, ativos: list[dict], *, para: list[str] | None, destin
             return Selecao(falantes=grupo, debate=True, motivo="debate pedido", max_falas=max(2, debate_falas))
     if chamados:
         return Selecao(falantes=chamados, motivo=motivo, max_falas=len(chamados))
+    if anterior in slugs:
+        return Selecao(falantes=[anterior], motivo="continua quem estava conversando")
     if padrao in slugs:
         return Selecao(falantes=[padrao], motivo="respondente padrao")
     primeiro = sorted(ativos, key=lambda h: -(h.get("iniciativa") or 0))[0]["agente"]

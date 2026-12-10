@@ -11,8 +11,6 @@ const modules = [
  ['biblioteca','▣','Biblioteca','Documentos pesquisáveis sem internet'],
  ['documentos','▤','Documentos','Metadados, extração e originais preservados'],
  ['analises','∑','Análises','Cálculos locais e evidências tabulares'],
- ['cerebros','◈','Central de Cérebros','Capacidades instaladas, saúde e execuções reais'],
- ['forja','⚒','Forja de Agentes','Arquétipos e talentos sem mudar personalidades'],
  ['notas','✎','Notas','Anotações que permanecem salvas'],
  ['tarefas','☑','Tarefas','Prioridades, prazos e andamento'],
  ['calculos','∑','Calculadoras','Resultados calculados, sem suposições da IA'],
@@ -26,7 +24,6 @@ const modules = [
 ];
 let active='inicio', roots=[], catalog=[], busy=false, currentPath='', editing={}, backupName='', latestResult=null;
 let libraryOffset=0, fileOffset=0, catalogOffset=0, catalogFilter={query:'',format:'',state:'',origin:'',since:'',until:''};
-let v9Agent='morgana', v9Build=null, v9Imported=null;
 let pf6SessionToken=null, pf6Mode=false; // memory only, never localStorage/sessionStorage
 function pf6UpdateLogout(){const b=$('#pf6-logout');if(b)b.hidden=!pf6SessionToken;}
 // Native modal keeps credentials out of prompts, URLs, storage and HTML strings.
@@ -210,42 +207,6 @@ function renderWebPage(page){
  el.innerHTML=`<section class="card web-reading"><div class="section-head"><div><div class="eyebrow">PÁGINA CONSULTADA E REGISTRADA</div><h2>${esc(page.title)}</h2></div><span class="badge">Leitura real</span></div><div class="web-url">${esc(page.url)}</div><div class="meta">Consultada em ${esc(date(page.read_at))}${page.truncated?' · conteúdo truncado pelo limite de segurança':''}</div><div class="row web-save-row"><button type="button" class="primary" data-action="web-save" data-value="${esc(page.source_id)}">＋ Salvar na biblioteca offline</button><a href="${esc(page.url)}" class="secondary" target="_blank" rel="noopener noreferrer">Ver original ↗</a></div><div class="web-excerpt">${esc(page.content)}</div><p class="muted">Texto extraído do site; não é verificação independente da veracidade do conteúdo. A origem foi registrada.</p></section>`;
  el.scrollIntoView({behavior:'smooth',block:'start'});
 }
-// V9: functional local-only brain and build controls, using actual backend state.
-function p0EnvironmentPanel(audit){
- const checks=audit.checks.map(x=>entry(x.id,`${x.status.toUpperCase()} · ${x.message}`)).join('');
- return box('P0 · Diagnóstico das três pastas (somente leitura)',
- `<p><strong>Estado observado: ${esc(audit.status)}</strong>. Nenhum arquivo é copiado ou modificado nesta verificação.</p>
- <p class="hint-block">${esc(audit.note)}</p>
- <div class="meta">IA: ${esc(audit.folders.ia)}<br>Venv externa: ${esc(audit.folders.venv)}<br>Database: ${esc(audit.folders.database)}<br>Dados ativos: ${esc(audit.folders.data)}<br>SQLite esperado: ${esc(audit.folders.sqlite)}<br>Ambiente: ${esc(audit.memory_environment)}</div>
- <div class="items">${checks}</div><p>${btn('Verificar novamente','refresh','')}</p>`,'wide');
-}
-views.cerebros=async()=>{
- const [audit,data]=await Promise.all([api('/api/v1/brains/environment'),api('/api/v1/brains/catalog')]);
- const preflight=p0EnvironmentPanel(audit);
- if(!data.enabled){$('#view').innerHTML=preflight+box('V9 desativada', '<p>Habilite CAMPANARIO_BRAINS_V9_ENABLED=true e reinicie. O chat V9.1 existente permanece intacto.</p>');return;}
- const logs=await api('/api/v1/brains/runs?limit=20');
- $('#view').innerHTML=preflight+`<div class="grid">${data.brains.map(b=>box(esc(b.display_name),`<p><strong>${esc(b.status)}</strong> · ${esc(b.health)}</p><div class="meta">${esc(b.brain_id)} · ${esc((b.capabilities||[]).join(', ')||'sem executor')} · ${esc(b.version||'não instalado')}</div>`)).join('')}</div>
- <div class="grid v9-panels" style="margin-top:16px">
- ${box('Teste real de capacidade',`<form id="v9-test-form" class="tool-form">${select('brain_id','Cérebro',[['knowledge','Conhecimento — consulta à biblioteca'],['analysis','Análise — cálculo na planilha'],['investigation','Investigação — evidências e lacunas'],['strategy','Estratégia — plano condicional']],'knowledge')}${field('query','Pergunta','textarea','','required maxlength="1200" rows="3"')}${field('document_hint','Documento (opcional)','text','','maxlength="85"')}<button class="primary" type="submit">Executar consulta</button></form><p class="hint-block">Este teste realiza leitura real, sem calcular no LLM. Resultados sem fonte são marcados como indisponíveis.</p>`,'wide')}
- ${box('Últimas execuções',logs.items.length?logs.items.map(r=>entry(r.brain_id,`${r.status} · ${r.latency_ms} ms · ${r.evidence_count} evidências · ${date(r.created_at)}`,'',`Operações: ${r.operations.join(', ')}`)).join(''):empty('Nenhuma execução registrada.'),'wide')}
- </div><div id="detail" class="detail-slot"></div>`;
-};
-views.forja=async()=>{
- const data=await api('/api/v1/brains/catalog');
- if(!data.enabled){$('#view').innerHTML=box('V9 desativada','<p>Ative CAMPANARIO_BRAINS_V9_ENABLED=true para configurar fichas heroicas.</p>');return;}
- if(!data.agents.some(a=>a.id===v9Agent))v9Agent='morgana';
- v9Build=await api(`/api/v1/brains/builds/${encodeURIComponent(v9Agent)}`);
- const archetypes=[['','Livre / sem arquétipo'],...Object.entries(data.archetypes).map(([id,name])=>[id,`${id} · ${name}`])];
- const b=v9Build;
- $('#view').innerHTML=`<div class="grid v9-panels">
- ${box('Agente e ficha',`<div class="row">${data.agents.map(a=>btn(a.name,'v9-agent',a.id,a.id===v9Agent?'primary small-btn':'secondary small-btn')).join('')}</div><div class="meta">Ficha revisão ${b.revision} · ${esc(b.agent_id)} · Personalidade original preservada</div>
- <form id="v9-build-form" class="tool-form">${select('primary','Arquétipo principal',archetypes,b.primary_archetype||'')}${select('secondary','Arquétipo secundário',[['','Nenhum'],...archetypes.slice(1)],b.secondary_archetype||'')}
- <div class="field"><label>Talentos equipados (máximo 2 ativos por turno)</label><div class="v9-talent-list">${data.talents.map(t=>`<label><input type="checkbox" name="talent" value="${esc(t.id)}" ${b.talents.includes(t.id)?'checked':''}><span>${esc(t.title)} <small>· ${esc(t.trigger)} · ${esc(t.effect)}</small></span></label>`).join('')}</div></div>
- <button class="primary" type="submit">Salvar ficha sem alterar memórias</button><a class="secondary" href="/api/v1/brains/builds/${encodeURIComponent(v9Agent)}/export" download="${esc(v9Agent)}.campagent">Exportar .campagent</a></form>`,'wide')}
- ${box('Novo agente local',`<form id="v9-create-form" class="tool-form">${field('agent_id','Identificador único','text','','required pattern="[a-z0-9_-]+" maxlength="64"')}${field('display_name','Nome de exibição','text','','required maxlength="64"')}${field('identity_description','Descrição da nova identidade','textarea','','maxlength="400" rows="3"')}<button class="primary" type="submit">Criar agente com modelo compartilhado</button></form><p class="hint-block">Não copia Morgana, Todd, memórias nem permissões.</p>`)}
- ${box('Importar .campagent',`<form id="v9-import-form" class="tool-form"><input type="file" name="package" accept=".campagent" required><button class="secondary" type="submit">Inspecionar pacote sem aplicar</button></form><p class="hint-block">A importação verifica o manifesto e rejeita scripts, executáveis e caminhos perigosos.</p>`)}
- </div><div id="detail" class="detail-slot"></div>`;
-};
 views.avancado=async()=>{const allowed=catalog.map(x=>[x.id,x.id+' · '+x.description]);$('#view').innerHTML=`<div class="split">${box('Executor técnico',`<p>Para testes e manutenção. O uso normal do Campanario não exige JSON.</p>${form('advanced',select('tool','Ferramenta',allowed,allowed[0]?.[0])+field('json','Parâmetros JSON','textarea','{}','rows="9"'),'Executar ferramenta')}`)}${box('Registro de capacidades',`<p>${catalog.length} ferramentas registradas. Cada ação é executada no backend e retorna um resultado estruturado.</p><p>Este painel não realiza ações inventadas pela IA.</p>`)}</div><div id="detail" class="detail-slot"></div>`};
 function showDetail(content){let el=$('#detail');if(!el){el=document.createElement('div');el.id='detail';el.className='detail-slot';$('#view').appendChild(el)}el.innerHTML=box('Resultado da operação',content);el.scrollIntoView({behavior:'smooth',block:'nearest'})}
 function renderEvidence(res){
@@ -279,38 +240,6 @@ async function uploadFile(file){
 }
 function values(formEl){const obj={};for(const [k,v] of new FormData(formEl)){if(k==='confirm')continue;obj[k]=v}for(const input of formEl.querySelectorAll('input[type="number"]')){if(input.name)obj[input.name]=Number(input.value)}return obj;}
 async function onSubmit(ev){const formEl=ev.target;if(!(formEl instanceof HTMLFormElement))return;ev.preventDefault();if(busy)return;busy=true;const submit=formEl.querySelector('[type="submit"]');if(submit)submit.disabled=true;try{
- if(formEl.id==='v9-test-form'){
-  const args=values(formEl);args.agent_id=v9Agent;
-  const r=await api('/api/v1/brains/preview',{method:'POST',body:JSON.stringify(args)});
-  const reviews=(r.runs||[]).flatMap(run=>run.report||[]);
-  const summary=reviews.length?box('Revisão fundamentada',`<pre class="result">${esc(reviews.join('\n'))}</pre>`):'';
-  showDetail(summary+result(r));message(r.evidence.length?'Consulta concluída com evidências.':'Nenhuma evidência recuperada.','info');return;
- }
- if(formEl.id==='v9-build-form'){
-  if(!v9Build)throw Error('Ficha não carregada');
-  const fd=new FormData(formEl);const primary=String(fd.get('primary')||'');const secondary=String(fd.get('secondary')||'');
-  const build={...v9Build,mode:primary?'archetype':'free',primary_archetype:primary||null,
-   secondary_archetype:primary?(secondary||null):null,talents:fd.getAll('talent')};
-  const saved=await api(`/api/v1/brains/builds/${encodeURIComponent(v9Agent)}`,
-   {method:'PUT',body:JSON.stringify({build,expected_revision:v9Build.revision})});
-  v9Build=saved;await views.forja();message('Ficha salva. Memórias, conversas e personalidade mantidas.','success');return;
- }
- if(formEl.id==='v9-create-form'){
-  if(!confirm('Criar novo agente local, sem copiar memórias nem permissões de Morgana ou Todd?'))return;
-  const x=values(formEl);const build={agent_id:String(x.agent_id).trim(),display_name:x.display_name,
-   identity_description:x.identity_description,mode:'free'};
-  const created=await api('/api/v1/brains/agents',{method:'POST',body:JSON.stringify(build)});
-  v9Agent=created.agent_id;await views.forja();message('Agente criado usando o modelo compartilhado.','success');return;
- }
- if(formEl.id==='v9-import-form'){
-  const blob=formEl.querySelector('input[type="file"]').files[0];if(!blob)throw Error('Selecione o arquivo');
-  if(blob.size>4_000_000)throw Error('Máximo 4 MB');
-  const response=await fetch('/api/v1/brains/package/inspect',{
-   method:'POST',headers:{'Content-Type':'application/octet-stream'},body:blob});
-  const parsed=await response.json();if(!response.ok)throw Error(parsed.detail||'Pacote inválido');
-  v9Imported=parsed.build;showDetail(`${result(parsed)}<div class="row">${btn('Aplicar ficha após confirmação','v9-import-apply',v9Imported.agent_id,'primary')}</div>`);
-  message('Pacote validado. Ainda não foi aplicado.','info');return;
- }
  if(formEl.id==='catalog-form'){catalogFilter=Object.fromEntries(['query','format','state','origin','since','until'].map(k=>[k,(formEl.querySelector('[name="'+k+'"]')?.value||'').trim()]));catalogOffset=0;await go('catalogo');return}
  if(formEl.id==='web-form'){const data=await read(formEl.querySelector('[name="mode"]').value,{query:formEl.querySelector('[name="query"]').value,limit:Number(formEl.querySelector('[name="limit"]').value)});webSearchState=data;webPageState=null;await views.pesquisa();message(`${data.count} resultados de ${data.provider}. Abra páginas para verificar.`,data.count?'success':'info');return}
  if(formEl.id==='upload-form'||formEl.id==='library-upload'){const file=formEl.querySelector('input[type="file"]').files[0];const up=await uploadFile(file);if(formEl.id==='library-upload'){const cat=formEl.querySelector('[name="category"]').value;const res=await invoke('library.import',{path:up.path,category:cat});if(res?.duplicate_id)message('Este documento já está na biblioteca.','info');else if(res?.state==='error')message('Original salvo, mas ocorreu um erro de processamento. Consulte detalhes.','error');else if(res?.state==='partial')message('Original salvo; processamento parcial. Consulte os avisos.','info');else message('Documento importado e indexado.','success')}else message('Arquivo enviado para a pasta autorizada.','success');await views[active]();return}
@@ -320,18 +249,6 @@ async function onSubmit(ev){const formEl=ev.target;if(!(formEl instanceof HTMLFo
  const res=await invoke(tool,args);if(res===null)return;if(tool==='files.search')showDetail(res.items?.length?res.items.map(x=>entry(x,'Arquivo encontrado')).join(''):empty('Nenhum arquivo encontrado.'));else if(tool==='library.search')showDetail(res.documents?.length?res.documents.map(x=>entry(x.name,`Origem: ${x.source}`,'',x.matches?.map(hit=>`${hit.page?'Página '+hit.page+': ':''}${hit.excerpt}`).join('\n\n'))).join(''):empty('Nenhum trecho encontrado.'));else if(tool==='library.retrieve')showDetail(renderEvidence(res));else if(tool==='data.inspect')showDetail(result(res));else if(tool==='data.analyze')showDetail(renderAnalysis(res));else if(tool.startsWith('calc.'))showDetail(result(res));else{if(tool==='notes.save')editing.notes={};if(tool==='tasks.save')editing.tasks={};await views[active]();message('Operação realizada e registrada.','success')}
  }catch(e){message(e.message,'error')}finally{busy=false;if(submit)submit.disabled=false}}
 async function onClick(ev){const el=ev.target.closest('[data-nav],[data-action]');if(!el)return;const id=el.dataset.nav;if(id){await go(id);return}const action=el.dataset.action,value=el.dataset.value;try{
- if(action==='v9-agent'){v9Agent=value;return go('forja')}
- if(action==='v9-import-apply'){
-  if(!v9Imported||v9Imported.agent_id!==value)throw Error('Inspecione o pacote primeiro');
-  if(!confirm(`Aplicar a ficha de ${value}? Não haverá transferência de memórias ou permissões.`))return;
-  const list=await api('/api/v1/brains/catalog');
-  if(list.agents.some(a=>a.id===value)){
-   const old=await api(`/api/v1/brains/builds/${encodeURIComponent(value)}`);
-   await api(`/api/v1/brains/builds/${encodeURIComponent(value)}`,{method:'PUT',
-    body:JSON.stringify({build:{...v9Imported,revision:old.revision},expected_revision:old.revision})});
-  }else{await api('/api/v1/brains/agents',{method:'POST',body:JSON.stringify(v9Imported)})}
-  v9Agent=value;v9Imported=null;await go('forja');message('Ficha importada. Permissões não alteradas.','success');return;
- }
  if(action==='web-read'){message('Consultando página externa…','info');const data=await read('web.read',{url:value});renderWebPage(data);message('Página consultada; fonte e data registradas.','success');return}
  if(action==='web-save'){const r=await invoke('web.save',{source_id:value,category:'pesquisa-web'});if(r){message(r.saved?'Fonte salva na biblioteca offline.':'A biblioteca não importou a fonte. Confira o resultado.','success')}return}
  if(action==='jump')return go(value);if(action==='refresh')return go(active);if(action==='file-page'){fileOffset=Number(value)||0;return go('arquivos')}if(action==='folder'){currentPath=value;fileOffset=0;return go('arquivos')}

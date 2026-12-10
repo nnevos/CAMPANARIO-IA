@@ -1,12 +1,19 @@
 """R3.15 source-only regression: chat attachment, library, provenance and management."""
+
+
 from types import SimpleNamespace
+
 
 from fastapi.testclient import TestClient
 
+
 import campanario.utilities.api as utilities_api
+
+
 from campanario.main import app
+
+
 from campanario.utilities.service import UtilityService
-from campanario.chat.document_intent import document_request, search_document
 
 
 def fixture_util(tmp_path):
@@ -19,27 +26,6 @@ def ingest(util, name, text):
     output = util.run('library.import', {'path': str(path), 'confirm': True})
     assert output['status'] == 'success', output
     return output['result']['id']
-
-
-def test_upload_chat_indexes_same_database_used_by_chat(tmp_path, monkeypatch):
-    util = fixture_util(tmp_path)
-    monkeypatch.setattr(utilities_api, 'service', lambda: util)
-    monkeypatch.setattr('campanario.config.get_settings',
-                        lambda: SimpleNamespace(brains_v9_enabled=True, local_personal_mode=True))
-    client = TestClient(app)
-    data = 'Criatura de Morte: a mais forte deste texto fictício é a Sentinela da Névoa.'
-    response = client.post('/api/v1/utilities/upload-stream?filename=Ordem%20Paranormal%20Exemplo.txt&index=true',
-                           content=data.encode('utf-8'),
-                           headers={'Content-Type':'application/octet-stream'})
-    assert response.status_code == 200, response.text
-    output = response.json()
-    assert output['indexed'] and output['document_id']
-    assert util.run('library.list', {})['result']['count'] == 1
-    intent = document_request('procure no arquivo relacionado a ordem paranormal e me diga a criatura de morte mais forte', [])
-    assert intent and intent.hint == 'ordem paranormal'
-    sheet = search_document(util.db, intent)
-    assert sheet and 'Sentinela da Névoa' in sheet.quote.excerpt
-    assert sheet.quote.name.endswith('Exemplo.txt')
 
 
 def test_upload_does_not_claim_index_on_invalid_text(tmp_path, monkeypatch):
@@ -102,17 +88,6 @@ def test_library_pagination_reports_full_count(tmp_path):
     second=util.run('library.list',{'offset':100})['result']
     assert first['total']==105 and first['count']==105 and len(first['documents'])==100
     assert first['has_more'] and len(second['documents'])==5 and not second['has_more']
-
-
-def test_followup_without_question_mark_keeps_explicit_document_reference():
-    from campanario.chat.models import MessageRole
-    from types import SimpleNamespace
-    previous=[SimpleNamespace(role=MessageRole.USER,content=
-        'procure no arquivo relacionado a ordem paranormal e me diga a criatura de morte mais forte')]
-    followup=document_request('no sistema de ordem paranormal qual a criatura de morte mais forte',previous)
-    assert followup is not None
-    assert followup.hint=='ordem paranormal'
-    assert 'criatura de morte' in followup.question
 
 
 def test_file_explorer_paginates_instead_of_hiding_entries(tmp_path):

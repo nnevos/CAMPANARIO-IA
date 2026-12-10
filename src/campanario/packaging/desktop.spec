@@ -4,8 +4,6 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules, coll
 root = Path(SPECPATH).parent
 web_data, web_binaries, web_imports = collect_all('webview')
 data = collect_data_files('campanario') + web_data + [
-    (str(root / 'migrations'), 'migrations'),
-    (str(root / 'alembic.ini'), '.'),
 ]
 a = Analysis([str(root / 'packaging/desktop_entry.py')],
     pathex=[str(root/'src')], binaries=web_binaries, datas=data,

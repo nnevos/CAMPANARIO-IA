@@ -4,6 +4,81 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
+## Legado removido e correções de uso real (10/12/2026; 4.0.0-rc4; branch `refactor/arquitetura-hibrida`, SEM push)
+
+**Próxima tarefa prioritária:**
+1. A pessoa reabre o Campanário e testa: notícias com a internet desligada (resposta diz que está desligada e como
+   ligar) e ligada (usa `buscar_noticias`), "que dia é hoje?" sem nota de correção, "quem é o Todd?" seguido de outra
+   pergunta (continua quem respondeu), "faça um resumo sobre mim" sem atributos de RPG.
+2. **Memória 22 do Todd** ("Prefiro atributos focados em combate, com alta Agilidade e Vigor...", reflexão de uma
+   ficha de RPG) continua no banco real: o rótulo novo evita a confusão, mas a pessoa pode reescrevê-la ou esquecê-la
+   em Agentes › Todd › memória. Não alterei dados reais.
+3. **Decisão pendente da pessoa — modelo da conversa** (A/B medido abaixo): o 4b não segura a voz sem regras
+   negativas (inventa céu/clima em ~10/12 saudações); o 9b sem raciocínio é natural e honesto (12/12), mas, como
+   compreensão, chama os dois agentes num "oii" e, com `OLLAMA_NUM_PARALLEL=1`, uma saudação esperaria na fila do 9b
+   durante um estudo de documento. Proposta: compreensão no 4b e a RESPOSTA de conversa no 9b (`think=false`), com um
+   perfil próprio (precisa de código; não feito sem OK).
+4. APK novo do zero: frente própria (decisão de 10/12). Base: `/api/app/pairing|devices` (`app/pareamento.py`).
+
+**Remoção do legado (aprovada pela pessoa em 10/12):**
+- `/api/app/status` lê o núcleo (`core.get().settings`) e confere os modelos no `/api/tags` do Ollama; sem runtime.
+- `main.py`: sem `api.py`/`v1_router`, `brains`, `casework`, gateway (realtime, devices, call), runtime no lifespan,
+  `/classico` e o listener do celular. Ficam: núcleo, `produto_api`, `voice25` (`/api/v1/voice/*`), `/api/app/*`
+  (status, pairing, devices, revoke, updates, mapas, navegação, GPS), `utilities` (`/ferramentas`) e o mapa estático.
+- Apagados: `chat`, `brains`, `agents`, `response`, `runtime`, `gateway`, `companion` (o `store.py` virou
+  `app/pareamento.py`), `e2e`, `mobile`, `api.py`, `bootstrap.py`, `composition.py`, `identity.py`, `release.py`,
+  `models/`, `modules/`, `voice/`, `storage/`, `migrations/` (as duas) + `alembic.ini`, `app/schema.py`,
+  `app/remote.py`, `utilities/web_chat.py`, `utilities/web_intent.py`, a interface antiga (`web/index.html` e 12
+  arquivos de `static/`), as telas Central de Cérebros e Forja de Agentes de `/ferramentas`, 15 scripts de
+  avaliação de `tools/`/`scripts/` e 27 lançadores `.bat` que chamavam esses módulos. `src/campanario`: 31.258 →
+  6.663 linhas de Python.
+- Desacoplados: `utilities/api.py` (sem a política PF6 do runtime; o modo pessoal segue igual e o modo V9 fica fechado
+  com 503), `utilities/integration.py`, `utilities/document_v8.py` (`_fold`/`_tokens` locais) e `model/protocol.py`
+  (`MessageRole` local).
+- **Testes:** 58 arquivos só do legado apagados. Nos 53 mistos, uma análise por AST manteve os testes sem nenhum nome
+  vindo dos módulos removidos (21 arquivos podados) e apagou o resto (32 arquivos). Depois, as falhas novas foram lidas
+  uma a uma: todas liam arquivos removidos (`web/index.html`, `composition.py`, `companion/api.py`, avaliadores),
+  então saíram também. `test_reintegracao` passou a exigir 404 em `/classico`.
+- **Comparação (worktree sem `.env`, 3 rodadas):** produto com 17 falhas, todas já presentes na `pre-refactor`
+  (lista de 45); nenhuma nova; 198 passando. Os 3 instáveis conhecidos saíram com o legado (`test_r2_collaboration` e
+  `test_v9_brains` eram exclusivos dele). Núcleo: 423 passando antes das correções de uso real.
+
+**Diagnóstico do export "Oii Neves tudo bem" (lido no código):**
+- **Notícias:** na V4, as ferramentas web só eram oferecidas quando a compreensão escolhia `tarefa`. Para "notícias de
+  hoje", ela escolhia `documento`/`conversa`, e a regra "na dúvida, inclua documento" mais a sondagem ("Atualidades"
+  de Ordem Paranormal) levavam ao RAG de romances. Com a internet desligada, o motor V4 nunca punha `WEB_OFF`, então o
+  agente não sabia dizer que ela estava desligada.
+- **Verificador:** a data e a hora vêm do prompt de sistema, que não contava como origem. A mensagem de correção não
+  avisava que a pessoa não vê a conferência, e o modelo narrava "(Correção: ...)".
+- **Troca de agente:** a compreensão tratava "quem é todd?" como chamado. Sem chamado, a seleção caía sempre no padrão
+  (Morgana), sem olhar quem estava conversando.
+- **Perfil com RPG:** a memória individual do Todd (reflexão, primeira pessoa, sem contexto) foi lida pelo Todd como
+  traço da pessoa ao resumir o perfil.
+
+**Medições com modelo real (10/12, cópia dos dados do usuário em pasta temporária, roteiro
+`scratchpad/real_rc4.py`; a cópia tinha `internet_default: true`, então no export original a internet ESTAVA ligada e
+a busca falhava só porque as ferramentas web exigiam `tarefa`):**
+- Notícias com internet ligada: estratégia `atualidade`, `buscar_noticias`, 11-25 itens com fonte e data (antes: RAG).
+  Internet desligada: os dois modelos dizem que está desligada e como ligar (antes: RAG com romances).
+- "Por que não acessa a internet?" com ela ligada, logo depois das notícias: 4b responde que está desligada (erro);
+  9b acerta. Desligada: ambos acertam.
+- "Que dia é hoje?": sem `numero_sem_origem` e sem nota de correção nas duas rodadas.
+- Continuidade: com o prompt novo da compreensão, o 4b mantém a Morgana em "quem é todd?" e na pergunta seguinte; o
+  9b-compreensão chama o Todd (coerente nas seguintes) e marca os dois agentes em 6/12 saudações.
+- Perfil: nenhum resumo trouxe Agilidade/Vigor/Luta (4 rodadas).
+- Naturalidade (3 × "oii", "boa noite", "e aí", "novidade?"): 4b com o prompt afirmativo inventa céu/clima em quase
+  todas e fantasia "novidades do sistema" (o fato "sem corpo nem sentidos" não basta); 9b curto e honesto em todas,
+  3-5 s. Sondagem ainda mandava 3/12 saudações aos documentos pela REESCRITA da compreensão: corrigido (conta as
+  palavras da pessoa), medido só em teste simulado.
+- O V4 não tinha o bloco "Integrantes desta conversa" (a Morgana dizia "não tenho registro de Todd"): acrescentado.
+
+**Correções (rc4):** estratégia `atualidade` (notícias, clima, pesquisa; ferramentas web, sem biblioteca nem
+sondagem; `WEB_OFF` quando desligada; estado da internet sempre no prompt); o prompt de sistema conta como origem de
+números; `numero_sem_origem` só pede correção quando a resposta dependia de consulta; a correção pede uma resposta sem
+notas; continuidade de quem responde (`MotorV4._quem_respondeu`); "falar sobre ≠ chamar" na compreensão; rótulo
+"Memoria sua (... nao sao fatos sobre a pessoa)"; a reflexão guarda o contexto; `GUIDE_VOZ` curto e afirmativo, mais
+`sistema_conversa.md` v4 sem lista de proibições. Testes: `brainlab/tests/test_rc4.py` (simulados/determinísticos).
+
 ## Correções de uso real (10/12/2026; 4.0.0-rc3; branch `refactor/arquitetura-hibrida`, commits locais, SEM push)
 
 **Próxima tarefa prioritária:**

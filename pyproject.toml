@@ -18,8 +18,6 @@ dependencies = [
 ]
 
 [project.scripts]
-campanario-runtime = "campanario.runtime.process:main"
-campanario-mobile-proof = "campanario.mobile.proof_client:main"
 campanario-desktop = "campanario.app.desktop:main"
 
 [project.optional-dependencies]

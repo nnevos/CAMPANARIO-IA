@@ -1,2 +1,0 @@
-Alembic migration environment for Campanario.
-Run: uv run alembic upgrade head

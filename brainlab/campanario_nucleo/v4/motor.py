@@ -41,8 +41,13 @@ FERRAMENTAS = {
     "tarefa": ["executar_codigo", "salvar_arquivo", "salvar_documento", "tarefas", "rotinas", "planos",
                "projetos", "decidir", "pesquisar_web", "buscar_noticias", "consultar_clima", "ler_pagina",
                "buscar_documentos", "ler_documento", "lembrar"],
+    # rc4: informacao atual ou de fora (noticias, clima, pesquisa). Antes ficava dentro de "tarefa" e a compreensao
+    # mandava "noticias de hoje" para documento: a busca local devolvia romances e a pericia "Atualidades" de um RPG.
+    # As ferramentas web so existem com a internet ligada na conversa (toolbox.schemas(web=...)).
+    "atualidade": ["buscar_noticias", "consultar_clima", "pesquisar_web", "ler_pagina", "guardar_conhecimento"],
 }
-PASSOS = {"conversa": 4, "documento": 10, "estudo": 10, "investigacao": 16, "dados": 14, "tarefa": 24}
+PASSOS = {"conversa": 4, "documento": 10, "estudo": 10, "investigacao": 16, "dados": 14, "tarefa": 24,
+          "atualidade": 12}
 
 SISTEMA_CONVERSA = prompt("sistema_conversa")   # rota rapida: identidade primeiro, sem regras de documentos
 SISTEMA_V4 = prompt("sistema_v4")   # texto em prompts/sistema_v4.md (versionado, editavel)
@@ -144,6 +149,20 @@ class MotorV4:
             return "rapido"
         return "especialista"
 
+    def _quem_respondeu(self, conv_id: int) -> str | None:
+        """Agente da ultima resposta antes da mensagem atual da pessoa (autor `agente:<slug>`), ou None."""
+        msgs = self.camp.db.messages(conv_id)
+        i = len(msgs) - 1
+        while i >= 0 and msgs[i]["role"] == "user":          # pula a mensagem atual (e repeticoes dela)
+            i -= 1
+        for m in reversed(msgs[: i + 1]):
+            autor = m.get("author") or ""
+            if m["role"] == "assistant" and autor.startswith("agente:"):
+                return autor.split(":", 1)[1]
+            if m["role"] == "user":
+                return None
+        return None
+
     def _historico_rotulado(self, conv: dict) -> list[dict]:
         from ..usuarios import author_label
         out = []
@@ -167,12 +186,18 @@ class MotorV4:
                 c.estrategias.append("documento")
             c.documentos = list(dict.fromkeys(c.documentos + anexados))
             c.sinais.append("documentos anexados")
-        if biblioteca and not c.documental():                  # rede de seguranca: a biblioteca tem o assunto?
+        # rede de seguranca: a biblioteca tem o assunto? Pedido de atualidade (decidido pela compreensao) nao: a
+        # biblioteca guarda os documentos da pessoa, e termos como "atualidades" coincidem sem ser o assunto.
+        if biblioteca and not c.documental() and "atualidade" not in c.estrategias:
             s, comuns = self.rec.sondagem_termos(c.pergunta_autonoma, c.documentos or None)
             # rc3: compreensao valida de conversa pura so muda com termos suficientes em comum. No uso real, com
             # romances na biblioteca, a sondagem mandou "oiee" (reescrito "Ola! Como vai?", 1 termo em comum) ao
             # especialista com 12 trechos aleatorios; os pedidos documentais a compreensao acertou sozinha.
             so_conversa = c.valida and list(c.estrategias) == ["conversa"]
+            if so_conversa and c.texto_original:
+                # rc4: os termos em comum contam as palavras da PESSOA. A reescrita do modelo pequeno acrescentava o
+                # contexto ("boa noite" -> frase com termos dos livros) e 3 de 12 saudacoes iam aos documentos.
+                _s, comuns = self.rec.sondagem_termos(c.texto_original, c.documentos or None)
             termos_ok = comuns >= SONDAGEM_TERMOS_CONVERSA if so_conversa else True
             # compreensao que falhou: o padrao e conservador (buscar custa pouco; responder sem fonte custa caro)
             if termos_ok and s >= (SONDAGEM_MINIMA if c.valida else SONDAGEM_FALHA):
@@ -283,7 +308,8 @@ class MotorV4:
             with camp.trava("rapido"):           # a compreensao roda no perfil rapido (self.aux)
                 c = self.compreender(conv, text, ativos, cancel)
             sel = selecionar(text, ativos, para=para, destinatarios=c.destinatarios, debate=c.debate,
-                             padrao=camp.settings.respondente_padrao, debate_falas=camp.settings.debate_falas)
+                             padrao=camp.settings.respondente_padrao, debate_falas=camp.settings.debate_falas,
+                             anterior=self._quem_respondeu(conv_id))
             if somente and para:
                 sel.falantes = [s for s in sel.falantes if s in para] or sel.falantes
             toolbox = camp.toolbox(conv_id)
@@ -328,9 +354,14 @@ class MotorV4:
             if e in ESTRATEGIA_TXT:
                 partes.append(ESTRATEGIA_TXT[e])
         partes.append(camp._media_block(conv["id"]))
-        if camp.web_enabled(conv) and "tarefa" in c.estrategias:
+        web = camp.web_enabled(conv)
+        precisa_web = bool({"tarefa", "atualidade"} & set(c.estrategias))
+        if web and precisa_web:
             from ..service import WEB_ON
             partes.append(WEB_ON)
+        elif precisa_web:
+            from ..service import WEB_OFF
+            partes.append(WEB_OFF)
         uid = None if conv.get("anonima") else conv.get("user_id")
         if conv.get("modo") == "reconhecimento":
             from ..service import RECONHECIMENTO
@@ -344,6 +375,8 @@ class MotorV4:
         bloco, _ids = camp.memory.context_block(c.pergunta_autonoma, escopo=esc, presentes=toolbox.presentes)
         if bloco:
             partes.append("\n## Memoria (ids citaveis [mN] para corrigir ou esquecer)\n" + bloco)
+        if agente:              # rc4: quem esta na conversa (dado real); sem isto "quem e o Todd?" tinha "sem registro"
+            partes.append(camp.integrantes_block(conv, agente))
         if len(sel.falantes) > 1 and agente:
             outros = [camp.personas.get(a)["nome"] for a in sel.falantes if a != agente and camp.personas.get(a)]
             if sel.debate:
@@ -355,6 +388,10 @@ class MotorV4:
                               "Responda a sua parte sem repetir o que ja foi dito.")
         from .. import tempo
         partes.append("\n## Tempo\n" + tempo.bloco(s.fuso, camp.ultima_interacao(uid, conv["id"])))
+        # estado real (rc4): sem isto o agente nao sabia dizer por que nao acessava a internet
+        partes.append("Internet nesta conversa: " + (
+            "ligada (noticias, clima e pesquisa sao buscados pelo Campanario quando o pedido e sobre isso)." if web else
+            "desligada (a pessoa liga pelo botao 🌐 ao lado da caixa de mensagem)."))
         if persona_primeiro:      # regras da conversa por ULTIMO: o modelo pequeno segue mais o que vem no fim
             partes.append("\n" + SISTEMA_CONVERSA)
         return "\n".join(p for p in partes if p)
@@ -433,7 +470,8 @@ class MotorV4:
                                ctx, conv_id)
                 v = self._verificar(res.answer, toolbox, ev, c, messages)
                 correcao = None
-                probs = verificacao.corrigiveis(v)
+                probs = verificacao.corrigiveis(v, consultou=c.documental() or "atualidade" in c.estrategias
+                                                or bool(getattr(toolbox, "_ultimos_passos", None)))
                 ja_revisada = bool(res.revisao_sustentacao or res.revisao_citacoes)   # o laco ja fez a revisao unica
                 if probs and not ja_revisada and res.status == "ok" and res.answer.strip() and not cancel.is_set():
                     emit("status", {"text": "Conferindo a resposta com a evidencia..."})
@@ -515,6 +553,8 @@ class MotorV4:
         fontes = "\n".join(h.text for h in ev.hits) + "\n" + saidas + "\n" + "\n".join(
             str(m.get("content") or "") for m in messages if m["role"] == "tool")
         pessoa = "\n".join(str(m.get("content") or "") for m in messages if m["role"] == "user")
+        # rc4: data, hora, perfil e memoria entram pelo prompt de sistema; sem isto "10/12/2026" era "sem origem"
+        pessoa += "\n" + "\n".join(str(m.get("content") or "") for m in messages if m["role"] == "system")
         return verificacao.verificar(resposta, seen=toolbox.seen, texto_de=toolbox.texto_trecho,
                                      evidencia_ids=ev.ids, fontes_texto=fontes,
                                      conversa=texto_da_conversa(messages) + "\n" + pessoa,

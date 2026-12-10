@@ -1,43 +1,50 @@
-"""Liveness is not model readiness. Never contact an external Internet service here."""
+"""Estado da plataforma (diagnostico da tela Sistema). Liveness nao e prontidao do modelo; nunca contata a internet.
+
+Desde 4.0.0-rc4 nao depende do runtime legado (removido): o "runtime" e o nucleo (`campanario_nucleo`) e os modelos
+sao os que o nucleo configura (`Settings.perfil`), conferidos no Ollama local.
+"""
 import asyncio
-import sqlite3
+
 import httpx
+
 from campanario.config import get_settings
-from campanario.bootstrap import get_runtime_host
+
+
+def _nucleo() -> dict:
+    from campanario.nucleo_integracao import core
+    try:
+        camp = core.get()
+    except Exception as exc:  # noqa: BLE001 - diagnostico: mostra o erro em vez de derrubar a tela
+        return {"state": "unavailable", "erro": core.error or f"{type(exc).__name__}: {exc}"}
+    s = camp.settings
+    rapido = s.perfil("rapido")
+    return {"state": "ready", "backend": s.backend, "url": s.url or "http://127.0.0.1:11434",
+            "modelos": {"especialista": s.model, "rapido": rapido.model, "embeddings": s.embed_model},
+            "roteamento": s.roteamento}
 
 
 async def system_status() -> dict:
     settings = get_settings()
-    host = get_runtime_host()
+    nucleo = await asyncio.to_thread(_nucleo)
     parts = {
-        "runtime": {"state": "ready" if host.is_running else "unavailable"},
-        "database": {"state": "unavailable"},
-        "model": {"state": "unconfigured", "name": settings.effective_model_name},
-        "semantic": {"state": "configured" if settings.semantic_memory_enabled else "disabled", "backend": settings.semantic_memory_backend, "checked": False},
-        "tts": {"state": "not_installed"},
-        "stt": {"state": "not_installed"},
-        "gps": {"state": "not_installed"},
+        "nucleo": {k: v for k, v in nucleo.items() if k != "modelos"},
+        "model": {"state": "unconfigured", "modelos": nucleo.get("modelos", {})},
+        "dados": {"state": "ready" if settings.data_dir.exists() else "unavailable"},
     }
-    def check_db():
-        if not settings.database_path.exists():
-            return False
-        with sqlite3.connect(f"{settings.database_path.resolve().as_uri()}?mode=ro", uri=True, timeout=1) as con:
-            return con.execute("SELECT 1 FROM alembic_version LIMIT 1").fetchone() is not None
-    try:
-        parts["database"]["state"] = "ready" if await asyncio.to_thread(check_db) else "unavailable"
-    except sqlite3.Error:
-        pass
-    if settings.model_provider.value == "fake":
-        parts["model"]["state"] = "test_provider"
-    elif settings.effective_model_name:
+    if nucleo["state"] == "ready" and nucleo.get("backend") == "ollama":
         try:
             async with httpx.AsyncClient(timeout=2.0, trust_env=False) as client:
-                resp = await client.get(settings.model_runtime.base_url.rstrip("/") + "/api/tags")
+                resp = await client.get(nucleo["url"].rstrip("/") + "/api/tags")
                 resp.raise_for_status()
-                installed = {v.get("name", "") for v in resp.json().get("models", [])}
-                configured = settings.effective_model_name
-                parts["model"]["state"] = "ready" if configured in installed or configured + ":latest" in installed else "missing_model"
+                instalados = {v.get("name", "") for v in resp.json().get("models", [])}
+            faltando = [m for m in nucleo["modelos"].values()
+                        if m and m not in ("off", "auto") and m not in instalados and m + ":latest" not in instalados]
+            parts["model"]["state"] = "missing_model" if faltando else "ready"
+            if faltando:
+                parts["model"]["faltando"] = faltando
         except (httpx.HTTPError, ValueError, TypeError, AttributeError):
             parts["model"]["state"] = "unavailable"
-    can_chat = parts["runtime"]["state"] == "ready" and parts["database"]["state"] == "ready" and parts["model"]["state"] in {"ready", "test_provider"}
-    return {"version": "0.8.0", "status": "ready" if can_chat else "degraded", "can_chat": can_chat, "components": parts}
+    elif nucleo["state"] == "ready":
+        parts["model"]["state"] = "configured"
+    can_chat = nucleo["state"] == "ready" and parts["model"]["state"] in {"ready", "configured"}
+    return {"status": "ready" if can_chat else "degraded", "can_chat": can_chat, "components": parts}

@@ -121,8 +121,6 @@ def main():
         return 1
     finally:
         closing.set()
-        from campanario.app.remote import listener
-        listener.stop()
         server.stop()
         kiwix.stop()
         lock.release()

@@ -6,6 +6,8 @@ sources fail explicitly; original files and extraction limitations are retained.
 """
 from __future__ import annotations
 
+import unicodedata
+
 import csv
 import hashlib
 import io
@@ -21,7 +23,21 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from campanario.chat.local_library import _fold, _tokens
+# (vindo de chat/local_library, removido em 4.0.0-rc4)
+_STOP = frozenset('a o as os um uma uns umas de da do dos das e em no na nos nas para por pelo pela que quem qual quais quando onde como porque sobre seu sua seus suas voce voces você vocês me fale fala fala me diga diz diga eu ele ela foi e é era sera será tem tenho existe existem ha há ser estar esta está acontece acontecem nao não teve sem com atualizado atualizada usado usada usa utilizado utiliza fica ficam ocorre ocorrem'.split())
+_WORD = re.compile(r"[\wÀ-ÿ]+", re.UNICODE)
+
+
+def _fold(value: str) -> str:
+    return ''.join(ch for ch in unicodedata.normalize('NFKD', value.casefold())
+                   if not unicodedata.combining(ch))
+
+
+def _tokens(value: str) -> set[str]:
+    return {word for word in _WORD.findall(_fold(value))
+            if len(word) >= 3 and word not in _STOP}
+
+
 
 VERSION = '8.0.1'
 IMAGE_TYPES = frozenset({'.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tif', '.tiff'})

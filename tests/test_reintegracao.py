@@ -17,13 +17,13 @@ ROOT = Path(__file__).resolve().parents[1]
 APP_DIR = ROOT / "src" / "campanario" / "web" / "app"
 
 
-def test_raiz_serve_a_interface_unificada_e_classico_fica_para_reversao() -> None:
+def test_raiz_serve_a_interface_unificada_e_classico_foi_removido() -> None:
     client = TestClient(app)
     html = client.get("/").text
     assert "/app/js/main.js" in html and "/app/ds/tokens.css" in html
     assert 'data-nav="library"' in html and 'data-nav="settings"' in html
-    classic = client.get("/classico")
-    assert classic.status_code == 200 and "/static/chat.js" in classic.text
+    # 4.0.0-rc4: a interface anterior e o pipeline legado foram removidos (decisao da pessoa, 10/12)
+    assert client.get("/classico").status_code == 404
     for asset in ("/app/js/main.js", "/app/js/views.js", "/app/js/chat.js", "/app/ds/components.css", "/favicon.ico"):
         assert client.get(asset).status_code == 200, asset
 

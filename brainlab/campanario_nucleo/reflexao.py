@@ -25,7 +25,7 @@ sustentam cada item. Se nada significativo aconteceu, devolva a lista vazia.
 Participantes (ids): {participantes}
 Sua memoria atual:
 {memoria}
-Responda SO com JSON: {{"memorias": [{{"tipo": "persona|relacao", "sobre": "<id do participante ou vazio>", "texto": "<curto, em primeira pessoa>", "evidencia": [<ids>]}}]}}"""
+Responda SO com JSON: {{"memorias": [{{"tipo": "persona|relacao", "sobre": "<id do participante ou vazio>", "texto": "<curto, em primeira pessoa, com o contexto em que surgiu (ex.: 'Numa partida de RPG, gostei de jogar com um personagem de combate')>", "evidencia": [<ids>]}}]}}"""
 
 
 def _marca(camp, conv_id: int, slug: str) -> int:

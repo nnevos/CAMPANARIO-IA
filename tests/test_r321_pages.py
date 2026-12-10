@@ -1,8 +1,17 @@
 """Contract tests for the optional static GitHub Pages frontend."""
+
+
 from pathlib import Path
+
+
 import os
+
+
 import pytest
+
+
 from fastapi.testclient import TestClient
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -26,27 +35,3 @@ def test_pages_deployment_is_only_static_site():
     assert 'path: pages' in workflow
     assert 'actions/deploy-pages' in workflow
     assert 'CAMPANARIO-DATABASE' not in workflow
-
-
-def test_companion_cors_is_exact_opt_in(monkeypatch):
-    from campanario.app.remote import create_companion_app
-    monkeypatch.delenv('CAMPANARIO_FIELD_PAGES_ORIGIN', raising=False)
-    client=TestClient(create_companion_app())
-    def preflight(origin):
-        return client.options('/api/companion/v1/status', headers={
-            'Origin':origin,'Access-Control-Request-Method':'GET',
-            'Access-Control-Request-Headers':'authorization'})
-    assert preflight('https://somebody.github.io').headers.get('access-control-allow-origin') is None
-    assert preflight('https://appassets.androidplatform.net').headers.get('access-control-allow-origin')=='https://appassets.androidplatform.net'
-    monkeypatch.setenv('CAMPANARIO_FIELD_PAGES_ORIGIN','https://campanario.github.io')
-    client=TestClient(create_companion_app())
-    assert preflight('https://campanario.github.io').headers.get('access-control-allow-origin')=='https://campanario.github.io'
-    assert preflight('https://evil.github.io').headers.get('access-control-allow-origin') is None
-
-
-def test_invalid_pages_origin_fails_closed(monkeypatch):
-    from campanario.app.remote import create_companion_app
-    for origin in ('*', 'https://evil.com', 'http://user.github.io', 'https://user.github.io/path', 'https://user.github.io.evil.net'):
-        monkeypatch.setenv('CAMPANARIO_FIELD_PAGES_ORIGIN',origin)
-        with pytest.raises(ValueError):
-            create_companion_app()

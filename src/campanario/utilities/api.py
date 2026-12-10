@@ -152,9 +152,6 @@ def _individual_write_gate(session, tool: str) -> None:
         raise HTTPException(403, 'Esta ferramenta não está autorizada para o usuário')
 
 
-def _policy():
-    from campanario.bootstrap import get_runtime
-    return get_runtime().permissions
 
 
 def _solo_local_upload() -> bool:
@@ -174,38 +171,13 @@ def _solo_local_upload() -> bool:
 
 def _v9_permission(request: Request, *, write: bool, capability: str,
                    scope: str | None = None, confirmation_token: str | None = None) -> None:
-    """R1 bridge: never trust a browser-provided confirmation as PF6 approval.
-
-    This is a conservative local-only bridge, not completed R1 authorization.
-    In V9 opt-in, writes require a PF6 confirmation flow that the browser
-    adapter does not yet expose, and therefore fail closed.
-    """
+    """Modo pessoal local (padrao): sem aprovacao central. O modo V9 (cerebros + politica PF6 do runtime legado) foi
+    removido em 4.0.0-rc4; quem ainda o tiver ligado sem o modo pessoal fica FECHADO, como ja ficava quando a politica
+    estava indisponivel."""
     from campanario.config import get_settings
     if getattr(get_settings(), "local_personal_mode", False) or not get_settings().brains_v9_enabled:
-        return  # Local personal mode: no central PF6 approval for browser utilities.
-    from campanario.runtime.permissions import AuthorizationContext, PermissionDecision
-    try:
-        permissions = _policy()
-        session = _owner_session(request) if write and confirmation_token else None
-        if session is not None:
-            _individual_write_gate(session, capability)
-        checked = permissions.check(
-            'utilities.write' if write else 'utilities.read',
-            AuthorizationContext(principal_kind='local_browser',
-                                 principal_id=session.principal_id if session else 'loopback-utilities', session_active=True,
-                                 session_id=session.session_id if session else None,
-                                 confirmation_token=confirmation_token),
-            capability=capability, scope=scope if scope is not None else capability,
-        )
-    except HTTPException:
-        raise
-    except Exception:
-        # Runtime/permission store unavailable: no fallback to an internal
-        # principal and no direct access to the utility service.
-        raise HTTPException(503, 'Política de permissões indisponível') from None
-    if checked.decision != PermissionDecision.ALLOW:
-        raise HTTPException(403, 'Permissão não concedida pela política central')
-
+        return
+    raise HTTPException(503, 'Política de permissões indisponível (modo V9 removido)')
 
 class Invoke(BaseModel):
  tool:str=Field(min_length=1,max_length=128)
@@ -223,62 +195,13 @@ class Approval(BaseModel):
 @router.post('/confirmations/request')
 def request_confirmation(request: Request, body: Invoke):
     local(request)
-    from campanario.config import get_settings
-    if not get_settings().brains_v9_enabled:
-        raise HTTPException(503, 'Aprovação PF6 indisponível')
-    session = _owner_session(request)
-    if body.tool not in WRITE or body.tool not in OPERATIONS:
-        raise HTTPException(400, 'Confirmação permitida somente para operações de escrita conhecidas')
-    _individual_write_gate(session, body.tool)
-    if body.confirmation_token:
-        raise HTTPException(400, 'Não forneça token ao solicitar confirmação')
-    try:
-        from campanario.runtime.permissions import AuthorizationContext, PermissionDecision
-        policy = _policy()
-        result = policy.check('utilities.write', AuthorizationContext(
-            principal_kind='local_browser', principal_id=session.principal_id,
-            session_id=session.session_id, session_active=True),
-            capability=body.tool, scope=_operation_scope(body.tool, body.arguments))
-    except (TypeError, ValueError):
-        raise HTTPException(400, 'Argumentos inválidos para confirmação') from None
-    except Exception:
-        raise HTTPException(503, 'Política PF6 indisponível') from None
-    if result.decision != PermissionDecision.CONFIRM or not result.confirmation_id:
-        raise HTTPException(403, 'Política não requer ou não permite aprovação')
-    return {'confirmation_id': str(result.confirmation_id), 'tool': body.tool,
-            'arguments': body.arguments, 'expires_in_seconds': 300}
+    raise HTTPException(503, 'Aprovação PF6 removida com o modo V9 (4.0.0-rc4)')
 
 
 @router.post('/confirmations/approve')
 def approve_confirmation(request: Request, body: Approval):
     local(request)
-    from campanario.config import get_settings
-    if not get_settings().brains_v9_enabled:
-        raise HTTPException(403, 'Aprovação exclusiva do modo V9')
-    session = _owner_session(request)
-    if not body.acknowledged or body.tool not in WRITE or body.tool not in OPERATIONS:
-        raise HTTPException(403, 'Consentimento explícito necessário')
-    _individual_write_gate(session, body.tool)
-    try:
-        policy = _policy()
-        # Inspect before approving: no arbitrary ID / changed arguments.
-        with policy._confirmation_lock:
-            policy._prune_confirmations(datetime.now(UTC))
-            item = policy._confirmations.get(body.confirmation_id)
-            if (item is None or item.permission != 'utilities.write'
-                    or item.principal_id != session.principal_id
-                    or item.capability != body.tool
-                    or item.scope != _operation_scope(body.tool, body.arguments)
-                    or item.device_id is not None or item.session_id != session.session_id):
-                raise HTTPException(403, 'Confirmação não corresponde à operação')
-            token = policy.approve(body.confirmation_id, principal_id=session.principal_id)
-    except HTTPException:
-        raise
-    except (KeyError, ValueError, TypeError):
-        raise HTTPException(403, 'Confirmação expirada ou inválida') from None
-    except Exception:
-        raise HTTPException(503, 'Política PF6 indisponível') from None
-    return {'confirmation_token': token}
+    raise HTTPException(503, 'Aprovação PF6 removida com o modo V9 (4.0.0-rc4)')
 
 
 @router.get('/catalog')

@@ -5,7 +5,7 @@ O produto oficial é o **Campanário original** (`src/campanario`, versão 3.0) 
 **núcleo** (`brainlab/campanario_nucleo`), montado como `APIRouter`, e uma **interface unificada Dark Matter**
 (`src/campanario/web/app/`). Abre pelo `START.bat`/`CAMPANARIO.bat` (`python -m campanario.app.iniciar`, porta 8770),
 com a arquitetura híbrida de modelos (seção "Arquitetura híbrida" abaixo). Não existem dois produtos: a interface da sessão 9 é só diagnóstico
-(`DIAGNOSTICO_NUCLEO.bat`, 8771) e a interface anterior fica em `/classico` só para reversão.
+(`DIAGNOSTICO_NUCLEO.bat`, 8771). A interface anterior (`/classico`) e o pipeline legado foram removidos em 4.0.0-rc4.
 O Brain Lab (`brainlab/campanario_lab/`) é **referência**: não evolua, não o torne dependência do núcleo e não
 reconstrua as camadas dele. A validação é o **uso normal**. Não crie novos kits de benchmark sem pedido explícito.
 Decisões: `ARCHITECTURE_REVIEW.md` §13–15; interface e design system: `docs/INTERFACE_E_DESIGN_SYSTEM.md`.
@@ -276,13 +276,32 @@ interlocutor conversacional.
     Listas de interesses e o texto de identidade viravam gancho puxado do nada num "oii". Não volte a pôr o bloco
     completo da persona na rota rápida sem medir com o modelo real.
   - **Celular:** a pessoa decidiu (10/12) descartar o APK atual e fazer um APK novo do zero, numa frente própria.
-    Não evolua `apps/mobile` nem o companion legado. Até lá: sessões novas do companion (`/api/companion/v1`) são conversas do núcleo (`n<id>`, origem
-    `celular`); sessões antigas (UUID) seguem no legado. `CAMPANARIO_CELULAR_NUCLEO=0` reverte. O pipeline legado
-    (`src/campanario/{chat,brains,agents,response,runtime}`) ainda atende essas sessões antigas, o snapshot do
-    celular (`/devices/{id}/snapshot`), `/api/v1/*` e o gateway: não apague antes de migrar esses usos.
-  - **Legado (mapa de 10/12):** a interface oficial só usa do lado legado `voice25.py` (`/api/v1/voice/*`, depende só do
-    núcleo) e `/api/app/*` (pareamento/dispositivos do APK antigo; `/api/app/status` ainda usa `get_runtime_host`).
-    As outras 66 rotas (`api.py`, `brains`, `casework`, `utilities`, gateway) servem só `/classico` e o APK antigo.
+    O companion (`/api/companion/v1`) saiu em rc4; o APK antigo não conversa mais com o PC. Ficam o pareamento e os
+    dispositivos em `/api/app/*` (`app/pareamento.py`), base para o APK novo.
+
+## Desde 4.0.0-rc4
+- **Legado removido** (decisão da pessoa, 10/12): `chat`, `brains`, `agents`, `response`, `runtime`, `gateway`,
+  `companion`, `e2e`, `mobile`, `api.py`, `bootstrap`, `composition`, `storage`/Alembic, `/classico` e os testes que
+  só cobriam isso. O produto (`src/campanario`) é: `main.py`, `nucleo_integracao`, `produto_api`, `voice25`
+  (`/api/v1/voice/*`), `app/*` (lançadores, pareamento, mapa, atualizações, segurança local), `utilities`
+  (`/ferramentas`, modo pessoal; o modo V9/PF6 fica fechado com 503) e `model/` (usado por `config.py`).
+  `/api/app/status` lê o núcleo e o Ollama. Os dados antigos (`campanario.sqlite3` do legado) só são lidos por
+  `nucleo_integracao.legacy_db_path` para a migração de notas e tarefas.
+- **Estratégia `atualidade`** na compreensão (notícias, clima, acontecimentos, preços, pesquisa na internet): ferramentas
+  web sem a biblioteca e sem sondagem. Com a internet desligada entra `WEB_OFF`. O estado da internet vai sempre ao
+  prompt, depois do bloco de tempo.
+- **Verificação:** o prompt de sistema (tempo, perfil, memória) conta como origem de números. `numero_sem_origem` só
+  pede correção quando a resposta dependia de consulta. A correção pede uma resposta sem notas de correção.
+- **Quem responde:** interface > @menção > compreensão > **quem respondeu antes** (`MotorV4._quem_respondeu`) > padrão.
+  Falar sobre um habitante não é chamá-lo (prompt da compreensão).
+- **Voz na rota rápida:** `personas.GUIDE_VOZ` (curto e afirmativo) e `prompts/sistema_conversa.md` sem lista de
+  proibições. Não volte a empilhar regras negativas: meça com o modelo real antes.
+- **Memória:** a individual do agente aparece como "Memoria sua (... nao sao fatos sobre a pessoa)", e a reflexão
+  guarda o contexto de cada gosto.
+- **Integrantes no V4:** o prompt do agente leva `integrantes_block` (composição real), nas duas rotas.
+- **Sondagem em conversa pura** conta os termos da mensagem ORIGINAL da pessoa, não da reescrita da compreensão.
+- **Medição (10/12):** o 4b inventa céu/clima em saudações sem a regra explícita; o 9b sem raciocínio não. O modelo da
+  resposta de conversa é decisão pendente da pessoa (DEVELOPMENT_PROGRESS).
 
 ## Eficiência de trabalho (tokens) — sem reduzir a qualidade
 - **Contexto:**
@@ -310,8 +329,7 @@ Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.
   - `web/app/` — **interface oficial**: `ds/tokens.css` + `ds/components.css` (design system; use os tokens, nunca
     cores soltas), `app.css` (layout), `js/ui.js` (ícones, sigilo, toasts, menus, folhas), `js/chat.js`
     (Conversas), `js/views.js` (Biblioteca, Memória, Ferramentas, Ajustes), `js/main.js` (navegação).
-    Sem CDN, fontes remotas ou build. `web/index.html` + `static/` = interface anterior (`/classico`), não evoluir.
-  - O mecanismo de chat antigo (`chat/`, gateway) ainda atende o celular; a migração está no roadmap.
+    Sem CDN, fontes remotas ou build. `static/` guarda só os scripts do mapa (`navigation-v2.js`, `gps-map.js`).
 - `brainlab/campanario_nucleo/` — **inteligência**: laço (`agent.py`), backends (`llm.py`), ferramentas
   (`tools.py`), serviço, contexto e títulos automáticos (`service.py`), rotas (`web.py`: `create_router`), internet
   opcional (`web_acesso.py`), base de conhecimento (`conhecimento/store.py`), sandbox (`sandbox/`, processos

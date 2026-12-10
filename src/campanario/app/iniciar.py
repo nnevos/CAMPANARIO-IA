@@ -91,9 +91,6 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Nao foi possivel abrir o Campanario: {exc}\nRegistro: {logs / 'campanario.log'}", file=sys.stderr)
         return 1
     finally:
-        from campanario.app.remote import listener
-
-        listener.stop()
         server.stop()
         kiwix.stop()
         lock.release()

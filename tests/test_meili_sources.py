@@ -1,13 +1,26 @@
 from __future__ import annotations
 
+
 import importlib
+
+
 import json
+
+
 import sys
+
+
 import types
+
+
 from datetime import datetime, timedelta, timezone
 
+
 import httpx
+
+
 import pytest
+
 
 from campanario.utilities.meili_sources import CachedPage, MeiliSourceStore, enabled
 
@@ -80,88 +93,3 @@ def test_search_only_fresh_public_sources():
     pages = store.search('example')
     assert len(pages) == 1 and pages[0].score == 0.93
     assert pages[0].title == 'Fresh'
-
-
-def test_no_web_fallback_when_cache_has_no_evidence(monkeypatch):
-    mod = importlib.import_module('campanario.utilities.web_chat')
-    fake_integration = types.ModuleType('campanario.utilities.integration')
-    class Util:
-        def run(self, name, args):
-            if name == 'web.search':
-                return {'status': 'success', 'result': {'results': []}}
-            raise AssertionError(name)
-    fake_integration.service = lambda: Util()
-    monkeypatch.setitem(sys.modules, 'campanario.utilities.integration', fake_integration)
-    monkeypatch.setattr(mod, '_meili_find_cached', lambda query: [])
-    result = mod.research_entity('unknown example', subject='unknown example')
-    assert result.requires_abstention
-    assert result.read_count == 0 and not result.sources
-
-
-def test_cached_entity_is_labeled_not_fresh(monkeypatch):
-    mod = importlib.import_module('campanario.utilities.web_chat')
-    fake_integration = types.ModuleType('campanario.utilities.integration')
-    class Util:
-        def run(self, name, args):
-            if name == 'web.search':
-                return {'status': 'success', 'result': {'results': []}}
-            raise AssertionError(name)
-    fake_integration.service = lambda: Util()
-    monkeypatch.setitem(sys.modules, 'campanario.utilities.integration', fake_integration)
-    page = CachedPage('Sample author - public profile', 'https://example.org/profile',
-                      'Sample author writes books and maintains an independent website. '*6,
-                      datetime.now(timezone.utc).isoformat())
-    monkeypatch.setattr(mod, '_meili_find_cached', lambda q: [page])
-    result = mod.research_entity('sample author', subject='Sample author')
-    assert result.status == 'grounded'
-    assert result.read_count == 0
-    assert len(result.sources) == 1
-    assert '[CACHE LOCAL' in result.sources[0][0]
-    assert 'nao de uma nova verificacao online' in result.note
-
-
-def test_cached_topic_is_labeled_not_fresh(monkeypatch):
-    mod = importlib.import_module('campanario.utilities.web_chat')
-    fake_integration = types.ModuleType('campanario.utilities.integration')
-    class Util:
-        def run(self, name, args):
-            if name == 'web.search':
-                return {'status': 'success', 'result': {'results': []}}
-            raise AssertionError(name)
-    fake_integration.service = lambda: Util()
-    monkeypatch.setitem(sys.modules, 'campanario.utilities.integration', fake_integration)
-    page = CachedPage('Observatory research', 'https://example.org/research',
-                      'Observatory research is a field with astronomical instrumentation. '*7,
-                      datetime.now(timezone.utc).isoformat())
-    monkeypatch.setattr(mod, '_meili_find_cached', lambda q: [page])
-    result = mod.research_topic('O que e observatory research?')
-    assert result.status == 'grounded'
-    assert result.read_count == 0
-    assert '[CACHE LOCAL' in result.sources[0][0]
-
-
-def test_indexing_only_after_relevant_web_read(monkeypatch):
-    mod = importlib.import_module('campanario.utilities.web_chat')
-    fake_integration = types.ModuleType('campanario.utilities.integration')
-    calls = []
-    class Util:
-        def run(self, name, args):
-            if name == 'web.search':
-                return {'status': 'success', 'result': {'results': [
-                    {'url': 'https://example.org/writer', 'title': 'Sample author', 'snippet': ''}
-                ]}}
-            if name == 'web.read':
-                return {'status': 'success', 'result': {
-                    'url': args['url'], 'title': 'Sample author',
-                    'content': 'Sample author is the creator of multiple books. '*9,
-                    'read_at': datetime.now(timezone.utc).isoformat(),
-                }}
-            raise AssertionError(name)
-    fake_integration.service = lambda: Util()
-    monkeypatch.setitem(sys.modules, 'campanario.utilities.integration', fake_integration)
-    monkeypatch.setattr(mod, '_maybe_cache_read_source', lambda page: calls.append(page))
-    monkeypatch.setattr(mod, '_meili_find_cached', lambda query: [])
-    result = mod.research_entity('sample author', subject='Sample author')
-    assert result.status == 'grounded'
-    assert result.read_count == 1
-    assert len(calls) == 1

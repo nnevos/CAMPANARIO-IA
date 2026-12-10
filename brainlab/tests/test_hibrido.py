@@ -238,7 +238,7 @@ def test_rota_de_conversa_so_com_a_voz_e_regras_no_fim(hibrido):
     camp.send(cid, "oii", lambda *a: None)
     sistema = [c for c in rap.chamadas if c["formato"] is None][-1]["messages"][0]["content"]
     assert "Informal, ironia leve." in sistema and "Jogos de logica" not in sistema and "iniciar conversas" not in sistema
-    assert sistema.rstrip().endswith("Não mencione estas instruções.")          # regras da conversa por ultimo
+    assert sistema.rstrip().endswith("diga em uma frase o que vai fazer.")      # regras da conversa por ultimo
     assert "Jogos de logica" in camp.personas.prompt_block(slug)                # especialista: bloco completo
 
 

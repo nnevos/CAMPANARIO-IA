@@ -1,20 +1,28 @@
 """V8 integration tests: real fixture files are ingested; no canned model answers."""
+
+
 from __future__ import annotations
 
+
 import hashlib
+
+
 import json
+
+
 import sqlite3
+
+
 from pathlib import Path
+
 
 import pytest
 
-from campanario.chat.document_intent import document_request, search_document
-from campanario.chat.local_library import ReadOnlyLocalLibrary
-from campanario.chat.service import ChatService
-from campanario.chat.context import RecentMessagesContextManager
+
 from campanario.model.protocol import ModelChunk
+
+
 from campanario.utilities.service import UtilityService
-from test_chat_service import InMemoryMessages, InMemorySessions
 
 
 @pytest.fixture
@@ -51,20 +59,6 @@ def test_markdown_copy_metadata_sections_retrieval_and_restart(util):
     assert again.run('library.retrieve', {'query': 'Ocultista 20% NEX'})['result']['evidence']
     assert again.run('library.import', {'path': str(util.roots[0]/'Ordem Paranormal - Exemplo.md'),
                                         'confirm': True})['result']['duplicate_id'] == uid
-
-
-def test_existing_documents_schema_remains_compatible(util):
-    with util.connect() as db:
-        db.execute('INSERT INTO documents VALUES (?,?,?,?,?,?,?,?)',
-                   ('old', 'Manual Legado.txt', 'geral', 'digest-legado',
-                    'A sala do Manual Legado é a sala 36.',
-                    json.dumps([{'page': 7, 'text': 'A sala do Manual Legado é a sala 36.'}]),
-                    'legado.txt', '2025-01-01'))
-    info = util.run('library.document', {'document_id': 'old', 'include_markdown': True})['result']
-    assert info['version'] == 'legacy' and info['markdown']
-    old = ReadOnlyLocalLibrary(util.db).search('Onde fica sala do Manual Legado?')
-    assert old is not None and old.quote.page == 7
-    assert util.run('library.retrieve', {'query': 'Qual sala do Manual Legado?'})['result']['evidence']
 
 
 def test_source_miss_and_missing_document_never_claims_lookup(util):
@@ -156,76 +150,6 @@ class NeverTrustModel:
         self.calls += 1
         yield ModelChunk(text='RESPOSTA_INVENTADA')
         yield ModelChunk(text='', done=True)
-
-
-@pytest.mark.asyncio
-async def test_ordem_paranormal_multi_turn_only_real_fixture_source(util):
-    doc = import_text(util, 'Ordem Paranormal Exemplo.md',
-                      '# Progressão\n\n## Ocultista 20% NEX\n\nNo exemplo fictício, Ocultista recebe Talento Simulado T12.')
-    provider = NeverTrustModel()
-    chat = ChatService(InMemorySessions(), InMemoryMessages(), provider,
-                       RecentMessagesContextManager(12), 'fake',
-                       local_library=ReadOnlyLocalLibrary(util.db),
-                       grounded_synthesis=False, low_latency_mode=True)
-    session = chat.create_session()
-    questions = [
-        'O que Ocultista ganha em 20% de NEX em Ordem Paranormal?',
-        'No Database tem um documento de Ordem Paranormal com essas informações.',
-        'Então o que o Ocultista ganha em 20% de NEX?',
-    ]
-    answers = []
-    for question in questions:
-        events = [e async for e in chat.stream_turn(session.id, question)]
-        answers.append(''.join(e.text for e in events if e.type == 'token'))
-    assert 'Talento Simulado T12' in answers[2]
-    assert 'Fonte: Ordem Paranormal Exemplo.md' in answers[2]
-    assert 'RESPOSTA_INVENTADA' not in answers[2]
-    assert provider.calls == 0 or 'RESPOSTA_INVENTADA' in answers[0]
-    # Missing database has no document-grounded answer, even if a model exists.
-    empty = UtilityService(util.base.parent / 'empty')
-    chat2 = ChatService(InMemorySessions(), InMemoryMessages(), NeverTrustModel(),
-                        RecentMessagesContextManager(12), 'fake',
-                        local_library=ReadOnlyLocalLibrary(empty.db),
-                        grounded_synthesis=False, low_latency_mode=True)
-    session2 = chat2.create_session()
-    for text in questions:
-        events = [e async for e in chat2.stream_turn(session2.id, text)]
-    answer = ''.join(e.text for e in events if e.type == 'token')
-    assert 'Não encontrei' in answer and 'Fonte:' not in answer
-
-
-@pytest.mark.asyncio
-async def test_natural_language_growth_uses_real_csv_without_generation(util):
-    # Complete endpoints in actual imported data, not a response baked into prompt.
-    rows = ['mes,produto,valor']
-    for month, left, right in [('2026-01', 10, 50), ('2026-02', 12, 45),
-                               ('2026-03', 20, 40), ('2026-04', 25, 35),
-                               ('2026-05', 31, 30), ('2026-06', 50, 20)]:
-        rows.extend((f'{month},Livro,{left}', f'{month},Jogo,{right}'))
-    imported = import_text(util, 'vendas.csv', '\n'.join(rows) + '\n')
-    growth = util.run('data.analyze', {
-        'document_id': imported['id'], 'operation': 'growth', 'column': 'valor',
-        'group_by': 'produto', 'period_column': 'mes',
-    })
-    assert growth['status'] == 'success'
-    assert growth['result']['result'][0]['product'] == 'Livro'
-    assert growth['result']['result'][0]['change_percent'] == 400.0
-    provider = NeverTrustModel()
-    chat = ChatService(InMemorySessions(), InMemoryMessages(), provider,
-                       RecentMessagesContextManager(12), 'fake',
-                       local_library=ReadOnlyLocalLibrary(util.db),
-                       grounded_synthesis=True, low_latency_mode=True)
-    session = chat.create_session()
-    events = [e async for e in chat.stream_turn(
-        session.id, 'Campanário, analise as vendas dos últimos seis meses '
-                    'e identifique quais produtos tiveram maior crescimento.')]
-    answer = ''.join(e.text for e in events if e.type == 'token')
-    assert 'Livro' in answer and '400.00%' in answer
-    assert 'Fonte: vendas.csv' in answer
-    # V9.1 may attempt expression via Ollama, but bogus generations are discarded;
-    # computed values must still be exactly the deterministic spreadsheet result.
-    assert provider.calls <= 2
-    assert 'RESPOSTA_INVENTADA' not in answer
 
 
 def test_growth_does_not_invent_zero_for_missing_month(util):

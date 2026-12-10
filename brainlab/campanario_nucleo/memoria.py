@@ -463,7 +463,7 @@ class Memoria:
             lines += [f"- [m{m['id']} desde {time.strftime('%d/%m', time.localtime(m['created']))}] {m['text']}"
                       for m in abertas[-15:]]
         if own:
-            lines.append("Sua memoria individual (gostos, opinioes e experiencias que voce formou):")
+            lines.append("Memoria sua (gostos, opinioes e experiencias que VOCE formou; nao sao fatos sobre a pessoa):")
             lines += [f"- [m{m['id']}] {m['text']}" for m in sorted(own, key=lambda m: m["id"])]
         if rel:
             lines.append("Suas relacoes com quem esta aqui (baseadas em conversas reais):")

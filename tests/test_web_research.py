@@ -1,12 +1,27 @@
 """Web module regression tests. No calls to the live internet."""
+
+
 import json
+
+
 from pathlib import Path
+
+
 import socket
 
+
 import pytest
+
+
 import httpx
+
+
 from fastapi.testclient import TestClient
+
+
 from campanario.utilities.service import UtilityService, OPERATIONS, WRITE
+
+
 from campanario.utilities import web_research as web
 
 
@@ -146,22 +161,3 @@ def test_deep_research_reads_sources_with_partial_failures(monkeypatch,service):
     assert result['result']['partial'] is True
     assert [x['status'] for x in result['result']['sources']]==['read','unavailable']
     assert len(service.run('web.history',{})['result']['sources'])==1
-
-
-@pytest.mark.asyncio
-async def test_explicit_chat_command_calls_retrieval_without_changing_other_chat(monkeypatch):
-    from uuid import uuid4
-    from campanario.chat.service import ChatService
-    from campanario.utilities import web_chat
-    captured=[]
-    monkeypatch.setattr(web_chat,'research_note',lambda query: 'CONFIRMADO: '+query)
-    class Stub:
-        _telemetry=None
-        async def _stream_turn_impl(self,session,text,**kwargs):
-            captured.append((text,kwargs.get('turn_system_note')))
-            if False:yield None
-    stub=Stub()
-    async for _ in ChatService.stream_turn(stub,uuid4(),'/pesquisar vida em marte'):pass
-    async for _ in ChatService.stream_turn(stub,uuid4(),'olá'):pass
-    assert captured[0][1]=='CONFIRMADO: vida em marte'
-    assert captured[1][1] is None

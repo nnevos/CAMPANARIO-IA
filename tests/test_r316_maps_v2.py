@@ -1,18 +1,32 @@
 """Maps V2 contract tests: real geometry fixtures, fake local HTTP services and GPS trajectories.
 No tests claim to be a road test or real sensor verification.
 """
+
+
 import asyncio
+
+
 from datetime import datetime, timezone
+
+
 import json
 
+
 import httpx
+
+
 import pytest
+
+
 from campanario.app.navigation_v2 import (
     NavigationService, coords, meters, route_distance, route_from_osrm,
     resolve_places, category_for, nearby_places, search_local, _loopback_url,
 )
 
+
 A={"lat":-25.4284,"lon":-49.2733}
+
+
 B={"lat":-25.4270,"lon":-49.2700}
 
 
@@ -252,45 +266,6 @@ def test_ui_maps_v2_loaded():
     assert 'mapsOnlineTiles' in workspace
     assert 'campanario:navigation-request' in js
     assert 'watchPosition' in js and 'window.speechSynthesis' in js
-
-
-def test_mobile_maps_https_paired_sessions(monkeypatch):
-    from fastapi.testclient import TestClient
-    from campanario.app.remote import create_companion_app
-    from campanario.companion import api as mobile_api
-    from campanario.companion import store as store_module
-    # A test-only identity substitute exercises the existing protected boundary.
-    def authenticate(token):
-        if token=='a'*40:return {'id':'device-a','chat':True}
-        if token=='b'*40:return {'id':'device-b','chat':True}
-        raise PermissionError('not paired')
-    # Replace only the store factory in the companion API.
-    class FakeStore: pass
-    fake=FakeStore()
-    fake.authenticate=authenticate
-    monkeypatch.setattr(mobile_api,'get_store',lambda:fake)
-    async def fake_route(*args,**kwargs):return fixture_route()
-    monkeypatch.setattr(mobile_api,'maps_route',fake_route)
-    client=TestClient(create_companion_app(),base_url='https://testserver')
-    ha={'Authorization':'Bearer '+'a'*40}
-    hb={'Authorization':'Bearer '+'b'*40}
-    route_body={'start_lat':A['lat'],'start_lon':A['lon'],'end_lat':B['lat'],'end_lon':B['lon'],'name':'Destino A'}
-    a=client.post('/api/companion/v1/maps/v2/route',json=route_body,headers=ha)
-    assert a.status_code==200,a.text
-    assert a.json()['state']=='READY'
-    assert client.get('/api/companion/v1/maps/v2/status',headers=hb).json()['state']=='IDLE'
-    assert client.get('/api/companion/v1/maps/v2/status',headers=ha).json()['target']['name']=='Destino A'
-    assert client.post('/api/companion/v1/maps/v2/command/start',headers=ha).json()['state']=='NAVIGATING'
-    assert client.post('/api/companion/v1/maps/v2/command/stop',headers=ha).json()['state']=='STOPPED'
-
-
-def test_mobile_maps_requires_pairing_https(monkeypatch):
-    from fastapi.testclient import TestClient
-    from campanario.app.remote import create_companion_app
-    https=TestClient(create_companion_app(),base_url='https://testserver')
-    http=TestClient(create_companion_app(),base_url='http://testserver')
-    assert https.get('/api/companion/v1/maps/v2/status').status_code==401
-    assert http.get('/api/companion/v1/maps/v2/status').status_code==403
 
 
 def test_mobile_maps_ui_and_native_voice_contract():

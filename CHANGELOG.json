@@ -2,6 +2,53 @@
   "formato": "Historico de atualizacoes do Campanario. A primeira entrada TEM de ser a versao de VERSAO.json (verificado por teste). Escrito a mao a cada etapa entregue; a interface (Novidades) so exibe, nada e gerado por IA.",
   "versoes": [
     {
+     "versao": "4.0.0-rc4",
+     "data": "2026-12-10",
+     "titulo": "Notícias pela internet, datas sem falso alarme, quem responde continua e o código antigo removido",
+     "itens": [
+      {
+       "tipo": "correcao",
+       "area": "Conversas",
+       "texto": "Pedidos de notícias, clima ou pesquisa na internet têm um caminho próprio. Com a internet ligada, o agente usa as ferramentas de notícias e de pesquisa. Com ela desligada, diz isso e explica como ligar pelo botão 🌐. Antes, \"quais são as notícias de hoje?\" virava uma busca na biblioteca e trazia trechos de romances e de uma ficha de RPG."
+      },
+      {
+       "tipo": "melhoria",
+       "area": "Conversas",
+       "texto": "Os agentes sabem se a internet está ligada na conversa e respondem com segurança a \"por que você não acessa a internet?\"."
+      },
+      {
+       "tipo": "correcao",
+       "area": "Conversas",
+       "texto": "A data e a hora que o sistema informa aos agentes não aparecem mais como \"número sem origem\". Em conversa, números do próprio conhecimento do agente não forçam uma reescrita. E, quando há correção, a resposta sai limpa, sem notas como \"(Correção: ...)\"."
+      },
+      {
+       "tipo": "correcao",
+       "area": "Agentes",
+       "texto": "Quem estava conversando continua respondendo até a pessoa chamar outro agente. Perguntar sobre um agente (\"quem é o Todd?\") não é mais o mesmo que chamá-lo."
+      },
+      {
+       "tipo": "correcao",
+       "area": "Agentes",
+       "texto": "A memória individual de um agente aparece identificada como dele e não é mais confundida com o perfil da pessoa. Exemplo: a ficha de RPG que o Todd montou deixou de aparecer como característica da pessoa. As reflexões novas guardam o contexto em que cada gosto surgiu."
+      },
+      {
+       "tipo": "correcao",
+       "area": "Agentes",
+       "texto": "Os agentes sabem quem está na conversa: a Morgana não responde mais que \"não tem registro\" do Todd. E uma saudação como \"boa noite\" não puxa mais trechos dos livros da biblioteca."
+      },
+      {
+       "tipo": "melhoria",
+       "area": "Agentes",
+       "texto": "Nas conversas simples, as regras viraram poucas orientações afirmativas em vez de uma lista de proibições. Os agentes respondem de forma direta, terminam quando a resposta está dada e só perguntam quando querem saber algo."
+      },
+      {
+       "tipo": "removido",
+       "area": "Sistema",
+       "texto": "O mecanismo de conversa anterior saiu: pipeline legado, cérebros V9, Forja de Agentes, gateway, companion do APK antigo, interface /classico e cerca de 24 mil linhas. A voz, o pareamento em Configurações, as Ferramentas e o mapa continuam."
+      }
+     ]
+    },
+    {
      "versao": "4.0.0-rc3",
      "data": "2026-12-10",
      "titulo": "Conversa sem fila, resposta que não some e agentes com a identidade em primeiro lugar",

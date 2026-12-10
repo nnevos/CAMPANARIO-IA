@@ -6,11 +6,6 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 
-from campanario.api import router, v1_router
-from campanario.gateway.realtime import router as realtime_router
-from campanario.gateway.devices import router as device_router
-from campanario.gateway.call import router as call_router
-from campanario.bootstrap import get_runtime_host
 from campanario.config import get_settings
 
 settings = get_settings()
@@ -22,13 +17,7 @@ logging.basicConfig(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):  # noqa: ARG001
-    host = get_runtime_host()
-    try:
-        from campanario.app.schema import prepare_schema
-        prepare_schema(settings)
-        host.start()
-    except Exception:
-        logging.getLogger(__name__).exception("Runtime indisponivel; interface de diagnostico permanece acessivel")
+    # 4.0.0-rc4: o runtime legado (chat/brains/agents/response/runtime) foi removido; a conversa e so o nucleo.
     from campanario.nucleo_integracao import core
     if os.environ.get("CAMPANARIO_NUCLEO_SEGUNDO_PLANO", "1") != "0":
         try:                                    # titulos automaticos de conversas antigas, sem bloquear a abertura
@@ -38,9 +27,6 @@ async def lifespan(app: FastAPI):  # noqa: ARG001
     try:
         yield
     finally:
-        from campanario.app.remote import listener
-        listener.stop()
-        host.stop()
         core.close()
 
 
@@ -56,23 +42,13 @@ async def _erro_json(request, exc):  # sessao 12: erro inesperado sempre em JSON
 
 from campanario.utilities.api import router as utilities_router
 app.include_router(utilities_router)
-from campanario.brains.api import router as brains_router
-app.include_router(brains_router)
-from campanario.brains.casework_api import router as casework_router
-app.include_router(casework_router)
-app.include_router(router)
-app.include_router(v1_router)
-app.include_router(realtime_router)
-app.include_router(device_router)
-app.include_router(call_router)
 from campanario.voice25 import router as voice25_router
 app.include_router(voice25_router)
 from campanario.app.api import router as app_router
 from campanario.app.security import LocalOnlyBoundary
 app.include_router(app_router)
 app.add_middleware(LocalOnlyBoundary)
-# Produto unificado (reintegracao): a interface oficial fica em web/app e conversa com o nucleo cognitivo.
-# A interface anterior (web/index.html) continua acessivel em /classico durante a transicao, para reversao.
+# Produto unificado: a interface oficial fica em web/app e conversa com o nucleo cognitivo.
 from campanario.nucleo_integracao import core_router
 from campanario.produto_api import router as produto_router
 _core_router = core_router()
@@ -81,11 +57,10 @@ if _core_router is not None:
 app.include_router(produto_router)
 _web_root = Path(__file__).with_name("web")
 _web_app = _web_root / "app"
-_web_index = _web_root / "index.html"
 _web_assets = _web_root / "assets"
 
 
-def _web_index_response(path: Path = _web_index) -> FileResponse:
+def _web_index_response(path: Path) -> FileResponse:
     return FileResponse(
         path,
         headers={
@@ -99,12 +74,6 @@ def _web_index_response(path: Path = _web_index) -> FileResponse:
 @app.get("/", include_in_schema=False)
 def web_ui() -> FileResponse:
     return _web_index_response(_web_app / "index.html")
-
-
-@app.get("/classico", include_in_schema=False)
-def classic_web_ui() -> FileResponse:
-    """Interface anterior, mantida somente para reversao durante a transicao (nao recebe novas funcoes)."""
-    return _web_index_response(_web_index)
 
 
 @app.get("/favicon.ico", include_in_schema=False)
@@ -162,8 +131,8 @@ def utilities_js():
 
 @app.get("/health/live")
 def live():
-    from campanario.bootstrap import get_runtime_host
-    return {"app": "campanario", "version": "0.8.0", "runtime_running": get_runtime_host().is_running}
+    from campanario.nucleo_integracao import core
+    return {"app": "campanario", "nucleo_carregado": core.loaded}
 
 from fastapi.staticfiles import StaticFiles
 app.mount("/static", StaticFiles(directory=Path(__file__).with_name("web") / "static"), name="frontend-static")

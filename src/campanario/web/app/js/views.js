@@ -682,8 +682,7 @@
         ${info("Servidor de modelos", st.server_ok ? esc(st.server) : "não encontrado")}</div>
       <div class="set-group" id="devBox"><h3>Celular (aplicativo Field)</h3><div class="set-row"><div class="lbl"><small>Carregando…</small></div></div></div>
       <div class="set-group"><h3>Recursos do Campanário anterior</h3>
-        ${row("Central completa de utilidades", "Inclui Central de Cérebros e Forja de Agentes (personas, fase futura), Rotinas e o modo avançado.", `<a class="btn" href="/ferramentas" target="_blank" rel="noopener">${icon("external", "ic--sm")}Abrir</a>`)}
-        ${row("Interface anterior", "Mantida temporariamente para reversão. Não recebe novas funções.", `<a class="btn" href="/classico" target="_blank" rel="noopener">${icon("external", "ic--sm")}Abrir</a>`)}
+        ${row("Central completa de utilidades", "Inclui Rotinas e o modo avançado.", `<a class="btn" href="/ferramentas" target="_blank" rel="noopener">${icon("external", "ic--sm")}Abrir</a>`)}
         ${row("Ambiente de diagnóstico do núcleo", "Interface técnica da sessão 9 (só para desenvolvimento): rode brainlab\\DIAGNOSTICO_NUCLEO.bat.", `<span class="muted small">porta 8771</span>`)}
       </div>
       <div class="set-group"><h3>Diagnóstico</h3><details class="adv"><summary>${icon("down", "ic--sm")}Estado bruto (JSON)</summary><pre class="diag" id="diagPre">…</pre></details></div>`;
@@ -694,7 +693,7 @@
       const list = await api("/api/app/devices");
       dev.innerHTML = `<h3>Celular (aplicativo Field)</h3>
         ${list.length ? list.map((d) => info(esc(d.name || d.id), `${esc(d.connection_state || "")} ${d.revoked_at ? '<span class="badge">revogado</span>' : `<button class="btn btn--danger btn--sm" data-revoke="${esc(d.id)}">Revogar</button>`}`)).join("") : info("Dispositivos pareados", "nenhum")}
-        ${row("Parear um celular", "Gera um código para o aplicativo Field. A conversa pelo celular ainda usa o mecanismo anterior (migração prevista no roadmap).", `<button class="btn" id="pairBtn">Gerar código</button>`)}`;
+        ${row("Parear um celular", "Gera um código de pareamento. O aplicativo de celular está sendo refeito; o aplicativo Field antigo não conversa mais com o PC.", `<button class="btn" id="pairBtn">Gerar código</button>`)}`;
       $$("[data-revoke]", dev).forEach((b) => (b.onclick = async () => {
         if (!(await dialog({ title: "Revogar este dispositivo?", text: "Ele deixa de acessar o Campanário. Cópias offline já feitas no celular não são apagadas.", confirm: "Revogar", danger: true }))) return;
         try { await api(`/api/app/devices/${b.dataset.revoke}/revoke`, { json: { confirmation: "REVOGAR" } }); toast("Dispositivo revogado.", "ok"); secSistema(body); } catch (e) { toast(e.message, "error"); }

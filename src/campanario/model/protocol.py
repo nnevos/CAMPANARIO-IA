@@ -1,8 +1,15 @@
+from enum import StrEnum
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Protocol
 
-from campanario.chat.models import MessageRole
+
+class MessageRole(StrEnum):
+    USER = "user"
+    ASSISTANT = "assistant"
+    SYSTEM = "system"
+    TOOL = "tool"
+
 
 
 @dataclass(frozen=True, slots=True)

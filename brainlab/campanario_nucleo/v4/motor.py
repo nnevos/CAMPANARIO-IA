@@ -29,7 +29,7 @@ from . import compreensao as comp_mod
 from . import estruturado, verificacao
 from .habitantes import selecionar
 from .memoria import MemoriaV4
-from .recuperacao import SONDAGEM_FALHA, SONDAGEM_MINIMA, Evidencia, Recuperador
+from .recuperacao import SONDAGEM_FALHA, SONDAGEM_MINIMA, SONDAGEM_TERMOS_CONVERSA, Evidencia, Recuperador
 
 # ferramentas oferecidas por estrategia (nomes do catalogo existente em tools.py)
 FERRAMENTAS = {
@@ -168,9 +168,14 @@ class MotorV4:
             c.documentos = list(dict.fromkeys(c.documentos + anexados))
             c.sinais.append("documentos anexados")
         if biblioteca and not c.documental():                  # rede de seguranca: a biblioteca tem o assunto?
-            s = self.rec.sondagem(c.pergunta_autonoma, c.documentos or None)
+            s, comuns = self.rec.sondagem_termos(c.pergunta_autonoma, c.documentos or None)
+            # rc3: compreensao valida de conversa pura so muda com termos suficientes em comum. No uso real, com
+            # romances na biblioteca, a sondagem mandou "oiee" (reescrito "Ola! Como vai?", 1 termo em comum) ao
+            # especialista com 12 trechos aleatorios; os pedidos documentais a compreensao acertou sozinha.
+            so_conversa = c.valida and list(c.estrategias) == ["conversa"]
+            termos_ok = comuns >= SONDAGEM_TERMOS_CONVERSA if so_conversa else True
             # compreensao que falhou: o padrao e conservador (buscar custa pouco; responder sem fonte custa caro)
-            if s >= (SONDAGEM_MINIMA if c.valida else SONDAGEM_FALHA):
+            if termos_ok and s >= (SONDAGEM_MINIMA if c.valida else SONDAGEM_FALHA):
                 c.estrategias.append("documento")
                 c.sinais.append(f"sondagem da biblioteca {s:.2f}")
         return c

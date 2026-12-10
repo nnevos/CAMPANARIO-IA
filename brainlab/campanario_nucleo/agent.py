@@ -81,7 +81,9 @@ def mensagem_de_revisao(sem_leitura: list[str], sem_apoio: list[dict], pedido: s
     if pedido:
         # Qwen (e modelos menores) tratam esta mensagem como uma fala nova da pessoa e respondiam "Voltando a sua
         # pergunta...", "Resumo revisado". Ancorar no pedido original e pedir o inicio direto evita a narracao.
-        partes.append(f"Pedido original da pessoa, ao qual a resposta reescrita responde: «{pedido}». Comece "
+        partes.append(f"Pedido original da pessoa, ao qual a resposta reescrita responde: «{pedido}». Se esse "
+                      "pedido nao precisa dos documentos (um cumprimento, uma conversa), responda a ele sem citar "
+                      "nenhum trecho, em vez de buscar mais. Comece "
                       "diretamente pelo conteudo dessa resposta: sem saudacao, sem mencionar revisao, atualizacao, "
                       "correcao ou nova tentativa, e sem titulo com palavras como 'revisado' ou 'atualizado'.")
     return "\n".join(partes)

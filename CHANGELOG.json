@@ -35,6 +35,11 @@
        "tipo": "melhoria",
        "area": "Celular",
        "texto": "Conversas novas do celular usam o mesmo motor, os mesmos agentes e a mesma memória do PC. Conversas antigas do celular continuam funcionando como antes."
+      },
+      {
+       "tipo": "correcao",
+       "area": "Conversas",
+       "texto": "Um cumprimento não puxa mais trechos aleatórios da biblioteca. Antes, um \"oiee\" podia virar uma lista de citações de livros, porque palavras comuns da saudação também aparecem nos diálogos dos romances."
       }
      ]
     },

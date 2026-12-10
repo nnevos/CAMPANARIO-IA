@@ -213,3 +213,16 @@ def test_rota_de_conversa_abre_com_a_identidade(hibrido):
     camp.send(cid, "oii", lambda *a: None)
     sistema = [c for c in rap.chamadas if c["formato"] is None][-1]["messages"][0]["content"]
     assert sistema.startswith("## Persona ativa") and "[d1:c4]" not in sistema   # sem regras de citacao
+
+
+@pytest.mark.parametrize("comuns, rota", [(1, "rapido"), (3, "rapido"), (5, "especialista")])
+def test_sondagem_so_muda_conversa_valida_com_termos_suficientes(hibrido, tmp_path, comuns, rota):
+    """Saudacao reescrita ("Ola! Como vai?") casa 1-3 termos de um romance da biblioteca: fica conversa."""
+    camp, rap, esp = hibrido
+    _regulamento(tmp_path, camp)
+    camp.motor_v4.rec.sondagem_termos = lambda texto, docs=None: (1.0, comuns)
+    cid = _conv(camp, "morgana")
+    rap.estruturadas = [_comp(["conversa"], pergunta="Ola! Como vai?")]
+    rap.respostas = esp.respostas = ["Oi!"]
+    out = camp.send(cid, "oiee", lambda *a: None)
+    assert out["meta"]["v4"]["rota"] == rota

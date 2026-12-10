@@ -34,7 +34,8 @@ modelos:
   especialista:
     nome: qwen3.5:9b           # A/B m17 C (25 casos): 9b 24/25, mediana 24 s; qwen3:14b 20/25, mediana 37 s
     num_ctx: 16384
-    raciocinio: medio          # baixo | medio | alto | desligado
+    raciocinio: medio          # Qwen: desligado|baixo = sem raciocinio; medio|alto = com. A/B m17 C (25 casos,
+                               # 10/12): medio 24/25 x desligado 19/25, mesma mediana (~21 s)
     keep_alive: 10m
 
   # Busca semântica (fundida com a lexical BM25 por RRF).

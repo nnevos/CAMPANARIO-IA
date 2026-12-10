@@ -19,6 +19,10 @@ from ..conhecimento.store import Hit, KnowledgeStore, _terms, fold
 
 SONDAGEM_MINIMA = 0.3        # fracao de termos da pergunta no melhor trecho (>= 2 termos). M17-E0: dev+val m168
                              # documentais 20/25 >= 0.3; conversa geral 0/15 (max 0.25). Lexical, sem embeddings.
+# rc3: para mudar uma compreensao VALIDA de conversa pura, alem da fracao exige-se esse numero de termos em comum
+# com o melhor trecho. Numa biblioteca com romances (dialogos), "tudo bem com voce?" tem fracao 1.00 com 3 termos e
+# "Ola! Como vai?" 0.50 com 1; pergunta documental concreta tem bem mais termos. Estrutural, sem lista de palavras.
+SONDAGEM_TERMOS_CONVERSA = 4
 SONDAGEM_FALHA = 0.2         # compreensao falhou: buscar e o padrao (documentais 25/25; conversa geral 3/15)
 
 
@@ -47,16 +51,21 @@ class Recuperador:
         self.store = store
 
     def sondagem(self, texto: str, doc_ids: list[int] | None = None) -> float:
+        return self.sondagem_termos(texto, doc_ids)[0]
+
+    def sondagem_termos(self, texto: str, doc_ids: list[int] | None = None) -> tuple[float, int]:
+        """(fracao dos termos da pergunta no melhor trecho, quantos termos em comum)."""
         termos = set(_terms(texto))
         if len(termos) < 2:
-            return 0.0
+            return 0.0, 0
         melhores = []
         for d in (doc_ids or [None]):
             melhores += self.store._bm25(texto, 1, d)
         if not melhores:
-            return 0.0
+            return 0.0, 0
         alvo = set(_terms(fold(" ".join(h.text + " " + (h.section or "") for h in melhores))))
-        return len(termos & alvo) / len(termos)
+        comuns = len(termos & alvo)
+        return comuns / len(termos), comuns
 
     def buscar(self, consultas: list[str], doc_ids: list[int] | None = None, k: int = 6,
                orcamento_tokens: int = 5000) -> Evidencia:

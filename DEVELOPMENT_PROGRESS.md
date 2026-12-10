@@ -4,6 +4,45 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
+## Correções de uso real (10/12/2026; 4.0.0-rc3; branch `refactor/arquitetura-hibrida`, commits locais, SEM push)
+
+**Próxima tarefa prioritária:**
+1. A pessoa reabre o Campanário (o servidor aberto ainda roda o código da rc2) e testa: saudação durante um estudo de
+   documento, pergunta sobre um livro (a resposta deve aparecer uma vez só) e uma conversa NOVA no celular.
+2. Migrar os usos restantes do pipeline legado antes de apagar `src/campanario/{chat,brains,agents,response,runtime}`:
+   sessões antigas do celular (UUID), publicação do pacote offline (`/devices/{id}/snapshot`, usa memórias e sessões
+   do legado), `/api/v1/*` (inclui `/api/v1/voice/*`, usado pela interface oficial) e o gateway (`/ws/v1/*`).
+3. Itens 3-4 da seção "Arquitetura híbrida" abaixo (referências a `CAMPANARIO-PYTHON`, reorganização de pastas).
+
+**Diagnóstico (banco real, só leitura):**
+- "Aguardando outra resposta terminar..." e o "oii" de ~230 s: o estudo do livro (d8, ~260 trechos) rodava no
+  especialista segurando a trava única da GPU; o raciocínio "baixo" virava `think=true` no Qwen (2-4 min por unidade).
+- "Envia, apaga e reenvia": revisão única de proveniência (`agent.run_turn`, evento `retry`) com o rascunho
+  transmitido; o Qwen narrava a revisão ("Resumo Revisado", "Voltando para aquela pergunta").
+- "oiee" respondido com citações de livros: a compreensão disse `conversa` (certo), mas a sondagem lexical (0,50 com
+  1 termo, "Olá! Como vai?") forçou `documento`. Com romances na biblioteca nenhum limiar lexical separa saudação de
+  pergunta (fração: "tudo bem com você?" = 1,00; raridade: "olá" aparece em 1 trecho, "yuki" em 166). No histórico
+  V4 real a compreensão acertou os 3 pedidos documentais sozinha; a sondagem acertou 1 vez (compreensão falhou) e
+  errou 1 (a saudação).
+
+**Feito:**
+- Trava por modelo (`service.trava`); `baixo` → `think=false` em modelos sem nível de esforço.
+- Rascunho retido na rota do especialista (`v4.motor.sem_rascunho`, `interface.transmitir_rascunho`); a revisão cita
+  o pedido original, proíbe narrar e, se o pedido não precisa de documentos, responde sem citar.
+- Rota de conversa com `prompts/sistema_conversa.md` (persona primeiro); `personas.prompt_block` compacta e deduplica.
+  Teste real com o prompt da Morgana: o 4b segue a persona mas inventa contexto e fala mais; o 9b sem raciocínio fica
+  mais perto do gpt-oss:20b (referência).
+- Sondagem: para mudar uma compreensão VÁLIDA de conversa pura exige também 4 termos em comum
+  (`SONDAGEM_TERMOS_CONVERSA`). Na biblioteca real isso desliga a sondagem para conversa validada (perguntas
+  documentais também têm 2-3 termos em comum); continua quando a compreensão falha e nas outras estratégias.
+- Celular: sessões novas do companion = conversas do núcleo (`n<id>`); antigas no legado;
+  `CAMPANARIO_CELULAR_NUCLEO=0` reverte. Validação só SIMULADA (`tests/test_celular_nucleo.py`); falta o aparelho.
+- M17 experimento C, raciocínio do especialista (modelo real, 25 casos, mesmo código): `medio` 24/25, mediana 21,4 s
+  (`docs/validacao/m17_experimento_C_20261210_141338.jsonl`) x `desligado` 19/25, mediana 21,3 s (`..._140334.jsonl`).
+  Fica `medio`. A pessoa usava o app durante parte da rodada: tempos com alguma disputa de GPU.
+- Testes: núcleo 408 passando; produto com as mesmas falhas antigas (3 do PROGRESS + `test_ui_maps_v2_loaded` e
+  `test_legacy_implementation_not_on_active_import_path`, ambas já falhando na tag `pre-refactor`).
+
 ## Arquitetura híbrida (10/12/2026; 4.0.0-rc2; branch `refactor/arquitetura-hibrida`, commits locais, SEM push)
 
 **Próxima tarefa prioritária:**

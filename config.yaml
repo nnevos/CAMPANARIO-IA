@@ -17,6 +17,12 @@ servidor:
 # false: tudo no especialista (comportamento anterior).
 roteamento: true
 
+interface:
+  # false: na rota do especialista a resposta aparece uma vez, já conferida (sem o rascunho que era apagado e
+  # reescrito pela revisão de citações). Raciocínio, consultas e status continuam visíveis. A conversa simples
+  # (perfil rápido) sempre aparece enquanto é escrita.
+  transmitir_rascunho: false
+
 modelos:
   # Compreensão/rota, conversa simples, títulos, coordenação, memória e reflexão. Sem raciocínio (think=false).
   rapido:

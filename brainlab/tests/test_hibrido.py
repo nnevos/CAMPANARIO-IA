@@ -116,3 +116,100 @@ def test_compreensao_que_falhou_fica_no_especialista(hibrido):
     esp.respostas = ["Resposta conservadora."]
     out = camp.send(cid, "oii", lambda *a: None)
     assert out["meta"]["v4"]["rota"] == "especialista" and esp.chamadas
+
+
+# ---- 4.0.0-rc3: travas por perfil, raciocinio "baixo", rascunho, revisao ancorada e persona ------------------------
+
+def test_raciocinio_baixo_desliga_o_think_em_modelos_sem_nivel():
+    assert OllamaBackend("qwen3.5:9b", "http://x", reasoning="baixo")._think() is False
+    assert OllamaBackend("qwen3.5:9b", "http://x", reasoning="medio")._think() is True
+    assert OllamaBackend("gpt-oss:20b", "http://x", reasoning="baixo")._think() == "low"   # gpt-oss tem esforco
+
+
+def test_trava_por_perfil_so_separa_com_roteamento(hibrido):
+    camp, _rap, _esp = hibrido
+    assert camp.trava("rapido") is camp.trava_rapida and camp.trava("especialista") is camp.gpu_lock
+    camp.update_settings({"roteamento": False})
+    assert camp.trava("rapido") is camp.gpu_lock                 # modelo unico: uma geracao por vez
+
+
+def test_conversa_nao_espera_o_especialista_ocupado(hibrido):
+    """Estudo ou resposta documental longa segura a trava do especialista; a saudacao roda no rapido."""
+    camp, rap, esp = hibrido
+    cid = _conv(camp, "morgana")
+    rap.estruturadas = [_comp(["conversa"], pergunta="oii")]
+    rap.respostas = ["Oi!"]
+    eventos = []
+    with camp.gpu_lock:                                          # especialista ocupado (ex.: estudo)
+        out = camp.send(cid, "oii", lambda k, d: eventos.append((k, d)))
+    assert out["content"] == "Oi!"
+    assert not [d for k, d in eventos if k == "status" and "Aguardando" in str(d.get("text"))]
+
+
+def test_sem_rascunho_segura_o_texto_e_mantem_o_resto():
+    from campanario_nucleo.v4.motor import sem_rascunho
+    vistos = []
+    f = sem_rascunho(lambda k, d: vistos.append((k, d)))
+    f("thinking", {"delta": "hmm"})
+    f("text", {"delta": "Rascunho "})
+    f("text", {"delta": "errado"})
+    f("retry", {"reason": "citacoes"})
+    f("text", {"delta": "Certo"})
+    tipos = [k for k, _ in vistos]
+    assert "text" not in tipos and tipos.count("status") == 3 and "thinking" in tipos and "retry" in tipos
+
+
+def test_especialista_nao_transmite_rascunho_e_conversa_transmite(hibrido, tmp_path):
+    camp, rap, esp = hibrido
+    doc = _regulamento(tmp_path, camp)
+    cid = _conv(camp, "morgana")
+
+    def com_texto(backend):                                       # o Roteiro passa a transmitir o texto
+        orig = backend.chat
+
+        def chat(messages, tools=None, on_delta=None, cancel=None, formato=None):
+            r = orig(messages, tools=tools, on_delta=on_delta, cancel=cancel, formato=formato)
+            if formato is None and on_delta and r.content:
+                on_delta("text", r.content)
+            return r
+        backend.chat = chat
+    com_texto(rap), com_texto(esp)
+    rap.estruturadas = [_comp(["documento"], consultas=["atraso"], pergunta="Qual a regra de atraso?"),
+                        _comp(["conversa"], pergunta="valeu")]
+    esp.respostas = [f"Dois dias por dia de atraso [d{doc}:c1]."]
+    rap.respostas = ["De nada!"]
+    ev1, ev2 = [], []
+    camp.send(cid, "Qual a regra de atraso?", lambda k, d: ev1.append(k))
+    camp.send(cid, "valeu", lambda k, d: ev2.append(k))
+    assert "text" not in ev1 and "done" in ev1
+    assert "text" in ev2
+
+
+def test_revisao_cita_o_pedido_original_e_proibe_narrar():
+    from campanario_nucleo.agent import _pedido_original, mensagem_de_revisao
+    msgs = [{"role": "system", "content": "s"},
+            {"role": "user", "content": "Resuma o capitulo 2\n\n<<evidencia recuperada pelo sistema>>\n[d1:c1] ..."}]
+    pedido = _pedido_original(msgs, len(msgs))
+    assert pedido == "Resuma o capitulo 2"
+    msg = mensagem_de_revisao(["d1:c9"], [], pedido)
+    assert "«Resuma o capitulo 2»" in msg and "revisado" in msg
+
+
+def test_persona_compacta_sem_linhas_vazias_e_sem_texto_duplicado(hibrido):
+    camp, _rap, _esp = hibrido
+    fala = "Jeito de falar\n\nInformal e direta.\n\nHumor seco, sem bordoes."
+    slug = camp.personas.create({"nome": "Teste", "valores": "Um.\n\n\nDois.\n\nTres.", "fala": fala,
+                                 "inspiracao": fala + "\n\nInspiracao: uma detetive."})["slug"]
+    bloco = camp.personas.prompt_block(slug)
+    assert "Valores: Um.\nDois.\nTres." in bloco and "\n\n\n" not in bloco
+    assert bloco.count("Humor seco") == 1 and "uma detetive" in bloco
+
+
+def test_rota_de_conversa_abre_com_a_identidade(hibrido):
+    camp, rap, _esp = hibrido
+    cid = _conv(camp, "morgana")
+    rap.estruturadas = [_comp(["conversa"], pergunta="oii")]
+    rap.respostas = ["Oi!"]
+    camp.send(cid, "oii", lambda *a: None)
+    sistema = [c for c in rap.chamadas if c["formato"] is None][-1]["messages"][0]["content"]
+    assert sistema.startswith("## Persona ativa") and "[d1:c4]" not in sistema   # sem regras de citacao

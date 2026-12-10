@@ -79,6 +79,13 @@ ORGANICO = ("Voce ainda nao tem personalidade definida: nao recebeu historia, go
             "nem gostos que ainda nao formou; quando algo despertar interesse ou opiniao real, guarde.")
 
 
+def _compacto(texto) -> str:
+    """Campo de persona sem linhas em branco entre itens: o mesmo conteudo com bem menos tokens (listas digitadas com
+    um item por paragrafo viravam dezenas de linhas vazias no prompt)."""
+    linhas = [ln.strip() for ln in str(texto or "").splitlines()]
+    return "\n".join(ln for ln in linhas if ln)
+
+
 def _nivel(v: int) -> str:
     return "muito baixo" if v < 20 else "baixo" if v < 40 else "medio" if v <= 60 else "alto" if v <= 80 else "muito alto"
 
@@ -220,6 +227,17 @@ class Personas:
         p = self.get(slug)
         if not p:
             return ""
+        p = dict(p)
+        campos = ("identidade", "valores", "motivacoes", "interesses", "desgostos", "fala")
+        for k in campos + ("inspiracao", "resumo"):
+            p[k] = _compacto(p.get(k))
+        if p["inspiracao"]:                    # texto colado em dois campos (ex.: o "jeito de falar" inteiro dentro
+            insp = " ".join(p["inspiracao"].split())   # da inspiracao) ia duas vezes ao prompt
+            for k in campos:
+                outro = " ".join((p.get(k) or "").split())
+                if len(outro) >= 40 and outro in insp:
+                    insp = " ".join(insp.replace(outro, " ").split())
+            p["inspiracao"] = insp.rstrip(". ")
         parts = [f"\n## Persona ativa: {p['nome']} (agente do Campanario)",
                  f"Nesta conversa voce fala como {p['nome']}, um agente do Campanario." +
                  (f" {p['resumo']}" if p["resumo"] else "")]

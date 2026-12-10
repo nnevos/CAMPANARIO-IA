@@ -54,7 +54,7 @@ RECUPERACAO = ("\n(A chamada falhou. Corrija os argumentos e chame de novo, ou o
                "obteve e diga o que faltou.)")
 
 
-def mensagem_de_revisao(sem_leitura: list[str], sem_apoio: list[dict]) -> str:
+def mensagem_de_revisao(sem_leitura: list[str], sem_apoio: list[dict], pedido: str = "") -> str:
     """Pedido de revisao (unico por turno) com o que o sistema conferiu: ids nao lidos e frases que o trecho citado nao
     sustenta. Pede para conferir e corrigir so o que estiver errado, mantendo o que o documento confirma."""
     partes = ["(sistema) Verificacao de proveniencia da resposta acima (nao e a pessoa quem escreveu isto)."]
@@ -78,6 +78,12 @@ def mensagem_de_revisao(sem_leitura: list[str], sem_apoio: list[dict]) -> str:
                   "diga que nao encontrou e marque como pendente, sem completar de memoria. A pessoa nao ve esta "
                   "verificacao nem a versao anterior: escreva so a resposta final, sem relatar a conferencia nem "
                   "listar o que foi corrigido.")
+    if pedido:
+        # Qwen (e modelos menores) tratam esta mensagem como uma fala nova da pessoa e respondiam "Voltando a sua
+        # pergunta...", "Resumo revisado". Ancorar no pedido original e pedir o inicio direto evita a narracao.
+        partes.append(f"Pedido original da pessoa, ao qual a resposta reescrita responde: «{pedido}». Comece "
+                      "diretamente pelo conteudo dessa resposta: sem saudacao, sem mencionar revisao, atualizacao, "
+                      "correcao ou nova tentativa, e sem titulo com palavras como 'revisado' ou 'atualizado'.")
     return "\n".join(partes)
 
 
@@ -336,6 +342,17 @@ def _fit(messages: list[dict], turn_start: int, num_ctx: int, reserva: int = 0) 
                 return
 
 
+def _pedido_original(messages: list[dict], turn_start: int) -> str:
+    """Texto da pessoa que abriu o turno (sem a evidencia que o sistema anexa ao fim), para ancorar a revisao."""
+    for m in reversed(messages[:turn_start]):
+        if m.get("role") == "user":
+            texto = str(m.get("content") or "")
+            for marca in ("\n\n<<", "\n\n(sistema)"):   # o sistema anexa evidencia/sumario como "<<...>>"
+                texto = texto.split(marca)[0]
+            return " ".join(texto.split())[:300]
+    return ""
+
+
 def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Emit, cancel=None,
              max_steps: int = 24, num_ctx: int = 32768, conv_id: int | None = None) -> TurnResult:
     """Executa um turno. `messages` ja contem sistema + historico + mensagem do usuario; e estendida no lugar."""
@@ -425,7 +442,8 @@ def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Em
                 emit("step", {"thinking": reply.thinking, "text": answer})
                 emit("retry", {"reason": "citacoes de trechos que nao foram lidos; consultando os documentos"})
                 messages.append(backend.assistant_message(Reply(content=answer, thinking=reply.thinking)))
-                messages.append({"role": "user", "content": mensagem_de_revisao(sem_leitura, sem_apoio)})
+                messages.append({"role": "user", "content": mensagem_de_revisao(sem_leitura, sem_apoio,
+                                                                                 _pedido_original(messages, turn_start))})
                 res.revisao_citacoes = list(dict.fromkeys(sem_leitura + [i for x in sem_apoio for i in x["ids"]]))
                 res.revisao_sustentacao = sem_apoio
                 continue

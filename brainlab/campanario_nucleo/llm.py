@@ -126,7 +126,9 @@ class OllamaBackend:
         level = {"baixo": "low", "medio": "medium", "alto": "high"}.get(self.reasoning)
         if is_gpt_oss(self.model):
             return level or "medium"          # o gpt-oss sempre raciocina; o nivel controla o esforco
-        if self.reasoning == "desligado":
+        # Demais modelos (Qwen etc.): raciocinio e liga/desliga, sem nivel de esforco. "baixo" (chamadas auxiliares,
+        # estudo de documento) desliga: ligado, o Qwen raciocina sem limite e uma unidade de estudo levava 2-4 min.
+        if self.reasoning in ("desligado", "baixo"):
             return False
         return True if level else None
 

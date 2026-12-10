@@ -273,7 +273,8 @@ class Campanario:
         self.files_root = self.root / "arquivos"
         self.toolboxes: dict[int, Toolbox] = {}
         self.cancels: dict[int, threading.Event] = {}
-        self.gpu_lock = threading.Lock()          # uma geracao por vez (uma GPU)
+        self.gpu_lock = threading.Lock()          # perfil especialista (e tudo, com o roteamento desligado)
+        self.trava_rapida = threading.Lock()      # perfil rapido: cabe na VRAM junto do especialista e roda em paralelo
         self.import_lock = threading.Lock()
         self._lock = threading.Lock()
         self._backend = None
@@ -301,6 +302,13 @@ class Campanario:
         if self._backend is None:          # reaproveitado: guarda o que aprendeu (ex.: modelo sem `think`)
             self._backend = self.backend_factory(self.settings)
         return self._backend
+
+    def trava(self, perfil: str) -> threading.Lock:
+        """Uma geracao por vez POR MODELO. Rapido e especialista ficam carregados juntos na GPU, entao uma saudacao nao
+        espera o estudo de um livro nem uma resposta documental longa. Sem roteamento ha um modelo so: uma trava."""
+        if perfil == "rapido" and self.settings.roteamento and self.settings.model_rapido:
+            return self.trava_rapida
+        return self.gpu_lock
 
     @property
     def backend_rapido(self):
@@ -687,7 +695,7 @@ class Campanario:
         if not regenerate and not para:
             cands = self.rotinas.candidatas_conversa()   # so rotinas cujas condicoes valem agora (ex.: manha, 1x/dia)
             if cands:
-                with self.gpu_lock:
+                with self.trava("rapido"):
                     r = self.rotinas.detectar(text, cands, self._coord_chat)
                 if r:
                     return self.rotinas.executar(r["id"], emit, conv_id=conv_id, gatilho="mensagem da pessoa")
@@ -940,7 +948,7 @@ class Campanario:
                 resultados = self.resultados_recentes(conv_id)
                 ferramentas = [f"{r['agente']}: {r['ferramenta']}({json.dumps(r['args'], ensure_ascii=False)[:80]})"
                                for r in resultados]
-                with self.gpu_lock:
+                with self.trava("rapido"):
                     d = coord.proximo(ativos, transcricao, rodada, ultimo, limite - len(falas), pessoa,
                                       espontaneo=espontaneo and not falas, para=para,
                                       abrir=conv.get("modo") == "reconhecimento", ferramentas=ferramentas)
@@ -1093,7 +1101,7 @@ class Campanario:
             # prioridade da conversa: espera nao haver resposta em andamento nem pedido esperando
             while self.cancels and not self._closing:
                 time.sleep(0.5)
-            with self.gpu_lock:
+            with self.trava("rapido"):            # titulos e reflexao usam o perfil rapido
                 try:
                     if isinstance(conv_id, tuple):
                         from . import reflexao

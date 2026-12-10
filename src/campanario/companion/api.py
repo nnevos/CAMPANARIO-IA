@@ -89,12 +89,60 @@ class MobileSession(BaseModel):
     client_id: UUID
 
 
+# --- Celular no nucleo (4.0.0-rc3) --------------------------------------------------------------------------------
+# Sessoes NOVAS do celular sao conversas do nucleo (mesmo motor V4, agentes, memoria, roteamento de modelos e travas
+# da interface do PC), com id "n<conversa>". Sessoes antigas (UUID) seguem no pipeline legado (src/campanario/chat)
+# para o historico delas continuar legivel e respondendo. CAMPANARIO_CELULAR_NUCLEO=0 volta tudo ao legado.
+PREFIXO_NUCLEO = "n"
+
+
+def celular_no_nucleo() -> bool:
+    import os
+    return os.environ.get("CAMPANARIO_CELULAR_NUCLEO", "1").strip().lower() not in ("0", "false", "nao", "off")
+
+
+def _conv_nucleo(session_id: str) -> int | None:
+    if session_id.startswith(PREFIXO_NUCLEO) and session_id[1:].isdigit():
+        return int(session_id[1:])
+    return None
+
+
+def _nucleo():
+    from campanario.nucleo_integracao import core
+    return core.get()
+
+
+def _criar_conversa_nucleo() -> str:
+    camp = _nucleo()
+    c = camp.db.create_conversation(title="Celular", origin="celular")
+    camp.participantes.preencher_padrao(c["id"], None)
+    return f"{PREFIXO_NUCLEO}{c['id']}"
+
+
+def _mensagens_nucleo(conv_id: int) -> list[dict]:
+    """Formato que o app do celular le (role, content, agent_id); avisos do sistema vao como assistente sem agente."""
+    out = []
+    for m in _nucleo().db.messages(conv_id):
+        if m["role"] not in ("user", "assistant"):
+            continue
+        autor = str(m.get("author") or "")
+        out.append({"id": str(m["id"]), "session_id": f"{PREFIXO_NUCLEO}{conv_id}", "role": m["role"],
+                    "content": m["content"], "created_at": m.get("created"),
+                    "agent_id": autor[7:] if autor.startswith("agente:") else None,
+                    "model": (m.get("meta") or {}).get("model"), "status": "completed"})
+    return out
+
+
 @router.post("/sessions")
 def create_session(body: MobileSession, who=Depends(device)):
     if not who["chat"]:
         raise HTTPException(403, "Chat nao autorizado para este dispositivo")
-    from campanario.bootstrap import get_runtime
-    sid = get_store().session(who["id"], str(body.client_id), lambda: get_runtime().conversation.create_session(title="Mobile", agent_id="morgana").id)
+    if celular_no_nucleo():
+        criar = _criar_conversa_nucleo
+    else:
+        from campanario.bootstrap import get_runtime
+        criar = lambda: get_runtime().conversation.create_session(title="Mobile", agent_id="morgana").id  # noqa: E731
+    sid = get_store().session(who["id"], str(body.client_id), criar)
     return {"id": sid}
 
 
@@ -103,11 +151,21 @@ def check_session(who, sid):
         raise HTTPException(404, "Conversa nao disponivel para este dispositivo")
 
 
+def _uuid_legado(session_id: str) -> UUID:
+    try:
+        return UUID(session_id)
+    except ValueError as exc:
+        raise HTTPException(404, "Conversa nao disponivel para este dispositivo") from exc
+
+
 @router.get("/sessions/{session_id}/messages")
-def messages(session_id: UUID, who=Depends(device)):
+def messages(session_id: str, who=Depends(device)):
     check_session(who, session_id)
+    conv = _conv_nucleo(session_id)
+    if conv is not None:
+        return _mensagens_nucleo(conv)
     from campanario.api import list_messages
-    return list_messages(session_id)
+    return list_messages(_uuid_legado(session_id))
 
 
 class MobileTurn(BaseModel):
@@ -116,7 +174,7 @@ class MobileTurn(BaseModel):
 
 
 @router.post("/sessions/{session_id}/turn")
-async def turn(session_id: UUID, body: MobileTurn, who=Depends(device)):
+async def turn(session_id: str, body: MobileTurn, who=Depends(device)):
     check_session(who, session_id)
     text = body.message.strip()
     if not text:
@@ -136,6 +194,10 @@ async def turn(session_id: UUID, body: MobileTurn, who=Depends(device)):
     if outcome["state"] in {"pending", "error"}:
         # At-most-once execution: do not replay an ambiguous turn after network loss.
         raise HTTPException(409, "Envio ja registrado. Consulte a conversa antes de enviar novamente")
+    conv = _conv_nucleo(session_id)
+    if conv is not None:
+        return await _turno_nucleo(store, who, body, conv, text, session_id)
+    session_id = _uuid_legado(session_id)
     runtime = get_runtime()
     try:
         async for _ in runtime.conversation.stream_turn(session_id, text, client=ClientIdentity(client_id="mobile-" + who["id"])):
@@ -150,6 +212,25 @@ async def turn(session_id: UUID, body: MobileTurn, who=Depends(device)):
         logging.getLogger(__name__).exception("Mobile turn failed (no request content logged)")
         store.finish_turn(who["id"], str(body.request_id), "error", {"error": "turn_failed"})
         raise HTTPException(500, "Falha no processamento. Consulte a conversa antes de reenviar") from exc
+
+async def _turno_nucleo(store, who, body, conv: int, text: str, session_id: str):
+    """Turno pelo motor do nucleo (o mesmo da interface do PC). Bloqueante: roda numa thread do servidor."""
+    from starlette.concurrency import run_in_threadpool
+    from campanario_nucleo.service import SemInterlocutor
+    camp = _nucleo()
+    try:
+        await run_in_threadpool(camp.send, conv, text, lambda *_: None)
+        result = {"messages": _mensagens_nucleo(conv), "request_id": str(body.request_id)}
+        store.finish_turn(who["id"], str(body.request_id), "done", result)
+        return result
+    except SemInterlocutor as exc:            # sem agente disponivel: aviso operacional, nada gerado
+        store.finish_turn(who["id"], str(body.request_id), "error", {"error": "sem_interlocutor"})
+        raise HTTPException(409, str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger(__name__).exception("Mobile turn failed (no request content logged)")
+        store.finish_turn(who["id"], str(body.request_id), "error", {"error": "turn_failed"})
+        raise HTTPException(500, "Falha no processamento. Consulte a conversa antes de reenviar") from exc
+
 
 @router.get("/turns/{request_id}")
 def turn_state(request_id: UUID, who=Depends(device)):

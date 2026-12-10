@@ -44,6 +44,7 @@ FERRAMENTAS = {
 }
 PASSOS = {"conversa": 4, "documento": 10, "estudo": 10, "investigacao": 16, "dados": 14, "tarefa": 24}
 
+SISTEMA_CONVERSA = prompt("sistema_conversa")   # rota rapida: identidade primeiro, sem regras de documentos
 SISTEMA_V4 = prompt("sistema_v4")   # texto em prompts/sistema_v4.md (versionado, editavel)
 
 ESTRATEGIA_TXT = {
@@ -56,6 +57,28 @@ ESTRATEGIA_TXT = {
     "dados": "\n## Pedido com dados\nAbra as tabelas citadas (abrir_tabela) e calcule com executar_codigo. Diga de "
              "qual tabela e linha veio cada valor; celulas vazias ou formulas sem valor calculado sao ausentes.",
 }
+
+
+def sem_rascunho(emit):
+    """Filtro de eventos da fala: o texto parcial nao vai a interface (so status), o resto passa igual.
+
+    Motivo: o laco faz uma revisao unica de proveniencia e o motor, uma correcao conferida; transmitido, o rascunho
+    aparecia, sumia e voltava reescrito. Com o Qwen isso e frequente (parafraseia e cita o trecho vizinho)."""
+    estado = {"escrevendo": False}
+
+    def filtrado(kind, data):
+        if kind == "text":
+            if not estado["escrevendo"]:
+                estado["escrevendo"] = True
+                emit("status", {"text": "Escrevendo a resposta..."})
+            return
+        if kind == "retry":
+            estado["escrevendo"] = False
+            emit("status", {"text": "Conferindo as citacoes com os documentos..."})
+        elif kind in ("tool_start", "step"):
+            estado["escrevendo"] = False
+        emit(kind, data)
+    return filtrado
 
 
 def ferramentas_para(estrategias: list[str], schemas_disponiveis: list[dict]) -> list[dict]:
@@ -109,12 +132,15 @@ class MotorV4:
         return self._aux
 
     def rota(self, c) -> str:
-        """Arquitetura hibrida: so a conversa (estrategia unica "conversa", sem documentos, evidencia ou tarefa) vai
-        ao perfil rapido. A decisao e da compreensao estruturada (modelo) e dos sinais deterministicos ja aplicados a
-        ela (anexos, sondagem da biblioteca); nada aqui le o texto da pessoa."""
-        s = self.camp.settings
+        """So a conversa (estrategia unica "conversa", sem documentos, evidencia ou tarefa) vai ao perfil rapido. A
+        decisao e da compreensao estruturada (modelo) e dos sinais deterministicos ja aplicados a ela (anexos,
+        sondagem da biblioteca); nada aqui le o texto da pessoa.
+
+        O perfil rapido e `Settings.perfil("rapido")`: com roteamento, o modelo pequeno; sem roteamento (modelo unico,
+        ex.: gpt-oss:20b), o MESMO modelo e contexto com esforco baixo (sem recarregar). Nos dois casos a conversa usa
+        o prompt com a identidade primeiro."""
         # compreensao que falhou (valida=False) e incerteza: fica no especialista (conservador, como a sondagem)
-        if s.roteamento and s.model_rapido and c.valida and list(c.estrategias) == ["conversa"]:
+        if c.valida and list(c.estrategias) == ["conversa"]:
             return "rapido"
         return "especialista"
 
@@ -241,7 +267,7 @@ class MotorV4:
         if not regenerate and not para and not origem:
             cands = camp.rotinas.candidatas_conversa()
             if cands:
-                with camp.gpu_lock:
+                with camp.trava("rapido"):
                     r = camp.rotinas.detectar(text, cands, camp._coord_chat)
                 if r:
                     return camp.rotinas.executar(r["id"], emit, conv_id=conv_id, gatilho="mensagem da pessoa")
@@ -249,7 +275,7 @@ class MotorV4:
         camp.cancels[conv_id] = cancel
         try:
             emit("status", {"text": "Entendendo o pedido..."})
-            with camp.gpu_lock:
+            with camp.trava("rapido"):           # a compreensao roda no perfil rapido (self.aux)
                 c = self.compreender(conv, text, ativos, cancel)
             sel = selecionar(text, ativos, para=para, destinatarios=c.destinatarios, debate=c.debate,
                              padrao=camp.settings.respondente_padrao, debate_falas=camp.settings.debate_falas)
@@ -277,10 +303,17 @@ class MotorV4:
         finally:
             camp.cancels.pop(conv_id, None)
 
-    def _sistema(self, conv: dict, agente: str | None, c, toolbox, sel, ordem: int) -> str:
+    def _sistema(self, conv: dict, agente: str | None, c, toolbox, sel, ordem: int, rota: str = "especialista") -> str:
         camp = self.camp
         s = camp.settings
-        partes = [SISTEMA_V4, camp.usuarios.prompt_block(conv)]
+        # Rota rapida (modelo pequeno, so conversa): a identidade abre o prompt e as regras de documentos/citacoes/
+        # calculo ficam de fora (nao ha evidencia nem ferramentas de biblioteca nesta rota). Modelos pequenos seguem
+        # melhor o que vem primeiro; antes a persona ficava depois de ~1,7 mil caracteres de regras documentais.
+        persona_primeiro = rota == "rapido" and bool(agente)
+        if persona_primeiro:
+            partes = [camp.personas.prompt_block(agente).lstrip(), "\n" + SISTEMA_CONVERSA, camp.usuarios.prompt_block(conv)]
+        else:
+            partes = [SISTEMA_V4, camp.usuarios.prompt_block(conv)]
         if s.user_instructions.strip():
             partes.append("\n## Preferencias do usuario\n" + s.user_instructions.strip())
         if conv.get("summary"):
@@ -297,9 +330,9 @@ class MotorV4:
         if conv.get("modo") == "reconhecimento":
             from ..service import RECONHECIMENTO
             partes.append(RECONHECIMENTO + camp.reconhecimento_block(uid))
-        if agente:
+        if agente and not persona_primeiro:
             partes.append(camp.personas.prompt_block(agente))
-        else:
+        elif not agente:
             partes.append("\n## Sem habitante\nNenhum habitante esta disponivel nesta conversa: voce responde como o "
                           "proprio sistema Campanario, de forma neutra, sem personalidade e sem opinioes proprias.")
         esc = Escopo(uid, agente or "")
@@ -340,11 +373,13 @@ class MotorV4:
         toolbox.sandbox.cancel = cancel
         rota = self.rota(c)
         if rota == "rapido":
-            backend, ctx, modelo = camp.backend_rapido, s.num_ctx_rapido, s.model_rapido
+            perfil = s.perfil("rapido")
+            backend, ctx, modelo = camp.backend_rapido, perfil.num_ctx, perfil.model
         else:
             backend, ctx, modelo = camp.backend, s.num_ctx, s.model
         meta_v4 = dict(base)
         meta_v4["rota"] = rota
+        emit_fala = emit if (rota == "rapido" or s.transmitir_rascunho) else sem_rascunho(emit)
         per = camp.personas.get(agente) if agente else None
         # a interface abre a bolha de cada fala por este evento (no grupo e no modo neutro nao ha bolha pre-aberta)
         emit("turn_start", {"agente": agente or "", "nome": (per or {}).get("nome") or (agente or "Campanário"),
@@ -353,9 +388,10 @@ class MotorV4:
                             "motivo": sel.motivo,
                             "neutro": not agente, "ordem": ordem, "de": total})
         try:
-            if camp.gpu_lock.locked():
+            trava = camp.trava(rota)
+            if trava.locked():
                 emit("status", {"text": "Aguardando outra resposta terminar..."})
-            with camp.gpu_lock:
+            with trava:
                 for m in camp.db.messages(conv_id)[-40:]:     # trechos lidos em respostas anteriores contam como lidos
                     for st in (m.get("meta") or {}).get("steps") or []:
                         if st.get("type") == "tool" and not st.get("error"):
@@ -367,7 +403,7 @@ class MotorV4:
                     conv = self.memoria.compactar(conv, self.aux(), lidos, orc_hist, emit)
                 except Exception as exc:  # noqa: BLE001
                     emit("status", {"text": f"Nao foi possivel registrar o estado da conversa: {exc}"})
-                system = self._sistema(conv, agente, c, toolbox, sel, ordem)
+                system = self._sistema(conv, agente, c, toolbox, sel, ordem, rota)
                 multi = len([a for a in sel.falantes if a]) > 1
                 history = camp._historico_grupo(conv, agente or "", rotular_pessoa=multi)
                 messages = [{"role": "system", "content": system}] + [
@@ -386,17 +422,19 @@ class MotorV4:
                 tools = ferramentas_para(c.estrategias, disponiveis)
                 passos = max(PASSOS.get(e, 8) for e in c.estrategias)
                 emit("status", {"text": ""})
-                res = run_turn(backend, messages, toolbox, tools, emit, cancel, min(passos, s.max_steps), ctx,
-                               conv_id)
+                res = run_turn(backend, messages, toolbox, tools, emit_fala, cancel, min(passos, s.max_steps),
+                               ctx, conv_id)
                 v = self._verificar(res.answer, toolbox, ev, c, messages)
                 correcao = None
                 probs = verificacao.corrigiveis(v)
                 ja_revisada = bool(res.revisao_sustentacao or res.revisao_citacoes)   # o laco ja fez a revisao unica
                 if probs and not ja_revisada and res.status == "ok" and res.answer.strip() and not cancel.is_set():
                     emit("status", {"text": "Conferindo a resposta com a evidencia..."})
+                    if emit_fala is emit:            # transmitindo: o rascunho conferido sera substituido
+                        emit("retry", {"reason": "conferindo a resposta com a evidencia"})
                     msgs2 = messages + [{"role": "assistant", "content": res.answer},
                                         {"role": "user", "content": verificacao.mensagem_de_correcao(probs)}]
-                    res2 = run_turn(backend, msgs2, toolbox, tools, emit, cancel, 6, ctx, conv_id)
+                    res2 = run_turn(backend, msgs2, toolbox, tools, emit_fala, cancel, 6, ctx, conv_id)
                     v2 = self._verificar(res2.answer, toolbox, ev, c, messages)
                     correcao = {"problemas_antes": [p["tipo"] for p in v["problemas"]],
                                 "problemas_depois": [p["tipo"] for p in v2["problemas"]]}
@@ -457,7 +495,7 @@ class MotorV4:
                 try:
                     ultima = next((m for m in reversed(camp.db.messages(conv_id)) if m["role"] == "user"), None)
                     if ultima:
-                        with camp.gpu_lock:
+                        with camp.trava("rapido"):
                             novas = self.memoria.extrair(conv, ultima["content"], self.aux())
                         if novas:
                             emit("memorias_propostas", {"memorias": novas})

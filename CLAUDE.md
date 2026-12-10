@@ -260,6 +260,21 @@ interlocutor conversacional.
 - **Testes:** o conftest isola o `config.yaml` e fixa o cenário antigo (gpt-oss:20b, 32k, sem roteamento); o
   roteamento é testado em `brainlab/tests/test_hibrido.py`.
 - A pasta `CAMPANARIO-PYTHON` foi removida: o único ambiente é `brainlab/.venv`.
+- **Desde 4.0.0-rc3:**
+  - **Uma trava por modelo** (`service.trava(perfil)`): `gpu_lock` = especialista (estudo, respostas documentais);
+    `trava_rapida` = perfil rápido (compreensão, conversa, títulos, coordenação, rotinas, memória, reflexão). Sem
+    roteamento as duas são a mesma. Não volte a pôr chamada do perfil rápido sob o `gpu_lock`.
+  - **Raciocínio no Qwen é liga/desliga:** `baixo` e `desligado` → `think=false`; `medio`/`alto` → `think=true`.
+    Só o gpt-oss tem nível de esforço.
+  - **Rota de conversa** (`MotorV4.rota`, independente do roteamento de modelos): prompt `prompts/sistema_conversa.md`
+    com a persona primeiro e sem regras de documentos. `personas.prompt_block` compacta os campos e tira texto
+    duplicado entre eles.
+  - **Rascunho:** na rota do especialista o texto parcial não vai à interface (`v4.motor.sem_rascunho`;
+    `interface.transmitir_rascunho`). A revisão de citações cita o pedido original e proíbe narrar a revisão.
+  - **Celular:** sessões novas do companion (`/api/companion/v1`) são conversas do núcleo (`n<id>`, origem
+    `celular`); sessões antigas (UUID) seguem no legado. `CAMPANARIO_CELULAR_NUCLEO=0` reverte. O pipeline legado
+    (`src/campanario/{chat,brains,agents,response,runtime}`) ainda atende essas sessões antigas, o snapshot do
+    celular (`/devices/{id}/snapshot`), `/api/v1/*` e o gateway: não apague antes de migrar esses usos.
 
 ## Eficiência de trabalho (tokens) — sem reduzir a qualidade
 - **Contexto:**

@@ -2,6 +2,43 @@
   "formato": "Historico de atualizacoes do Campanario. A primeira entrada TEM de ser a versao de VERSAO.json (verificado por teste). Escrito a mao a cada etapa entregue; a interface (Novidades) so exibe, nada e gerado por IA.",
   "versoes": [
     {
+     "versao": "4.0.0-rc3",
+     "data": "2026-12-10",
+     "titulo": "Conversa sem fila, resposta que não some e agentes com a identidade em primeiro lugar",
+     "itens": [
+      {
+       "tipo": "correcao",
+       "area": "Conversas",
+       "texto": "Uma saudação não espera mais o estudo de um livro nem uma resposta longa sobre documentos. Cada modelo tem a própria vez: o rápido e o especialista trabalham ao mesmo tempo. Antes, a mensagem ficava em \"Aguardando outra resposta terminar...\" por minutos."
+      },
+      {
+       "tipo": "correcao",
+       "area": "Conhecimento",
+       "texto": "O estudo de documentos e as tarefas auxiliares não ligam mais o raciocínio estendido do Qwen. Cada parte de um livro levava de 2 a 4 minutos para ser estudada."
+      },
+      {
+       "tipo": "correcao",
+       "area": "Conversas",
+       "texto": "Respostas sobre documentos aparecem uma vez, já conferidas. Antes, o texto era escrito, apagado e reescrito quando a conferência das citações pedia uma revisão. O raciocínio, as consultas e o andamento continuam visíveis enquanto o agente trabalha."
+      },
+      {
+       "tipo": "melhoria",
+       "area": "Conversas",
+       "texto": "A revisão de citações lembra ao modelo o pedido original e proíbe narrar a revisão, então não aparecem mais títulos como \"Resumo revisado\"."
+      },
+      {
+       "tipo": "melhoria",
+       "area": "Agentes",
+       "texto": "Na conversa simples, a identidade do agente abre as instruções e as regras de documentos ficam de fora. Os campos da persona vão sem linhas em branco e sem texto repetido entre campos."
+      },
+      {
+       "tipo": "melhoria",
+       "area": "Celular",
+       "texto": "Conversas novas do celular usam o mesmo motor, os mesmos agentes e a mesma memória do PC. Conversas antigas do celular continuam funcionando como antes."
+      }
+     ]
+    },
+    {
      "versao": "4.0.0-rc2",
      "data": "2026-12-10",
      "titulo": "Arquitetura híbrida: respostas rápidas na conversa e um modelo especialista para os documentos",

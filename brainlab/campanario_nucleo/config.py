@@ -30,6 +30,7 @@ _YAML_CAMPOS = {
     ("modelos", "rapido", "keep_alive"): "keep_alive_rapido",
     ("modelos", "embeddings", "nome"): "embed_model",
     ("roteamento",): "roteamento",
+    ("interface", "transmitir_rascunho"): "transmitir_rascunho",
     ("servidor", "backend"): "backend",
     ("servidor", "url"): "url",
 }
@@ -73,6 +74,9 @@ class Settings:
     num_ctx_rapido: int = 8192
     keep_alive_rapido: str = "30m"
     roteamento: bool = True
+    # Rota do especialista: False = a resposta aparece uma vez, ja conferida (sem rascunho que some na revisao de
+    # citacoes); o raciocinio, as ferramentas e o status continuam visiveis durante o trabalho.
+    transmitir_rascunho: bool = False
     reasoning: str = "medio"                # baixo | medio | alto | desligado (o gpt-oss nao desliga)
     temperature: float | None = None        # None = padrao do modelo (o gpt-oss recomenda 1.0, ja no Modelfile)
     max_steps: int = 24                     # chamadas ao modelo por resposta (protecao contra laco infinito)
@@ -132,8 +136,10 @@ class Settings:
         self.num_ctx_rapido = max(2048, min(int(self.num_ctx_rapido or 8192), 262144))
         self.model_rapido = str(self.model_rapido or "").strip()
         self.keep_alive, self.keep_alive_rapido = str(self.keep_alive or "10m"), str(self.keep_alive_rapido or "30m")
-        if not isinstance(self.roteamento, bool):
-            self.roteamento = str(self.roteamento).lower() in ("1", "true", "sim", "on")
+        for nome in ("roteamento", "transmitir_rascunho"):
+            v = getattr(self, nome)
+            if not isinstance(v, bool):
+                setattr(self, nome, str(v).lower() in ("1", "true", "sim", "on"))
         self.max_steps = max(2, min(int(self.max_steps or 24), 60))
         if self.reasoning not in ("baixo", "medio", "alto", "desligado"):
             self.reasoning = "medio"

@@ -8,3 +8,5 @@ os.environ.setdefault("CAMPANARIO_NUCLEO_SEGUNDO_PLANO", "0")
 # M17: os roteiros simulados existentes descrevem o motor v3 (reversao). Os testes do v4 ligam motor="v4"
 # explicitamente (brainlab/tests/test_m17_v4.py).
 os.environ.setdefault("CAMPANARIO_MOTOR", "v3")
+# celular: os testes antigos do companion exercitam o pipeline legado; test_celular_nucleo liga o nucleo explicitamente
+os.environ.setdefault("CAMPANARIO_CELULAR_NUCLEO", "0")

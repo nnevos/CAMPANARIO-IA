@@ -17,6 +17,11 @@
      "texto": "Backup pessoal separado do instalador (EXPORTAR_BACKUP.bat e IMPORTAR_BACKUP.bat): conversas, memórias, documentos e configurações com conferência por SHA-256. A importação guarda os dados atuais ao lado e nunca apaga nada."
     },
     {
+     "tipo": "melhoria",
+     "area": "Sistema",
+     "texto": "Instalador testado do zero num ambiente isolado: fica fora do OneDrive, grava as configurações do Ollama antes de instalá-lo, usa sempre o Python do próprio instalador, confere Morgana e Todd ao terminar e pode reparar a instalação sem internet (-Offline). Fora do perfil completo, a abertura não baixa mais os componentes de voz, e as atualizações mantêm as versões de pacotes testadas."
+    },
+    {
      "tipo": "correcao",
      "area": "Conversas",
      "texto": "Modelo de visão que responde em texto livre, sem a observação estruturada, não vira mais erro: o texto é usado e a falta de estrutura fica registrada como incerteza."

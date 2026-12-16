@@ -64,7 +64,10 @@ set "EXTRAS=dev"
 .venv\Scripts\python.exe -c "import faster_whisper" >nul 2>nul && set "EXTRAS=%EXTRAS%,voz"
 .venv\Scripts\python.exe -c "import nvidia.cublas" >nul 2>nul && set "EXTRAS=%EXTRAS%,gpu"
 echo Atualizando dependencias (%EXTRAS%)...
-uv pip install --python .venv\Scripts\python.exe -e ".[%EXTRAS%]" || (echo ERRO nas dependencias & pause & exit /b 1)
+rem versoes testadas (instalador\restricoes.txt); caminho relativo porque o uv le errado um -c absoluto com espaco
+set "RESTR="
+if exist "..\instalador\restricoes.txt" set "RESTR=-c ..\instalador\restricoes.txt"
+uv pip install --python .venv\Scripts\python.exe -e ".[%EXTRAS%]" %RESTR% || (echo ERRO nas dependencias & pause & exit /b 1)
 echo Rodando testes de infraestrutura...
 .venv\Scripts\python.exe -m pytest -q -p no:cacheprovider
 if errorlevel 1 (

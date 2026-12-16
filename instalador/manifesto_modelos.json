@@ -27,11 +27,11 @@
   },
   {
    "nome": "qwen2.5vl:7b",
-   "categoria": "recomendado",
-   "papel": "modelo de visao alternativo; usado automaticamente so se o modelo principal nao enxergar (Percepcao.vision_model)",
+   "categoria": "opcional",
+   "papel": "modelo de visao alternativo; so e usado se o modelo principal nao enxergar (Percepcao.vision_model). O qwen3.5:9b ja enxerga, entao nenhum perfil o baixa",
    "tamanho_gb": 6.0,
    "vram_gb": 7.0,
-   "perfis": ["completo"]
+   "perfis": []
   },
   {
    "nome": "gpt-oss:20b",

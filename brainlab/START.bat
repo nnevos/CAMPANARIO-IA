@@ -6,9 +6,13 @@ title Campanario
 rem Abre o Campanario (produto unificado, sessao 10b): servidor do produto + nucleo cognitivo + interface Dark Matter.
 rem Diagnostico tecnico do nucleo: DIAGNOSTICO_NUCLEO.bat. Brain Lab antigo (referencia): BRAINLAB_ANTIGO.bat.
 if not exist ".venv\Scripts\python.exe" (
-  echo Ambiente nao encontrado. Rode SETUP.bat primeiro.
+  echo Ambiente nao encontrado. Rode INSTALAR_CAMPANARIO.bat ^(na pasta principal^) primeiro.
   pause & exit /b 1
 )
+
+rem Configuracoes locais opcionais (CAMPANARIO_PORTA, CAMPANARIO_PREPARAR_VOZ etc.) em brainlab.env, preservado pelo
+rem UPDATE.bat e escrito pelo instalador. Lido antes de tudo porque decide os passos abaixo.
+if exist "brainlab.env" for /f "usebackq eol=# tokens=1,* delims==" %%A in ("brainlab.env") do set "%%A=%%B"
 
 rem Dependencias: depois de uma atualizacao (git pull / ZIP) o ambiente pode nao ter os pacotes novos.
 rem Confere e, se faltar algo, instala sozinho (mesmo comando do UPDATE.bat). Dados nao sao tocados.
@@ -18,14 +22,18 @@ echo Instalando as dependencias novas desta versao (uma vez so)...
 set "PATH=%USERPROFILE%\.local\bin;%PATH%"
 where uv >nul 2>nul
 if errorlevel 1 (
-  echo ERRO: o instalador uv nao foi encontrado. Rode SETUP.bat uma vez e depois START.bat.
+  echo ERRO: o uv nao foi encontrado. Rode INSTALAR_CAMPANARIO.bat uma vez e depois este arquivo.
   pause & exit /b 1
 )
 set "EXTRAS=dev"
 .venv\Scripts\python.exe -c "import docling" >nul 2>nul && set "EXTRAS=dev,docling"
 .venv\Scripts\python.exe -c "import faster_whisper" >nul 2>nul && set "EXTRAS=%EXTRAS%,voz"
 .venv\Scripts\python.exe -c "import nvidia.cublas" >nul 2>nul && set "EXTRAS=%EXTRAS%,gpu"
-call uv pip install --python .venv\Scripts\python.exe -e ".[%EXTRAS%]"
+rem versoes testadas (instalador\restricoes.txt): uma atualizacao nunca sobe pacotes por conta propria.
+rem Caminho relativo de proposito: o uv le errado um -c absoluto com espaco (ex.: C:\Users\Nome Sobrenome).
+set "RESTR="
+if exist "..\instalador\restricoes.txt" set "RESTR=-c ..\instalador\restricoes.txt"
+call uv pip install --python .venv\Scripts\python.exe -e ".[%EXTRAS%]" %RESTR%
 if errorlevel 1 (
   echo ERRO ao instalar dependencias. Rode UPDATE.bat e envie a mensagem acima.
   pause & exit /b 1
@@ -34,6 +42,8 @@ if errorlevel 1 (
 
 rem Voz (sessao 12): instala faster-whisper/Piper, as bibliotecas CUDA (se houver placa NVIDIA), o modelo de
 rem reconhecimento e as vozes pt-BR que faltarem. So age quando falta algo; nunca impede a abertura.
+rem O instalador grava CAMPANARIO_PREPARAR_VOZ=0 nos perfis sem voz (essencial e desenvolvimento): nada e baixado.
+if "%CAMPANARIO_PREPARAR_VOZ%"=="0" goto voz_ok
 .venv\Scripts\python.exe -c "import faster_whisper, piper" >nul 2>nul
 if errorlevel 1 goto prep_voz
 if not exist "..\vozes\*.onnx" goto prep_voz
@@ -79,8 +89,6 @@ for /f "usebackq delims=" %%M in (`.venv\Scripts\python.exe -m campanario_nucleo
 )
 :modelos_ok
 
-rem Configuracoes locais opcionais (CAMPANARIO_PORTA etc.) em brainlab.env, preservado pelo UPDATE.bat
-if exist "brainlab.env" for /f "usebackq eol=# tokens=1,* delims==" %%A in ("brainlab.env") do set "%%A=%%B"
 set "PORTA=%CAMPANARIO_PORTA%"
 if "%PORTA%"=="" set "PORTA=8770"
 

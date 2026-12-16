@@ -29,7 +29,21 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 RAIZ = AQUI.parent
 BRAINLAB = RAIZ / "brainlab"
-OLLAMA = os.environ.get("OLLAMA_HOST_URL", "http://127.0.0.1:11434").rstrip("/")
+def _url_ollama() -> str:
+    """O mesmo servidor que o `ollama` usaria: OLLAMA_HOST (variavel padrao do Ollama), senao 127.0.0.1:11434."""
+    h = (os.environ.get("OLLAMA_HOST") or "127.0.0.1:11434").strip().rstrip("/")
+    if "://" not in h:
+        h = "http://" + h
+    esquema, _, resto = h.partition("://")
+    host, _, porta = resto.partition(":")
+    if host in ("", "0.0.0.0", "[::]", "::"):
+        host = "127.0.0.1"
+    return f"{esquema}://{host}:{porta or '11434'}"
+
+
+OLLAMA = _url_ollama()
+PASTA_ESTADO = Path(os.environ.get("CAMPANARIO_INSTALADOR_ESTADO") or
+                    Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "CampanarioInstalador")
 AVISOS: list[str] = []
 
 
@@ -110,9 +124,12 @@ def iniciar_ollama() -> bool:
     exe = shutil.which("ollama") or str(Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe")
     if not Path(exe).exists() and not shutil.which("ollama"):
         return False
-    passo("iniciando o servidor do Ollama")
+    PASTA_ESTADO.mkdir(parents=True, exist_ok=True)
+    log = PASTA_ESTADO / "ollama_serve.log"
+    passo(f"iniciando o servidor do Ollama em {OLLAMA} (registro: {log})")
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
-    subprocess.Popen([exe, "serve"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=flags)
+    with log.open("ab") as f:
+        subprocess.Popen([exe, "serve"], stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, creationflags=flags)
     return ollama_no_ar(espera=40)
 
 
@@ -255,6 +272,13 @@ def cmd_modelos(a) -> int:
     if a.simular:
         ok("simulacao: nada foi baixado")
         return 0
+    if a.offline and baixar_lista:
+        obrig = [m["nome"] for m in baixar_lista if m["categoria"] == "obrigatorio"]
+        (erro if obrig else aviso)("modo offline: faltam " + ", ".join(m["nome"] for m in baixar_lista) +
+                                  ". Copie a pasta de modelos do Ollama (%USERPROFILE%\\.ollama\\models) de um backup.")
+        if obrig:
+            return 1
+        plano = [m for m in plano if m not in baixar_lista]
     falhas = []
     for m in plano:
         if m.get("pular"):
@@ -330,9 +354,12 @@ def cmd_banco(a) -> int:
 # ---------------------------------------------------------------------------------------------------- voz
 def cmd_voz(a) -> int:
     """Reaproveita campanario_nucleo.dependencias (o mesmo do START.bat): faster-whisper, Piper, rodas CUDA com
-    NVIDIA, modelo de reconhecimento e vozes pt-BR. Idempotente."""
+    NVIDIA, modelo de reconhecimento e vozes pt-BR. Idempotente. Offline: so confere o que ja existe."""
     env = dict(os.environ, PYTHONPATH=str(BRAINLAB))
-    r = subprocess.run([_venv_python(), "-m", "campanario_nucleo.dependencias"], cwd=str(BRAINLAB), env=env)
+    if a.offline:
+        env["HF_HUB_OFFLINE"] = "1"
+    cmd = [_venv_python(), "-m", "campanario_nucleo.dependencias"] + (["--sem-download"] if a.offline else [])
+    r = subprocess.run(cmd, cwd=str(BRAINLAB), env=env)
     if r.returncode != 0:
         erro("a preparacao da voz nao terminou (veja acima). O Campanario abre sem voz; rode o instalador de novo.")
         return 1
@@ -389,13 +416,16 @@ def cmd_verificar(a) -> int:
                              "--sem-navegador"], cwd=str(RAIZ), env=env, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, creationflags=flags)
     resposta = None
+    personas = None
     try:
         fim = time.time() + 120
         while time.time() < fim and proc.poll() is None:
             try:
                 with urllib.request.urlopen(f"http://127.0.0.1:{a.porta}/api/whoami", timeout=3) as r2:
                     resposta = json.load(r2)
-                    break
+                with urllib.request.urlopen(f"http://127.0.0.1:{a.porta}/api/personas", timeout=10) as r3:
+                    personas = {p["slug"]: p.get("habilitado", True) for p in json.load(r3)}
+                break
             except (urllib.error.URLError, OSError, ValueError):
                 time.sleep(2)
     finally:
@@ -404,6 +434,15 @@ def cmd_verificar(a) -> int:
         saida = (proc.stdout.read() if proc.stdout else b"").decode("utf-8", "replace")
     if resposta:
         ok(f"Campanario abriu e respondeu: {json.dumps(resposta, ensure_ascii=False)[:160]}")
+        if personas is None:
+            falhas.append("nao foi possivel listar os habitantes em /api/personas")
+        else:
+            faltam = [s for s in ("morgana", "todd") if s not in personas]
+            if faltam:
+                falhas.append("habitantes ausentes: " + ", ".join(faltam))
+            else:
+                ok("habitantes disponiveis: " + ", ".join(f"{s} ({'habilitado' if h else 'desabilitado'})"
+                                                         for s, h in personas.items()))
     else:
         falhas.append("o Campanario nao respondeu em /api/whoami: " + saida[-800:])
     for f in falhas:
@@ -424,9 +463,11 @@ def main(argv=None) -> int:
     m.add_argument("--extras", default="")
     m.add_argument("--verificar-hash", action="store_true")
     m.add_argument("--simular", action="store_true")
+    m.add_argument("--offline", action="store_true")
     b = sub.add_parser("banco")
     b.add_argument("--dados", default=str(BRAINLAB / "campanario_dados"))
-    sub.add_parser("voz")
+    vz = sub.add_parser("voz")
+    vz.add_argument("--offline", action="store_true")
     v = sub.add_parser("verificar")
     v.add_argument("--perfil", default="essencial", choices=["essencial", "desenvolvimento", "completo"])
     v.add_argument("--dados", default=str(BRAINLAB / "campanario_dados"))

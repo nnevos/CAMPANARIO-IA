@@ -42,12 +42,24 @@ param(
   [string]$PastaEstado = '',
   [switch]$Atualizar,
   [switch]$IgnorarEspaco,
+  [switch]$Offline,
   [switch]$Sim
 )
 
 $ErrorActionPreference = 'Stop'
 $PythonVersao = '3.12.10'
-if (-not $Destino) { $Destino = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'GitHub\CAMPANARIO-IA' }
+if (-not $Destino) {
+  # Documentos sincronizado pelo OneDrive (padrao do Windows 11 novo) nao serve: o ambiente tem ~3 GB e os bancos SQLite
+  # ficam abertos enquanto o Campanario roda; nesse caso a pasta fica fora do OneDrive
+  $docs = [Environment]::GetFolderPath('MyDocuments')
+  if ($docs -match 'OneDrive') { $Destino = Join-Path $env:USERPROFILE 'GitHub\CAMPANARIO-IA' }
+  else { $Destino = Join-Path $docs 'GitHub\CAMPANARIO-IA' }
+}
+if ($Destino -match 'OneDrive') { Write-Host "[aviso] o destino $Destino esta numa pasta do OneDrive: a sincronizacao pode travar os bancos. Prefira -Destino fora dele." -ForegroundColor Yellow }
+if ($Offline) { $env:UV_OFFLINE = '1' }
+# o ambiente usa sempre o Python que o proprio uv instala (3.12.10), nunca um Python qualquer do sistema que pode ser
+# atualizado ou desinstalado depois
+if (-not $env:UV_PYTHON_PREFERENCE) { $env:UV_PYTHON_PREFERENCE = 'only-managed' }
 $Destino = [IO.Path]::GetFullPath($Destino)
 if (-not $PastaEstado) { $PastaEstado = Join-Path $env:LOCALAPPDATA 'CampanarioInstalador' }
 New-Item -ItemType Directory -Force -Path $PastaEstado | Out-Null
@@ -91,11 +103,38 @@ function Etapa($nome, [scriptblock]$bloco) {
 
 function Atualizar-Path {
   $m = [Environment]::GetEnvironmentVariable('Path', 'Machine'); $u = [Environment]::GetEnvironmentVariable('Path', 'User')
-  $extra = @("$env:USERPROFILE\.local\bin", "$env:LOCALAPPDATA\Programs\Ollama")
+  $extra = @("$env:USERPROFILE\.local\bin", "$env:LOCALAPPDATA\Programs\Ollama", "$env:LOCALAPPDATA\Microsoft\WinGet\Links")
   $env:Path = (@($m, $u) + $extra | Where-Object { $_ }) -join ';'
 }
 
 function Tem($cmd) { return [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
+
+# versao de um programa sem deixar o stderr virar erro do PowerShell (o ollama avisa no stderr quando o servidor esta parado)
+function Versao($exe) {
+  $linhas = @(cmd /c "`"$((Get-Command $exe).Source)`" --version 2>nul") | Where-Object { $_ -and $_ -notmatch 'could not connect' }
+  return (($linhas -join ' ') -replace 'Warning: client version is', 'ollama version is').Trim()
+}
+
+# variaveis do Ollama: gravadas ANTES de instalar o Ollama, para o servidor que o instalador dele abre ja nascer com elas
+function Variaveis-Padrao {
+  $vars = [ordered]@{ OLLAMA_FLASH_ATTENTION = '1'; OLLAMA_KV_CACHE_TYPE = 'q8_0'; OLLAMA_NUM_PARALLEL = '1'; OLLAMA_MAX_LOADED_MODELS = '3' }
+  $arq = Join-Path $Destino 'instalador\config_instalacao.json'
+  if (Test-Path $arq) {
+    $c = Get-Content $arq -Raw -Encoding UTF8 | ConvertFrom-Json
+    $vars = [ordered]@{}; $c.variaveis_ambiente.PSObject.Properties | ForEach-Object { $vars[$_.Name] = [string]$_.Value }
+  }
+  return $vars
+}
+
+# uma chave do brainlab\brainlab.env (configuracao local, fora do Git): troca so a linha dela, o resto fica igual
+function Definir-Env-Local($arquivo, $chave, $valor) {
+  $linhas = @(); if (Test-Path $arquivo) { $linhas = @(Get-Content $arquivo -Encoding UTF8) }
+  $achou = $false
+  $novas = foreach ($l in $linhas) { if ($l -match "^\s*$chave\s*=") { $achou = $true; "$chave=$valor" } else { $l } }
+  if (-not $achou) { $novas = @($novas) + "$chave=$valor" }
+  if (($linhas -join "`n") -ne ($novas -join "`n")) { Set-Content -Path $arquivo -Value $novas -Encoding ASCII; return $true }
+  return $false
+}
 
 function Executar($exe, [string[]]$argumentos, $mensagem) {
   & $exe @argumentos | Out-Host
@@ -103,14 +142,14 @@ function Executar($exe, [string[]]$argumentos, $mensagem) {
 }
 
 function Winget-Instalar($id, $versao) {
-  if (-not (Tem 'winget')) { return $false }
-  $a = @('install', '-e', '--id', $id, '--accept-package-agreements', '--accept-source-agreements', '--silent', '--disable-interactivity')
+  if ($Offline -or -not (Tem 'winget')) { return $false }
+  $a = @('install', '-e', '--id', $id, '--source', 'winget', '--accept-package-agreements', '--accept-source-agreements', '--silent', '--disable-interactivity')
   if ($versao) { $a += @('--version', $versao) }
   Info "winget install $id $versao"
   & winget @a | Out-Host
   if ($LASTEXITCODE -ne 0 -and $versao) {
     Aviso "a versao $versao de $id nao esta disponivel no winget; instalando a versao atual"
-    & winget install -e --id $id --accept-package-agreements --accept-source-agreements --silent --disable-interactivity | Out-Host
+    & winget install -e --id $id --source winget --accept-package-agreements --accept-source-agreements --silent --disable-interactivity | Out-Host
   }
   Atualizar-Path
   return ($LASTEXITCODE -eq 0 -or $LASTEXITCODE -eq -1978335189)   # -1978335189 = ja instalado
@@ -127,7 +166,7 @@ if (-not $Perfil) {
     Write-Host 'Perfis:'
     Write-Host '  1) essencial       - executar o Campanario (modelos obrigatorios, ~11 GB de modelos)'
     Write-Host '  2) desenvolvimento - executar e desenvolver (testes, Docling para PDFs, Node.js)'
-    Write-Host '  3) completo        - tudo do desenvolvimento + voz (ouvir e falar) + modelo de visao alternativo'
+    Write-Host '  3) completo        - tudo do desenvolvimento + voz (ouvir e falar)'
     $op = Read-Host 'Escolha 1, 2 ou 3 [1]'
     $Perfil = @{ '2' = 'desenvolvimento'; '3' = 'completo' }[$op]
     if (-not $Perfil) { $Perfil = 'essencial' }
@@ -166,15 +205,34 @@ Etapa 'sistema' {
   $HW.livre = $livre
 }
 
+Etapa 'variaveis' {
+  $mudou = $false
+  $vars = Variaveis-Padrao
+  foreach ($k in $vars.Keys) {
+    $atual = if ($EscopoVariaveis -eq 'Usuario') { [Environment]::GetEnvironmentVariable($k, 'User') } else { [Environment]::GetEnvironmentVariable($k, 'Process') }
+    Set-Item -Path "Env:$k" -Value $vars[$k]
+    if ($atual -ne $vars[$k]) {
+      if ($EscopoVariaveis -eq 'Usuario') { [Environment]::SetEnvironmentVariable($k, $vars[$k], 'User') }
+      $mudou = $true
+      Ok "$k=$($vars[$k]) ($EscopoVariaveis)"
+    } else { Ok "$k ja configurada" }
+  }
+  if ($mudou -and $EscopoVariaveis -eq 'Usuario' -and (Get-Process ollama -ErrorAction SilentlyContinue)) {
+    Aviso 'o Ollama ja estava aberto: feche-o (icone perto do relogio) e abra de novo para as variaveis valerem'
+    'aviso'
+  }
+}
+
 Etapa 'ferramentas' {
   Atualizar-Path
   $avisos = $false
   # Git
-  if (Tem 'git') { Ok ((& git --version) -join ' ') }
-  elseif ((Winget-Instalar 'Git.Git' $null) -and (Tem 'git')) { Ok ((& git --version) -join ' ') }
+  if (Tem 'git') { Ok (Versao 'git') }
+  elseif ((Winget-Instalar 'Git.Git' $null) -and (Tem 'git')) { Ok (Versao 'git') }
   else { throw 'Git nao instalado e o winget nao esta disponivel. Instale o "App Installer" pela Microsoft Store (traz o winget) ou o Git de https://git-scm.com e rode de novo.' }
   # uv (e o Python 3.12 por ele)
   if (-not (Tem 'uv')) {
+    if ($Offline) { throw 'modo offline: o uv nao esta instalado' }
     if (-not (Winget-Instalar 'astral-sh.uv' '0.12.5') -or -not (Tem 'uv')) {
       Info 'instalando o uv pelo script oficial (astral.sh)'
       powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://astral.sh/uv/0.12.5/install.ps1 | iex" | Out-Host
@@ -182,25 +240,27 @@ Etapa 'ferramentas' {
     }
   }
   if (-not (Tem 'uv')) { throw 'nao foi possivel instalar o uv (https://docs.astral.sh/uv/)' }
-  Ok ((& uv --version) -join ' ')
+  Ok (Versao 'uv')
   Executar 'uv' @('python', 'install', $PythonVersao) "o uv nao conseguiu instalar o Python $PythonVersao"
   Ok "Python $PythonVersao disponivel pelo uv"
   # Ollama
   if (-not (Tem 'ollama')) {
+    if ($Offline) { throw 'modo offline: o Ollama nao esta instalado' }
     if (-not (Winget-Instalar 'Ollama.Ollama' '0.40.22') -or -not (Tem 'ollama')) {
-      Info 'baixando o instalador oficial do Ollama (ollama.com)'
-      $inst = Join-Path $env:TEMP 'OllamaSetup.exe'
-      Invoke-WebRequest -UseBasicParsing 'https://ollama.com/download/OllamaSetup.exe' -OutFile $inst
+      Info 'baixando o instalador oficial do Ollama 0.40.22 (github.com/ollama, ~2 GB)'
+      $inst = Join-Path $env:TEMP 'OllamaSetup-0.40.22.exe'
+      $ProgressPreference = 'SilentlyContinue'
+      Invoke-WebRequest -UseBasicParsing 'https://github.com/ollama/ollama/releases/download/v0.40.22/OllamaSetup.exe' -OutFile $inst
       Start-Process -FilePath $inst -ArgumentList '/VERYSILENT', '/NORESTART', '/SUPPRESSMSGBOXES' -Wait
       Atualizar-Path
     }
   }
   if (-not (Tem 'ollama')) { throw 'nao foi possivel instalar o Ollama (https://ollama.com/download)' }
-  Ok ((& ollama --version 2>$null) -join ' ')
+  Ok (Versao 'ollama')
   # Node.js (so desenvolvimento/completo)
   if ($Perfil -ne 'essencial') {
     if (-not (Tem 'node')) { [void](Winget-Instalar 'OpenJS.NodeJS.LTS' $null) }
-    if (Tem 'node') { Ok "Node.js $((& node --version) -join ' ')" }
+    if (Tem 'node') { Ok "Node.js $(Versao 'node')" }
     else { Aviso 'Node.js nao instalado (usado so para conferir o JavaScript da interface)'; $avisos = $true }
   }
   if ($avisos) { 'aviso' }
@@ -221,7 +281,7 @@ Etapa 'repositorio' {
     Ok "repositorio ja existe em $Destino (nada foi sobrescrito)"
     $ramoAtual = (& git -C $Destino rev-parse --abbrev-ref HEAD).Trim()
     Info "ramo atual: $ramoAtual"
-    if ($Atualizar) {
+    if ($Atualizar -and -not $Offline) {
       $sujo = (& git -C $Destino status --porcelain --untracked-files=no)
       if ($sujo) { Aviso 'ha alteracoes locais: a atualizacao (git pull) foi pulada para nao mexer nelas'; 'aviso' }
       else { Executar 'git' @('-C', $Destino, 'pull', '--ff-only') 'git pull falhou'; Ok 'repositorio atualizado' }
@@ -229,6 +289,7 @@ Etapa 'repositorio' {
   } elseif ((Test-Path $Destino) -and (Get-ChildItem -Force $Destino | Select-Object -First 1)) {
     throw "a pasta $Destino existe, nao esta vazia e nao e um repositorio Git. Escolha outro -Destino (nada foi alterado)."
   } else {
+    if ($Offline) { throw "modo offline: o repositorio nao esta em $Destino (copie a pasta do repositorio para la ou rode com internet)" }
     New-Item -ItemType Directory -Force -Path (Split-Path $Destino) | Out-Null
     Info "clonando $Repositorio (ramo $Ramo)"
     Executar 'git' @('clone', '--branch', $Ramo, $Repositorio, $Destino) 'git clone falhou (confira a internet e o endereco do repositorio)'
@@ -269,24 +330,17 @@ Etapa 'ambiente' {
 }
 
 Etapa 'configuracao' {
-  $vars = @{}
-  if ($Cfg) { $Cfg.variaveis_ambiente.PSObject.Properties | ForEach-Object { $vars[$_.Name] = $_.Value } }
-  else { $vars = @{ OLLAMA_FLASH_ATTENTION = '1'; OLLAMA_KV_CACHE_TYPE = 'q8_0'; OLLAMA_NUM_PARALLEL = '1'; OLLAMA_MAX_LOADED_MODELS = '3' } }
+  # as variaveis do Ollama ja foram gravadas na etapa 'variaveis'; aqui so a pasta de dados e o lancador
   $padrao = Join-Path $Destino 'brainlab\campanario_dados'
-  if ([IO.Path]::GetFullPath($DadosNucleo) -ne [IO.Path]::GetFullPath($padrao)) { $vars['CAMPANARIO_NUCLEO_DADOS'] = $DadosNucleo }
-  $mudou = $false
-  foreach ($k in $vars.Keys) {
-    $atual = if ($EscopoVariaveis -eq 'Usuario') { [Environment]::GetEnvironmentVariable($k, 'User') } else { [Environment]::GetEnvironmentVariable($k, 'Process') }
-    if ($atual -ne $vars[$k]) {
-      if ($EscopoVariaveis -eq 'Usuario') { [Environment]::SetEnvironmentVariable($k, $vars[$k], 'User'); $mudou = $true }
-      Set-Item -Path "Env:$k" -Value $vars[$k]
-      Ok "$k=$($vars[$k]) ($EscopoVariaveis)"
-    } else { Ok "$k ja configurada" }
+  if ([IO.Path]::GetFullPath($DadosNucleo) -ne [IO.Path]::GetFullPath($padrao)) {
+    if ($EscopoVariaveis -eq 'Usuario') { [Environment]::SetEnvironmentVariable('CAMPANARIO_NUCLEO_DADOS', $DadosNucleo, 'User') }
+    $env:CAMPANARIO_NUCLEO_DADOS = $DadosNucleo
+    Ok "CAMPANARIO_NUCLEO_DADOS=$DadosNucleo ($EscopoVariaveis)"
   }
-  if ($mudou -and (Get-Process ollama -ErrorAction SilentlyContinue)) {
-    Aviso 'as variaveis do Ollama mudaram: feche o Ollama (icone perto do relogio) e abra de novo para valerem'
-    'aviso'
-  }
+  # o START.bat prepara a voz sozinho; fora do perfil completo ele nao baixa nada disso (~3 GB) a cada abertura
+  $voz = if ($Perfil -eq 'completo') { '1' } else { '0' }
+  $envLocal = Join-Path $Destino 'brainlab\brainlab.env'
+  if (Definir-Env-Local $envLocal 'CAMPANARIO_PREPARAR_VOZ' $voz) { Ok "brainlab.env: CAMPANARIO_PREPARAR_VOZ=$voz" } else { Ok "brainlab.env ja configurado (CAMPANARIO_PREPARAR_VOZ=$voz)" }
   New-Item -ItemType Directory -Force -Path $DadosNucleo | Out-Null
   Ok "pasta de dados: $DadosNucleo"
 }
@@ -312,6 +366,7 @@ else {
     $a = @($Preparar, 'modelos', '--perfil', $Perfil)
     if ($ModelosExtras) { $a += @('--extras', $ModelosExtras) }
     if ($VerificarHashModelos) { $a += '--verificar-hash' }
+    if ($Offline) { $a += '--offline' }
     & $Py @a | Out-Host
     if ($LASTEXITCODE -eq 1) { throw 'modelos obrigatorios nao ficaram prontos (veja acima); rode de novo para retomar o download' }
     if ($LASTEXITCODE -eq 2) { 'aviso' }
@@ -319,19 +374,23 @@ else {
 }
 
 if ($Perfil -eq 'completo') {
-  Etapa 'voz' { Executar $Py @($Preparar, 'voz') 'a preparacao da voz falhou' }
-} else { Titulo 'voz'; Info "nao faz parte do perfil $Perfil (o START.bat prepara a voz se ela for usada depois)"; Salvar-Estado 'voz' 'fora do perfil' }
+  Etapa 'voz' {
+    $a = @($Preparar, 'voz'); if ($Offline) { $a += '--offline' }
+    Executar $Py $a 'a preparacao da voz falhou'
+  }
+} else { Titulo 'voz'; Info "nao faz parte do perfil $Perfil (para ter voz depois, rode o instalador com -Perfil completo)"; Salvar-Estado 'voz' 'fora do perfil' }
 
 if ($SemAtalhos) { Titulo 'atalhos'; Aviso 'pulado (-SemAtalhos)'; Salvar-Estado 'atalhos' 'pulada' }
 else {
   Etapa 'atalhos' {
     $sh = New-Object -ComObject WScript.Shell
-    $pastas = if ($PastaAtalhos) { @($PastaAtalhos) } else { @([Environment]::GetFolderPath('Desktop'), (Join-Path ([Environment]::GetFolderPath('Programs')) 'Campanario')) }
+    $desktop = [Environment]::GetFolderPath('Desktop')
+    $pastas = if ($PastaAtalhos) { @($PastaAtalhos) } else { @($desktop, (Join-Path ([Environment]::GetFolderPath('Programs')) 'Campanario')) }
     $icone = Join-Path $Destino 'packaging\campanario.ico'
     foreach ($p in $pastas) {
       New-Item -ItemType Directory -Force -Path $p | Out-Null
       $itens = @(@{ n = 'Campanario'; alvo = Join-Path $Destino 'CAMPANARIO.bat'; desc = 'Abre o Campanario' })
-      if ($p -notlike '*Desktop*') { $itens += @{ n = 'Campanario - importar backup'; alvo = Join-Path $Destino 'instalador\IMPORTAR_BACKUP.bat'; desc = 'Importa conversas, memorias e documentos de um backup' } }
+      if ($p -ne $desktop) { $itens += @{ n = 'Campanario - importar backup'; alvo = Join-Path $Destino 'instalador\IMPORTAR_BACKUP.bat'; desc = 'Importa conversas, memorias e documentos de um backup' } }
       foreach ($it in $itens) {
         $lnk = $sh.CreateShortcut((Join-Path $p ($it.n + '.lnk')))
         $lnk.TargetPath = $it.alvo; $lnk.WorkingDirectory = (Split-Path $it.alvo); $lnk.Description = $it.desc

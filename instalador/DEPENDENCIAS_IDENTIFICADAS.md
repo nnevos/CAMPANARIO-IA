@@ -51,7 +51,7 @@ O `pyproject.toml` e o `uv.lock` da raiz são do pacote antigo do produto e não
 | `qwen3:4b-instruct` | 2,5 GB | perfil rápido: compreensão, conversa simples, títulos, rotinas | obrigatório |
 | `qwen3.5:9b` | 6,6 GB | especialista (documentos, tarefas, conversa) e visão | obrigatório |
 | `bge-m3` | 1,2 GB | embeddings da busca | obrigatório |
-| `qwen2.5vl:7b` | 6,0 GB | visão auxiliar (só se o principal não enxergar) | recomendado (completo) |
+| `qwen2.5vl:7b` | 6,0 GB | visão auxiliar (só se o principal não enxergar; o `qwen3.5:9b` já enxerga) | opcional |
 | `gpt-oss:20b` | 13 GB | cenário antigo dos testes, reversão | opcional |
 | `qwen3.5:27b` | 17 GB | não cabe em 16 GB de VRAM | opcional |
 | `embeddinggemma` | 0,6 GB | embeddings alternativos | opcional |
@@ -65,8 +65,10 @@ Variáveis do Ollama (usuário): `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TY
 ## Voz (perfil completo; baixada de huggingface.co na primeira vez)
 
 - Reconhecimento: faster-whisper `large-v3-turbo` com NVIDIA, `small` sem ela. Fica no cache do Hugging Face.
-- Síntese: vozes Piper pt-BR `faber`, `cadu` e `jeff` (`.onnx`) em `brainlab\campanario_nucleo\vozes\`, que o Git
-  ignora.
+- Síntese: vozes Piper pt-BR `faber`, `cadu` e `jeff` (`.onnx`, ~60 MB cada) em `vozes\` na raiz do repositório,
+  que o Git ignora.
+- Fora do perfil completo, o instalador grava `CAMPANARIO_PREPARAR_VOZ=0` em `brainlab\brainlab.env`. Assim o
+  `START.bat` não baixa a voz (~3 GB com CUDA e o modelo de fala) a cada abertura.
 
 ## Dados criados ou lidos (nunca no GitHub)
 

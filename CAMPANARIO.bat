@@ -3,7 +3,7 @@ setlocal
 rem Campanario: abre o produto pelo brainlab\START.bat (ambiente unico em brainlab\.venv).
 set "ROOT=%~dp0"
 if not exist "%ROOT%brainlab\.venv\Scripts\python.exe" (
- echo Ambiente nao encontrado. Rode brainlab\SETUP.bat uma vez e depois este arquivo.
+ echo Ambiente nao encontrado. Rode INSTALAR_CAMPANARIO.bat uma vez e depois este arquivo.
  pause
  exit /b 2
 )

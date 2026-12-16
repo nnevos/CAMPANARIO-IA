@@ -21,3 +21,4 @@ os.environ.setdefault("CAMPANARIO_NUM_CTX", "32768")
 os.environ.setdefault("CAMPANARIO_ROTEAMENTO", "false")
 os.environ.setdefault("CAMPANARIO_EMBED_MODEL", "auto")   # padrao anterior: sem Ollama nos testes, sem embeddings
 os.environ.setdefault("CAMPANARIO_REINDEXAR_AUTO", "0")
+os.environ.setdefault("CAMPANARIO_APRENDIZADO", "false")   # M16.11: os roteiros antigos nao esperam a chamada de captura

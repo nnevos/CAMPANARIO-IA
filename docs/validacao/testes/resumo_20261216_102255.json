@@ -1,0 +1,27 @@
+[
+ {
+  "suite": "nucleo",
+  "codigo_saida": 1,
+  "segundos": 414.0,
+  "log": "C:\\Users\\Steam Deck\\Documents\\GitHub\\CAMPANARIO-IA\\docs\\validacao\\testes\\nucleo_20261216_101601.log",
+  "tests": 633,
+  "failures": 1,
+  "errors": 0,
+  "skipped": 0,
+  "mais_lentos": [
+   "23.8s tests.test_session3::test_web_benchmark_controlado_e_real_com_diagnostico",
+   "20.1s tests.test_session5_bench::test_benchmark_repete_casos_mede_consistencia_e_registra_configuracao",
+   "12.4s tests.test_session4::test_benchmark_grava_a_cada_caso_e_sobrevive_a_cancelamento",
+   "11.0s tests.test_session4::test_web_benchmark_historico_e_downloads",
+   "10.9s tests.test_web::test_fluxo_web_completo",
+   "9.4s tests.test_session4::test_web_cancelar_benchmark_preserva_parcial",
+   "6.2s tests.test_session7::test_versao_do_codigo_e_diagnostico_com_conversas",
+   "5.6s tests.test_viability::test_experimento_ponta_a_ponta_com_servidor_falso",
+   "5.5s tests.test_session2::test_sandbox_mata_travamento_e_se_recupera",
+   "5.3s tests.test_m169::test_resumo_da_conversa_leva_os_trechos_consultados"
+  ],
+  "falhas": [
+   "tests.test_m17_v4::test_conversa_sem_biblioteca_nao_busca_e_oferece_poucas_ferramentas"
+  ]
+ }
+]

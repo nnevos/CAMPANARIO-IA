@@ -1,0 +1,201 @@
+[
+ {
+  "id": 2,
+  "atividade": "criar ficha de personagem de RPG",
+  "formas": [
+   "criar ficha de personagem",
+   "ficha de personagem RPG",
+   "desenhar perfil de personagem"
+  ],
+  "versao": 2,
+  "itens": [
+   {
+    "tipo": "estrutura",
+    "texto": "Toda ficha de personagem de RPG que for feita para essa pessoa deve começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção chamada 'Ganchos de história' que contenha três ganchos curtos.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 3,
+      "citacao": "Gostei, mas daqui pra frente toda ficha que eu pedir tem que começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção 'Ganchos de história' com três ganchos curtos.",
+      "quando": 1797390497.6619864
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797390497.6619864,
+    "atualizado": 1797390497.6619864,
+    "id": 1
+   },
+   {
+    "tipo": "passo",
+    "texto": "A linha inicial da ficha deve ser exatamente 'Sistema: <nome do sistema>' com o nome do sistema inserido no lugar do placeholder.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 3,
+      "citacao": "Gostei, mas daqui pra frente toda ficha que eu pedir tem que começar com a linha 'Sistema: <nome do",
+      "quando": 1797390497.6619864
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797390497.6619864,
+    "atualizado": 1797390497.6619864,
+    "id": 2
+   },
+   {
+    "tipo": "estrutura",
+    "texto": "A ficha deve terminar com uma seção chamada 'Ganchos de história' que contenha exatamente três ganchos curtos e concisos.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 3,
+      "citacao": "terminar com uma seção 'Ganchos de história' com três ganchos curtos.",
+      "quando": 1797390497.6619864
+     }
+    ],
+    "estado": "substituido",
+    "criado": 1797390497.6619864,
+    "atualizado": 1797390592.5152318,
+    "id": 3,
+    "substituido_por": 5
+   },
+   {
+    "tipo": "estrutura",
+    "texto": "Para cada perícia, inclua uma tabela com as colunas: Perícia | Atributo | Bônus.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 5,
+      "citacao": "Outra regra minha: perícias sempre numa tabela com as colunas Perícia | Atributo | Bônus. E não invente poderes nem rituais: o que você não conferiu no livro marque com (a conferir). Ah, e em Ordem Paranormal o NEX define quantos poderes de classe o personagem tem.",
+      "quando": 1797390522.1797125
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797390522.1797125,
+    "atualizado": 1797390522.1797125,
+    "id": 4
+   },
+   {
+    "tipo": "estrutura",
+    "texto": "Para uma ficha de combatente de Tormenta20, use apenas dois ganchos de história, não três.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "correcao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 4,
+      "msg": 11,
+      "citacao": "Faz uma ficha de um combatente de Tormenta20. A partir de agora quero só dois ganchos de história, não três. E só nesta ficha pode pular a tabela de perícias.",
+      "quando": 1797390592.5152318
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797390592.5152318,
+    "atualizado": 1797390592.5152318,
+    "id": 5,
+    "substitui": 3
+   }
+  ],
+  "episodios": [
+   {
+    "conv": 1,
+    "quando": 1797390497.6619864,
+    "excecoes": [
+     "Não invente poderes nem rituais; se um poder ou ritual não estiver conferido no livro, marque com (a conferir)."
+    ],
+    "correcoes": []
+   },
+   {
+    "conv": 2,
+    "quando": 1797390536.6111743,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 3,
+    "quando": 1797390563.7413933,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 4,
+    "quando": 1797390592.5152318,
+    "excecoes": [
+     "Na ficha de um combatente de Tormenta20, pule a tabela de perícias apenas nesta ficha."
+    ],
+    "correcoes": [
+     "Para uma ficha de combatente de Tormenta20, use apenas dois ganchos de história, não três."
+    ]
+   }
+  ],
+  "historico": [
+   {
+    "quando": 1797390497.6619864,
+    "conv": 1,
+    "item": 1,
+    "novo": 1,
+    "antes": "",
+    "depois": "Toda ficha de personagem de RPG que for feita para essa pessoa deve começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção chamada 'Ganchos de história' que contenha três ganchos curtos.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797390497.6619864,
+    "conv": 1,
+    "item": 2,
+    "novo": 2,
+    "antes": "",
+    "depois": "A linha inicial da ficha deve ser exatamente 'Sistema: <nome do sistema>' com o nome do sistema inserido no lugar do placeholder.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797390497.6619864,
+    "conv": 1,
+    "item": 3,
+    "novo": 3,
+    "antes": "",
+    "depois": "A ficha deve terminar com uma seção chamada 'Ganchos de história' que contenha exatamente três ganchos curtos e concisos.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797390522.1797125,
+    "conv": 1,
+    "item": 4,
+    "novo": 4,
+    "antes": "",
+    "depois": "Para cada perícia, inclua uma tabela com as colunas: Perícia | Atributo | Bônus.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797390592.5152318,
+    "conv": 4,
+    "item": 3,
+    "novo": 5,
+    "antes": "A ficha deve terminar com uma seção chamada 'Ganchos de história' que contenha exatamente três ganchos curtos e concisos.",
+    "depois": "Para uma ficha de combatente de Tormenta20, use apenas dois ganchos de história, não três.",
+    "motivo": "correcao"
+   }
+  ],
+  "atualizado": 1797390592.5152318
+ }
+]

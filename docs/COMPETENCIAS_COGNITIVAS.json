@@ -1,6 +1,6 @@
 {
- "versao": "4.0.0-rc10",
- "atualizado": "2026-12-14",
+ "versao": "4.0.0-rc11",
+ "atualizado": "2026-12-16",
  "escala": {
   "0": "Conceitual",
   "1": "Experimental",
@@ -494,10 +494,13 @@
    "id": "aprendizado.experiencial",
    "nome": "Aprendizado por experiência e procedimentos",
    "area": "Aprendizado contínuo",
-   "descricao": "Experiências reais (situação, estratégia, resultado, lição) e procedimentos versionados com histórico de usos/sucessos/falhas; nunca executam nada sozinhos nem concedem permissões.",
+   "descricao": "Experiências reais (situação, estratégia, resultado, lição) e procedimentos versionados com histórico de usos/sucessos/falhas; nunca executam nada sozinhos nem concedem permissões. M16.11: aprendizado entre conversas — instruções e correções da pessoa viram procedimento por atividade (itens com dono, alcance, versão, histórico e episódios), reconhecido em conversas novas e entregue no prompt.",
    "implementacao": [
     "tools.aprender",
-    "memoria (experiencia, procedimento, dados)"
+    "memoria (experiencia, procedimento, dados)",
+    "v4/aprendizado.py (reconhecimento focado, captura, revisão no especialista, consolidação)",
+    "prompts/aprendizado.md",
+    "web /api/aprendizado (API 20)"
    ],
    "dependencias": [
     "memória"
@@ -506,16 +509,27 @@
    "nivel_inicial": 1,
    "nivel": 3,
    "evidencias": [
-    "Contagem de resultados; versão nova preserva histórico"
+    "Contagem de resultados; versão nova preserva histórico",
+    "Modelo real (r9, 16/12; docs/validacao/aprendizado_20261216_r9): estado do conhecimento correto em A→B→C→D, Todd, e-mail, livro de fantasia (recusado) e outro perfil (sem contaminação); e-mails com outras palavras 2/2 assinados e ≤ 120 palavras; controle sem aprendizado 0 marcas.",
+    "Reconhecimento por pergunta focada 21/21 (4b e 9b, temperatura 0); escolha pela compreensão 11/15; similaridade sozinha não separa.",
+    "Revisão no 9b: mensagem 13/14, tipo 13/15, pedido 14/15 (juntas 15/15); comparação 21/21; reescrita 12/12."
    ],
    "testes": [
-    "brainlab/tests/test_cognicao.py::test_aprender_experiencia_procedimento_e_correcao_tipada"
+    "brainlab/tests/test_cognicao.py::test_aprender_experiencia_procedimento_e_correcao_tipada",
+    "brainlab/tests/test_aprendizado.py (21 determinísticos/simulados)",
+    "brainlab/viability/aprendizado_real.py (modelo real)"
    ],
    "limitacoes": [
-    "Generalização depende do modelo recuperar experiências parecidas."
+    "Generalização depende do modelo recuperar experiências parecidas.",
+    "A bateria real orientou 8 correções (r1–r8): não mede generalização; faltam casos novos de outra pessoa.",
+    "A resposta segue parte dos itens (r9: ficha de Pathfinder sem a linha 'Sistema'; sem sistema dito, inventou um em vez de perguntar).",
+    "Revisão no especialista: 2,5–6 s depois de cada turno que ensina, sob a trava do 9b.",
+    "Sem uso real pela pessoa: nível mantido em 3."
    ],
    "proximos_passos": [
-    "Medir reutilização real."
+    "Casos novos escritos por outra pessoa.",
+    "Medir a aderência da resposta ao bloco antes de mexer no prompt.",
+    "Uso real e revisão pela pessoa (Sobre você › Aprendido com você)."
    ]
   },
   {

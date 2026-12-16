@@ -20,7 +20,8 @@ um id) e identifique, SO se houver, o que voce formou de verdade nesta experienc
 - "relacao": algo que voce percebeu sobre um participante (como prefere conversar, interesses dele, acordos,
   divergencias entre voces). Use "sobre" com o id do participante.
 Regras: nao invente; nao repita o que ja esta na sua memoria; nao registre fatos gerais, conteudo de documentos nem
-dados sensiveis; nao atribua a alguem o que outra pessoa disse; cite em "evidencia" os ids das mensagens que
+dados sensiveis; o que a pessoa pediu ou ensinou sobre uma tarefa (como ela quer um resultado) e dela, nao gosto
+seu, e o sistema aprende isso separadamente; nao atribua a alguem o que outra pessoa disse; cite em "evidencia" os ids das mensagens que
 sustentam cada item. Se nada significativo aconteceu, devolva a lista vazia.
 Participantes (ids): {participantes}
 Sua memoria atual:

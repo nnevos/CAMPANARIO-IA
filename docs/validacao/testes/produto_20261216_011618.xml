@@ -1,0 +1,363 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="17" skipped="0" tests="215" time="16.414" timestamp="2026-12-16T01:16:19.460680-03:00" hostname="Neptune"><testcase classname="tests.test_ambiente_python_unificado" name="test_profile_preserves_original_voice_versions" time="0.082" /><testcase classname="tests.test_ambiente_python_unificado" name="test_verifier_rejects_wrong_environment" time="0.077" /><testcase classname="tests.test_ambiente_python_unificado" name="test_verifier_rejects_missing_pinned_packages" time="0.012" /><testcase classname="tests.test_ambiente_python_unificado" name="test_mark_required_before_any_data_migration" time="0.001"><failure message="FileNotFoundError: [Errno 2] No such file or directory: 'C:\\Users\\Steam Deck\\Documents\\GitHub\\CAMPANARIO-IA\\ATIVAR_SEPARACAO.ps1'">def test_mark_required_before_any_data_migration():
+&gt;       script = (ROOT / "ATIVAR_SEPARACAO.ps1").read_text(encoding="utf-8")
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_ambiente_python_unificado.py:55: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+..\..\..\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/Users/Steam Deck/Documents/GitHub/CAMPANARIO-IA/ATIVAR_SEPARACAO.ps1')
+mode = 'r', buffering = -1, encoding = 'utf-8', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+&gt;       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: 'C:\\Users\\Steam Deck\\Documents\\GitHub\\CAMPANARIO-IA\\ATIVAR_SEPARACAO.ps1'
+
+..\..\..\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1013: FileNotFoundError</failure></testcase><testcase classname="tests.test_ambiente_python_unificado" name="test_setup_is_staged_no_automatic_data_activation" time="0.001"><failure message="FileNotFoundError: [Errno 2] No such file or directory: 'C:\\Users\\Steam Deck\\Documents\\GitHub\\CAMPANARIO-IA\\PREPARAR_PYTHON_UNIFICADO.ps1'">def test_setup_is_staged_no_automatic_data_activation():
+&gt;       script = (ROOT / "PREPARAR_PYTHON_UNIFICADO.ps1").read_text(encoding="utf-8")
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_ambiente_python_unificado.py:63: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+..\..\..\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/Users/Steam Deck/Documents/GitHub/CAMPANARIO-IA/PREPARAR_PYTHON_UNIFICADO.ps1')
+mode = 'r', buffering = -1, encoding = 'utf-8', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+&gt;       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: 'C:\\Users\\Steam Deck\\Documents\\GitHub\\CAMPANARIO-IA\\PREPARAR_PYTHON_UNIFICADO.ps1'
+
+..\..\..\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1013: FileNotFoundError</failure></testcase><testcase classname="tests.test_ambiente_python_unificado" name="test_launcher_does_not_prune_optional_voice_packages" time="0.001" /><testcase classname="tests.test_ambiente_python_unificado" name="test_exporter_excludes_real_data_and_contains_new_runtime_script" time="0.033" /><testcase classname="tests.test_ambiente_python_unificado" name="test_previous_lock_left_unchanged_in_work_tree" time="0.001" /><testcase classname="tests.test_api_chat" name="test_web_ui_disables_cache_and_contains_build_marker" time="0.101"><failure message="assert 'id=&quot;build&quot;' in '&lt;!doctype html&gt;\r\n&lt;html lang=&quot;pt-BR&quot;&gt;\r\n&lt;head&gt;\r\n&lt;meta charset=&quot;utf-8&quot;&gt;\r\n&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width,initial-scale=1,viewport-fit=cover&quot;&gt;\r\n&lt;meta name=&quot;theme-color&quot; content=&quot;#060708&quot;&gt;\r\n&lt;meta name=&quot;application-name&quot; content=&quot;CAMPANARIO&quot;&gt;\r\n&lt;title&gt;Campanário&lt;/title&gt;\r\n&lt;link rel=&quot;icon&quot; href=&quot;/favicon.ico&quot; type=&quot;image/svg+xml&quot;&gt;\r\n&lt;link rel=&quot;stylesheet&quot; href=&quot;/app/ds/tokens.css?v=3.1.0&quot;&gt;\r\n&lt;link rel=&quot;stylesheet&quot; href=&quot;/app/ds/components.css?v=...&#10;[+1 more line; full report in element text]">def test_web_ui_disables_cache_and_contains_build_marker() -&gt; None:
+        client = TestClient(app)
+        response = client.get("/")
+        assert response.status_code == 200
+        assert "no-store" in response.headers["cache-control"]
+&gt;       assert 'id="build"' in response.text
+E       assert 'id="build"' in '&lt;!doctype html&gt;\r\n&lt;html lang="pt-BR"&gt;\r\n&lt;head&gt;\r\n&lt;meta charset="utf-8"&gt;\r\n&lt;meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"&gt;\r\n&lt;meta name="theme-color" content="#060708"&gt;\r\n&lt;meta name="application-name" content="CAMPANARIO"&gt;\r\n&lt;title&gt;Campanário&lt;/title&gt;\r\n&lt;link rel="icon" href="/favicon.ico" type="image/svg+xml"&gt;\r\n&lt;link rel="stylesheet" href="/app/ds/tokens.css?v=3.1.0"&gt;\r\n&lt;link rel="stylesheet" href="/app/ds/components.css?v=3.1.0"&gt;\r\n&lt;link rel="stylesheet" href="/app/app.css?v=3.1.0"&gt;\r\n&lt;/head&gt;\r\n&lt;body&gt;\r\n&lt;div class="boot" id="boot" aria-hidden="true"&gt;&lt;div class="boot-mark"&gt;&lt;/div&gt;&lt;strong&gt;CAMPANÁRIO&lt;/strong&gt;&lt;small&gt;SISTEMA DE INTELIGÊNCIA PESSOAL&lt;/small&gt;&lt;/div&gt;\r\n\r\n&lt;div class="shell" id="shell" data-view="chat"&gt;\r\n  &lt;!-- Navegação principal: poucos ambientes, sempre no mesmo lugar (lateral no computador, inferior no celular) --&gt;\r\n  &lt;nav class="rail" aria-label="Navegação principal"&gt;\r\n    &lt;button class="rail-brand" data-nav="chat" title="Campanário" aria-label="Campanário: conversas"&gt;&lt;/button&gt;\r\n    &lt;div class="rail-items"&gt;\r\n      &lt;span class="rail-group"&gt;Ambiente&lt;/span&gt;\r\n      &lt;button class="rail-item" data-nav="chat"...span&gt;&lt;a class="btn btn--ghost btn--sm" id="toolExternal" target="_blank" rel="noopener"&gt;&lt;span data-ic="external"&gt;&lt;/span&gt;Abrir em nova aba&lt;/a&gt;&lt;/header&gt;\r\n      &lt;div class="tool-frame-body" id="toolBody"&gt;&lt;/div&gt;\r\n    &lt;/div&gt;\r\n  &lt;/section&gt;\r\n\r\n  &lt;!-- ===================================================================== CONFIGURAÇÕES --&gt;\r\n  &lt;section class="view view-page" id="view-settings" aria-label="Configurações" hidden&gt;\r\n    &lt;div class="settings"&gt;\r\n      &lt;nav class="settings-nav" id="settingsNav" aria-label="Seções das configurações"&gt;&lt;/nav&gt;\r\n      &lt;div class="settings-body" id="settingsBody"&gt;&lt;/div&gt;\r\n    &lt;/div&gt;\r\n  &lt;/section&gt;\r\n&lt;/div&gt;\r\n\r\n&lt;div class="toasts" id="toasts"&gt;&lt;/div&gt;\r\n&lt;div class="dropzone" id="dropzone" hidden&gt;&lt;div&gt;Solte para anexar a esta conversa&lt;/div&gt;&lt;/div&gt;\r\n\r\n&lt;script src="/app/js/markdown.js?v=3.1.0"&gt;&lt;/script&gt;\r\n&lt;script src="/app/js/ui.js?v=3.1.0"&gt;&lt;/script&gt;\r\n&lt;script src="/app/js/chat.js?v=3.1.0"&gt;&lt;/script&gt;\r\n&lt;script src="/app/js/voz.js?v=3.1.0"&gt;&lt;/script&gt;\r\n&lt;script src="/app/js/views.js?v=3.1.0"&gt;&lt;/script&gt;\r\n&lt;script src="/app/js/atividades.js?v=3.1.0"&gt;&lt;/script&gt;\r\n&lt;script src="/app/js/main.js?v=3.1.0"&gt;&lt;/script&gt;\r\n&lt;/body&gt;\r\n&lt;/html&gt;\r\n'
+E        +  where '&lt;!doctype html&gt;\r\n&lt;html lang="pt-BR"&gt;\r\n&lt;head&gt;\r\n&lt;meta charset="utf-8"&gt;\r\n&lt;meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"&gt;\r\n&lt;meta name="theme-color" content="#060708"&gt;\r\n&lt;meta name="application-name" content="CAMPANARIO"&gt;\r\n&lt;title&gt;Campanário&lt;/title&gt;\r\n&lt;link rel="icon" href="/favicon.ico" type="image/svg+xml"&gt;\r\n&lt;link rel="stylesheet" href="/app/ds/tokens.css?v=3.1.0"&gt;\r\n&lt;link rel="stylesheet" href="/app/ds/components.css?v=3.1.0"&gt;\r\n&lt;link rel="stylesheet" href="/app/app.css?v=3.1.0"&gt;\r\n&lt;/head&gt;\r\n&lt;body&gt;\r\n&lt;div class="boot" id="boot" aria-hidden="true"&gt;&lt;div class="boot-mark"&gt;&lt;/div&gt;&lt;strong&gt;CAMPANÁRIO&lt;/strong&gt;&lt;small&gt;SISTEMA DE INTELIGÊNCIA PESSOAL&lt;/small&gt;&lt;/div&gt;\r\n\r\n&lt;div class="shell" id="shell" data-view="chat"&gt;\r\n  &lt;!-- Navegação principal: poucos ambientes, sempre no mesmo lugar (lateral no computador, inferior no celular) --&gt;\r\n  &lt;nav class="rail" aria-label="Navegação principal"&gt;\r\n    &lt;button class="rail-brand" data-nav="chat" title="Campanário" aria-label="Campanário: conversas"&gt;&lt;/button&gt;\r\n    &lt;div class="rail-items"&gt;\r\n      &lt;span class="rail-group"&gt;Ambiente&lt;/span&gt;\r\n      &lt;button class="rail-item" data-nav="chat"...span&gt;&lt;a class="btn btn--ghost btn--sm" id="toolExternal" target="_blank" rel="noopener"&gt;&lt;span data-ic="external"&gt;&lt;/span&gt;Abrir em nova aba&lt;/a&gt;&lt;/header&gt;\r\n      &lt;div class="tool-frame-body" id="toolBody"&gt;&lt;/div&gt;\r\n    &lt;/div&gt;\r\n  &lt;/section&gt;\r\n\r\n  &lt;!-- ===================================================================== CONFIGURAÇÕES --&gt;\r\n  &lt;section class="view view-page" id="view-settings" aria-label="Configurações" hidden&gt;\r\n    &lt;div class="settings"&gt;\r\n      &lt;nav class="settings-nav" id="settingsNav" aria-label="Seções das configurações"&gt;&lt;/nav&gt;\r\n      &lt;div class="settings-body" id="settingsBody"&gt;&lt;/div&gt;\r\n    &lt;/div&gt;\r\n  &lt;/section&gt;\r\n&lt;/div&gt;\r\n\r\n&lt;div class="toasts" id="toasts"&gt;&lt;/div&gt;\r\n&lt;div class="dropzone" id="dropzone" hidden&gt;&lt;div&gt;Solte para anexar a esta conversa&lt;/div&gt;&lt;/div&gt;\r\n\r\n&lt;script src="/app/js/markdown.js?v=3.1.0"&gt;&lt;/script&gt;\r\n&lt;script src="/app/js/ui.js?v=3.1.0"&gt;&lt;/script&gt;\r\n&lt;script src="/app/js/chat.js?v=3.1.0"&gt;&lt;/script&gt;\r\n&lt;script src="/app/js/voz.js?v=3.1.0"&gt;&lt;/script&gt;\r\n&lt;script src="/app/js/views.js?v=3.1.0"&gt;&lt;/script&gt;\r\n&lt;script src="/app/js/atividades.js?v=3.1.0"&gt;&lt;/script&gt;\r\n&lt;script src="/app/js/main.js?v=3.1.0"&gt;&lt;/script&gt;\r\n&lt;/body&gt;\r\n&lt;/html&gt;\r\n' = &lt;Response [200 OK]&gt;.text
+
+tests\test_api_chat.py:21: AssertionError</failure></testcase><testcase classname="tests.test_continuidade_chat" name="test_handoff_is_regenerable_and_contains_core_goals" time="0.002" /><testcase classname="tests.test_erros_json" name="test_erro_nao_tratado_vira_json" time="0.110" /><testcase classname="tests.test_fake_provider" name="test_fake_provider_streams_without_ollama" time="0.001" /><testcase classname="tests.test_fase4_inc1_biblioteca" name="test_config_defaults_to_offline" time="0.005" /><testcase classname="tests.test_fase4_tres_pastas" name="test_data_and_zim_paths_are_overridable" time="0.004" /><testcase classname="tests.test_fase4_tres_pastas" name="test_migration_uses_sqlite_backup_with_wal_and_preserves_source" time="0.069" /><testcase classname="tests.test_fase4_tres_pastas" name="test_migration_rejects_overlap" time="0.004" /><testcase classname="tests.test_fase4_tres_pastas" name="test_portable_zip_excludes_private_and_heavy_files" time="0.030" /><testcase classname="tests.test_fase4_tres_pastas" name="test_windows_launcher_prefers_external_environment_and_has_fallback" time="0.001"><failure message="assert 'CAMPANARIO-PYTHON\\.venv\\Scripts\\pythonw.exe' in 'Option Explicit\nDim fs, shell, root, bat\nSet fs = CreateObject(&quot;Scripting.FileSystemObject&quot;)\nSet shell = CreateObject(&quot;WScript.Shell&quot;)\nroot = fs.GetParentFolderName(WScript.ScriptFullName)\nbat = fs.BuildPath(root, &quot;CAMPANARIO.bat&quot;)\nshell.Run &quot;cmd.exe /c &quot; &amp; Chr(34) &amp; Chr(34) &amp; bat &amp; Chr(34) &amp; Chr(34), 1, False\n'">def test_windows_launcher_prefers_external_environment_and_has_fallback():
+        vbs = (ROOT / 'CAMPANARIO.vbs').read_text()
+&gt;       assert 'CAMPANARIO-PYTHON\\.venv\\Scripts\\pythonw.exe' in vbs
+E       assert 'CAMPANARIO-PYTHON\\.venv\\Scripts\\pythonw.exe' in 'Option Explicit\nDim fs, shell, root, bat\nSet fs = CreateObject("Scripting.FileSystemObject")\nSet shell = CreateObject("WScript.Shell")\nroot = fs.GetParentFolderName(WScript.ScriptFullName)\nbat = fs.BuildPath(root, "CAMPANARIO.bat")\nshell.Run "cmd.exe /c " &amp; Chr(34) &amp; Chr(34) &amp; bat &amp; Chr(34) &amp; Chr(34), 1, False\n'
+
+tests\test_fase4_tres_pastas.py:101: AssertionError</failure></testcase><testcase classname="tests.test_health" name="test_health" time="0.005" /><testcase classname="tests.test_iniciar_versao" name="test_servidor_antigo_aberto_nao_recebe_o_navegador" time="0.004" /><testcase classname="tests.test_iniciar_versao" name="test_mesma_versao_aberta_so_reabre_o_navegador" time="0.003" /><testcase classname="tests.test_iniciar_versao" name="test_versao_em_execucao_sem_servidor" time="2.080" /><testcase classname="tests.test_instance_lock" name="test_segunda_instancia_recebe_erro_claro_e_release_e_seguro" time="0.079" /><testcase classname="tests.test_instance_lock" name="test_reaquisicao_no_mesmo_processo" time="0.003" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_only_loopback_http_with_explicit_port[http://127.0.0.1:8181-8181]" time="0.000" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_only_loopback_http_with_explicit_port[http://localhost:8182/-8182]" time="0.000" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_only_loopback_http_with_explicit_port[https://127.0.0.1:8181-None]" time="0.001" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_only_loopback_http_with_explicit_port[http://192.168.1.1:8181-None]" time="0.000" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_only_loopback_http_with_explicit_port[http://0.0.0.0:8181-None]" time="0.001" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_only_loopback_http_with_explicit_port[http://example.com:8181-None]" time="0.001" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_only_loopback_http_with_explicit_port[http://127.0.0.1:8181/x-None]" time="0.000" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_only_loopback_http_with_explicit_port[http://u:p@127.0.0.1:8181-None]" time="0.000" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_only_loopback_http_with_explicit_port[http://127.0.0.1:8181?x=1-None]" time="0.000" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_only_loopback_http_with_explicit_port[http://127.0.0.1:8181#x-None]" time="0.000" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_only_loopback_http_with_explicit_port[http://127.0.0.1-None]" time="0.000" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_only_loopback_http_with_explicit_port[http://127.0.0.1:0-None]" time="0.000" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_only_loopback_http_with_explicit_port[http://127.0.0.1:99999-None]" time="0.000" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_only_loopback_http_with_explicit_port[not a URL-None]" time="0.000" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_disabled_never_launches[zim]" time="0.006" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_disabled_never_launches[auto]" time="0.006" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_non_windows_does_not_spawn_windows_executable" time="0.006" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_missing_dependencies_do_not_spawn[dir-zim_directory_missing]" time="0.017" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_missing_dependencies_do_not_spawn[archive-zim_file_missing]" time="0.007" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_missing_dependencies_do_not_spawn[tools-kiwix_tools_missing]" time="0.008" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_missing_dependencies_do_not_spawn[exe-kiwix_executable_missing]" time="0.009" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_starts_silent_loopback_and_only_stops_owned_child" time="0.012" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_existing_manual_server_is_not_stopped" time="0.007" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_custom_port_and_book_selection_matches_reader" time="0.008" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_unavailable_child_does_not_crash_desktop" time="0.008" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_child_exits_early_and_is_not_reaped_twice" time="0.009" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_termination_escalates_only_for_owned_child" time="0.008" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_desktop_starts_then_stops_kiwix_even_when_window_closes" time="0.008" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_kiwix_exception_does_not_block_application" time="0.009" /><testcase classname="tests.test_kiwix_automatico_windows" name="test_closing_desktop_mid_kiwix_start_prevents_late_server" time="0.007" /><testcase classname="tests.test_m1631_produto" name="test_arquivos_da_interface_sao_revalidados_a_cada_carga" time="0.009" /><testcase classname="tests.test_manual_docs" name="test_manual_redirects_to_current_version" time="0.000"><failure message="FileNotFoundError: [Errno 2] No such file or directory: 'C:\\Users\\Steam Deck\\Documents\\GitHub\\CAMPANARIO-IA\\docs\\manual\\README.md'">def test_manual_redirects_to_current_version():
+&gt;       text = (ROOT / 'docs/manual/README.md').read_text(encoding='utf-8')
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_manual_docs.py:12: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+..\..\..\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/Users/Steam Deck/Documents/GitHub/CAMPANARIO-IA/docs/manual/README.md')
+mode = 'r', buffering = -1, encoding = 'utf-8', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+&gt;       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: 'C:\\Users\\Steam Deck\\Documents\\GitHub\\CAMPANARIO-IA\\docs\\manual\\README.md'
+
+..\..\..\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1013: FileNotFoundError</failure></testcase><testcase classname="tests.test_manual_docs" name="test_legacy_manuals_are_clearly_marked_as_historical" time="0.001"><failure message="FileNotFoundError: [Errno 2] No such file or directory: 'C:\\Users\\Steam Deck\\Documents\\GitHub\\CAMPANARIO-IA\\docs\\manual\\README.md'">def test_legacy_manuals_are_clearly_marked_as_historical():
+&gt;       text = (ROOT / 'docs/manual/README.md').read_text(encoding='utf-8')
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_manual_docs.py:20: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+..\..\..\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/Users/Steam Deck/Documents/GitHub/CAMPANARIO-IA/docs/manual/README.md')
+mode = 'r', buffering = -1, encoding = 'utf-8', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+&gt;       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: 'C:\\Users\\Steam Deck\\Documents\\GitHub\\CAMPANARIO-IA\\docs\\manual\\README.md'
+
+..\..\..\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1013: FileNotFoundError</failure></testcase><testcase classname="tests.test_manual_docs" name="test_current_manual_distinguishes_providers_from_contracts" time="0.001"><failure message="FileNotFoundError: [Errno 2] No such file or directory: 'C:\\Users\\Steam Deck\\Documents\\GitHub\\CAMPANARIO-IA\\docs\\current\\ARQUITETURA_V08.md'">def test_current_manual_distinguishes_providers_from_contracts():
+&gt;       text = (ROOT / 'docs/current/ARQUITETURA_V08.md').read_text(encoding='utf-8')
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_manual_docs.py:26: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+..\..\..\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/Users/Steam Deck/Documents/GitHub/CAMPANARIO-IA/docs/current/ARQUITETURA_V08.md')
+mode = 'r', buffering = -1, encoding = 'utf-8', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+&gt;       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: 'C:\\Users\\Steam Deck\\Documents\\GitHub\\CAMPANARIO-IA\\docs\\current\\ARQUITETURA_V08.md'
+
+..\..\..\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1013: FileNotFoundError</failure></testcase><testcase classname="tests.test_meili_sources" name="test_disabled_by_default" time="0.001" /><testcase classname="tests.test_meili_sources" name="test_refuses_non_local_or_redirecting_endpoint[http://evil.example:7700]" time="0.000" /><testcase classname="tests.test_meili_sources" name="test_refuses_non_local_or_redirecting_endpoint[https://127.0.0.1:7700]" time="0.000" /><testcase classname="tests.test_meili_sources" name="test_refuses_non_local_or_redirecting_endpoint[http://127.0.0.1:7700/redirect]" time="0.000" /><testcase classname="tests.test_meili_sources" name="test_refuses_non_local_or_redirecting_endpoint[http://admin:password@127.0.0.1:7700]" time="0.000" /><testcase classname="tests.test_meili_sources" name="test_index_requires_real_source_and_returns_task" time="0.001" /><testcase classname="tests.test_meili_sources" name="test_search_only_fresh_public_sources" time="0.001" /><testcase classname="tests.test_model_runtime" name="test_generic_model_runtime_builds_ollama_adapter" time="0.000" /><testcase classname="tests.test_model_runtime" name="test_settings_generic_model_name_overrides_legacy_alias" time="0.010" /><testcase classname="tests.test_model_runtime" name="test_settings_legacy_ollama_model_still_works" time="0.009" /><testcase classname="tests.test_ollama_provider" name="test_ollama_payload_includes_configured_temperature" time="0.000" /><testcase classname="tests.test_ponto_zero_environment" name="test_memory_environments_are_separate" time="0.004" /><testcase classname="tests.test_ponto_zero_environment" name="test_invalid_memory_environment_rejected" time="0.004" /><testcase classname="tests.test_project_layout" name="test_root_is_intentionally_small_and_operational" time="0.001" /><testcase classname="tests.test_project_layout" name="test_transient_artifacts_are_ignored_by_project_policy" time="0.001" /><testcase classname="tests.test_python_unificado_smoke_voz" name="test_windows_powershell_calls_file_not_inline_python" time="0.001"><failure message="FileNotFoundError: [Errno 2] No such file or directory: 'C:\\Users\\Steam Deck\\Documents\\GitHub\\CAMPANARIO-IA\\TESTAR_PYTHON_UNIFICADO.ps1'">def test_windows_powershell_calls_file_not_inline_python():
+&gt;       source = (ROOT / 'TESTAR_PYTHON_UNIFICADO.ps1').read_text(encoding='utf-8')
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_python_unificado_smoke_voz.py:22: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+..\..\..\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/Users/Steam Deck/Documents/GitHub/CAMPANARIO-IA/TESTAR_PYTHON_UNIFICADO.ps1')
+mode = 'r', buffering = -1, encoding = 'utf-8', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+&gt;       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: 'C:\\Users\\Steam Deck\\Documents\\GitHub\\CAMPANARIO-IA\\TESTAR_PYTHON_UNIFICADO.ps1'
+
+..\..\..\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1013: FileNotFoundError</failure></testcase><testcase classname="tests.test_python_unificado_smoke_voz" name="test_import_smoke_success_with_fixtures" time="0.001" /><testcase classname="tests.test_python_unificado_smoke_voz" name="test_import_smoke_fails_closed" time="0.001" /><testcase classname="tests.test_r22_utilities_permission_bridge" name="test_legacy_browser_operations_unchanged" time="0.096" /><testcase classname="tests.test_r25_pf6_sessions" name="test_ttl_and_in_memory_revoke" time="0.001" /><testcase classname="tests.test_r26_pf6_ui_origin" name="test_browser_cross_site_rejected_for_mutation_and_read" time="0.019" /><testcase classname="tests.test_r26_pf6_ui_origin" name="test_origin_must_match_local_host_and_not_be_opaque" time="0.017" /><testcase classname="tests.test_r26_pf6_ui_origin" name="test_consent_modal_escapes_server_supplied_values_and_never_stores_token" time="0.025" /><testcase classname="tests.test_r26_pf6_ui_origin" name="test_utilities_page_is_framing_and_inline_script_protected" time="0.005" /><testcase classname="tests.test_r27_pf6_offline_identities" name="test_validation_and_no_default_credentials" time="0.000" /><testcase classname="tests.test_r27_pf6_offline_identities" name="test_ui_username_is_plain_text_and_credentials_not_persisted" time="0.001" /><testcase classname="tests.test_r28_documentation_gate" name="test_current_repository_documentation_passes" time="0.011" /><testcase classname="tests.test_r28_documentation_gate" name="test_missing_fails_closed" time="0.004" /><testcase classname="tests.test_r28_documentation_gate" name="test_stale_checkpoint_fails_closed" time="0.048" /><testcase classname="tests.test_r28_documentation_gate" name="test_change_gate_requires_all_four_docs" time="0.004" /><testcase classname="tests.test_r28_documentation_gate" name="test_change_gate_accepts_synced_docs" time="0.003" /><testcase classname="tests.test_r28_pf6_individual_acl" name="test_validation_fails_closed" time="0.000" /><testcase classname="tests.test_r311_activation_and_evaluation" name="test_activation_no_model_no_ocr" time="0.003" /><testcase classname="tests.test_r311_activation_and_evaluation" name="test_activation_matches_model_and_prevents_duplicates" time="0.009" /><testcase classname="tests.test_r311_activation_and_evaluation" name="test_apply_private_backup_and_rollback" time="0.017" /><testcase classname="tests.test_r311_activation_and_evaluation" name="test_no_private_env_no_creation" time="0.004" /><testcase classname="tests.test_r313_local_chat_upload" name="test_local_personal_stream_succeeds_without_pf6" time="0.081" /><testcase classname="tests.test_r313_local_chat_upload" name="test_personal_legacy_upload_and_docx" time="0.069" /><testcase classname="tests.test_r313_local_chat_upload" name="test_personal_upload_does_not_allow_other_writes" time="0.064" /><testcase classname="tests.test_r313_local_chat_upload" name="test_personal_upload_remains_local_and_scoped" time="0.076" /><testcase classname="tests.test_r313_local_chat_upload" name="test_configured_pf6_never_falls_back_to_solo" time="0.070" /><testcase classname="tests.test_r313_local_chat_upload" name="test_malformed_identities_fail_closed" time="0.066" /><testcase classname="tests.test_r315_file_index_and_management" name="test_upload_does_not_claim_index_on_invalid_text" time="0.106" /><testcase classname="tests.test_r315_file_index_and_management" name="test_rename_preserves_original_and_searches_new_name" time="0.142" /><testcase classname="tests.test_r315_file_index_and_management" name="test_reindex_restores_search_from_original_without_changing_bytes" time="0.153" /><testcase classname="tests.test_r315_file_index_and_management" name="test_library_pagination_reports_full_count" time="0.087" /><testcase classname="tests.test_r315_file_index_and_management" name="test_file_explorer_paginates_instead_of_hiding_entries" time="0.177" /><testcase classname="tests.test_r316_document_qa" name="test_causa_raiz_dica_de_documento_nao_depende_do_nome_do_arquivo" time="0.117" /><testcase classname="tests.test_r316_document_qa" name="test_superlativo_usa_o_maior_valor_da_fonte_e_nao_o_primeiro_trecho" time="0.097" /><testcase classname="tests.test_r316_document_qa" name="test_criterio_citado_na_pergunta_e_plural_e_parafrase" time="0.125" /><testcase classname="tests.test_r316_document_qa" name="test_menor_valor_e_empate" time="0.111" /><testcase classname="tests.test_r316_document_qa" name="test_documento_grande_pagina_e_ainda_acha_a_agulha" time="0.149" /><testcase classname="tests.test_r316_document_qa" name="test_retrieve_funciona_sem_embeddings_e_sem_ollama" time="0.093" /><testcase classname="tests.test_r316_document_qa" name="test_pdf_duas_colunas_nao_mistura_fichas" time="0.311" /><testcase classname="tests.test_r316_document_qa" name="test_html_extrai_texto_visivel_sem_scripts" time="0.137" /><testcase classname="tests.test_r316_document_qa" name="test_docx_e_xlsx_ficam_pesquisaveis" time="0.501" /><testcase classname="tests.test_r316_document_qa" name="test_imagem_sem_ocr_informa_o_que_falta" time="0.111" /><testcase classname="tests.test_r316_document_qa" name="test_catalogo_estados_filtros_busca_por_conteudo_e_duplicados" time="0.123" /><testcase classname="tests.test_r316_document_qa" name="test_catalogo_vinculo_com_casos_e_exclusao_nao_apaga_caso" time="0.133" /><testcase classname="tests.test_r316_document_qa" name="test_renomear_reindexar_excluir_mantem_indice_consistente" time="0.181" /><testcase classname="tests.test_r316_document_qa" name="test_hash_duplicado_nao_cria_segundo_documento" time="0.103" /><testcase classname="tests.test_r316_maps_v2" name="test_route_real_graph_payload" time="0.002" /><testcase classname="tests.test_r316_maps_v2" name="test_walking_separate_graph" time="0.001" /><testcase classname="tests.test_r316_maps_v2" name="test_nearby_local_osm_category" time="0.001" /><testcase classname="tests.test_r316_maps_v2" name="test_named_search_context" time="0.001" /><testcase classname="tests.test_r316_maps_v2" name="test_reject_remote_provider_url" time="0.001" /><testcase classname="tests.test_r316_maps_v2" name="test_resolution_ambiguity_and_nearby" time="0.000" /><testcase classname="tests.test_r316_maps_v2" name="test_distance_and_no_extrapolation" time="0.000" /><testcase classname="tests.test_r316_maps_v2" name="test_state_transitions" time="0.000" /><testcase classname="tests.test_r316_maps_v2" name="test_gps_quality_freshness_and_nonrepeating" time="0.000" /><testcase classname="tests.test_r316_maps_v2" name="test_no_offroute_on_single_bad_reading" time="0.000" /><testcase classname="tests.test_r316_maps_v2" name="test_confirmed_deviation_reroute_and_failure" time="0.000" /><testcase classname="tests.test_r316_maps_v2" name="test_arrival_not_fake" time="0.000" /><testcase classname="tests.test_r316_maps_v2" name="test_voice_events_not_repeated" time="0.000" /><testcase classname="tests.test_r316_maps_v2" name="test_no_persistent_location_after_stop" time="0.000" /><testcase classname="tests.test_r316_maps_v2" name="test_http_navigation_lifecycle" time="0.024" /><testcase classname="tests.test_r316_maps_v2" name="test_http_invalid_fix_and_private_boundary" time="0.009" /><testcase classname="tests.test_r316_maps_v2" name="test_http_category_requires_real_overpass" time="0.003" /><testcase classname="tests.test_r316_maps_v2" name="test_http_nearby_ambiguity_requires_choice" time="0.004" /><testcase classname="tests.test_r316_maps_v2" name="test_ui_maps_v2_loaded" time="0.001"><failure message="FileNotFoundError: [Errno 2] No such file or directory: 'C:\\Users\\Steam Deck\\Documents\\GitHub\\CAMPANARIO-IA\\src\\campanario\\web\\index.html'">def test_ui_maps_v2_loaded():
+        from pathlib import Path
+        root=Path(__file__).resolve().parents[1]
+&gt;       html=(root/'src/campanario/web/index.html').read_text()
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_r316_maps_v2.py:259: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+..\..\..\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/Users/Steam Deck/Documents/GitHub/CAMPANARIO-IA/src/campanario/web/index.html')
+mode = 'r', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+&gt;       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: 'C:\\Users\\Steam Deck\\Documents\\GitHub\\CAMPANARIO-IA\\src\\campanario\\web\\index.html'
+
+..\..\..\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1013: FileNotFoundError</failure></testcase><testcase classname="tests.test_r316_maps_v2" name="test_mobile_maps_ui_and_native_voice_contract" time="0.002" /><testcase classname="tests.test_r320_maps_auto_public" name="test_public_geocoder_after_missing_local" time="0.016" /><testcase classname="tests.test_r320_maps_auto_public" name="test_local_only_option_refuses_public" time="0.015" /><testcase classname="tests.test_r320_maps_auto_public" name="test_category_public_fallback" time="0.016" /><testcase classname="tests.test_r320_maps_auto_public" name="test_car_route_public_fallback_with_real_geometry" time="0.031" /><testcase classname="tests.test_r320_maps_auto_public" name="test_auto_location_and_no_double_binding" time="0.002" /><testcase classname="tests.test_r321_pages" name="test_static_site_is_self_contained_and_no_private_files" time="0.003" /><testcase classname="tests.test_r321_pages" name="test_pages_deployment_is_only_static_site" time="0.001" /><testcase classname="tests.test_realtime_gateway" name="test_pf3_launcher_remains_localhost_only" time="0.001" /><testcase classname="tests.test_reintegracao" name="test_raiz_serve_a_interface_unificada_e_classico_foi_removido" time="0.029" /><testcase classname="tests.test_reintegracao" name="test_interface_nao_carrega_nada_da_internet" time="0.010" /><testcase classname="tests.test_reintegracao" name="test_produto_informa_nucleo_e_ferramentas_embutidas" time="0.288" /><testcase classname="tests.test_reintegracao" name="test_importacao_do_historico_anterior_preserva_o_banco_e_nao_duplica" time="0.331" /><testcase classname="tests.test_removed_factory_boundary" name="test_experimental_factory_files_removed" time="0.001" /><testcase classname="tests.test_research_anti_hallucination" name="test_wikipedia_search_before_duckduckgo" time="0.001" /><testcase classname="tests.test_research_anti_hallucination" name="test_wikipedia_fallback_to_ddg_when_api_unavailable" time="0.001"><failure message="AssertionError: https://pt.wikipedia.org/w/api.php">monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x00000247A604D580&gt;
+
+    def test_wikipedia_fallback_to_ddg_when_api_unavailable(monkeypatch):
+        def fake_request(url, *, params=None, **_):
+            if 'w/rest.php/v1/search/page' in url:
+                raise web_research.httpx.HTTPError('simulated 403')
+            if 'duckduckgo.com' in url:
+                return '&lt;a class="result__a" href="https://example.org/doc"&gt;Example&lt;/a&gt;'
+            raise AssertionError(url)
+    
+        monkeypatch.setattr(web_research, 'request', fake_request)
+        monkeypatch.setattr(web_research, 'public_url', lambda value: value)
+&gt;       data = web_research.search_results('cellbit')
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_research_anti_hallucination.py:48: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\campanario\utilities\web_research.py:273: in search_results
+    wiki = ([] if skip_wikipedia else _wikipedia_search(query, limit, client=client))
+                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\campanario\utilities\web_research.py:127: in _wikipedia_search
+    raw = request(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+url = 'https://pt.wikipedia.org/w/api.php'
+params = {'action': 'query', 'list': 'search', 'srsearch': 'cellbit', 'srnamespace': 0, ...}
+_ = {'client': None}
+
+    def fake_request(url, *, params=None, **_):
+        if 'w/rest.php/v1/search/page' in url:
+            raise web_research.httpx.HTTPError('simulated 403')
+        if 'duckduckgo.com' in url:
+            return '&lt;a class="result__a" href="https://example.org/doc"&gt;Example&lt;/a&gt;'
+&gt;       raise AssertionError(url)
+E       AssertionError: https://pt.wikipedia.org/w/api.php
+
+tests\test_research_anti_hallucination.py:44: AssertionError</failure></testcase><testcase classname="tests.test_research_anti_hallucination" name="test_wikipedia_summary_is_a_real_page_read" time="0.022" /><testcase classname="tests.test_retomada_3pastas_windows" name="test_verify_existing_sqlite_wal_and_hashes_without_modification" time="0.076" /><testcase classname="tests.test_retomada_3pastas_windows" name="test_verify_blocks_different_text_file" time="0.067" /><testcase classname="tests.test_retomada_3pastas_windows" name="test_verify_blocks_sqlite_change_even_with_same_row_count" time="0.079" /><testcase classname="tests.test_retomada_3pastas_windows" name="test_verify_blocks_extra_file_without_touching_it" time="0.073" /><testcase classname="tests.test_retomada_3pastas_windows" name="test_verify_blocks_nested_destination" time="0.057" /><testcase classname="tests.test_retomada_3pastas_windows" name="test_config_file_verifier_respects_env_without_db_side_effects" time="0.010" /><testcase classname="tests.test_retomada_3pastas_windows" name="test_powershell_scripts_no_python_c_and_resume_has_safety_check" time="0.001"><failure message="FileNotFoundError: [Errno 2] No such file or directory: 'C:\\Users\\Steam Deck\\Documents\\GitHub\\CAMPANARIO-IA\\ATIVAR_SEPARACAO.ps1'">def test_powershell_scripts_no_python_c_and_resume_has_safety_check():
+&gt;       activate = (ROOT / "ATIVAR_SEPARACAO.ps1").read_text(encoding="utf-8")
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_retomada_3pastas_windows.py:112: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+..\..\..\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/Users/Steam Deck/Documents/GitHub/CAMPANARIO-IA/ATIVAR_SEPARACAO.ps1')
+mode = 'r', buffering = -1, encoding = 'utf-8', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+&gt;       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: 'C:\\Users\\Steam Deck\\Documents\\GitHub\\CAMPANARIO-IA\\ATIVAR_SEPARACAO.ps1'
+
+..\..\..\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1013: FileNotFoundError</failure></testcase><testcase classname="tests.test_retomada_3pastas_windows" name="test_verifier_cli_outputs_no_private_data" time="0.068" /><testcase classname="tests.test_sessao15_produto" name="test_changelog_estruturado_comeca_pela_versao_instalada" time="0.006" /><testcase classname="tests.test_sessao15_produto" name="test_central_do_sistema_so_valores_reais" time="2.556" /><testcase classname="tests.test_sessao15_produto" name="test_migracao_de_notas_e_tarefas_antigas_preserva_os_originais" time="0.515" /><testcase classname="tests.test_sessao15_produto" name="test_interface_sem_botao_deixar_conversarem_nem_telemetria_na_conversa_nova" time="0.001" /><testcase classname="tests.test_upload_pdf_grande_stream" name="test_binary_upload_is_allowed_and_duplicate_never_overwritten" time="0.079" /><testcase classname="tests.test_upload_pdf_grande_stream" name="test_legacy_20mb_limit_no_longer_blocks_stream" time="0.084" /><testcase classname="tests.test_upload_pdf_grande_stream" name="test_huge_file_rejected_before_disk_write" time="0.067"><failure message="assert 400 == 413&#10; +  where 400 = &lt;Response [400 Bad Request]&gt;.status_code">monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x00000247A6207A40&gt;
+tmp_path = WindowsPath('C:/Users/Steam Deck/AppData/Local/Temp/pytest-of-Steam Deck/pytest-273/test_huge_file_rejected_before0')
+
+    def test_huge_file_rejected_before_disk_write(monkeypatch, tmp_path):
+        client, utility = setup(monkeypatch, tmp_path)
+        response = client.post('/api/v1/utilities/upload-stream?filename=manual.pdf',
+                               content=b'',
+                               headers={'Content-Type': 'application/octet-stream',
+                                        'Content-Length': '200000001'})
+&gt;       assert response.status_code == 413
+E       assert 400 == 413
+E        +  where 400 = &lt;Response [400 Bad Request]&gt;.status_code
+
+tests\test_upload_pdf_grande_stream.py:46: AssertionError</failure></testcase><testcase classname="tests.test_upload_pdf_grande_stream" name="test_upload_rejects_extensions_paths_origin_and_type" time="0.076" /><testcase classname="tests.test_upload_pdf_grande_stream" name="test_pdf_import_uses_reader_from_path_not_entire_bytes" time="0.103" /><testcase classname="tests.test_utilities_interface" name="test_ui_pages_and_state" time="0.092" /><testcase classname="tests.test_utilities_interface" name="test_browser_upload_then_import_delete_and_backup" time="0.160"><failure message="AssertionError: assert 'success' == 'failed'&#10;  &#10;  - failed&#10;  + success">monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x00000247A62A5BB0&gt;
+tmp_path = WindowsPath('C:/Users/Steam Deck/AppData/Local/Temp/pytest-of-Steam Deck/pytest-273/test_browser_upload_then_impor0')
+
+    def test_browser_upload_then_import_delete_and_backup(monkeypatch,tmp_path):
+        import campanario.utilities.api as backend
+        util=UtilityService(tmp_path/'utilities')
+        monkeypatch.setattr(backend,'service',lambda:util)
+        client=TestClient(app)
+        data={'filename':'teste.md','content_base64':base64.b64encode('Fonte local. Texto da biblioteca.'.encode()).decode()}
+        p=client.post('/api/v1/utilities/upload',json=data)
+        assert p.status_code==200 and (util.roots[0]/'teste.md').is_file()
+        assert client.post('/api/v1/utilities/upload',json=data).status_code==409
+        assert client.post('/api/v1/utilities/upload',json={**data,'filename':'../invasao.md'}).status_code==400
+        assert client.post('/api/v1/utilities/upload',json={**data,'filename':'comando.exe'}).status_code==400
+        def action(tool,arguments):
+            r=client.post('/api/v1/utilities/invoke',json={'tool':tool,'arguments':arguments})
+            assert r.status_code==200
+            return r.json()
+        doc=action('library.import',{'path':p.json()['path'],'category':'manual','confirm':True})
+        assert doc['status']=='success'
+        assert action('library.search',{'query':'Fonte local'})['result']['count']==1
+        emergency=action('emergency.save',{'title':'Contato','category':'contact','confirm':True})
+        assert emergency['status']=='success'
+        uid=emergency['result']['id']
+&gt;       assert action('emergency.delete',{'id':uid})['status']=='failed'
+E       AssertionError: assert 'success' == 'failed'
+E         
+E         - failed
+E         + success
+
+tests\test_utilities_interface.py:47: AssertionError</failure></testcase><testcase classname="tests.test_utilities_offline" name="test_persistence_and_confirmation" time="0.129" /><testcase classname="tests.test_utilities_offline" name="test_files_scope_and_trash" time="0.121" /><testcase classname="tests.test_utilities_offline" name="test_library_search_duplicate_and_backup" time="0.177"><failure message="KeyError: 'restored'">tmp_path = WindowsPath('C:/Users/Steam Deck/AppData/Local/Temp/pytest-of-Steam Deck/pytest-273/test_library_search_duplicate_0')
+
+    def test_library_search_duplicate_and_backup(tmp_path):
+        u=UtilityService(tmp_path/'data');root=u.roots[0];p=root/'manual.md';p.write_text('Seção um. Conteúdo consultável offline.','utf-8')
+        result=call(u,'library.import',path=str(p),category='manual',confirm=True)
+        assert result['result']['imported']
+        assert call(u,'library.import',path=str(p),confirm=True)['result']['duplicate_id']==result['result']['id']
+        hit=call(u,'library.search',query='consultável')['result']['documents'][0]
+        assert 'consultável' in hit['matches'][0]['excerpt']
+        backup=call(u,'backup.create')['result']['path']
+        assert call(u,'backup.verify',filename=Path(backup).name)['result']['valid']
+        call(u,'notes.save',title='depois do backup',confirm=True)
+        assert call(u,'backup.restore',filename=Path(backup).name)['status']=='failed'
+&gt;       assert call(u,'backup.restore',filename=Path(backup).name,confirm=True)['result']['restored']
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'restored'
+
+tests\test_utilities_offline.py:40: KeyError</failure></testcase><testcase classname="tests.test_utilities_offline" name="test_math_and_routines" time="0.282" /><testcase classname="tests.test_utilities_offline" name="test_failed_backup_and_offline_no_model" time="0.115" /><testcase classname="tests.test_utilities_offline" name="test_api_utilities_page_and_loopback" time="0.105"><failure message="AssertionError: assert 'success' == 'failed'&#10;  &#10;  - failed&#10;  + success">monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x00000247A67C5F40&gt;
+tmp_path = WindowsPath('C:/Users/Steam Deck/AppData/Local/Temp/pytest-of-Steam Deck/pytest-273/test_api_utilities_page_and_lo0')
+
+    def test_api_utilities_page_and_loopback(monkeypatch,tmp_path):
+        from fastapi.testclient import TestClient
+        from campanario.main import app
+        import campanario.utilities.api as module
+        monkeypatch.setattr(module,'service',lambda:UtilityService(tmp_path/'data'))
+        client=TestClient(app)
+        assert client.get('/ferramentas').status_code==200
+        catalog=client.get('/api/v1/utilities/catalog')
+        assert catalog.status_code==200 and len(catalog.json())&gt;30
+        result=client.post('/api/v1/utilities/invoke',json={'tool':'calc.evaluate','arguments':{'expression':'5**2'}})
+        assert result.status_code==200 and result.json()['result']['result']==25
+&gt;       assert client.post('/api/v1/utilities/invoke',json={'tool':'notes.save','arguments':{'title':'sem confirmar'}}).json()['status']=='failed'
+E       AssertionError: assert 'success' == 'failed'
+E         
+E         - failed
+E         + success
+
+tests\test_utilities_offline.py:80: AssertionError</failure></testcase><testcase classname="tests.test_v08_platform" name="test_local_boundary_blocks_cross_site_and_proxy[headers0]" time="0.003" /><testcase classname="tests.test_v08_platform" name="test_local_boundary_blocks_cross_site_and_proxy[headers1]" time="0.003" /><testcase classname="tests.test_v08_platform" name="test_local_boundary_blocks_cross_site_and_proxy[headers2]" time="0.003" /><testcase classname="tests.test_v08_platform" name="test_local_boundary_blocks_cross_site_and_proxy[headers3]" time="0.002" /><testcase classname="tests.test_v08_platform" name="test_local_boundary_blocks_cross_site_and_proxy[headers4]" time="0.003" /><testcase classname="tests.test_v08_platform" name="test_local_boundary_denies_remote_peer" time="0.000" /><testcase classname="tests.test_v08_platform" name="test_lock_never_kills_existing_process" time="0.003" /><testcase classname="tests.test_v08_platform" name="test_release_semver[v0.8.0-expected0]" time="0.001" /><testcase classname="tests.test_v08_platform" name="test_release_semver[1.10.2-expected1]" time="0.000" /><testcase classname="tests.test_v08_platform" name="test_release_rejects_unstable_or_invalid_tag[main]" time="0.000" /><testcase classname="tests.test_v08_platform" name="test_release_rejects_unstable_or_invalid_tag[v0.8.0-beta]" time="0.000" /><testcase classname="tests.test_v08_platform" name="test_release_rejects_unstable_or_invalid_tag[../../evil]" time="0.000" /><testcase classname="tests.test_v08_platform" name="test_release_rejects_unstable_or_invalid_tag[0.8]" time="0.000" /><testcase classname="tests.test_v08_platform" name="test_release_rejects_unstable_or_invalid_tag[0.8.0;rm]" time="0.001" /><testcase classname="tests.test_v08_platform" name="test_legacy_implementation_not_on_active_import_path" time="0.001" /><testcase classname="tests.test_v8_knowledge" name="test_markdown_copy_metadata_sections_retrieval_and_restart" time="0.098"><failure message="AssertionError: assert '3fdc0f7b7bcf...7da8b8ed7397b' == '62b1f44c61d0...c2493b88e77f5'&#10;  &#10;  - 62b1f44c61d0cc81e290a57866f5724b943a56cbdd22105220bc2493b88e77f5&#10;  + 3fdc0f7b7bcf0a4a22f217299f534f9abae581e0bcc990365577da8b8ed7397b">util = &lt;campanario.utilities.service.UtilityService object at 0x00000247A6091850&gt;
+
+    def test_markdown_copy_metadata_sections_retrieval_and_restart(util):
+        content = '# Regras de Exemplo\n\n## Ocultista em 20% de NEX\n\nO Ocultista recebe a Marca Simulada Alfa.\n'
+        doc = import_text(util, 'Ordem Paranormal - Exemplo.md', content)
+        assert doc['state'] == 'available'
+        uid = doc['id']
+        info = util.run('library.document', {'document_id': uid, 'include_markdown': True})['result']
+        assert info['markdown'] == content
+&gt;       assert info['sha256'] == hashlib.sha256(content.encode()).hexdigest()
+E       AssertionError: assert '3fdc0f7b7bcf...7da8b8ed7397b' == '62b1f44c61d0...c2493b88e77f5'
+E         
+E         - 62b1f44c61d0cc81e290a57866f5724b943a56cbdd22105220bc2493b88e77f5
+E         + 3fdc0f7b7bcf0a4a22f217299f534f9abae581e0bcc990365577da8b8ed7397b
+
+tests\test_v8_knowledge.py:48: AssertionError</failure></testcase><testcase classname="tests.test_v8_knowledge" name="test_source_miss_and_missing_document_never_claims_lookup" time="0.103" /><testcase classname="tests.test_v8_knowledge" name="test_document_compare_no_auto_resolution" time="0.133" /><testcase classname="tests.test_v8_knowledge" name="test_csv_xlsx_and_json_deterministic_analysis" time="0.251" /><testcase classname="tests.test_v8_knowledge" name="test_docx_and_pdf_provenance" time="0.187" /><testcase classname="tests.test_v8_knowledge" name="test_scanned_pdf_is_identified_without_invented_text" time="0.099" /><testcase classname="tests.test_v8_knowledge" name="test_growth_does_not_invent_zero_for_missing_month" time="0.106" /><testcase classname="tests.test_v8_knowledge" name="test_local_document_fts_index_is_persistent_if_supported" time="0.101" /><testcase classname="tests.test_vozes_agentes" name="test_voz_escolhida_so_aceita_arquivos_da_pasta" time="0.005" /><testcase classname="tests.test_web_research" name="test_registry_and_no_automatic_network" time="0.075" /><testcase classname="tests.test_web_research" name="test_prevents_internal_urls" time="0.135" /><testcase classname="tests.test_web_research" name="test_extraction_saved_with_provenance_and_searchable_offline" time="0.151" /><testcase classname="tests.test_web_research" name="test_search_brave_json_and_provenance" time="0.001" /><testcase classname="tests.test_web_research" name="test_search_searx_requires_local_service" time="0.000" /><testcase classname="tests.test_web_research" name="test_search_fallback_html" time="0.000" /><testcase classname="tests.test_web_research" name="test_url_rejects_private_dns_resolution" time="0.000" /><testcase classname="tests.test_web_research" name="test_lookup_api_catalog_and_actual_failure" time="0.084" /><testcase classname="tests.test_web_research" name="test_tool_does_not_follow_redirect_or_read_binary" time="0.002" /><testcase classname="tests.test_web_research" name="test_explicit_chat_research_note_records_real_sources_and_failure" time="0.065"><failure message="ImportError: cannot import name 'web_chat' from 'campanario.utilities' (C:\Users\Steam Deck\Documents\GitHub\CAMPANARIO-IA\src\campanario\utilities\__init__.py)">monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x00000247A67C6570&gt;
+service = &lt;campanario.utilities.service.UtilityService object at 0x00000247A62A6600&gt;
+
+    def test_explicit_chat_research_note_records_real_sources_and_failure(monkeypatch,service):
+&gt;       from campanario.utilities import web_chat
+E       ImportError: cannot import name 'web_chat' from 'campanario.utilities' (C:\Users\Steam Deck\Documents\GitHub\CAMPANARIO-IA\src\campanario\utilities\__init__.py)
+
+tests\test_web_research.py:135: ImportError</failure></testcase><testcase classname="tests.test_web_research" name="test_deep_research_reads_sources_with_partial_failures" time="0.089" /></testsuite></testsuites>

@@ -1,0 +1,147 @@
+[
+ {
+  "id": 2,
+  "atividade": "criar ficha de personagem de RPG",
+  "formas": [
+   "criar ficha de personagem",
+   "ficha de personagem RPG",
+   "desenhar perfil de personagem"
+  ],
+  "versao": 1,
+  "itens": [
+   {
+    "tipo": "estrutura",
+    "texto": "Toda ficha de personagem de RPG que for feita para essa pessoa deve começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção chamada 'Ganchos de história' que contenha três ganchos curtos.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 3,
+      "citacao": "Gostei, mas daqui pra frente toda ficha que eu pedir tem que começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção 'Ganchos de história' com três ganchos curtos.",
+      "quando": 1797390497.6619864
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797390497.6619864,
+    "atualizado": 1797390497.6619864,
+    "id": 1
+   },
+   {
+    "tipo": "passo",
+    "texto": "A linha inicial da ficha deve ser exatamente 'Sistema: <nome do sistema>' com o nome do sistema inserido no lugar do placeholder.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 3,
+      "citacao": "Gostei, mas daqui pra frente toda ficha que eu pedir tem que começar com a linha 'Sistema: <nome do",
+      "quando": 1797390497.6619864
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797390497.6619864,
+    "atualizado": 1797390497.6619864,
+    "id": 2
+   },
+   {
+    "tipo": "estrutura",
+    "texto": "A ficha deve terminar com uma seção chamada 'Ganchos de história' que contenha exatamente três ganchos curtos e concisos.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 3,
+      "citacao": "terminar com uma seção 'Ganchos de história' com três ganchos curtos.",
+      "quando": 1797390497.6619864
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797390497.6619864,
+    "atualizado": 1797390497.6619864,
+    "id": 3
+   },
+   {
+    "tipo": "estrutura",
+    "texto": "Para cada perícia, inclua uma tabela com as colunas: Perícia | Atributo | Bônus.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 5,
+      "citacao": "Outra regra minha: perícias sempre numa tabela com as colunas Perícia | Atributo | Bônus. E não invente poderes nem rituais: o que você não conferiu no livro marque com (a conferir). Ah, e em Ordem Paranormal o NEX define quantos poderes de classe o personagem tem.",
+      "quando": 1797390522.1797125
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797390522.1797125,
+    "atualizado": 1797390522.1797125,
+    "id": 4
+   }
+  ],
+  "episodios": [
+   {
+    "conv": 1,
+    "quando": 1797390497.6619864,
+    "excecoes": [
+     "Não invente poderes nem rituais; se um poder ou ritual não estiver conferido no livro, marque com (a conferir)."
+    ],
+    "correcoes": []
+   }
+  ],
+  "historico": [
+   {
+    "quando": 1797390497.6619864,
+    "conv": 1,
+    "item": 1,
+    "novo": 1,
+    "antes": "",
+    "depois": "Toda ficha de personagem de RPG que for feita para essa pessoa deve começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção chamada 'Ganchos de história' que contenha três ganchos curtos.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797390497.6619864,
+    "conv": 1,
+    "item": 2,
+    "novo": 2,
+    "antes": "",
+    "depois": "A linha inicial da ficha deve ser exatamente 'Sistema: <nome do sistema>' com o nome do sistema inserido no lugar do placeholder.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797390497.6619864,
+    "conv": 1,
+    "item": 3,
+    "novo": 3,
+    "antes": "",
+    "depois": "A ficha deve terminar com uma seção chamada 'Ganchos de história' que contenha exatamente três ganchos curtos e concisos.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797390522.1797125,
+    "conv": 1,
+    "item": 4,
+    "novo": 4,
+    "antes": "",
+    "depois": "Para cada perícia, inclua uma tabela com as colunas: Perícia | Atributo | Bônus.",
+    "motivo": "novo instrucao"
+   }
+  ],
+  "atualizado": 1797390522.180233
+ }
+]

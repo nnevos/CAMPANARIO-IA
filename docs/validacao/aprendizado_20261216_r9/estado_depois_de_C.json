@@ -1,0 +1,231 @@
+[
+ {
+  "id": 2,
+  "atividade": "criar ficha de personagem",
+  "formas": [
+   "gerar ficha de RPG",
+   "montar perfil de personagem",
+   "desenvolver ficha de jogo"
+  ],
+  "versao": 2,
+  "itens": [
+   {
+    "tipo": "passo",
+    "texto": "A ficha deve começar com a linha 'Sistema: <nome do sistema>'.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 3,
+      "citacao": "tem que começar com a linha 'Sistema: <nome do sistema>'",
+      "quando": 1797393835.1054516
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797393835.1054516,
+    "atualizado": 1797393835.1054516,
+    "id": 1
+   },
+   {
+    "tipo": "passo",
+    "texto": "A ficha deve terminar com uma seção chamada 'Ganchos de história' que contenha três ganchos curtos.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 3,
+      "citacao": "terminar com uma seção 'Ganchos de história' com três ganchos curtos",
+      "quando": 1797393835.1054516
+     }
+    ],
+    "estado": "substituido",
+    "criado": 1797393835.1054516,
+    "atualizado": 1797393956.061379,
+    "id": 2,
+    "substituido_por": 6
+   },
+   {
+    "tipo": "estrutura",
+    "texto": "Para perícias, crie uma tabela com as colunas: Perícia | Atributo | Bônus.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 5,
+      "citacao": "Outra regra minha: perícias sempre numa tabela com as colunas Perícia | Atributo | Bônus.",
+      "quando": 1797393873.6623836
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797393873.6623836,
+    "atualizado": 1797393873.6623836,
+    "id": 3
+   },
+   {
+    "tipo": "criterio",
+    "texto": "Não crie poderes ou rituais sem confirmação no livro; se não houver confirmação, marque com (a conferir).",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "correcao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 5,
+      "citacao": "E não invente poderes nem rituais: o que você não conferiu no livro marque com (a conferir).",
+      "quando": 1797393873.6623836
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797393873.6623836,
+    "atualizado": 1797393873.6623836,
+    "id": 4
+   },
+   {
+    "tipo": "regra",
+    "texto": "O número de poderes de classe do personagem é definido pelo NEX em Ordem Paranormal.",
+    "aplica_a": "sistema",
+    "contexto": "Ordem Paranormal",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 5,
+      "citacao": "Ah, e em Ordem Paranormal o NEX define quantos poderes de classe o personagem tem.",
+      "quando": 1797393873.6623836
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797393873.6623836,
+    "atualizado": 1797393873.6623836,
+    "id": 5
+   },
+   {
+    "tipo": "erro",
+    "texto": "A ficha deve terminar com uma seção chamada 'Ganchos de história' que contenha dois ganchos curtos.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "correcao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 4,
+      "msg": 11,
+      "citacao": "A partir de agora quero só dois ganchos de história, não três.",
+      "quando": 1797393956.061379
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797393956.061379,
+    "atualizado": 1797393956.061379,
+    "id": 6,
+    "substitui": 2
+   }
+  ],
+  "episodios": [
+   {
+    "conv": 1,
+    "quando": 1797393835.1054516,
+    "excecoes": [],
+    "correcoes": [
+     "Não crie poderes ou rituais sem confirmação no livro; se não houver confirmação, marque com (a conferir)."
+    ]
+   },
+   {
+    "conv": 2,
+    "quando": 1797393885.7258525,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 3,
+    "quando": 1797393926.262038,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 4,
+    "quando": 1797393956.061379,
+    "excecoes": [
+     "Na ficha de um combatente de Tormenta20, a tabela de perícias pode ser omitida."
+    ],
+    "correcoes": [
+     "A ficha deve terminar com uma seção chamada 'Ganchos de história' que contenha dois ganchos curtos."
+    ]
+   }
+  ],
+  "historico": [
+   {
+    "quando": 1797393835.1054516,
+    "conv": 1,
+    "item": 1,
+    "novo": 1,
+    "antes": "",
+    "depois": "A ficha deve começar com a linha 'Sistema: <nome do sistema>'.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797393835.1054516,
+    "conv": 1,
+    "item": 2,
+    "novo": 2,
+    "antes": "",
+    "depois": "A ficha deve terminar com uma seção chamada 'Ganchos de história' que contenha três ganchos curtos.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797393873.6623836,
+    "conv": 1,
+    "item": 3,
+    "novo": 3,
+    "antes": "",
+    "depois": "Para perícias, crie uma tabela com as colunas: Perícia | Atributo | Bônus.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797393873.6623836,
+    "conv": 1,
+    "item": 4,
+    "novo": 4,
+    "antes": "",
+    "depois": "Não crie poderes ou rituais sem confirmação no livro; se não houver confirmação, marque com (a conferir).",
+    "motivo": "novo correcao"
+   },
+   {
+    "quando": 1797393873.6623836,
+    "conv": 1,
+    "item": 5,
+    "novo": 5,
+    "antes": "",
+    "depois": "O número de poderes de classe do personagem é definido pelo NEX em Ordem Paranormal.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797393956.061379,
+    "conv": 4,
+    "item": 2,
+    "novo": 6,
+    "antes": "A ficha deve terminar com uma seção chamada 'Ganchos de história' que contenha três ganchos curtos.",
+    "depois": "A ficha deve terminar com uma seção chamada 'Ganchos de história' que contenha dois ganchos curtos.",
+    "motivo": "correcao"
+   }
+  ],
+  "atualizado": 1797393956.0619075
+ }
+]

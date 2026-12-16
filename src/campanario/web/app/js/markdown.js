@@ -3,6 +3,15 @@
 (function () {
   const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+  function rotuloLink(u) {
+    if (u.length <= 60) return u;
+    const m = u.match(/^https?:\/\/([^\/?#]+)([^?#]*)/);
+    if (!m) return u.slice(0, 57) + "…";
+    const host = m[1].replace(/^www\./, "");
+    const caminho = m[2].length > 24 ? m[2].slice(0, 24) + "…" : m[2];
+    return host + caminho;
+  }
+
   function inline(s) {
     const codes = [];
     s = s.replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
@@ -10,7 +19,10 @@
     s = s.replace(/\[((?:d\d+:c\d+|w\d+(?::p\d+)?)(?:\s*[,;]\s*(?:d\d+:c\d+|w\d+(?::p\d+)?))*)\]/g, (_, ids) =>
       ids.split(/\s*[,;]\s*/).map((id) => `<a class="cite" data-id="${id}" href="#">${id}</a>`).join(""));
     s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-    s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)"]+[^\s<)".,;:!?])/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
+    // M17: endereco solto e longo (ex.: links do Google Noticias com 400 caracteres) vira um rotulo curto (dominio e
+    // inicio do caminho); o endereco inteiro continua no link e no title
+    s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)"]+[^\s<)".,;:!?])/g, (_, pre, u) =>
+      `${pre}<a href="${u}" target="_blank" rel="noopener" title="${u}">${rotuloLink(u)}</a>`);
     s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/__([^_]+)__/g, "<strong>$1</strong>");
     s = s.replace(/(^|[^*\w])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>");
     s = s.replace(/~~([^~]+)~~/g, "<del>$1</del>");

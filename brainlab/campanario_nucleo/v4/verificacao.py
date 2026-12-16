@@ -236,6 +236,79 @@ def verificar(resposta: str, *, seen: set, texto_de, evidencia_ids: list[str], f
             "status": "ok" if not problemas else "avisos"}
 
 
+# M17: cabecalho que SO o executor escreve no resultado de uma ferramenta ("[midia.controlar — ok; nivel 2; 0.5 s]").
+# Na resposta ele nunca e legitimo: uso real (16/12), o 9b copiou o registro do historico e escreveu "pausado" com esse
+# rastro sem chamar ferramenta nenhuma. E um padrao gerado pelo sistema (como os ids), nao palavra-chave.
+RASTRO = re.compile(r"\[((?:arquivos|codigo|computador|midia|dados|web)\.[a-z_]+) — (?:ok|FALHOU); nivel \d[^\]]*\]")
+# chamada escrita como texto no formato que o sistema usava no registro do historico ("midia {"acao": ...}")
+CHAMADA_TEXTO = re.compile(r"\b(arquivos|codigo|computador|midia|dados|execucao|dossie_web)\s*\{\s*\"acao\"")
+_CAP = {"web": ("dossie_web", "pesquisar_web", "ler_pagina")}
+
+
+def acoes(resposta: str, passos: list[dict], estrategias: list[str]) -> list[dict]:
+    """M17: pedido de acao sem nenhuma ferramenta chamada (nada foi feito) e resultado de ferramenta inventado no texto.
+    Estrutural: estrategia da compreensao + passos reais do turno + o cabecalho do proprio executor."""
+    chamadas = {st.get("name") for st in passos or [] if st.get("type") == "tool"}
+    probs = []
+    inventados = sorted({op for op in RASTRO.findall(resposta or "")
+                         if not chamadas & set(_CAP.get(op.split(".")[0], (op.split(".")[0],)))}
+                        | {f + " (escrita como texto)" for f in CHAMADA_TEXTO.findall(resposta or "")})
+    if inventados:
+        probs.append({"tipo": "rastro_inventado", "operacoes": inventados})
+    if "tarefa" in (estrategias or []) and not chamadas:
+        probs.append({"tipo": "acao_nao_executada"})
+    return probs
+
+
+_EXECUTOR = ("arquivos", "codigo", "computador", "midia", "dados", "execucao", "dossie_web")
+
+
+def sem_registro_do_executor(texto: str) -> str:
+    """Tira do texto do MODELO a nota "_(Registro do sistema: ...)_" que ele copiou do historico (marca gerada pelo
+    proprio sistema; medido: a nota saiu duplicada). A nota verdadeira e anexada depois pelo motor."""
+    t = texto or ""
+    while "_(Registro do sistema:" in t:
+        ini = t.index("_(Registro do sistema:")
+        fim = t.find(")_", ini)
+        fim = len(t) if fim < 0 else fim + 2
+        t = t[:ini].rstrip() + ("\n\n" + t[fim:].lstrip() if t[fim:].strip() else "")
+    return t.rstrip()
+
+
+def estado_real_do_executor(passos: list[dict]) -> str:
+    """M17: quando a ULTIMA chamada de cada ferramenta do executor nesta resposta falhou ou ficou esperando aprovacao,
+    o sistema diz o estado real (a fala do modelo pode ter dito que fez). Estrutural: saida e erro gravados nos passos;
+    o texto vem do proprio executor."""
+    ultimas: dict[str, dict] = {}
+    for st in passos or []:
+        if st.get("type") == "tool" and st.get("name") in _EXECUTOR:
+            ultimas[st["name"]] = st
+    linhas = []
+    for st in ultimas.values():
+        saida = str(st.get("output") or "")
+        if saida.startswith("[AGUARDANDO APROVACAO"):
+            linhas.append("aguardando a sua aprovacao (botao Aprovar/Recusar); ainda nao foi feito")
+        elif st.get("error") or re.match(r"\[[a-z_]+\.[a-z_]+ — FALHOU", saida):
+            corpo = saida.removeprefix("ERRO: ")
+            corpo = corpo.split("\n", 1)[1] if corpo.startswith("[") and "\n" in corpo else corpo
+            linhas.append("nao foi feito: " + corpo.split("\n")[0][:220])
+    if not linhas:
+        return ""
+    return "_(Registro do sistema: " + "; ".join(linhas) + ".)_"
+
+
+def sem_rastros(texto: str) -> tuple[str, list[str]]:
+    """Tira da resposta as linhas com o cabecalho de resultado do executor ou com uma chamada de ferramenta escrita
+    como texto (nunca sao texto da resposta)."""
+    fora, linhas = [], []
+    for ln in (texto or "").split("\n"):
+        if RASTRO.search(ln) or CHAMADA_TEXTO.search(ln):
+            fora.append(ln.strip()[:200])
+            continue
+        linhas.append(ln)
+    return ("\n".join(linhas).rstrip() if fora else texto), fora
+
+
 def corrigiveis(v: dict, consultou: bool = True) -> list[dict]:
     """O que justifica a unica volta de correcao do motor (evidencia vazia nao: nao ha o que reler).
     rc4: numero sem origem so pede correcao quando a resposta dependia de consulta (documentos, dados, atualidade
@@ -243,9 +316,9 @@ def corrigiveis(v: dict, consultou: bool = True) -> list[dict]:
     registrado na verificacao, mas nao forca uma reescrita."""
     tipos = ("numero_sem_origem", "documental_sem_citacao", "sem_sustentacao", "link_sem_origem", "link_nao_lido",
              "numero_fora_da_fonte", "citacao_invalida", "citacao_sem_leitura", "fonte_nao_lida", "relacao_numerica",
-             "atribuicao", "confronto", "marca_sem_fonte") if consultou else (
+             "atribuicao", "confronto", "marca_sem_fonte", "acao_nao_executada", "rastro_inventado") if consultou else (
         "documental_sem_citacao", "sem_sustentacao", "link_sem_origem", "citacao_invalida", "citacao_sem_leitura",
-        "marca_sem_fonte")
+        "marca_sem_fonte", "acao_nao_executada", "rastro_inventado")
     # rc7 (11/12, medido): "citacao_sem_leitura" so era tratada pela revisao do laco, que exige ferramentas; a rotina
     # nao tem nenhuma, e "[d1:c4]" inventado chegava a pessoa. O motor so corrige quando o laco nao revisou.
     return [p for p in v["problemas"] if p["tipo"] in tipos]
@@ -255,6 +328,17 @@ def mensagem_de_correcao(probs: list[dict]) -> str:
     """Retorno concreto da conferencia (o que falhou e onde), nao uma instrucao generica de 'nao alucinar'."""
     linhas = ["(conferencia do sistema sobre a resposta acima, antes de ela ser entregue)"]
     for p in probs:
+        if p["tipo"] == "acao_nao_executada":
+            linhas.append("- A pessoa pediu uma acao e nenhuma ferramenta foi chamada nesta resposta: NADA foi feito. "
+                          "Chame agora a ferramenta da acao (midia, arquivos, codigo, computador, dados, execucao) e "
+                          "responda pelo resultado dela. Se faltar informacao, pergunte; se nao for possivel, diga que "
+                          "nao fez. Nao diga que fez sem o resultado da ferramenta.")
+            continue
+        if p["tipo"] == "rastro_inventado":
+            linhas.append("- A resposta escreve uma chamada ou um resultado de ferramenta (" + ", ".join(p["operacoes"]) +
+                          ") como TEXTO: isso nao executa nada e a ferramenta nao foi chamada. Chame a ferramenta, ou diga que nao "
+                          "fez. Resultado de ferramenta nunca e escrito no texto.")
+            continue
         if p["tipo"] == "numero_sem_origem":
             linhas.append("- Numeros que nao aparecem na evidencia, nas saidas das ferramentas nem nas mensagens da "
                           f"pessoa: {', '.join(p['numeros'][:12])}. Se vieram de um calculo, faca o calculo com "

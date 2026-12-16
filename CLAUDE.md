@@ -440,6 +440,100 @@ interlocutor conversacional.
 - Bateria: `viability/rc10_bateria.py` + `viability/rc10/casos.json` (Vale Sereno; planilhas geradas). Já orientou
   correções: medir com conjunto novo.
 
+## Aprendizado entre conversas (desde a M16.11, §35)
+- **Lembrar ≠ aprender:** histórico, resumo e `recordar` recuperam o que aconteceu; o aprendizado é o procedimento por
+  atividade (`v4/aprendizado.py`), na tabela `memories` (`procedimento` com `dados.aprendido`), sem banco novo. Itens
+  têm dono (perfil), citação literal, alcance (geral | sistema X | projeto), versão e histórico; o texto indexado do
+  procedimento nunca leva itens.
+- **Reconhecimento (antes da resposta, perfil rápido, temperatura 0):** pré-seleção por similaridade/termos e UMA
+  pergunta focada por candidata (no máximo 2): "o resultado pedido é o desta atividade?". A compreensão NÃO escolhe a
+  atividade (medido: 11/15 contra 21/21 da pergunta focada). Sem nada aprendido: zero chamadas, prompt igual.
+- **Captura:** a mesma chamada pós-turno da extração de memórias; item sem citação literal da pessoa é descartado;
+  nome de sistema só vale se a pessoa o escreveu. Nada é aprendido da resposta do assistente nem de documentos.
+- **Revisão (especialista, temperatura 0, uma decisão por chamada):** portão "ensina ou só pede", tipo, "regra ou
+  pedido", comparação com os itens guardados (ids em enum) e reescrita do item corrigido SEM a mensagem da pessoa.
+  O 4b não serve para essas decisões (medido). Atividade nova recebe nome geral por pergunta própria.
+- **Consolidação determinística:** repetido reforça; correção substitui com histórico; exceção fica só no episódio
+  (nunca cria atividade); pedido não é gravado.
+- **Saída estruturada:** todo prompt termina com "Responda so com o objeto JSON." (sem isso o 4b emitia só espaços
+  até o teto) e campos de justificativa levam prefixo `a_`/`b_` (o Ollama ordena as chaves alfabeticamente).
+- Com o aprendizado ligado, `memoria.context_block(procedimentos=False)`: procedimento global gravado pelo `lembrar`
+  não entra no prompt (contaminava outros pedidos e perfis); segue acessível por `recordar`.
+- Itens aprendidos ENTRAM no prompt sem confirmação (instrução da própria pessoa, com citação): revisão da regra de
+  "extraído = a confirmar", que continua valendo para dados pessoais. A pessoa revê em Sobre você › Aprendido com você
+  (`/api/aprendizado`, API 20). Testes antigos: `CAMPANARIO_APRENDIZADO=false` no conftest.
+- Validação real: `brainlab/viability/aprendizado_real.py` (A→B→C, controle, pasta temporária). Já orientou 8
+  correções (r1–r8): medir com casos novos.
+
+## Cérebro Executor (desde a M17, §36; `docs/EXECUTOR_M17.md`)
+- **Um executor central** (`campanario_nucleo/executor/`), nunca sete agentes nem orquestrador:
+  - operações `capacidade.acao` no `registro.py`, com nível, idempotência, efeito e risco;
+  - `nucleo.Executor.operar` autoriza, registra os eventos e confere;
+  - as sete ferramentas (`arquivos`, `codigo`, `computador`, `midia`, `dados`, `execucao`, `dossie_web`) são do
+    mesmo laço e entram pelas estratégias da compreensão. A rota de conversa continua sem elas: comando ao
+    computador, mesmo curto ("pausa"), é `tarefa` no prompt da compreensão.
+- **Níveis:** 0 leitura · 1 criação · 2 alteração/execução controlada (abrir programas, mídia, volume) · 3 sensível ·
+  4 crítico/externo.
+  - Acima de `executor_nivel_livre` (2) há um pedido de aprovação. **Só a pessoa decide** (interface/API).
+  - A aprovação vale uma vez, para a mesma operação com os mesmos argumentos, e expira.
+  - O nível depende do alvo: caminho resolvido, dados do Campanário protegidos, janela de outro programa.
+- **Conferência:** toda operação relê o efeito. O que não foi conferido volta como "NAO CONFERIDO" e a tarefa fica
+  `concluida_com_ressalvas`.
+  - Mídia só conta pelo estado da sessão do Windows (SMTC). Página aberta não é reprodução.
+  - Live: identidade pelo nome exibido, nunca pelo identificador.
+- **Ação dita e não feita** (uso real com o 9b, 16/12):
+  - pedido `tarefa` sem ferramenta, ou com resultado de ferramenta escrito no texto, entra na correção única;
+  - os rastros saem do texto;
+  - se ainda não houve ferramenta, a resposta leva `AVISO_SEM_ACAO`;
+  - o registro do histórico descreve o executor em palavras, sem JSON (o modelo copiava o formato como texto);
+  - as respostas recentes com executor entram no histórico com as CHAMADAS reais (`MotorV4._com_chamadas`, pelo
+    backend): só texto, o 9b imitava "Pausado." sem chamar a ferramenta (§36.1);
+  - falha ou aprovação pendente acrescenta o estado real ao fim da resposta (`verificacao.estado_real_do_executor`);
+  - sem roteador de comandos por palavras-chave (Princípio 3; rejeitado e medido na §36.1);
+  - **estado factual das operações (§36.3):** a fonte de verdade é o banco do executor
+    (`executor/estado.py`: pendente, recusada, expirada, em andamento, pausada, falhou, concluída, concluída sem
+    conferência, cancelada, desconhecido; o texto de cada estado é do sistema). A compreensão só recebe QUAIS
+    operações existem e diz se a mensagem é sobre elas (`sobre_operacoes`, campo que só existe quando há operações).
+    Entram no turno as operações ligadas pela compreensão ou que mudaram desde a mensagem anterior da pessoa
+    (`MotorV4._ops_do_turno`, critério de tempo). O estado chega ao habitante como consulta do sistema (chamada +
+    resultado, `_consulta_estado`), nunca como instrução no prompt, e à pessoa como quadro do sistema
+    (`meta.v4.estado_operacoes`, "Estado registrado"), que também vai ao histórico. Sem lembrete por N mensagens e
+    sem bloco de estado no prompt (medidos e substituídos, §36.2).
+- **Computador:**
+  - digitar, mandar teclas ou clicar em janela de OUTRO programa é nível 3: o Notepad do Win11 reabre as abas da
+    pessoa, e o primeiro teste real digitou num documento dela;
+  - para escrever, crie o arquivo e use `computador.abrir_arquivo`;
+  - foco com F24, nunca ALT solto;
+  - teclas com código de varredura.
+- **Tarefas:**
+  - ficam em `exec_*` no mesmo SQLite e rodam em thread, com pausar, cancelar e retomar;
+  - no reinício, a tarefa vira `interrompida`, e a etapa não idempotente que estava rodando vira `incerta`, só
+    refeita com confirmação.
+- **Nunca:**
+  - API paga ou credencial em texto;
+  - instalar dependências;
+  - mudar preferência da pessoa sem pedido (ex.: "Repetir uma faixa" do Spotify: explicar e oferecer);
+  - operação crítica real em teste.
+- **Validação real:** `brainlab/viability/executor_real.py operacoes|conversa|tudo`.
+  - Restaure o estado da máquina depois (mídia pausada, volume, repetição, abas do teste via
+    `fechar_abas_do_teste`).
+  - Nunca rode junto com as suítes.
+
+## Cérebro de Percepção — visual (desde a M18, §37; `docs/PERCEPCAO_M18.md`; EM ANDAMENTO)
+- **Um serviço, não um agente:** `campanario_nucleo/percepcao_visual.Visao` (`camp.visao`), independente do executor
+  e dos habitantes. Morgana e Todd usam o MESMO registro; só a interpretação e a fala mudam. Não crie um segundo
+  sistema de visão nem um agente de percepção.
+- **Modelo:** o próprio especialista `qwen3.5:9b` (capacidade `vision` declarada pelo Ollama), escolhido por
+  `Percepcao.vision_model()`. Mesma janela e `keep_alive` do especialista (num_ctx diferente recarregaria o modelo).
+  Modelo de visão auxiliar (ex.: `qwen2.5vl:7b`) só se o principal não enxergar, com `keep_alive=0`.
+- **Fluxo:** imagem anexada → observação geral estruturada (JSON Schema: tipo, descrição, textos/OCR, elementos,
+  incertezas, resposta) gravada em `percepcao_obs` (uma por imagem e pergunta; reaproveitada) → bloco "Imagens
+  anexadas" no prompt (só o que foi observado) → `ver_imagem(imagem, pergunta, outras)` para detalhe e comparação,
+  oferecida em TODA rota quando há imagem. `meta.v4.percepcao`.
+- **Reservado (não implementado):** documentos escaneados de várias páginas, áudio, vídeo e tempo real entram como
+  outras `modalidade`s do mesmo registro. O áudio continua pela `transcrever_audio` da sessão 11.
+- Interface: anexar (clipe, arrastar) e colar captura de tela (Ctrl+V) no campo de mensagem.
+
 ## Eficiência de trabalho (tokens) — sem reduzir a qualidade
 - **Contexto:**
   - recupere só o contexto relevante (grep e trechos, não arquivos inteiros);

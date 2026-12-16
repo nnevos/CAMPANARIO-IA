@@ -26,6 +26,7 @@ from ..prompts import prompt
 from ..agent import CHARS_PER_TOKEN, MAX_SAIDA_GRAVADA, est_tokens, messages_tokens, run_turn, texto_da_conversa
 from ..memoria import Escopo
 from ..tools import citation_report, urls_in
+from ..executor import estado as estado_ops
 from . import compreensao as comp_mod
 from . import estruturado, evidencias as evid, verificacao
 from .habitantes import Selecao, selecionar
@@ -40,25 +41,33 @@ FERRAMENTAS = {
     # isto so impede que um erro dela vire uma operacao anunciada e nao feita.
     "conversa": ["recordar", "ler_conversa_anterior", "lembrar", "corrigir_memoria", "esquecer_memoria",
                  "buscar_noticias", "consultar_clima", "pesquisar_web", "ler_pagina"],
+    # M17: comando ao computador/midia ("pausa") e `tarefa` pela compreensao (prompts/compreensao.md); a rota de
+    # conversa continua com poucas ferramentas (test_conversa_sem_biblioteca_nao_busca_e_oferece_poucas_ferramentas).
     "documento": ["buscar_documentos", "ler_documento", "listar_documentos", "abrir_tabela"],
     "estudo": ["listar_documentos", "ler_documento", "buscar_documentos"],
     "investigacao": ["buscar_documentos", "ler_documento", "listar_documentos", "abrir_tabela", "executar_codigo"],
-    "dados": ["abrir_tabela", "executar_codigo", "buscar_documentos", "ler_documento", "salvar_arquivo"],
+    "dados": ["abrir_tabela", "executar_codigo", "buscar_documentos", "ler_documento", "salvar_arquivo", "dados",
+              "arquivos"],
     "tarefa": ["executar_codigo", "salvar_arquivo", "salvar_documento", "tarefas", "rotinas", "planos",
                "projetos", "decidir", "pesquisar_web", "buscar_noticias", "consultar_clima", "ler_pagina",
-               "buscar_documentos", "ler_documento", "lembrar", "guardar_conhecimento"],
+               "buscar_documentos", "ler_documento", "lembrar", "guardar_conhecimento",
+               # M17: Cerebro Executor (as sete capacidades; web = pesquisar_web/ler_pagina + dossie_web)
+               "arquivos", "codigo", "computador", "midia", "dados", "execucao", "dossie_web"],
     # rc4: informacao atual ou de fora (noticias, clima, pesquisa). Antes ficava dentro de "tarefa" e a compreensao
     # mandava "noticias de hoje" para documento: a busca local devolvia romances e a pericia "Atualidades" de um RPG.
     # As ferramentas web so existem com a internet ligada na conversa (toolbox.schemas(web=...)).
     # rc7: guardar_conhecimento saiu daqui (medido: a Morgana guardou sozinha a previsao de Maringa como documento;
     # nas conversas seguintes, perguntas de clima foram para a biblioteca e um timeout em Londrina foi respondido com
     # os dados velhos de Maringa). Guardar e uma acao pedida pela pessoa: fica em "tarefa".
-    "atualidade": ["buscar_noticias", "consultar_clima", "pesquisar_web", "ler_pagina"],
+    "atualidade": ["buscar_noticias", "consultar_clima", "pesquisar_web", "ler_pagina", "dossie_web",
+                   "midia"],      # M17: "o Cellbit esta ao vivo?" e atualidade e precisa de midia.live
 }
 # rc8: saidas de ferramentas que contam como evidencia de fora para os turnos seguintes da conversa
 # rc10 §16: teto de saida da rota de conversa (protecao secundaria; o detector de repeticao vem antes). Medido em
 # 881 respostas: mediana 179, p99 1 866, maior legitima 2 490; as 3 acima de 9 900 eram lacos.
 SAIDA_MAX_CONVERSA = 4096
+AVISO_SEM_ACAO = ("_(Aviso do sistema: nenhuma ferramenta foi chamada nesta resposta, entao nada foi feito no "
+                  "computador. Se era um pedido de acao, peca de novo.)_")
 WEB_EVIDENCIA = ("ler_pagina", "pesquisar_web", "buscar_noticias", "consultar_clima")
 PASSOS = {"conversa": 6, "documento": 10, "estudo": 10, "investigacao": 16, "dados": 14, "tarefa": 24,
           "atualidade": 12}
@@ -160,6 +169,8 @@ class MotorV4:
                 self.backup_inicial = f"falhou: {exc}"
         self.rec = Recuperador(camp.store)
         self.memoria = MemoriaV4(camp)
+        from .aprendizado import Aprendizado
+        self.aprendizado = Aprendizado(camp)     # M16.11: aprendizado entre conversas (procedimentos da pessoa)
         self._aux = None
         self._aux_cfg = None
 
@@ -173,6 +184,17 @@ class MotorV4:
             self._aux = self.camp.backend_factory(perfil)
             self._aux_cfg = cfg
         return self._aux
+
+    def aprendiz(self, nome: str):
+        """M16.11: backend das decisoes do aprendizado (perfil `nome`, sem raciocinio, temperatura 0): a mesma pergunta
+        tem de ter a mesma resposta (com a temperatura da conversa o reconhecimento oscilou entre rodadas)."""
+        perfil = self.camp.settings.perfil(nome)
+        perfil.temperature, perfil.reasoning = 0.0, "desligado"
+        cfg = (nome, perfil.model, perfil.url, perfil.num_ctx)
+        cache = self.__dict__.setdefault("_aprendizes", {})
+        if cache.get(nome, (None,))[0] != cfg:
+            cache[nome] = (cfg, self.camp.backend_factory(perfil))
+        return cache[nome][1]
 
     def rota(self, c) -> str:
         """So a conversa (estrategia unica "conversa", sem documentos, evidencia ou tarefa) vai ao perfil rapido. A
@@ -226,6 +248,34 @@ class MotorV4:
         return (f"\n\n(registro do sistema: as falas marcadas com [{nomes}] acima sao de outro agente desta conversa. "
                 f"Voce e {per.get('nome') or agente}: responda com a sua propria visao, nas suas palavras.)")
 
+    def _com_chamadas(self, history: list[dict], backend) -> list[dict]:
+        """M17: as respostas recentes do proprio agente que AGIRAM pelo executor entram no historico com a chamada e o
+        resultado reais (mensagens de ferramenta), antes do texto. Medido (16/12, diagnostico com o 9b): com o
+        historico so em texto, a primeira tentativa de "pausa", "apaga o arquivo" e "passa pra proxima" repetia a forma
+        das respostas anteriores (texto "Pausado." sem chamada). Estrutural: passos gravados na meta."""
+        from ..llm import Reply, ToolCall
+        from ..service import EXECUTOR_TOOLS
+        ids = [m.get("_id") for m in history if m["role"] == "assistant" and m.get("_id")][-4:]
+        metas = {}
+        if ids:
+            q = ",".join("?" * len(ids))
+            for mid, meta in self.camp.db.db.execute(f"SELECT id, meta FROM messages WHERE id IN ({q})", ids):
+                try:
+                    metas[mid] = json.loads(meta or "{}")
+                except ValueError:
+                    metas[mid] = {}
+        out = []
+        for m in history:
+            passos = [st for st in (metas.get(m.get("_id")) or {}).get("steps") or []
+                      if st.get("type") == "tool" and st.get("name") in EXECUTOR_TOOLS][-3:]
+            if m["role"] == "assistant" and passos:
+                for k, st in enumerate(passos):
+                    call = ToolCall(f"h{m['_id']}_{k}", st["name"], dict(st.get("args") or {}))
+                    out.append(backend.assistant_message(Reply(tool_calls=[call])))
+                    out.append(backend.tool_message(call, str(st.get("output") or "")[:400]))
+            out.append({"role": m["role"], "content": m["content"]})
+        return out
+
     def _historico_rotulado(self, conv: dict) -> list[dict]:
         from ..usuarios import author_label
         from ..service import REGISTRO, registro_de_fontes
@@ -259,8 +309,10 @@ class MotorV4:
         self._preencher_registro(conv["id"])
         catalogo = evid.catalogo(self.camp.db.db, conv["id"])
         ids_fontes = {f["n"] for f in evid.fontes(self.camp.db.db, conv["id"])} if catalogo else set()
+        ops = self._operacoes(conv["id"])        # M17 §36.3: operacoes recentes, lidas do executor
         c = comp_mod.compreender(self.aux(), texto, self._historico_rotulado(conv), biblioteca, ativos, cancel,
-                                 catalogo=catalogo, fontes_ids=ids_fontes)
+                                 catalogo=catalogo, fontes_ids=ids_fontes, operacoes=estado_ops.catalogo(ops))
+        c.operacoes = ops
         anexados = self.camp.db.attached(conv["id"])
         if anexados:                                           # sinal deterministico: a pessoa anexou documentos
             if not c.documental():
@@ -587,6 +639,7 @@ class MotorV4:
             emit("status", {"text": "Entendendo o pedido..."})
             with camp.trava("rapido"):           # a compreensao roda no perfil rapido (self.aux)
                 c = self.compreender(conv, text, ativos, cancel)
+                reconhecimento = self._reconhecer_atividade(conv, c, text, emit, cancel)
             sel = selecionar(text, ativos, para=para, destinatarios=c.destinatarios, debate=c.debate,
                              padrao=camp.settings.respondente_padrao, debate_falas=camp.settings.debate_falas,
                              anterior=self._quem_respondeu(conv_id))
@@ -599,6 +652,8 @@ class MotorV4:
             base = {"compreensao": c.para_meta(), "habitantes": sel.para_meta(), "evidencia": ev.para_meta(),
                     "etapas": etapas + ([{"etapa": "estudo", "acoes": acoes}] if acoes else []),
                     "preparo_s": round(time.monotonic() - t0, 2)}
+            if reconhecimento:
+                base["aprendizado_reconhecimento"] = reconhecimento
             falas, ultimo = [], None
             falantes = sel.falantes or [None]
             total = sel.max_falas if sel.debate else len(falantes)
@@ -678,6 +733,48 @@ class MotorV4:
         finally:
             camp.cancels.pop(conv_id, None)
 
+    def _ops_do_turno(self, conv_id: int, c) -> list[dict]:
+        """M17 §36.3: as operacoes cujo estado entra neste turno: todas as recentes quando a compreensao liga a
+        mensagem a elas; senao, so as que mudaram desde a mensagem anterior da pessoa (pedidas, decididas ou
+        terminadas nesse intervalo). Medido (diag_estado, 9b): "Valeu. Tudo certo por ai?" logo depois do pedido de
+        exclusao saiu com sobre_operacoes=false e a resposta "o arquivo ja esta na lixeira". Criterio de tempo e de
+        estado (dados do sistema), nunca de palavras."""
+        if not c.operacoes:
+            return []
+        if c.sobre_operacoes:
+            return list(c.operacoes)
+        return [o for o in c.operacoes if o["quando"] > self._t_anterior(conv_id)]
+
+    def _t_anterior(self, conv_id: int) -> float:
+        """Momento da mensagem anterior da pessoa (a atual ja esta gravada); sem ela, infinito (nada e 'novo')."""
+        users = self.camp.db.db.execute("SELECT created FROM messages WHERE conv_id=? AND role='user' ORDER BY id DESC "
+                                        "LIMIT 2", (conv_id,)).fetchall()
+        return users[1][0] if len(users) > 1 else float("inf")
+
+    @staticmethod
+    def _consulta_estado(ops: list[dict], backend) -> list[dict]:
+        """O estado chega ao habitante como CONSULTA do sistema ao registro do executor (chamada + resultado), no
+        lugar onde uma ferramenta real estaria. Medido na §36.1/§36.2: o 9b segue resultados de ferramenta e ignora o
+        mesmo fato escrito no prompt de sistema."""
+        from ..llm import Reply, ToolCall
+        call = ToolCall("estado_ops", "estado_das_operacoes", {})
+        res = ("[registro do executor, consultado pelo sistema agora; a pessoa ve este quadro junto da resposta]\n"
+               + "\n".join(f"- {o['texto']}" for o in ops))
+        return [backend.assistant_message(Reply(tool_calls=[call])), backend.tool_message(call, res)]
+
+    def _operacoes(self, conv_id: int, limite: int = 3) -> list[dict]:
+        """M17 §36.3: operacoes recentes desta conversa com o estado do banco. So le: sem as tabelas do executor
+        (nada foi pedido ainda), lista vazia e a compreensao fica igual."""
+        camp = self.camp
+        try:
+            if getattr(camp, "_executor", None) is None and not camp.db.db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='exec_aprovacoes'").fetchone():
+                return []
+            camp.executor                       # garante o esquema (e a recuperacao de tarefas) antes de ler
+            return estado_ops.operacoes(camp.db.db, conv_id, limite)
+        except Exception:  # noqa: BLE001 - contexto complementar: nunca derruba a resposta
+            return []
+
     def _sistema(self, conv: dict, agente: str | None, c, toolbox, sel, ordem: int, rota: str = "especialista") -> str:
         camp = self.camp
         s = camp.settings
@@ -711,7 +808,14 @@ class MotorV4:
         for e in c.estrategias:
             if e in ESTRATEGIA_TXT:
                 partes.append(ESTRATEGIA_TXT[e])
-        partes.append(camp._media_block(conv["id"]))
+        # M18: imagens pelo servico de percepcao (o registro estruturado do que foi observado, igual para todos os
+        # habitantes); audio continua pela lista de midia
+        midia = camp.db.media(conv["id"])
+        imagens = [m for m in midia if m["kind"] == "imagem"]
+        if imagens:
+            partes.append(camp.visao.bloco(imagens))
+        if any(m["kind"] != "imagem" for m in midia):
+            partes.append(camp._media_block(conv["id"]))
         web = camp.web_enabled(conv)
         precisa_web = bool({"tarefa", "atualidade"} & set(c.estrategias))
         web = web and c.fonte_pedida != "offline"
@@ -735,9 +839,22 @@ class MotorV4:
             partes.append("\n## Sem habitante\nNenhum habitante esta disponivel nesta conversa: voce responde como o "
                           "proprio sistema Campanario, de forma neutra, sem personalidade e sem opinioes proprias.")
         esc = Escopo(uid, agente or "")
-        bloco, _ids = camp.memory.context_block(c.pergunta_autonoma, escopo=esc, presentes=toolbox.presentes)
+        bloco, _ids = camp.memory.context_block(c.pergunta_autonoma, escopo=esc, presentes=toolbox.presentes,
+                                                procedimentos=not s.aprendizado)
         if bloco:
             partes.append("\n## Memoria (ids citaveis [mN] para corrigir ou esquecer)\n" + bloco)
+        toolbox.aprendizado_info = {}
+        if s.aprendizado and "rotina" not in c.estrategias:
+            # M16.11: o que a pessoa ensinou em conversas anteriores sobre ESTA atividade (selecionado pelo pedido;
+            # numa continuacao do mesmo assunto, o procedimento usado na resposta anterior continua)
+            try:
+                ap, info = self.aprendizado.bloco(conv, f"{c.pergunta_autonoma}\n{c.texto_original}",
+                                                  getattr(c, "aprendidos", None) or [])
+            except Exception as exc:  # noqa: BLE001 - aprendizado e complemento: nunca derruba a resposta
+                ap, info = "", {"erro": str(exc)[:200]}
+            if ap:
+                partes.append(ap)
+            toolbox.aprendizado_info = info
         if agente:              # rc4: quem esta na conversa (dado real); sem isto "quem e o Todd?" tinha "sem registro"
             partes.append(camp.integrantes_block(conv, agente))
         if len(sel.falantes) > 1 and agente:
@@ -776,11 +893,15 @@ class MotorV4:
         conv = camp.db.conversation(conv_id)
         toolbox = camp.toolbox(conv_id)
         toolbox.files = []
+        toolbox.aprovacoes_turno, toolbox.tarefas_turno = [], []     # M17: pedidos de aprovacao e tarefas do turno
         toolbox.conv_id = conv_id
         toolbox.agente_turno = agente or ""
         toolbox.persona = agente or ""
         toolbox.coletivo = ""
         toolbox.extra = extra                 # rc6: resultado de rotina (dados do sistema) entra no prompt do V4
+        # M17: os enderecos que a rotina trouxe agora sao de uma fonte real do sistema; sem isto toda noticia da rotina
+        # aparecia como "link nao verificado" (uso real, 16/12: links do Google Noticias da rotina "Bom dia")
+        toolbox.seen_urls.update(urls_in(extra or ""))
         toolbox.user_id = None if conv.get("anonima") else conv.get("user_id")
         toolbox.presentes = ([f"usuario:{toolbox.user_id}"] if toolbox.user_id else []) + \
             [f"agente:{a}" for a in sel.falantes if a and a != agente]
@@ -790,6 +911,7 @@ class MotorV4:
         # compreensao, sem palpite de habitante), nao so a consulta escrita pelo modelo (tools._t_pesquisar_web)
         toolbox.pedido = (c.pergunta_autonoma or c.texto_original or "").strip() if toolbox.web else ""
         toolbox.busca_pedido_feita = False
+        toolbox.buscadores_usados = []
         toolbox.fuso = s.fuso
         toolbox.sandbox.cancel = cancel
         rota = self.rota(c)
@@ -803,7 +925,9 @@ class MotorV4:
         meta_v4 = dict(base)
         meta_v4["rota"] = rota
         if toolbox.web:
-            meta_v4["pesquisa"] = {"pedido": toolbox.pedido, "provedor": toolbox.web.get("provider", "")}
+            # "buscadores": o que respondeu de fato (a lista e preenchida durante o laco; reserva e avisos inclusos)
+            meta_v4["pesquisa"] = {"pedido": toolbox.pedido, "provedor": toolbox.web.get("provider", ""),
+                                   "buscadores": toolbox.buscadores_usados}
         emit_fala = emit if (rota == "rapido" or s.transmitir_rascunho) else sem_rascunho(emit)
         per = camp.personas.get(agente) if agente else None
         # a interface abre a bolha de cada fala por este evento (no grupo e no modo neutro nao ha bolha pre-aberta)
@@ -828,11 +952,19 @@ class MotorV4:
                     conv = self.memoria.compactar(conv, self.aux(), lidos, orc_hist, emit)
                 except Exception as exc:  # noqa: BLE001
                     emit("status", {"text": f"Nao foi possivel registrar o estado da conversa: {exc}"})
+                imagens = [m for m in camp.db.media(conv_id) if m["kind"] == "imagem"]
+                if imagens:                  # M18: imagem nova ganha a observacao estruturada antes da fala
+                    if any(not camp.visao.gravada([m["id"]]) for m in imagens[-3:]):
+                        emit("status", {"text": "Observando a imagem..."})
+                    novas, erros = camp.visao.preparar(imagens)
+                    meta_v4["percepcao"] = {"imagens": len(imagens), "observadas": [
+                        {"media_id": o["media_id"], "nome": o["nome"], "modelo": o["modelo"], "tipo": o["tipo"],
+                         "segundos": o["segundos"]} for o in novas], "erros": erros}
                 system = self._sistema(conv, agente, c, toolbox, sel, ordem, rota)
                 multi = len([a for a in sel.falantes if a]) > 1
                 history = camp._historico_grupo(conv, agente or "", rotular_pessoa=multi)
-                messages = [{"role": "system", "content": system}] + [
-                    {"role": m["role"], "content": m["content"]} for m in history]
+                messages = [{"role": "system", "content": system}] + self._com_chamadas(history, backend)
+                ops_turno = self._ops_do_turno(conv_id, c)
                 if agente and len(messages) > 1:
                     # a ultima fala e de outro agente (grupo ou "continuar"): nota de vez; senao, com um so falante,
                     # a nota de autoria das falas recentes de outros agentes (rc5)
@@ -853,6 +985,11 @@ class MotorV4:
                 toolbox.preload_cache(camp.resultados_recentes(conv_id, limite=10, por_item=MAX_SAIDA_GRAVADA))
                 disponiveis = toolbox.schemas(has_documents=bool(camp.store.documents()), web=toolbox.web is not None)
                 tools = ferramentas_para(c.estrategias, disponiveis)
+                # M18: com imagem anexada, ver_imagem (detalhe e comparacao) existe em toda rota: o registro do prompt e a
+                # observacao geral; o resto e pergunta especifica ao mesmo servico
+                if any(m["kind"] == "imagem" for m in toolbox.media) and not any(
+                        t["function"]["name"] == "ver_imagem" for t in tools):
+                    tools = tools + [t for t in disponiveis if t["function"]["name"] == "ver_imagem"]
                 # rc10 (bateria rc10, grupo c): pergunta classificada como "documento" sobre uma planilha nao tinha
                 # executar_codigo; o modelo contava linhas do perfil ou escrevia "fiz o calculo" sem ferramenta. Se a
                 # evidencia ENTREGUE traz uma tabela (dado do sistema), o calculo fica disponivel.
@@ -868,6 +1005,8 @@ class MotorV4:
                 # depois de uma revisao do laco); as fontes sao lidas na hora: paginas lidas neste turno ja contam
                 toolbox.conferencia_extra = lambda ans: verificacao.linhas_para_revisao(
                     ans, self._fontes_para_conferir(conv_id, ev, [])[1])
+                if ops_turno and messages[-1]["role"] == "user":   # depois da evidencia anexada a mensagem
+                    messages = messages + self._consulta_estado(ops_turno, backend)
                 try:
                     # rc10 §16: teto de saida so na rota de conversa (protecao secundaria do laco de repeticao;
                     # medido: nenhuma resposta legitima da conversa passou de 2 490 tokens em 881)
@@ -939,6 +1078,38 @@ class MotorV4:
                         res.answer = novo
                         meta_v4["fontes_reparadas"] = trocas
                         v = self._verificar(res.answer, toolbox, ev, c, messages, res.steps, origem_conv)
+                # M17: o cabecalho de resultado do executor nunca fica no texto entregue (registrado)
+                if res.answer.strip():
+                    novo, fora = verificacao.sem_rastros(res.answer)
+                    if fora:
+                        res.answer = novo
+                        meta_v4["rastros_removidos"] = fora
+                # M17: acao do executor que falhou ou ficou esperando aprovacao: o estado REAL vai junto da fala
+                # (uso real: "passa pra proxima" falhou com duas midias tocando e a resposta disse que tinha passado)
+                if "_(Registro do sistema:" in res.answer:   # copiado do historico: so o sistema escreve essa nota
+                    res.answer = verificacao.sem_registro_do_executor(res.answer)
+                nota_exec = verificacao.estado_real_do_executor(res.steps)
+                if nota_exec and res.status == "ok" and res.answer.strip():
+                    res.answer = verificacao.sem_registro_do_executor(res.answer) + "\n\n" + nota_exec
+                    meta_v4["estado_real_executor"] = nota_exec
+                # M17 §36.3: a mensagem e sobre operacoes ja pedidas e esta resposta nao mexeu nelas: o estado vem do
+                # banco, num quadro do sistema separado do texto do habitante (o 9b afirmava "ja esta na lixeira")
+                # A pessoa ve o quadro quando a mensagem e sobre as operacoes ou quando ha uma esperando por ela.
+                elif ops_turno and not any(
+                        st.get("type") == "tool" and st.get("name") in verificacao._EXECUTOR for st in res.steps):
+                    refs = {o["ref"] for o in ops_turno}
+                    agora = [o for o in self._operacoes(conv_id, 10) if o["ref"] in refs]
+                    if agora and (c.sobre_operacoes or any(o["estado"] == "pendente" for o in agora)):
+                        # a pessoa ve o que esta pendente ou mudou desde a mensagem anterior; sem isso, a mais recente
+                        # (medido: "deu certo?" mostrava as tres ultimas operacoes, duas ja resolvidas e vistas)
+                        t0 = self._t_anterior(conv_id)
+                        mostrar = [o for o in agora if o["estado"] == "pendente" or o["quando"] > t0] or agora[:1]
+                        meta_v4["estado_operacoes"] = [{k: o[k] for k in ("ref", "estado", "texto")} for o in mostrar]
+                # M17: acao pedida e nenhuma ferramenta chamada mesmo depois da correcao: a pessoa fica sabendo que
+                # nada foi feito (a fala pode ter dito "pausado"). Estrutural: estrategia + passos reais.
+                if any(p["tipo"] == "acao_nao_executada" for p in v["problemas"]) and res.status == "ok":
+                    res.answer = (res.answer.rstrip() + "\n\n" + AVISO_SEM_ACAO).strip()
+                    meta_v4["acao_nao_executada"] = True
                 # rc10: a versao revisada as vezes abre contando a revisao; a pessoa nao ve a conferencia
                 if antes_revisao and res.answer.strip():
                     novo, narr = verificacao.narracao_da_revisao(antes_revisao, res.answer)
@@ -963,6 +1134,10 @@ class MotorV4:
         meta_v4.update(verificacao=v, correcao=correcao, links_reparados=links, ferramentas=[t["function"]["name"] for t in tools],
                        fala_s=round(time.monotonic() - t0, 2), ordem=ordem, de=total)
         toolbox.extra = ""
+        if getattr(toolbox, "aprovacoes_turno", None) or getattr(toolbox, "tarefas_turno", None):
+            meta_v4["execucao"] = {"aprovacoes": toolbox.aprovacoes_turno, "tarefas": toolbox.tarefas_turno}
+        if getattr(toolbox, "aprendizado_info", None):
+            meta_v4["aprendizado"] = toolbox.aprendizado_info
         meta = {"status": res.status, "error": res.error, "steps": (passos_rotina or []) + res.steps, "thinking": res.thinking,
                 "calls": res.calls, "tokens_in": res.tokens_in, "tokens_out": res.tokens_out, "seconds": res.seconds,
                 "format_errors": res.format_errors, "files": toolbox.files, "model": modelo,
@@ -1004,7 +1179,9 @@ class MotorV4:
             camp.queue_title(conv_id)
             if persona:
                 camp.queue_reflection(conv_id, persona["slug"])
-            if ordem == 0 and s.memoria_automatica:
+            if ordem == 0 and s.aprendizado and "rotina" not in c.estrategias:
+                self.aprender_do_turno(conv, msg_id, emit)
+            elif ordem == 0 and s.memoria_automatica:
                 try:
                     ultima = next((m for m in reversed(camp.db.messages(conv_id)) if m["role"] == "user"), None)
                     if ultima:
@@ -1015,6 +1192,87 @@ class MotorV4:
                 except Exception:  # noqa: BLE001 - extracao e complemento: nunca derruba a resposta entregue
                     pass
         return out
+
+    # ------------------------------------------------------------ aprendizado entre conversas (M16.11)
+    def _aprendizado_anterior(self, conv_id: int) -> list[int]:
+        """Procedimentos usados na ultima resposta desta conversa (continuidade e alvo de correcoes)."""
+        for m in reversed(self.camp.db.messages(conv_id)[-8:]):
+            if m["role"] == "assistant":
+                return list((((m.get("meta") or {}).get("v4") or {}).get("aprendizado") or {}).get("procedimentos") or [])
+        return []
+
+    def _reconhecer_atividade(self, conv: dict, c, texto: str, emit, cancel) -> dict | None:
+        """Antes da resposta (ja sob a trava do modelo rapido): atividades aprendidas que este pedido realmente pede.
+        So pergunta ao modelo quando ha candidata (sem nada aprendido: zero chamadas)."""
+        c.aprendidos = []
+        if not self.camp.settings.aprendizado:
+            return None
+        try:
+            pedido = (c.pergunta_autonoma if c.valida else "") or texto
+            ant = self._aprendizado_anterior(conv["id"]) if (c.valida and not c.assunto_novo) else []
+            if not self.aprendizado.candidatas(conv, pedido, ant):
+                return None
+            emit("status", {"text": "Lembrando o que já aprendi sobre esta atividade..."})
+            c.aprendidos, reg = self.aprendizado.reconhecer(conv, pedido, self.aprendiz("rapido"), ant, cancel)
+            return reg
+        except Exception as exc:  # noqa: BLE001 - complemento: nunca derruba a resposta
+            return {"erro": f"{type(exc).__name__}: {exc}"[:300]}
+
+    def aprender_do_turno(self, conv: dict, msg_id: int, emit=lambda *a: None) -> dict:
+        """Depois da resposta: UMA chamada estruturada (a mesma da extracao de memorias) devolve memorias da pessoa e
+        aprendizados; a consolidacao e deterministica. O resultado fica no meta da resposta (`v4.aprendizado_capturado`)."""
+        camp, s = self.camp, self.camp.settings
+        rel: dict = {}
+        try:
+            msgs = camp.db.messages(conv["id"])
+            iu = next((i for i in range(len(msgs) - 1, -1, -1) if msgs[i]["role"] == "user"), None)
+            if iu is None:
+                return {}
+            ultima = msgs[iu]
+            ant = next((m["content"] for m in reversed(msgs[:iu]) if m["role"] == "assistant"), "")
+            atual = next((m for m in msgs if m["id"] == msg_id), None)
+            reconhecidas = list(((((atual or {}).get("meta") or {}).get("v4") or {}).get("aprendizado_reconhecimento")
+                                 or {}).get("confirmadas") or [])
+            with camp.trava("rapido"):
+                dados, info = self.aprendizado.capturar(conv, ultima["content"], ant, self.aux(), reconhecidas,
+                                                        revisor=False)
+            if not dados:
+                return {}
+            if dados.get("aprendizados"):        # so ha revisao quando ha item com citacao (perfil especialista)
+                emit("status", {"text": "Guardando o que você ensinou..."})
+                with camp.trava("especialista"):
+                    anterior = next((m["content"] for m in reversed(msgs[:iu]) if m["role"] == "user"), "")
+                    info["revisao"] = self.aprendizado.revisar_captura(conv, ultima["content"], dados,
+                                                                       self.aprendiz("especialista"), anterior)
+            if s.memoria_automatica:
+                novas = self.memoria.gravar_memorias(conv, ultima["content"], dados.get("memorias") or [])
+                if novas:
+                    emit("memorias_propostas", {"memorias": novas})
+            pessoa = "\n".join(m["content"] for m in msgs if m["role"] == "user" and m.get("author") != "sistema")
+            rel = self.aprendizado.consolidar(conv, dados, ultima["id"], ultima["content"], reconhecidas, pessoa)
+            rel["atividade_atual"] = dados.get("atividade_atual") or ""
+            rel["segundos"] = info.get("segundos")
+            rel["revisao"] = info.get("revisao")
+            if rel["novos"] or rel["substituidos"] or rel["repetidos"] or rel["excecoes"]:
+                emit("aprendizado", {k: rel[k] for k in ("novos", "substituidos", "repetidos", "excecoes")})
+            self._anotar_meta(msg_id, "aprendizado_capturado", rel)
+        except Exception as exc:  # noqa: BLE001 - complemento: nunca derruba a resposta entregue
+            rel = {"erro": f"{type(exc).__name__}: {exc}"[:300]}
+            try:
+                self._anotar_meta(msg_id, "aprendizado_capturado", rel)
+            except Exception:  # noqa: BLE001
+                pass
+        return rel
+
+    def _anotar_meta(self, msg_id: int, chave: str, valor) -> None:
+        db = self.camp.db.db
+        r = db.execute("SELECT meta FROM messages WHERE id=?", (msg_id,)).fetchone()
+        if not r:
+            return
+        meta = json.loads(r[0] or "{}") if isinstance(r[0], str) else (r[0] or {})
+        meta.setdefault("v4", {})[chave] = valor
+        db.execute("UPDATE messages SET meta=? WHERE id=?", (json.dumps(meta, ensure_ascii=False), msg_id))
+        db.commit()
 
     @staticmethod
     def _reparar_links(res, messages: list[dict], passos_antes=None) -> list[dict]:
@@ -1093,12 +1351,15 @@ class MotorV4:
                                         + self._resultados_conversa(toolbox.conv_id) if toolbox.conv_id else
                                         [st for st in passos or [] if st.get("type") == "tool"])
         registro, segs, fontes_txt = self._fontes_para_conferir(toolbox.conv_id, ev, lista)
-        return verificacao.verificar(resposta, seen=toolbox.seen, texto_de=toolbox.texto_trecho,
-                                     evidencia_ids=ev.ids, fontes_texto=fontes, pessoa=pessoa,
-                                     lidas=lidas, buscadas=buscadas,
-                                     conversa=texto_da_conversa(messages) + "\n" + pessoa,
-                                     documental=c.documental(),
-                                     saidas=lista, registro=registro, segs=segs, fontes_txt=fontes_txt)
+        v = verificacao.verificar(resposta, seen=toolbox.seen, texto_de=toolbox.texto_trecho,
+                                  evidencia_ids=ev.ids, fontes_texto=fontes, pessoa=pessoa,
+                                  lidas=lidas, buscadas=buscadas,
+                                  conversa=texto_da_conversa(messages) + "\n" + pessoa,
+                                  documental=c.documental(),
+                                  saidas=lista, registro=registro, segs=segs, fontes_txt=fontes_txt)
+        # M17: acao pedida sem ferramenta e resultado de ferramenta inventado no texto (uso real, 16/12)
+        v["problemas"] = list(v["problemas"]) + verificacao.acoes(resposta, passos or [], list(c.estrategias or []))
+        return v
 
     def _fontes_para_conferir(self, conv_id, ev: Evidencia, saidas: list[str]):
         """rc9: registro das fontes da internet da conversa, passagens finas (paginas lidas, trechos da biblioteca e

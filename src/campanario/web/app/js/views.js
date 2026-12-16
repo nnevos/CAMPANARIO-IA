@@ -209,8 +209,20 @@
   // é a leitura direta do que está guardado (/api/sobre), com edição e exclusão reais.
   async function loadAbout() {
     const box = $("#aboutBody");
-    let s;
-    try { s = await api("/api/sobre"); } catch (e) { box.innerHTML = `<div class="notice notice--danger">${esc(e.message)}</div>`; return; }
+    let s, ap;
+    try { [s, ap] = await Promise.all([api("/api/sobre"), api("/api/aprendizado").catch(() => ({ procedimentos: [] }))]); } catch (e) { box.innerHTML = `<div class="notice notice--danger">${esc(e.message)}</div>`; return; }
+    // M16.11: o que o Campanário aprendeu com você, por atividade (itens com origem; você revoga ou reescreve)
+    const AP_TIPO = { passo: "passo", estrutura: "estrutura", criterio: "conferir", erro: "evitar", preferencia: "preferência", regra: "regra", conceito: "conceito" };
+    const apItem = (p, i) => {
+      const convs = [...new Set((i.origens || []).map((o) => o.conv))];
+      const alc = i.aplica_a === "sistema" ? `só em ${esc(i.contexto || "um sistema")}` : i.aplica_a === "projeto" ? "só neste projeto" : "geral";
+      const est = i.estado === "ativo" ? "" : `<span class="tag tag--warn">revogado</span>`;
+      return `<div class="row" data-ap="${p.id}" data-it="${i.id}"><div class="row-main"><span class="row-title" style="white-space:normal">${esc(i.texto)}</span>
+        <span class="row-sub">${est}<span class="tag">${AP_TIPO[i.tipo] || esc(i.tipo)}</span> ${alc} · ${i.natureza === "correcao" ? "correção sua" : "instrução sua"} · ${convs.length > 1 ? `repetida em ${convs.length} conversas` : fmt.datetime(i.criado)}${(i.origens || [])[0] ? ` · “${esc((i.origens[0].citacao || "").slice(0, 90))}”` : ""}</span></div>
+        <div class="row-actions"><button class="icon-btn" data-apedit aria-label="Reescrever">${icon("edit")}</button><button class="btn btn--sm btn--ghost" data-aptoggle>${i.estado === "ativo" ? "Revogar" : "Reativar"}</button></div></div>`;
+    };
+    const apHtml = (ap.procedimentos || []).map((p) => `<div class="eyebrow tool-section">${esc(p.atividade)} · versão ${p.versao}${p.episodios.length ? ` · feita em ${p.episodios.length} conversa(s)` : ""}</div><div class="list">${p.itens.filter((i) => i.estado !== "substituido").map((i) => apItem(p, i)).join("")}</div>`
+      + (p.historico.some((h) => h.antes) ? `<details class="plan-rev"><summary>Mudanças (${p.historico.filter((h) => h.antes).length})</summary>${p.historico.filter((h) => h.antes).map((h) => `<div class="muted">${fmt.datetime(h.quando)}: “${esc(h.antes)}” → “${esc(h.depois)}”</div>`).join("")}</details>` : "")).join("");
     if (!s.perfil) { box.innerHTML = `<div class="empty"><h3>Sem perfil local</h3><p>Abra uma conversa para começar.</p></div>`; return; }
     const p = s.perfil;
     $("#aboutTitle").textContent = p.tratamento ? `O que o Campanário sabe sobre ${p.tratamento}` : "O que o Campanário sabe sobre você";
@@ -241,6 +253,9 @@
       <h2 class="section-title">Em aberto <span class="count">${s.pendencias.length}</span></h2>
       <p class="muted">Perguntas, compromissos e próximos passos combinados com os agentes. Não são tarefas agendadas nem trabalho feito.</p>
       ${s.pendencias.length ? `<div class="list">${s.pendencias.map(row).join("")}</div>` : `<div class="muted">Nada em aberto.</div>`}
+      <h2 class="section-title">Aprendido com você <span class="count">${(ap.procedimentos || []).length}</span></h2>
+      <p class="muted">Como você quer que as atividades sejam feitas, tirado das suas instruções e correções nas conversas. Morgana e Todd usam isto quando a atividade se repete; uma instrução nova sua prevalece.</p>
+      ${apHtml || `<div class="muted">Nada aprendido ainda. Quando você ensinar ou corrigir como quer algo feito, aparece aqui.</div>`}
       <h2 class="section-title">Relação com os agentes</h2>
       ${porAgente.length ? bloco(porAgente) : `<div class="muted">Os agentes ainda não registraram nada sobre a relação com você.</div>`}
       <h2 class="section-title">Conversas de reconhecimento</h2>
@@ -265,6 +280,16 @@
       if (ok) ok.onclick = async () => { await api(`/api/memorias/${m.id}/confirmar`, { method: "POST" }); loadAbout(); };
     });
     $$("[data-conv]", box).forEach((b) => (b.onclick = () => { window.App.go("chat"); window.Chat.openConv(+b.dataset.conv); }));
+    $$(".row[data-ap]", box).forEach((r) => {
+      const p = (ap.procedimentos || []).find((x) => x.id === +r.dataset.ap), it = p && p.itens.find((x) => x.id === +r.dataset.it);
+      const url = `/api/aprendizado/${r.dataset.ap}/itens/${r.dataset.it}`;
+      $("[data-aptoggle]", r).onclick = async () => { try { await api(url, { method: "PUT", json: { estado: it.estado === "ativo" ? "revogado" : "ativo" } }); loadAbout(); } catch (e) { toast(e.message, "error"); } };
+      $("[data-apedit]", r).onclick = async () => {
+        const t = await dialog({ title: "Reescrever", text: "O texto anterior fica nas mudanças.", input: it.texto, confirm: "Salvar" });
+        if (!t || t.trim() === it.texto) return;
+        try { await api(url, { method: "PUT", json: { texto: t } }); loadAbout(); } catch (e) { toast(e.message, "error"); }
+      };
+    });
   }
 
   // ================================================================== FERRAMENTAS
@@ -609,7 +634,8 @@
     body.innerHTML = `<h2>Internet</h2><p class="muted">A internet é opcional e controlada em cada conversa pelo botão <strong>Internet/Offline</strong> ao lado do campo de mensagem. Com ela desligada, nada sai do computador.</p>
       <div class="set-group"><h3>Padrão</h3>${sw("internet_default", "Novas conversas começam com internet", "Recomendado: desligado.")}</div>
       <div class="set-group"><h3>Buscador</h3>
-        ${row("Serviço de busca", "Sem chave e sem custo. Se falhar, o Campanário tenta a Wikipedia.", `<select class="select" data-k="search_provider"><option value="duckduckgo" ${C.cfg.search_provider === "duckduckgo" ? "selected" : ""}>DuckDuckGo e outros (ddgs)</option><option value="searxng" ${C.cfg.search_provider === "searxng" ? "selected" : ""}>SearXNG próprio</option></select>`)}
+        ${row("Serviço de busca", "O ddgs e o SearXNG não usam chave nem têm custo. O Google usa a sua chave da Custom Search JSON API (no arquivo .env; a API está fechada a clientes novos e encerra em 01/01/2027); se ele falhar, o Campanário usa o ddgs e avisa. Só a consulta é enviada ao buscador.", `<select class="select" data-k="search_provider"><option value="duckduckgo" ${C.cfg.search_provider === "duckduckgo" ? "selected" : ""}>DuckDuckGo e outros (ddgs)</option><option value="searxng" ${C.cfg.search_provider === "searxng" ? "selected" : ""}>SearXNG próprio</option><option value="google" ${C.cfg.search_provider === "google" ? "selected" : ""}>Google (Custom Search, sua chave)</option></select>`)}
+        ${row("Consultas ao Google por dia", "Limite do Campanário. 100 é a cota grátis do Google; acima disso o Google cobra US$ 5 por 1 000 consultas se o faturamento estiver ativo na sua conta.", `<input class="input" type="number" data-num="1" data-k="google_limite_dia" min="1" max="10000" value="${C.cfg.google_limite_dia ?? 100}">`)}
         ${row("Endereço do SearXNG", "Só se você mantém uma instância própria (com formato JSON ativado).", `<input class="input" data-k="searxng_url" value="${esc(C.cfg.searxng_url || "")}" placeholder="http://127.0.0.1:8080">`)}
         ${row("Região dos resultados", "Ex.: br-pt, us-en, wt-wt (sem região).", `<input class="input" data-k="search_region" value="${esc(C.cfg.search_region || "br-pt")}">`)}
       </div>

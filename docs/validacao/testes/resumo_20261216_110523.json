@@ -1,0 +1,25 @@
+[
+ {
+  "suite": "nucleo",
+  "codigo_saida": 0,
+  "segundos": 420.2,
+  "log": "C:\\Users\\Steam Deck\\Documents\\GitHub\\CAMPANARIO-IA\\docs\\validacao\\testes\\nucleo_20261216_105823.log",
+  "tests": 644,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "mais_lentos": [
+   "23.8s tests.test_session3::test_web_benchmark_controlado_e_real_com_diagnostico",
+   "20.7s tests.test_session5_bench::test_benchmark_repete_casos_mede_consistencia_e_registra_configuracao",
+   "13.2s tests.test_session4::test_benchmark_grava_a_cada_caso_e_sobrevive_a_cancelamento",
+   "11.0s tests.test_session4::test_web_benchmark_historico_e_downloads",
+   "10.9s tests.test_web::test_fluxo_web_completo",
+   "8.7s tests.test_session4::test_web_cancelar_benchmark_preserva_parcial",
+   "6.3s tests.test_session7::test_versao_do_codigo_e_diagnostico_com_conversas",
+   "6.0s tests.test_viability::test_experimento_ponta_a_ponta_com_servidor_falso",
+   "5.6s tests.test_session2::test_sandbox_mata_travamento_e_se_recupera",
+   "5.5s tests.test_session5::test_porta_ocupada_identifica_instancia_e_nao_encerra_outro_programa"
+  ],
+  "falhas": []
+ }
+]

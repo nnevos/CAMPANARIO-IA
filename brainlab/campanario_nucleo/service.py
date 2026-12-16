@@ -141,8 +141,16 @@ def _args_curtos(nome: str, args: dict) -> str:
         return f"«{str(args.get('consulta', ''))[:60]}»" + (f" doc {args['documento_id']}" if args.get("documento_id") else "")
     if nome == "ler_documento":
         return " ".join(f"{k}={args[k]}" for k in ("documento_id", "pagina", "trecho_id", "inicio") if args.get(k) not in (None, ""))
+    if nome in EXECUTOR_TOOLS:
+        # M17: em palavras, sem o JSON da chamada: com "midia {...}" no historico o 9b escrevia a chamada como texto
+        # ("(midia {"acao": "controlar"...})") em vez de chamar a ferramenta (uso real, 16/12)
+        return "(" + ", ".join(str(v)[:30] for k, v in args.items() if v not in (None, "", [], {})
+                               and k in ("acao", "acao_midia", "busca", "caminho", "arquivo", "alvo", "nome"))[:70] + ")"
     txt = json.dumps(args, ensure_ascii=False)
     return txt[:70] + ("..." if len(txt) > 70 else "")
+
+
+EXECUTOR_TOOLS = ("arquivos", "codigo", "computador", "midia", "dados", "execucao", "dossie_web")
 
 
 def sem_registro_imitado(answer: str) -> str:
@@ -183,7 +191,31 @@ def nota_incompleta(meta: dict) -> str:
             "concluido nem conferido e nao vale como fato)")
 
 
+def _resultado_executor(saida: str) -> str:
+    """M17: o resultado do executor vai ao historico em palavras, sem o cabecalho "[op — ok; nivel N]" (o modelo o
+    copiava para a resposta como se fosse texto, sem chamar a ferramenta; uso real, 16/12)."""
+    if saida.startswith("[AGUARDANDO APROVACAO"):
+        return "pedido de aprovacao criado; NADA foi feito ainda"
+    m = re.match(r"\[([a-z_]+\.[a-z_]+) — (ok|FALHOU);[^\]]*\]\n(.*?)(?:\n|$)", saida)
+    if not m:
+        return ""
+    estado = ("feito e conferido" if "[CONFERIDO" in saida else "feito, sem conferencia") if m.group(2) == "ok" \
+        else "falhou"
+    return f"{estado}: {m.group(3)[:70]}"
+
+
 def registro_de_fontes(meta: dict, texto: str = "") -> str:
+    """Registro do sistema de uma resposta anterior (ver `_registro_base`) + o estado das operacoes que o sistema
+    mostrou junto dela (M17 §36.3): os turnos seguintes leem o estado REAL, nao a frase do habitante."""
+    base = _registro_base(meta, texto)
+    ops = ((meta or {}).get("v4") or {}).get("estado_operacoes") or []
+    if not ops:
+        return base
+    nota = "estado real das operacoes, mostrado pelo sistema: " + " ".join(o.get("texto", "") for o in ops[:3])
+    return (base[:-1] + "; " + nota + ")") if base.endswith(")") else f"\n\n{REGISTRO} {nota})"
+
+
+def _registro_base(meta: dict, texto: str = "") -> str:
     """Linha compacta, gerada pelo sistema, do que uma resposta anterior REALMENTE consultou (e do que citou sem ler).
     Da ao modelo a base para reavaliar uma contestacao sem adivinhar de onde veio cada afirmacao.
     texto (rc8): o conteudo da resposta; com numeros e sem nenhuma consulta, o registro diz que nada foi conferido."""
@@ -198,6 +230,9 @@ def registro_de_fontes(meta: dict, texto: str = "") -> str:
         else:
             ids = _ID_SAIDA.findall(saida)
             res = (", ".join(ids[:8]) + (f" (+{len(ids) - 8})" if len(ids) > 8 else "")) if ids else saida[:60].replace("\n", " ")
+            ex = _resultado_executor(saida)
+            if ex:
+                res = ex
         partes.append(f"{nome} {_args_curtos(nome, st.get('args') or {})} -> {res}")
     sem = (meta or {}).get("unverified") or []
     apoio = (meta or {}).get("sem_sustentacao") or []
@@ -313,6 +348,7 @@ class Campanario:
         self.cognicao = Cognicao(self.db)
         self.rotinas = Rotinas(self)
         self.perception = Percepcao(lambda: self.settings)
+        self._visao_lock = threading.Lock()     # proprio: `toolbox` cria a visao segurando self._lock
         self._configure_embeddings()
         self.files_root = self.root / "arquivos"
         self.toolboxes: dict[int, Toolbox] = {}
@@ -339,6 +375,31 @@ class Campanario:
             from .v4.motor import MotorV4
             m = self._motor_v4 = MotorV4(self)
         return m
+
+    @property
+    def visao(self):
+        """M18: servico de percepcao visual (observacao estruturada e gravada), o mesmo para todos os habitantes."""
+        v = getattr(self, "_visao", None)
+        if v is None:
+            with self._visao_lock:
+                v = getattr(self, "_visao", None)
+                if v is None:
+                    from .percepcao_visual import Visao
+                    v = self._visao = Visao(self.db.db, self.perception, lambda: self.settings)
+        return v
+
+    @property
+    def executor(self):
+        """M17: Cerebro Executor (sete capacidades, autorizacao, tarefas persistentes), criado sob demanda; ao ser
+        criado, tarefas que estavam rodando quando o Campanario fechou viram 'interrompida' (nada e refeito sozinho)."""
+        e = getattr(self, "_executor", None)
+        if e is None:
+            with self._lock:
+                e = getattr(self, "_executor", None)
+                if e is None:
+                    from .executor import Executor
+                    e = self._executor = Executor(self)
+        return e
 
     # ---------------------------------------------------------------- configuracao
     @property
@@ -479,6 +540,7 @@ class Campanario:
                 tb = Toolbox(self.store, self.db, self.files_root / str(conv_id))
                 tb.memory = self.memory
                 tb.perception = self.perception
+                tb.visao = self.visao
                 tb.conv_id = conv_id
                 conv = self.db.conversation(conv_id) or {}
                 tb.user_id = None if conv.get("anonima") else conv.get("user_id")
@@ -502,6 +564,12 @@ class Campanario:
         for tb in self.toolboxes.values():
             tb.close()
         self.toolboxes.clear()
+        try:                                   # M17: processos do executor de codigo e a ponte com o Windows
+            from .executor import codigo, win
+            codigo.encerrar_todos()
+            win.PONTE.fechar()
+        except Exception:  # noqa: BLE001
+            pass
 
     # ---------------------------------------------------------------- contexto
     def _documents_block(self, conv_id: int, budget_tokens: int, toolbox: Toolbox) -> str:
@@ -685,6 +753,7 @@ class Campanario:
     def web_config(self) -> dict:
         s = self.settings
         return {"provider": s.search_provider, "searx_url": s.searxng_url, "region": s.search_region,
+                "google_limite_dia": s.google_limite_dia, "uso_google": str(self.root / "busca_google_uso.json"),
                 "allow_private": s.web_allow_private, "feeds": list(s.fontes_rss or []), "local_clima": s.local_clima}
 
     def _history(self, conv: dict, fontes: int = 0) -> list[dict]:

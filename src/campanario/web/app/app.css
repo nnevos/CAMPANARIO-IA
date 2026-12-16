@@ -502,3 +502,15 @@ pre.diag{margin:0;padding:12px;border-radius:var(--r-2);background:var(--bg-1);b
 .cog-row .lbl small{display:block;color:var(--text-3);font-size:var(--fs-xs);margin-top:2px;max-width:46ch}
 .cog-row .val details{margin-top:6px;font-size:var(--fs-xs);color:var(--text-2)}
 .cog-row .val summary{cursor:pointer;color:var(--text-3)}
+
+/* M17: Cerebro Executor — aprovacoes e tarefas em segundo plano (acima do campo de mensagem) */
+.exec-bar{display:flex;flex-direction:column;gap:6px;margin-bottom:8px;max-height:38vh;overflow:auto}
+.exec-card{display:flex;flex-direction:column;gap:6px;padding:8px 12px;border:1px dashed var(--line-3);border-radius:var(--r-2);
+  background:var(--bg-1);color:var(--text-2);font-size:var(--fs-sm)}
+.exec-card--aprov{border-style:solid;border-color:var(--line-3)}
+.exec-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.exec-meta{color:var(--text-4);font:500 var(--fs-2xs)/1 var(--font-mono)}
+.exec-text{white-space:pre-wrap;overflow-wrap:anywhere}
+.exec-acts{display:flex;gap:6px;flex-wrap:wrap}
+.exec-prog{height:3px;background:var(--bg-2);border-radius:2px;overflow:hidden}
+.exec-prog i{display:block;height:100%;background:var(--text-3)}

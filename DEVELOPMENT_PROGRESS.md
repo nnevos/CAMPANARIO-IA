@@ -4,6 +4,146 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
+## M18 — Cérebro de Percepção, visual (16/12/2026; 4.0.0-rc13; EM ANDAMENTO; SEM commit)
+
+**Próxima tarefa prioritária:**
+1. **Teste da pessoa no app** com imagens reais dela: anexar ou colar (Ctrl+V) capturas de tela, fotos de
+   documentos e gráficos; perguntar a Morgana e ao Todd. Conferir os avisos "percepção: ..." e "Estado registrado".
+2. **Comparação pelo habitante:** na demonstração, a Morgana comparou duas telas pelos registros gerais, sem chamar
+   `ver_imagem(..., outras)`, e inventou uma mudança de quantidade. O serviço, chamado direto com as duas imagens,
+   acertou. Decidir o caminho estrutural (ex.: imagem nova + imagem anterior citada → comparação feita pelo sistema)
+   sem regra por palavras.
+3. **Restante da M18:** documentos escaneados de várias páginas (OCR integrado à biblioteca), áudio, vídeo e tempo
+   real. Nada disso começou; o registro (`percepcao_obs.modalidade`) e o bloco de contexto já são genéricos.
+4. Medir a leitura de texto pequeno e borrado com imagens reais (sem conferência independente do OCR: não há outro
+   leitor local instalado).
+5. Pendências do M17 abaixo (itens 1, 3, 4, 5) continuam valendo.
+
+**Feito:**
+- `campanario_nucleo/percepcao_visual.py` (`Visao`, `camp.visao`):
+  - observação estruturada por JSON Schema, gravada em `percepcao_obs` e reaproveitada;
+  - observação geral das 3 imagens mais recentes antes da fala;
+  - bloco "Imagens anexadas" no prompt;
+  - `ver_imagem(imagem, pergunta, outras)` com comparação.
+- V4: `ver_imagem` em toda rota quando há imagem. Antes, nunca era oferecida no V4, e a imagem não chegava ao
+  habitante. Também `meta.v4.percepcao`.
+- Modelo de visão: o próprio `qwen3.5:9b` (já instalado, declara `vision`), com a janela e o `keep_alive` do
+  especialista (sem recarga). `qwen2.5vl:7b` como alternativa automática. Nada instalado.
+- Interface: colar captura (Ctrl+V); "percepção: N imagens observadas por X"; aviso de falha.
+- Documentos: `docs/PERCEPCAO_M18.md`, `ARCHITECTURE_REVIEW.md` §37.
+
+**Testes:**
+- determinísticos: `tests/test_percepcao_visual.py` (4) mais os do executor;
+- direcionados: `test_executor` + `test_m17_v4` + `test_hibrido` + `test_percepcao_visual` = 98 passaram; depois dos
+  últimos ajustes, `test_executor` + `test_percepcao_visual` = 50 passaram;
+- suítes completas: não rodadas.
+
+**Com o modelo real:** demonstração com 6 mensagens e 5 imagens geradas (§37); comparação direta no serviço; um
+turno pela interface com a captura colada.
+
+**M17, correção final (§36.3, mesma etapa):**
+- estado factual das operações vindo do banco (`executor/estado.py`);
+- vínculo pela compreensão (`sobre_operacoes`) ou pelo critério de tempo;
+- o estado entra como consulta do sistema e aparece no quadro "Estado registrado";
+- removidos o bloco de estado no prompt e o lembrete por 3 mensagens;
+- resultado real: quadro certo 12/12 e texto certo nos casos de recusa, falha e conversa comum. No pendente, o
+  texto diz "esperando aprovação", mas ainda mistura "na lixeira".
+
+## M17 — Cérebro Executor (16/12/2026; 4.0.0-rc12; SEM commit)
+
+**Próxima tarefa prioritária:**
+1. **Teste da pessoa no app** (os cartões já foram clicados numa instância temporária, ver "Finalização" abaixo):
+   - pedidos reais de mídia e arquivos no meio de conversas longas;
+   - definir pastas extras em `executor_pastas` (hoje: pasta de trabalho da conversa + Documentos, Desktop, Downloads, Música, Imagens e Vídeos
+     com nível por caminho).
+2. **Rota de conversa e estado do executor:** substituído pela camada factual da §36.3 (ver M18 acima). O bloco
+   no prompt e o lembrete da §36.2 foram removidos. Conferir no uso real se o quadro "Estado registrado" aparece
+   demais.
+3. **Ruído no aprendizado (M16.11):** "passa pra próxima" foi capturado como item aprendido
+   ("continuar tarefa / como_fazer_sempre"). Comando operacional não é preferência; avaliar no portão "ensina ou só
+   pede" com casos novos (não foi corrigido nesta etapa: a M16 não devia ser reaberta).
+4. Caminho inventado pelo modelo (`~/.camp/...`) vira pedido de aprovação. Avaliar se a descrição da ferramenta
+   precisa reforçar "caminho relativo = pasta de trabalho".
+5. **Perfil de comunicação** (`docs/comunicacao/`): a integração ao sistema é proposta, não implementada. Decidir
+   com a pessoa antes de implementar (ver `docs/comunicacao/RELATORIO_ANALISE_HISTORICO.md` §6).
+6. Pendências da M16.11 e da RC10 abaixo continuam valendo. (A M18 foi iniciada a pedido, 16/12.)
+
+**Finalização (16/12, tarde; §36.1):**
+- **Causa medida** (`diag_acao`, conversa da Morgana reproduzida com o 9b): o histórico chegava ao modelo só como
+  texto; a primeira tentativa imitava a forma das respostas anteriores ("Pausado.") sem chamar ferramenta.
+  "Passa pra próxima" falhava também porque havia DUAS mídias tocando (um vídeo da pessoa no Opera) e o modelo
+  disse que passou.
+- **Correções:**
+  - `MotorV4._com_chamadas`: as últimas respostas com executor entram no histórico com as chamadas reais
+    (`assistant_message` + `tool_message`, saída até 400 caracteres), pelo backend;
+  - `verificacao.estado_real_do_executor`: falha ou aprovação pendente acrescenta o estado real ao fim da resposta
+    (`meta.v4.estado_real_executor`);
+  - `midia.alvo_sessao`: com várias mídias tocando, vale a última controlada pelo Campanário;
+  - interface: a barra de execução só redesenha quando o HTML muda (redesenho a cada 2,5 s perdia cliques);
+  - executor: cancelar e a recuperação no reinício avisam na conversa; retomar limpa o motivo antigo; a mensagem de
+    etapa incerta cita o botão "Refazer a etapa incerta".
+- **Sem roteador por palavras-chave** para comandos "inequívocos": seria decisão por regex no núcleo (Princípio 3) e
+  não resolveria o caso medido (duas mídias). As medidas são estruturais (histórico real, correção, aviso, estado real).
+- **Testes:** `tests/test_executor.py` 41/41 (5 novos). Suítes completas NÃO repetidas (pedido da etapa).
+- **Interface clicada** (instância temporária, dados de teste, porta 8791): recusar e aprovar (#2 e #1, a exclusão
+  foi para a lixeira do Campanário), retomar com etapa incerta (409 com o motivo), refazer a etapa incerta, pausar,
+  retomar, aviso de conclusão, cancelar com processo longo em execução (4,4 s, etapas canceladas).
+- **Modelo real** (9b, 7 mensagens novas, pasta temporária, sem mídia): 6/6 pedidos de ação com a ferramenta certa
+  ("roda de novo" e "apaga o arquivo" incluídos); exclusão repetida não duplicou a aprovação; estado real anexado
+  ("aguardando a sua aprovação"). Falha: a conversa seguinte (rota rápida) inventou o estado do arquivo.
+
+**O que mudou (§36; uso em `docs/EXECUTOR_M17.md`):**
+- **Executor central** `campanario_nucleo/executor/` (7 capacidades, níveis 0–4, aprovação única por
+  operação+argumentos, conferência obrigatória, tarefas persistentes `exec_*` com pausar, cancelar e retomar,
+  recuperação no reinício);
+- **Windows sem dependências novas:** PowerShell persistente (SMTC, Core Audio, UI Automation) + pywin32;
+- **Integração V4:** 7 ferramentas no `Toolbox`, estratégias `tarefa`/`dados`/`atualidade`, `meta.v4.execucao`;
+- **Verificação:** `acao_nao_executada`/`rastro_inventado` na correção única, `sem_rastros`, `AVISO_SEM_ACAO`;
+- **Histórico:** registro do executor em palavras;
+- **API e interface:** API 21 (`/api/execucao/*`); interface com barra de aprovações e tarefas;
+- **Links da rotina:** encurtados (`markdown.rotuloLink`) e reconhecidos como vistos (corrige o "Links não
+  verificados" da rotina).
+
+**Suítes (16/12, código final):**
+- núcleo 644/644;
+- produto 215 com as mesmas 17 falhas antigas (lista idêntica à de antes da M17);
+- `tests/test_executor.py`: 36 testes determinísticos/simulados (41 depois da finalização).
+
+**Resultados com modelo real** (`docs/validacao/executor_20261216_*`; detalhes na §36):
+- operações reais na máquina: 14/14;
+- conversa (Morgana e Todd, fluxo V4, 14 pedidos): 10/14 → 11/14 → 11/14 ao longo de três rodadas de correção.
+  As falhas restantes saem com o aviso honesto.
+- **Incidente:** o primeiro teste digitou numa aba restaurada do Notepad com um documento da pessoa (só no buffer).
+  - Foi desfeito e conferido contra o disco.
+  - Digitar, teclar ou clicar em janela de outro programa passou a nível 3.
+
+## M16.11 — aprendizado entre conversas (15–16/12/2026; 4.0.0-rc11; SEM commit)
+
+**Próxima tarefa prioritária:**
+1. **Casos novos para o aprendizado**, escritos por outra pessoa (outras atividades e outras palavras): a bateria
+   `viability/aprendizado_real.py` orientou 8 correções (r1–r8) e não mede mais generalização.
+2. **Aderência da resposta ao bloco:** o estado do conhecimento ficou certo na r9, mas a resposta segue parte dos
+   itens (D1 sem a linha "Sistema"; B2 inventou o sistema "Campanario" em vez de perguntar; B1 na rota de conversa
+   perguntou antes de fazer). Medir antes de mexer no prompt da resposta.
+3. Teste no app pela pessoa (Sobre você › Aprendido com você; API 20) e decisão sobre a revisão no especialista
+   (2,5–6 s depois de cada turno que ensina, sob a trava do 9b).
+4. Pendências da RC10 abaixo continuam valendo. M17 (Cérebro de Execução) foi interrompida sem nenhuma alteração.
+
+**O que mudou (§35):** `v4/aprendizado.py` (reconhecimento focado antes da resposta; captura na mesma chamada da
+extração de memórias; revisão por item no especialista com temperatura 0; consolidação determinística com dono,
+alcance, versão, histórico e episódios), `prompts/aprendizado.md`, `v4/motor.py` (pontual), `v4/memoria.py`
+(`gravar_memorias`), `memoria.context_block(procedimentos=)`, `reflexao.py` (prompt), `config.py` (`aprendizado`),
+`web.py` (`/api/aprendizado`, API 20), `views.js`/`chat.js`/`main.js`, `tests/test_aprendizado.py` (21),
+`viability/aprendizado_real.py`, conftest (`CAMPANARIO_APRENDIZADO=false` para os testes antigos).
+
+**Suítes (16/12, depois da r9):** núcleo 608/608; produto 215 com 17 falhas antigas (nenhuma nova; 2 das 19
+anteriores passaram).
+
+**Resultados com modelo real (r9, código final; `docs/validacao/aprendizado_20261216_r9/`):** ver §35. Estado do
+conhecimento correto em todas as fases (A→B→C→D, Todd, e-mail, livro de fantasia recusado, outro perfil sem
+contaminação). Respostas: controle sem nenhuma marca; e-mails 2/2 com assinatura e ≤ 120 palavras; fichas com parte
+das instruções (ver item 2 acima).
+
 ## RC10 — fidelidade semântica, memória de falas e planilhas (14/12/2026; 4.0.0-rc10; SEM commit)
 
 **Próxima tarefa prioritária:**

@@ -273,9 +273,17 @@ class MemoriaV4:
                                          SCHEMA_EXTRACAO)
         if not info["ok"]:
             return []
+        return self.gravar_memorias(conv, texto_pessoa, dados["memorias"])
+
+    def gravar_memorias(self, conv: dict, texto_pessoa: str, memorias: list[dict]) -> list[dict]:
+        """Grava as memorias propostas que tem citacao literal da pessoa (autor 'extraido', a confirmar). Usada pela
+        extracao acima e pela captura do aprendizado (M16.11), que devolve memorias e aprendizados na mesma chamada."""
+        uid = None if conv.get("anonima") else conv.get("user_id")
+        if not uid:
+            return []
         base = _fold(texto_pessoa)
         gravadas = []
-        for m in dados["memorias"]:
+        for m in memorias:
             cit = _fold(m.get("citacao") or "")
             if len(cit) < 4 or cit not in base or not (m.get("texto") or "").strip():
                 continue                                   # sem citacao literal da pessoa: nada e gravado

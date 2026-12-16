@@ -1,0 +1,74 @@
+{
+ "formato": "Manifesto central dos modelos do Campanario. O instalador le este arquivo; nenhum outro lugar decide o que baixar. 'perfis' = perfis de instalacao que baixam o modelo por padrao. Tamanhos e VRAM sao aproximados (medidos no PC de referencia, RTX 5060 Ti 16 GB). Os modelos em uso vem de config.yaml: se o config.yaml mudar, atualize aqui (o instalador avisa quando o config.yaml pede um modelo que nao esta neste manifesto).",
+ "ollama": [
+  {
+   "nome": "qwen3:4b-instruct",
+   "categoria": "obrigatorio",
+   "papel": "perfil rapido: compreensao estruturada da V4, conversa simples, titulos, coordenacao, memoria (config.yaml modelos.rapido)",
+   "tamanho_gb": 2.5,
+   "vram_gb": 3.5,
+   "perfis": ["essencial", "desenvolvimento", "completo"]
+  },
+  {
+   "nome": "qwen3.5:9b",
+   "categoria": "obrigatorio",
+   "papel": "especialista e conversa: documentos, evidencia, tarefas, executor (M17) e visao (M18; capacidade 'vision') (config.yaml modelos.especialista e modelos.conversa)",
+   "tamanho_gb": 6.6,
+   "vram_gb": 8.5,
+   "perfis": ["essencial", "desenvolvimento", "completo"]
+  },
+  {
+   "nome": "bge-m3",
+   "categoria": "obrigatorio",
+   "papel": "embeddings da busca semantica (config.yaml modelos.embeddings)",
+   "tamanho_gb": 1.2,
+   "vram_gb": 1.5,
+   "perfis": ["essencial", "desenvolvimento", "completo"]
+  },
+  {
+   "nome": "qwen2.5vl:7b",
+   "categoria": "recomendado",
+   "papel": "modelo de visao alternativo; usado automaticamente so se o modelo principal nao enxergar (Percepcao.vision_model)",
+   "tamanho_gb": 6.0,
+   "vram_gb": 7.0,
+   "perfis": ["completo"]
+  },
+  {
+   "nome": "gpt-oss:20b",
+   "categoria": "opcional",
+   "papel": "modelo grande alternativo (cenario antigo dos testes; nao e usado pela configuracao atual)",
+   "tamanho_gb": 13.0,
+   "vram_gb": 14.0,
+   "perfis": []
+  },
+  {
+   "nome": "qwen3.5:27b",
+   "categoria": "opcional",
+   "papel": "modelo grande experimental; 17 GB de pesos nao cabem em 16 GB de VRAM (transborda para a RAM e fica lento)",
+   "tamanho_gb": 17.0,
+   "vram_gb": 19.0,
+   "perfis": []
+  },
+  {
+   "nome": "embeddinggemma",
+   "categoria": "opcional",
+   "papel": "embeddings antigos (substituido pelo bge-m3; so para comparar ou reindexar dados antigos)",
+   "tamanho_gb": 0.6,
+   "vram_gb": 1.0,
+   "perfis": []
+  }
+ ],
+ "voz": {
+  "papel": "reconhecimento (faster-whisper) e sintese (Piper). Preparados por campanario_nucleo.dependencias, o mesmo mecanismo do START.bat.",
+  "perfis": ["completo"],
+  "itens": [
+   {"nome": "faster-whisper large-v3-turbo", "quando": "com placa NVIDIA", "tamanho_gb": 1.6, "destino": "cache do Hugging Face (%USERPROFILE%\\.cache\\huggingface)"},
+   {"nome": "faster-whisper small", "quando": "sem placa NVIDIA", "tamanho_gb": 0.5, "destino": "cache do Hugging Face"},
+   {"nome": "Piper pt_BR faber, cadu e jeff (medium)", "quando": "sempre", "tamanho_gb": 0.2, "destino": "vozes\\ (dentro do repositorio, ignorado pelo Git)"}
+  ]
+ },
+ "docling": {
+  "papel": "leitura de PDFs com tabelas e OCR; os modelos do Docling sao baixados na primeira leitura de PDF (cache do Hugging Face).",
+  "perfis": ["desenvolvimento", "completo"]
+ }
+}

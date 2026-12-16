@@ -2,6 +2,147 @@
  "formato": "Historico de atualizacoes do Campanario. A primeira entrada TEM de ser a versao de VERSAO.json (verificado por teste). Escrito a mao a cada etapa entregue; a interface (Novidades) so exibe, nada e gerado por IA.",
  "versoes": [
   {
+   "versao": "4.0.0-rc13",
+   "data": "2026-12-16",
+   "titulo": "Cérebro de Percepção (início): Morgana e Todd veem imagens, e o estado das ações vem do sistema",
+   "itens": [
+    {
+     "tipo": "novo",
+     "area": "Sistema",
+     "texto": "Instalador para Windows (INSTALAR_CAMPANARIO.bat): de um Windows recém-instalado até o Campanário aberto, com os perfis essencial, desenvolvimento e completo. Instala Git, uv, Python, Ollama e Node.js, as dependências nas versões testadas, o banco inicial, os modelos do perfil (sem baixar de novo o que já existe), a voz e os atalhos. Pode ser repetido: retoma de onde parou."
+    },
+    {
+     "tipo": "novo",
+     "area": "Sistema",
+     "texto": "Backup pessoal separado do instalador (EXPORTAR_BACKUP.bat e IMPORTAR_BACKUP.bat): conversas, memórias, documentos e configurações com conferência por SHA-256. A importação guarda os dados atuais ao lado e nunca apaga nada."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Conversas",
+     "texto": "Modelo de visão que responde em texto livre, sem a observação estruturada, não vira mais erro: o texto é usado e a falta de estrutura fica registrada como incerteza."
+    },
+    {
+     "tipo": "novo",
+     "area": "Conversas",
+     "texto": "Imagens anexadas (fotos, capturas de tela, documentos fotografados, gráficos e diagramas) são observadas por um modelo de visão local antes da resposta: textos legíveis, elementos e o que não deu para determinar ficam registrados, e Morgana e Todd respondem a partir do mesmo registro, cada um do seu jeito."
+    },
+    {
+     "tipo": "novo",
+     "area": "Conversas",
+     "texto": "Morgana e Todd podem olhar de novo uma imagem com uma pergunta específica e comparar duas ou mais imagens numa só observação."
+    },
+    {
+     "tipo": "novo",
+     "area": "Conversas",
+     "texto": "Colar uma captura de tela (Ctrl+V) no campo de mensagem anexa a imagem à conversa. Abaixo da resposta aparece quantas imagens foram observadas e por qual modelo; se não foi possível observar, aparece o motivo."
+    },
+    {
+     "tipo": "melhoria",
+     "area": "Sistema",
+     "texto": "A visão usa o mesmo modelo que já escreve as respostas (qwen3.5:9b), sem instalar outro e sem recarregar o modelo na placa de vídeo. Tudo local e offline."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Conversas",
+     "texto": "O estado das ações no computador (esperando aprovação, recusada, em andamento, falhou, concluída) agora vem do registro do sistema, num quadro \"Estado registrado\" ao lado da resposta, inclusive em perguntas soltas como \"tudo certo?\". Conversas sem relação com as ações não recebem o quadro."
+    },
+    {
+     "tipo": "removido",
+     "area": "Conversas",
+     "texto": "O lembrete que repetia por três mensagens que uma aprovação continuava pendente foi substituído pelo quadro de estado."
+    }
+   ]
+  },
+  {
+   "versao": "4.0.0-rc12",
+   "data": "2026-12-16",
+   "titulo": "Cérebro Executor: Morgana e Todd agem no computador — arquivos, código, programas, dados, tarefas, música, vídeos e lives",
+   "itens": [
+    {
+     "tipo": "correcao",
+     "area": "Conversas",
+     "texto": "Pedidos curtos no meio da conversa (\"roda de novo\", \"apaga o arquivo\", \"passa pra próxima\") voltaram a acionar a ação: o histórico que o modelo recebe agora mostra as ações que foram realmente feitas antes, e não só o texto das respostas."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Conversas",
+     "texto": "Quando uma ação falha ou espera a sua aprovação, a resposta termina com o estado real registrado pelo sistema (\"aguardando a sua aprovação; ainda não foi feito\" ou \"não foi feito: motivo\"), mesmo que o texto do agente diga outra coisa."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Conversas",
+     "texto": "Com duas mídias tocando ao mesmo tempo, \"pausa\" e \"passa essa\" agem sobre a que o Campanário controlou por último, em vez de falhar."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Tarefas",
+     "texto": "A barra de aprovações e tarefas não perde mais cliques: ela só se redesenha quando algo muda. Cancelar uma tarefa e o Campanário fechar no meio de uma tarefa agora também deixam um aviso na conversa, e retomar apaga o motivo da parada anterior."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Conversas",
+     "texto": "Quando um pedido de ação (pausar, apagar, passar a música) é respondido sem que nada tenha sido executado, a resposta agora avisa que nada foi feito no computador, em vez de dizer que fez."
+    },
+    {
+     "tipo": "novo",
+     "area": "Conversas",
+     "texto": "Morgana e Todd agora executam: criam, editam, organizam, convertem e procuram arquivos; rodam scripts e testes e mostram o erro; abrem programas, mexem no volume e interagem com janelas; analisam planilhas e bancos SQLite; montam dossiês de pesquisa. Cada resultado diz se foi conferido (arquivo relido, processo com código de saída, janela que abriu) ou se não pôde ser conferido."
+    },
+    {
+     "tipo": "novo",
+     "area": "Conversas",
+     "texto": "Música e vídeo por conversa: \"toca Get Lucky no Spotify\", \"pausa\", \"continua\", \"passa essa\", \"volta 30 segundos\", \"abre um vídeo de lofi no YouTube\", \"o Gaules está ao vivo?\". O Campanário só diz que está tocando quando o Windows confirma a música ou o vídeo certo; sem internet na conversa, abre a busca e avisa que não escolheu. Sem login e sem serviço pago."
+    },
+    {
+     "tipo": "novo",
+     "area": "Conversas",
+     "texto": "Tarefas em segundo plano: trabalhos com várias etapas rodam sem prender a conversa, com uma barra acima do campo de mensagem para acompanhar, pausar, cancelar e retomar. Se o Campanário for fechado no meio, a tarefa volta como interrompida, e uma etapa que poderia duplicar o efeito só é refeita se você confirmar."
+    },
+    {
+     "tipo": "novo",
+     "area": "Segurança",
+     "texto": "Aprovação por operação: ações sensíveis (fora das suas pastas, instalar, comando livre, digitar em outro programa) e críticas (excluir, enviar, publicar, comprar, push) aparecem como um cartão com o que será feito, o efeito e o risco. Só você aprova, vale uma vez e só para aquela ação exata. Excluir manda para a lixeira do Campanário, de onde dá para restaurar."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Rotinas",
+     "texto": "As notícias da rotina (ex.: \"Bom dia\") não aparecem mais como \"links não verificados\": os endereços que a própria rotina trouxe contam como fonte. Links muito longos (Google Notícias) aparecem encurtados, com o endereço completo ao passar o mouse."
+    }
+   ]
+  },
+  {
+   "versao": "4.0.0-rc11",
+   "data": "2026-12-15",
+   "titulo": "Aprendizado entre conversas: o que você ensina sobre como fazer uma atividade vale nas próximas conversas",
+   "itens": [
+    {
+     "tipo": "novo",
+     "area": "Conversas",
+     "texto": "Quando você ensina ou corrige como quer algo feito (por exemplo, como montar uma ficha de personagem), o Campanário guarda isso como um procedimento da atividade, com a sua frase de origem. Numa conversa nova, quando a mesma atividade aparece, mesmo com outras palavras, Morgana e Todd recebem o que foi combinado sem você repetir."
+    },
+    {
+     "tipo": "novo",
+     "area": "Memória",
+     "texto": "O aprendizado separa o que vale sempre, o que vale só para um sistema ou jogo, o que vale só num projeto e as exceções de um pedido só (que não viram regra). Uma correção nova substitui a anterior, que fica no histórico; uma instrução repetida não duplica e passa a contar como recorrente."
+    },
+    {
+     "tipo": "novo",
+     "area": "Sobre você",
+     "texto": "Nova seção \"Aprendido com você\": cada instrução aprendida com a frase de onde veio, o alcance e as mudanças; você pode reescrever, revogar ou reativar."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Memória",
+     "texto": "Uma instrução que um agente guardava por conta própria como procedimento geral não aparece mais em pedidos de outro tipo nem nas conversas de outro perfil: o que você ensina sobre como fazer algo fica com você e só entra quando a mesma atividade é pedida."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Agentes",
+     "texto": "A reflexão dos agentes não guarda mais como gosto deles o que a pessoa pediu numa tarefa (antes, um pedido de ficha virou \"prefiro atributos de combate\" na memória do Todd)."
+    }
+   ]
+  },
+  {
    "versao": "4.0.0-rc10",
    "data": "2026-12-14",
    "titulo": "Conferência de quem disse o quê e do que a fonte afirma, memória das falas depois do resumo e planilhas calculadas sem estourar a janela",
@@ -55,6 +196,11 @@
      "tipo": "melhoria",
      "area": "Internet",
      "texto": "O serviço de busca virou uma peça trocável: um buscador novo entra sem mudar a leitura das páginas nem a resposta, que continua escrita pelo modelo local com as fontes citadas. Não existe hoje uma forma oficial e gratuita de usar os resultados do Google assim; o motivo está em docs/RELATORIO_PESQUISA_WEB.md."
+    },
+    {
+     "tipo": "novo",
+     "area": "Internet",
+     "texto": "Google como buscador opcional (Ajustes > Internet): usa a Custom Search JSON API com a sua chave, guardada só no arquivo .env. O Google só encontra as páginas; o Campanário as lê e o modelo local escreve a resposta com as fontes citadas. Só a consulta é enviada. Sem chave, com a cota esgotada ou sem conexão, a busca segue pelo buscador padrão e avisa. Um limite diário (100, a cota grátis) evita cobranças. A API está fechada a clientes novos e o Google a encerra em 01/01/2027."
     }
    ]
   },

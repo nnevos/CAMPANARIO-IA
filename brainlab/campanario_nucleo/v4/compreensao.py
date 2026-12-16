@@ -58,6 +58,8 @@ class Compreensao:
     continua_pesquisa: bool = False      # rc8: a mensagem usa o que uma busca anterior desta conversa trouxe
     fontes: list[int] = field(default_factory=list)   # rc9: fontes wN desta conversa de que a mensagem precisa
     assunto_novo: bool = False           # rc9: a mensagem deixa o assunto das respostas anteriores
+    sobre_operacoes: bool = False        # M17 §36.3: a mensagem pergunta/comenta operacoes ja pedidas nesta conversa
+    operacoes: list[dict] = field(default_factory=list)   # as operacoes recentes (do SISTEMA, nao do modelo)
     valida: bool = False                 # False = a chamada falhou e valem os padroes
     sinais: list[str] = field(default_factory=list)   # sinais deterministicos acrescentados pelo motor
     info: dict = field(default_factory=dict)
@@ -70,7 +72,7 @@ class Compreensao:
                 "consultas": self.consultas, "documentos": self.documentos, "destinatarios": self.destinatarios,
                 "somente": self.somente, "debate": self.debate, "fonte_pedida": self.fonte_pedida,
                 "continua_pesquisa": self.continua_pesquisa, "fontes": [f"w{n}" for n in self.fontes],
-                "assunto_novo": self.assunto_novo,
+                "assunto_novo": self.assunto_novo, "sobre_operacoes": self.sobre_operacoes,
                 "valida": self.valida, "sinais": self.sinais,
                 "segundos": self.info.get("segundos")}
 
@@ -86,7 +88,7 @@ def _sem_links(t: str) -> str:
 
 
 def _entrada(texto: str, historico: list[dict], biblioteca: list[dict], habitantes: list[dict],
-             catalogo: str = "") -> str:
+             catalogo: str = "", operacoes: str = "") -> str:
     linhas = ["Biblioteca:"]
     linhas += [f"- [{d['id']}] {d['name']}" for d in biblioteca[:40]] or ["- (vazia)"]
     if len(biblioteca) > 40:
@@ -95,6 +97,8 @@ def _entrada(texto: str, historico: list[dict], biblioteca: list[dict], habitant
     linhas += [f"- {h['agente']}: {h['nome']}" for h in habitantes] or ["- (nenhum)"]
     if catalogo:                   # rc9: fontes da internet desta conversa (ids e titulos, sem conteudo)
         linhas.append(catalogo)
+    if operacoes:                  # M17 §36.3: operacoes ja pedidas nesta conversa (so quais; o estado e do sistema)
+        linhas.append(operacoes)
     linhas.append("Historico recente:")
     for m in historico[-6:]:
         quem = m.get("rotulo") or ("PESSOA" if m["role"] == "user" else "RESPOSTA")
@@ -107,25 +111,36 @@ def _entrada(texto: str, historico: list[dict], biblioteca: list[dict], habitant
     return "\n".join(linhas)
 
 
-def schema_para(habitantes: list[dict]) -> dict:
+OPERACOES = {"type": "boolean", "default": False}
+
+
+def schema_para(habitantes: list[dict], operacoes: bool = False) -> dict:
     """O esquema desta chamada: habitante e destinatarios so podem ser os slugs reais da conversa (enum aplicado pela
     decodificacao estruturada). rc10: o 4b escrevia "tod" em 2 de 10 chamadas (indep4 t4); o nome era descartado na
     validacao, o destinatario ficava vazio e a conversa ia para os dois habitantes."""
     slugs = [h["agente"] for h in habitantes if h.get("agente")]
+    if operacoes:                  # o campo so existe quando ha operacoes: sem elas, a chamada fica igual
+        base = dict(SCHEMA, properties=dict(SCHEMA["properties"], sobre_operacoes=OPERACOES),
+                    required=SCHEMA["required"] + ["sobre_operacoes"])
+    else:
+        base = SCHEMA
     if not slugs:
-        return SCHEMA
-    props = dict(SCHEMA["properties"])
+        return base
+    props = dict(base["properties"])
     item = dict(props["papeis"]["items"])
     item["properties"] = dict(item["properties"], habitante={"type": "string", "enum": slugs})
     props["papeis"] = dict(props["papeis"], items=item)
     props["destinatarios"] = dict(props["destinatarios"], items={"type": "string", "enum": slugs})
-    return dict(SCHEMA, properties=props)
+    return dict(base, properties=props)
 
 
 def compreender(backend, texto: str, historico: list[dict], biblioteca: list[dict], habitantes: list[dict],
-                cancel=None, catalogo: str = "", fontes_ids: set[int] | None = None) -> Compreensao:
-    dados, info = estruturado.chamar(backend, SISTEMA, _entrada(texto, historico, biblioteca, habitantes, catalogo),
-                                     schema_para(habitantes), cancel=cancel, ajuste=SCHEMA)
+                cancel=None, catalogo: str = "", fontes_ids: set[int] | None = None,
+                operacoes: str = "") -> Compreensao:
+    dados, info = estruturado.chamar(backend, SISTEMA, _entrada(texto, historico, biblioteca, habitantes, catalogo,
+                                                                operacoes),
+                                     schema_para(habitantes, bool(operacoes)), cancel=cancel,
+                                     ajuste=schema_para([], bool(operacoes)))
     if not info["ok"]:
         return Compreensao(pergunta_autonoma=texto, texto_original=texto, info=info)
     ids = {d["id"] for d in biblioteca}
@@ -160,6 +175,7 @@ def compreender(backend, texto: str, historico: list[dict], biblioteca: list[dic
         fonte_pedida=dados.get("fonte_pedida") or "", continua_pesquisa=bool(dados.get("continua_pesquisa")),
         fontes=_fontes_validas(dados.get("fontes") or [], fontes_ids or set()),
         assunto_novo=bool(dados["assunto_novo"]),   # sem o campo (formato antigo): True, nao supoe continuidade
+        sobre_operacoes=bool(operacoes and dados.get("sobre_operacoes")),
         valida=True, info=info)
 
 

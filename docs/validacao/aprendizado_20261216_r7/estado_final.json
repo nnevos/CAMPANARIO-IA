@@ -1,0 +1,374 @@
+[
+ {
+  "id": 2,
+  "atividade": "criar ficha de personagem de RPG",
+  "formas": [
+   "ficha de personagem",
+   "perfil de personagem",
+   "cartão de personagem"
+  ],
+  "versao": 2,
+  "itens": [
+   {
+    "tipo": "passo",
+    "texto": "Cada ficha de personagem deve começar com a linha 'Sistema: <nome do sistema>'.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 3,
+      "citacao": "toda ficha que eu pedir tem que começar com a linha 'Sistema: <nome do sistema>'",
+      "quando": 1797392853.1860871
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797392853.1860871,
+    "atualizado": 1797392853.1860871,
+    "id": 1
+   },
+   {
+    "tipo": "passo",
+    "texto": "Cada ficha deve terminar com uma seção chamada 'Ganchos de história' contendo três ganchos curtos.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 3,
+      "citacao": "terminar com uma seção 'Ganchos de história' com três ganchos curtos",
+      "quando": 1797392853.1860871
+     }
+    ],
+    "estado": "substituido",
+    "criado": 1797392853.1860871,
+    "atualizado": 1797393015.9375002,
+    "id": 2,
+    "substituido_por": 7
+   },
+   {
+    "tipo": "estrutura",
+    "texto": "A ficha deve começar com 'Sistema: <nome do sistema>' e terminar com a seção 'Ganchos de história' com três ganchos curtos.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 3,
+      "citacao": "toda ficha que eu pedir tem que começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção 'Ganchos de história' com três ganchos curtos",
+      "quando": 1797392853.1860871
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797392853.1860871,
+    "atualizado": 1797392853.1860871,
+    "id": 3
+   },
+   {
+    "tipo": "estrutura",
+    "texto": "Crie uma tabela com as colunas 'Perícia', 'Atributo' e 'Bônus' para cada perícia do personagem.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 5,
+      "citacao": "perícias sempre numa tabela com as colunas Perícia | Atributo | Bônus.",
+      "quando": 1797392954.56775
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797392954.56775,
+    "atualizado": 1797392954.56775,
+    "id": 4
+   },
+   {
+    "tipo": "criterio",
+    "texto": "Se um poder ou ritual não estiver no livro, marque com (a conferir) e não o inclua na ficha.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "correcao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 5,
+      "citacao": "E não invente poderes nem rituais: o que você não conferiu no livro marque com (a conferir).",
+      "quando": 1797392954.56775
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797392954.56775,
+    "atualizado": 1797392954.56775,
+    "id": 5
+   },
+   {
+    "tipo": "regra",
+    "texto": "O número de poderes de classe do personagem deve ser definido pelo NEX do sistema Ordem Paranormal.",
+    "aplica_a": "sistema",
+    "contexto": "Ordem Paranormal",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 5,
+      "citacao": "Ah, e em Ordem Paranormal o NEX define quantos poderes de classe o personagem tem.",
+      "quando": 1797392954.56775
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797392954.56775,
+    "atualizado": 1797392954.56775,
+    "id": 6
+   },
+   {
+    "tipo": "estrutura",
+    "texto": "Cada ficha deve terminar com uma seção chamada 'Ganchos de história' contendo dois ganchos curtos.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "correcao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 4,
+      "msg": 11,
+      "citacao": "A partir de agora quero só dois ganchos de história, não três.",
+      "quando": 1797393015.9375002
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797393015.9375002,
+    "atualizado": 1797393015.9375002,
+    "id": 7,
+    "substitui": 2
+   }
+  ],
+  "episodios": [
+   {
+    "conv": 1,
+    "quando": 1797392853.1860871,
+    "excecoes": [],
+    "correcoes": [
+     "Se um poder ou ritual não estiver no livro, marque com (a conferir) e não o inclua na ficha."
+    ]
+   },
+   {
+    "conv": 2,
+    "quando": 1797392966.83571,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 3,
+    "quando": 1797392983.9124746,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 4,
+    "quando": 1797393015.9375002,
+    "excecoes": [
+     "Na ficha atual, omita a tabela com colunas 'Perícia', 'Atributo' e 'Bônus'."
+    ],
+    "correcoes": [
+     "Cada ficha deve terminar com uma seção chamada 'Ganchos de história' contendo dois ganchos curtos."
+    ]
+   },
+   {
+    "conv": 5,
+    "quando": 1797393048.0255337,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 6,
+    "quando": 1797393058.712075,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 11,
+    "quando": 1797393200.0027206,
+    "excecoes": [],
+    "correcoes": []
+   }
+  ],
+  "historico": [
+   {
+    "quando": 1797392853.1860871,
+    "conv": 1,
+    "item": 1,
+    "novo": 1,
+    "antes": "",
+    "depois": "Cada ficha de personagem deve começar com a linha 'Sistema: <nome do sistema>'.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797392853.1860871,
+    "conv": 1,
+    "item": 2,
+    "novo": 2,
+    "antes": "",
+    "depois": "Cada ficha deve terminar com uma seção chamada 'Ganchos de história' contendo três ganchos curtos.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797392853.1860871,
+    "conv": 1,
+    "item": 3,
+    "novo": 3,
+    "antes": "",
+    "depois": "A ficha deve começar com 'Sistema: <nome do sistema>' e terminar com a seção 'Ganchos de história' com três ganchos curtos.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797392954.56775,
+    "conv": 1,
+    "item": 4,
+    "novo": 4,
+    "antes": "",
+    "depois": "Crie uma tabela com as colunas 'Perícia', 'Atributo' e 'Bônus' para cada perícia do personagem.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797392954.56775,
+    "conv": 1,
+    "item": 5,
+    "novo": 5,
+    "antes": "",
+    "depois": "Se um poder ou ritual não estiver no livro, marque com (a conferir) e não o inclua na ficha.",
+    "motivo": "novo correcao"
+   },
+   {
+    "quando": 1797392954.56775,
+    "conv": 1,
+    "item": 6,
+    "novo": 6,
+    "antes": "",
+    "depois": "O número de poderes de classe do personagem deve ser definido pelo NEX do sistema Ordem Paranormal.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797393015.9375002,
+    "conv": 4,
+    "item": 2,
+    "novo": 7,
+    "antes": "Cada ficha deve terminar com uma seção chamada 'Ganchos de história' contendo três ganchos curtos.",
+    "depois": "Cada ficha deve terminar com uma seção chamada 'Ganchos de história' contendo dois ganchos curtos.",
+    "motivo": "correcao"
+   }
+  ],
+  "atualizado": 1797393200.0032387
+ },
+ {
+  "id": 4,
+  "atividade": "escrever e-mails profissionais",
+  "formas": [
+   "escrever correios profissionais",
+   "comunicar formalmente",
+   "enviar mensagens oficiais"
+  ],
+  "versao": 1,
+  "itens": [
+   {
+    "tipo": "preferencia",
+    "texto": "Todos os e-mails profissionais devem terminar com a assinatura 'Neves — Estúdio Campanário'.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 7,
+      "msg": 19,
+      "citacao": "meus e-mails profissionais terminam assinados como 'Neves — Estúdio Campanário' e nunca passam de 120 palavras",
+      "quando": 1797393091.0851998
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797393091.0851998,
+    "atualizado": 1797393091.0851998,
+    "id": 1
+   },
+   {
+    "tipo": "regra",
+    "texto": "Todos os e-mails profissionais devem ter no máximo 120 palavras.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 7,
+      "msg": 19,
+      "citacao": "meus e-mails profissionais terminam assinados como 'Neves — Estúdio Campanário' e nunca passam de",
+      "quando": 1797393091.0851998
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797393091.0851998,
+    "atualizado": 1797393091.0851998,
+    "id": 2
+   }
+  ],
+  "episodios": [
+   {
+    "conv": 7,
+    "quando": 1797393091.0851998,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 8,
+    "quando": 1797393101.219269,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 9,
+    "quando": 1797393111.4630306,
+    "excecoes": [],
+    "correcoes": []
+   }
+  ],
+  "historico": [
+   {
+    "quando": 1797393091.0851998,
+    "conv": 7,
+    "item": 1,
+    "novo": 1,
+    "antes": "",
+    "depois": "Todos os e-mails profissionais devem terminar com a assinatura 'Neves — Estúdio Campanário'.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797393091.0851998,
+    "conv": 7,
+    "item": 2,
+    "novo": 2,
+    "antes": "",
+    "depois": "Todos os e-mails profissionais devem ter no máximo 120 palavras.",
+    "motivo": "novo instrucao"
+   }
+  ],
+  "atualizado": 1797393111.4630306
+ }
+]

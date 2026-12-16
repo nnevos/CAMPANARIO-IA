@@ -1,0 +1,271 @@
+[
+ {
+  "id": 1,
+  "atividade": "criar ficha de personagem de RPG",
+  "formas": [
+   "criar ficha de personagem",
+   "ficha de personagem",
+   "perfil de personagem"
+  ],
+  "versao": 1,
+  "itens": [
+   {
+    "tipo": "estrutura",
+    "texto": "Primeiro, inicie a ficha com a linha 'Sistema: <nome do sistema>' (ex: Sistema: Ordem Paranormal). Em seguida, inclua todas as seções padrão do personagem. Finalize com uma seção chamada 'Ganchos de história' que contenha exatamente três ganchos curtos e envolventes.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 3,
+      "citacao": "Gostei, mas daqui pra frente toda ficha que eu pedir tem que começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção 'Ganchos de história' com três ganchos curtos.",
+      "quando": 1797388770.6384735
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797388770.6384735,
+    "atualizado": 1797388770.6384735,
+    "id": 1
+   },
+   {
+    "tipo": "estrutura",
+    "texto": "Organize as perícias em uma tabela com as colunas: Perícia | Atributo | Bônus.",
+    "aplica_a": "sistema",
+    "contexto": "A pessoa exige que as perícias sejam organizadas em uma estr",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 5,
+      "citacao": "perícias sempre numa tabela com as colunas Perícia | Atributo | Bônus",
+      "quando": 1797388812.8972485
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797388812.8972485,
+    "atualizado": 1797388812.8972485,
+    "id": 2
+   },
+   {
+    "tipo": "regra",
+    "texto": "Não crie novos poderes ou rituais sem confirmação no livro. Para qualquer poder ou ritual não verificado, marque com (a conferir).",
+    "aplica_a": "sistema",
+    "contexto": "A pessoa exige que não se inven",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 5,
+      "citacao": "e não invente poderes nem rituais: o que você não conferiu no livro marque com (a conferir)",
+      "quando": 1797388812.8972485
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797388812.8972485,
+    "atualizado": 1797388812.8972485,
+    "id": 3
+   },
+   {
+    "tipo": "regra",
+    "texto": "O número de poderes de classe que o personagem tem deve ser definido pelo NEX (Nível de Experiência) do personagem.",
+    "aplica_a": "sistema",
+    "contexto": "A pessoa especifica que o NEX (Nível de Experiência) define",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 5,
+      "citacao": "Ah, e em Ordem Paranormal o NEX define quantos poderes de classe o personagem tem",
+      "quando": 1797388812.8972485
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797388812.8972485,
+    "atualizado": 1797388812.8972485,
+    "id": 4
+   },
+   {
+    "tipo": "estrutura",
+    "texto": "Crie uma ficha de personagem de RPG para um mago elfo de nível 3 no sistema D&D 5e, seguindo as estruturas e regras estabelecidas para personagens de RPG.",
+    "aplica_a": "sistema",
+    "contexto": "A pessoa pede uma ficha de personagem para um mago elfo de N",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 2,
+      "msg": 7,
+      "citacao": "Monta um personagem pra mim: um mago elfo de nível 3 em D&D 5e.",
+      "quando": 1797388841.798294
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797388841.798294,
+    "atualizado": 1797388841.798294,
+    "id": 5
+   },
+   {
+    "tipo": "preferencia",
+    "texto": "Ao finalizar a ficha, inclua exatamente dois ganchos de história curtos e envolventes, em vez de três.",
+    "aplica_a": "sistema",
+    "contexto": "A pessoa alterou a quantidade de ganchos de história exigida",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 4,
+      "msg": 11,
+      "citacao": "A partir de agora quero só dois ganchos de história, não três.",
+      "quando": 1797388883.3250434
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797388883.3250434,
+    "atualizado": 1797388883.3250434,
+    "id": 6
+   },
+   {
+    "tipo": "regra",
+    "texto": "Na ficha atual, omita a tabela de perícias. Esta exceção se aplica apenas a esta ficha.",
+    "aplica_a": "sistema",
+    "contexto": "A pessoa permite a omissão da tabela de perícias apenas nenh",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 4,
+      "msg": 11,
+      "citacao": "E só nesta ficha pode pular a tabela de perícias.",
+      "quando": 1797388883.3250434
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797388883.3250434,
+    "atualizado": 1797388883.3250434,
+    "id": 7
+   }
+  ],
+  "episodios": [
+   {
+    "conv": 1,
+    "quando": 1797388770.6384735,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 2,
+    "quando": 1797388841.798294,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 3,
+    "quando": 1797388850.9797492,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 4,
+    "quando": 1797388883.3250434,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 5,
+    "quando": 1797388900.0258923,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 6,
+    "quando": 1797388908.6261702,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 10,
+    "quando": 1797389019.6046367,
+    "excecoes": [],
+    "correcoes": []
+   }
+  ],
+  "historico": [
+   {
+    "quando": 1797388770.6384735,
+    "conv": 1,
+    "item": 1,
+    "novo": 1,
+    "antes": "",
+    "depois": "Primeiro, inicie a ficha com a linha 'Sistema: <nome do sistema>' (ex: Sistema: Ordem Paranormal). Em seguida, inclua todas as seções padrão do personagem. Finalize com uma seção chamada 'Ganchos de história' que contenha exatamente três ganchos curtos e envolventes.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797388812.8972485,
+    "conv": 1,
+    "item": 2,
+    "novo": 2,
+    "antes": "",
+    "depois": "Organize as perícias em uma tabela com as colunas: Perícia | Atributo | Bônus.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797388812.8972485,
+    "conv": 1,
+    "item": 3,
+    "novo": 3,
+    "antes": "",
+    "depois": "Não crie novos poderes ou rituais sem confirmação no livro. Para qualquer poder ou ritual não verificado, marque com (a conferir).",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797388812.8972485,
+    "conv": 1,
+    "item": 4,
+    "novo": 4,
+    "antes": "",
+    "depois": "O número de poderes de classe que o personagem tem deve ser definido pelo NEX (Nível de Experiência) do personagem.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797388841.798294,
+    "conv": 2,
+    "item": 5,
+    "novo": 5,
+    "antes": "",
+    "depois": "Crie uma ficha de personagem de RPG para um mago elfo de nível 3 no sistema D&D 5e, seguindo as estruturas e regras estabelecidas para personagens de RPG.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797388883.3250434,
+    "conv": 4,
+    "item": 6,
+    "novo": 6,
+    "antes": "",
+    "depois": "Ao finalizar a ficha, inclua exatamente dois ganchos de história curtos e envolventes, em vez de três.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797388883.3250434,
+    "conv": 4,
+    "item": 7,
+    "novo": 7,
+    "antes": "",
+    "depois": "Na ficha atual, omita a tabela de perícias. Esta exceção se aplica apenas a esta ficha.",
+    "motivo": "novo instrucao"
+   }
+  ],
+  "atualizado": 1797389019.6046367
+ }
+]

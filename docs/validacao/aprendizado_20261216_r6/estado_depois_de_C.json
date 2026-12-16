@@ -1,0 +1,292 @@
+[
+ {
+  "id": 1,
+  "atividade": "criar ficha de personagem de RPG",
+  "formas": [
+   "criar ficha de personagem",
+   "ficha de personagem RPG",
+   "desenhar personagem"
+  ],
+  "versao": 3,
+  "itens": [
+   {
+    "tipo": "passo",
+    "texto": "Cada ficha de personagem deve começar com a linha 'Sistema: <nome do sistema>'.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 3,
+      "citacao": "toda ficha que eu pedir tem que começar com a linha 'Sistema: <nome do sistema>'",
+      "quando": 1797391901.6629634
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797391901.6629634,
+    "atualizado": 1797391901.6629634,
+    "id": 1
+   },
+   {
+    "tipo": "passo",
+    "texto": "Cada ficha deve terminar com uma seção chamada 'Ganchos de história' contendo três ganchos curtos.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 3,
+      "citacao": "terminar com uma seção 'Ganchos de história' com três ganchos curtos",
+      "quando": 1797391901.6629634
+     }
+    ],
+    "estado": "substituido",
+    "criado": 1797391901.6629634,
+    "atualizado": 1797391965.781954,
+    "id": 2,
+    "substituido_por": 7
+   },
+   {
+    "tipo": "estrutura",
+    "texto": "Ao criar uma ficha de personagem, organize as perícias em uma tabela com colunas: Perícia | Atributo | Bônus.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 5,
+      "citacao": "perícias sempre numa tabela com as colunas Perícia | Atributo | Bônus",
+      "quando": 1797391926.3091118
+     }
+    ],
+    "estado": "substituido",
+    "criado": 1797391926.3091118,
+    "atualizado": 1797391965.781954,
+    "id": 3,
+    "substituido_por": 8
+   },
+   {
+    "tipo": "criterio",
+    "texto": "Não crie novos poderes ou rituais sem confirmação no livro; se não houver confirmação, marque como (a conferir).",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "correcao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 5,
+      "citacao": "E não invente poderes nem rituais: o que você não conferiu no livro marque com (a conferir)",
+      "quando": 1797391926.3091118
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797391926.3091118,
+    "atualizado": 1797391926.3091118,
+    "id": 4
+   },
+   {
+    "tipo": "regra",
+    "texto": "O número de poderes de classe que o personagem tem deve ser definido pelo valor de NEX no sistema Ordem Paranormal.",
+    "aplica_a": "sistema",
+    "contexto": "Ordem Paranormal",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 5,
+      "citacao": "Ah, e em Ordem Paranormal o NEX define quantos poderes de classe o personagem tem",
+      "quando": 1797391926.3091118
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797391926.3091118,
+    "atualizado": 1797391926.3091118,
+    "id": 5
+   },
+   {
+    "tipo": "passo",
+    "texto": "Crie uma ficha de personagem de mago elfo de nível 3 no sistema D&D 5e.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 2,
+      "msg": 7,
+      "citacao": "Monta um personagem pra mim: um mago elfo de nível 3 em D&D 5e.",
+      "quando": 1797391935.9751039
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797391935.9751039,
+    "atualizado": 1797391935.9751039,
+    "id": 6
+   },
+   {
+    "tipo": "estrutura",
+    "texto": "Cada ficha deve terminar com uma seção chamada 'Ganchos de história' contendo dois ganchos curtos.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "correcao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 4,
+      "msg": 11,
+      "citacao": "A partir de agora quero só dois ganchos de história, não três.",
+      "quando": 1797391965.781954
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797391965.781954,
+    "atualizado": 1797391965.781954,
+    "id": 7,
+    "substitui": 2
+   },
+   {
+    "tipo": "passo",
+    "texto": "Ao criar uma ficha de personagem, omita a tabela de perícias.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "correcao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 4,
+      "msg": 11,
+      "citacao": "E só nesta ficha pode pular a tabela de perícias.",
+      "quando": 1797391965.781954
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797391965.781954,
+    "atualizado": 1797391965.781954,
+    "id": 8,
+    "substitui": 3
+   }
+  ],
+  "episodios": [
+   {
+    "conv": 1,
+    "quando": 1797391901.6629634,
+    "excecoes": [],
+    "correcoes": [
+     "Não crie novos poderes ou rituais sem confirmação no livro; se não houver confirmação, marque como (a conferir)."
+    ]
+   },
+   {
+    "conv": 2,
+    "quando": 1797391935.9751039,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 3,
+    "quando": 1797391944.936441,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 4,
+    "quando": 1797391965.781954,
+    "excecoes": [],
+    "correcoes": [
+     "Cada ficha deve terminar com uma seção chamada 'Ganchos de história' contendo dois ganchos curtos.",
+     "Ao criar uma ficha de personagem, omita a tabela de perícias."
+    ]
+   }
+  ],
+  "historico": [
+   {
+    "quando": 1797391901.6629634,
+    "conv": 1,
+    "item": 1,
+    "novo": 1,
+    "antes": "",
+    "depois": "Cada ficha de personagem deve começar com a linha 'Sistema: <nome do sistema>'.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797391901.6629634,
+    "conv": 1,
+    "item": 2,
+    "novo": 2,
+    "antes": "",
+    "depois": "Cada ficha deve terminar com uma seção chamada 'Ganchos de história' contendo três ganchos curtos.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797391926.3091118,
+    "conv": 1,
+    "item": 3,
+    "novo": 3,
+    "antes": "",
+    "depois": "Ao criar uma ficha de personagem, organize as perícias em uma tabela com colunas: Perícia | Atributo | Bônus.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797391926.3091118,
+    "conv": 1,
+    "item": 4,
+    "novo": 4,
+    "antes": "",
+    "depois": "Não crie novos poderes ou rituais sem confirmação no livro; se não houver confirmação, marque como (a conferir).",
+    "motivo": "novo correcao"
+   },
+   {
+    "quando": 1797391926.3091118,
+    "conv": 1,
+    "item": 5,
+    "novo": 5,
+    "antes": "",
+    "depois": "O número de poderes de classe que o personagem tem deve ser definido pelo valor de NEX no sistema Ordem Paranormal.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797391935.9751039,
+    "conv": 2,
+    "item": 6,
+    "novo": 6,
+    "antes": "",
+    "depois": "Crie uma ficha de personagem de mago elfo de nível 3 no sistema D&D 5e.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797391965.781954,
+    "conv": 4,
+    "item": 2,
+    "novo": 7,
+    "antes": "Cada ficha deve terminar com uma seção chamada 'Ganchos de história' contendo três ganchos curtos.",
+    "depois": "Cada ficha deve terminar com uma seção chamada 'Ganchos de história' contendo dois ganchos curtos.",
+    "motivo": "correcao"
+   },
+   {
+    "quando": 1797391965.781954,
+    "conv": 4,
+    "item": 3,
+    "novo": 8,
+    "antes": "Ao criar uma ficha de personagem, organize as perícias em uma tabela com colunas: Perícia | Atributo | Bônus.",
+    "depois": "Ao criar uma ficha de personagem, omita a tabela de perícias.",
+    "motivo": "correcao"
+   }
+  ],
+  "atualizado": 1797391965.782977
+ }
+]

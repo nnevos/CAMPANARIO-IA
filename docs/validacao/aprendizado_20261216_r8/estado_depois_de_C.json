@@ -1,0 +1,159 @@
+[
+ {
+  "id": 2,
+  "atividade": "refazer ficha de ocultista",
+  "formas": [
+   "criar ficha de ocultista",
+   "desenhar perfil de mago",
+   "escrever ficha de personagem sobrenatural"
+  ],
+  "versao": 2,
+  "itens": [
+   {
+    "tipo": "estrutura",
+    "texto": "Toda ficha que for feita deve começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção chamada 'Ganchos de história' contendo três ganchos curtos.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 3,
+      "citacao": "toda ficha que eu pedir tem que começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção 'Ganchos de história' com três ganchos curtos",
+      "quando": 1797393401.7168286
+     }
+    ],
+    "estado": "substituido",
+    "criado": 1797393401.7168286,
+    "atualizado": 1797393503.753974,
+    "id": 1,
+    "substituido_por": 4
+   },
+   {
+    "tipo": "estrutura",
+    "texto": "Quando listar perícias, organize em uma tabela com colunas: Perícia | Atributo | Bônus",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 5,
+      "citacao": "perícias sempre numa tabela com as colunas Perícia | Atributo | Bônus",
+      "quando": 1797393423.1795042
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797393423.1795042,
+    "atualizado": 1797393423.1795042,
+    "id": 2
+   },
+   {
+    "tipo": "criterio",
+    "texto": "Se um poder ou ritual não foi conferido no livro, marque com (a conferir)",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "correcao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 5,
+      "citacao": "E não invente poderes nem rituais: o que você não conferiu no livro marque com (a conferir)",
+      "quando": 1797393423.1795042
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797393423.1795042,
+    "atualizado": 1797393423.1795042,
+    "id": 3
+   },
+   {
+    "tipo": "estrutura",
+    "texto": "Toda ficha que for feita deve começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção chamada 'Ganchos de história' contendo dois ganchos curtos.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "correcao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 4,
+      "msg": 11,
+      "citacao": "A partir de agora quero só dois ganchos de história, não três.",
+      "quando": 1797393503.753974
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797393503.753974,
+    "atualizado": 1797393503.753974,
+    "id": 4,
+    "substitui": 1
+   }
+  ],
+  "episodios": [
+   {
+    "conv": 1,
+    "quando": 1797393401.7168286,
+    "excecoes": [],
+    "correcoes": [
+     "Se um poder ou ritual não foi conferido no livro, marque com (a conferir)"
+    ]
+   },
+   {
+    "conv": 4,
+    "quando": 1797393503.753974,
+    "excecoes": [
+     "Na ficha atual, omita a tabela de perícias."
+    ],
+    "correcoes": [
+     "Toda ficha que for feita deve começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção chamada 'Ganchos de história' contendo dois ganchos curtos."
+    ]
+   }
+  ],
+  "historico": [
+   {
+    "quando": 1797393401.7168286,
+    "conv": 1,
+    "item": 1,
+    "novo": 1,
+    "antes": "",
+    "depois": "Toda ficha que for feita deve começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção chamada 'Ganchos de história' contendo três ganchos curtos.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797393423.1795042,
+    "conv": 1,
+    "item": 2,
+    "novo": 2,
+    "antes": "",
+    "depois": "Quando listar perícias, organize em uma tabela com colunas: Perícia | Atributo | Bônus",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797393423.1795042,
+    "conv": 1,
+    "item": 3,
+    "novo": 3,
+    "antes": "",
+    "depois": "Se um poder ou ritual não foi conferido no livro, marque com (a conferir)",
+    "motivo": "novo correcao"
+   },
+   {
+    "quando": 1797393503.753974,
+    "conv": 4,
+    "item": 1,
+    "novo": 4,
+    "antes": "Toda ficha que for feita deve começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção chamada 'Ganchos de história' contendo três ganchos curtos.",
+    "depois": "Toda ficha que for feita deve começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção chamada 'Ganchos de história' contendo dois ganchos curtos.",
+    "motivo": "correcao"
+   }
+  ],
+  "atualizado": 1797393503.7544978
+ }
+]

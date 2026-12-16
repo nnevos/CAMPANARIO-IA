@@ -1,0 +1,115 @@
+[
+ {
+  "id": 2,
+  "atividade": "criar ficha de personagem de RPG",
+  "formas": [
+   "ficha de personagem",
+   "perfil de personagem",
+   "ficha de RPG"
+  ],
+  "versao": 1,
+  "itens": [
+   {
+    "tipo": "estrutura",
+    "texto": "Toda ficha de personagem de RPG deve começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção 'Ganchos de história' com três ganchos curtos.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 3,
+      "citacao": "Gostei, mas daqui pra frente toda ficha que eu pedir tem que começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção 'Ganchos de história' com três ganchos curtos.",
+      "quando": 1797391405.7498558
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797391405.7498558,
+    "atualizado": 1797391405.7498558,
+    "id": 1
+   },
+   {
+    "tipo": "estrutura",
+    "texto": "Para perícias, crie uma tabela com as colunas: Perícia | Atributo | Bônus.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 5,
+      "citacao": "Outra regra minha: perícias sempre numa tabela com as colunas Perícia | Atributo | Bônus. E não invente poderes nem rituais: o que você não conferiu no livro marque com (a conferir). Ah, e em Ordem Paranormal o NEX define quantos poderes de classe o personagem tem.",
+      "quando": 1797391453.7064116
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797391453.7064116,
+    "atualizado": 1797391453.7064116,
+    "id": 2
+   },
+   {
+    "tipo": "regra",
+    "texto": "O número de poderes de classe do personagem deve ser definido pelo NEX do sistema Ordem Paranormal.",
+    "aplica_a": "sistema",
+    "contexto": "Ordem Paranormal",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 5,
+      "citacao": "Ah, e em Ordem Paranormal o NEX define quantos poderes de classe o personagem tem.",
+      "quando": 1797391453.7064116
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797391453.7064116,
+    "atualizado": 1797391453.7064116,
+    "id": 3
+   }
+  ],
+  "episodios": [
+   {
+    "conv": 1,
+    "quando": 1797391405.7498558,
+    "excecoes": [],
+    "correcoes": []
+   }
+  ],
+  "historico": [
+   {
+    "quando": 1797391405.7498558,
+    "conv": 1,
+    "item": 1,
+    "novo": 1,
+    "antes": "",
+    "depois": "Toda ficha de personagem de RPG deve começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção 'Ganchos de história' com três ganchos curtos.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797391453.7064116,
+    "conv": 1,
+    "item": 2,
+    "novo": 2,
+    "antes": "",
+    "depois": "Para perícias, crie uma tabela com as colunas: Perícia | Atributo | Bônus.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797391453.7064116,
+    "conv": 1,
+    "item": 3,
+    "novo": 3,
+    "antes": "",
+    "depois": "O número de poderes de classe do personagem deve ser definido pelo NEX do sistema Ordem Paranormal.",
+    "motivo": "novo instrucao"
+   }
+  ],
+  "atualizado": 1797391453.7064116
+ }
+]

@@ -422,7 +422,7 @@ class Memoria:
 
     # ---------------------------------------------------------------- contexto
     def context_block(self, query: str, persona: str = "", escopo: Escopo | None = None,
-                      presentes: list[str] | None = None) -> tuple[str, list[int]]:
+                      presentes: list[str] | None = None, procedimentos: bool = True) -> tuple[str, list[int]]:
         """Bloco para o prompt, so com o que o `escopo` pode ver:
         - memorias pessoais do perfil da conversa (limitadas a USER_ALWAYS);
         - do agente que fala: a memoria individual (gostos, opinioes, experiencias) e as relacoes com quem esta
@@ -450,8 +450,16 @@ class Memoria:
             rel = [m for m in self.active("relacao", esc.agent) if esc.ve(m) and (m["about"] in pres or not pres)]
             rel = rel[-AGENT_ALWAYS:]
         abertas = [m for m in self.active("pendencia") if esc.ve(m)] if esc.user_id else []
-        kinds = ("fato", "procedimento", "episodio", "experiencia")
-        relevant = self.search(query, RELEVANT, kinds=kinds, escopo=esc) if query.strip() else []
+        # M16.11: com o aprendizado ligado (`procedimentos=False`), procedimento so entra pelo bloco do aprendizado
+        # (itens com dono, atividade reconhecida). Um procedimento gravado pela ferramenta `lembrar` e global e sem
+        # dono: entrava em qualquer pedido parecido e de qualquer perfil (medido: "Sistema:" num e-mail e num texto
+        # de livro, e na ficha de outra pessoa). Continua guardado e acessivel por `recordar`.
+        kinds = ("fato", "procedimento", "episodio", "experiencia") if procedimentos else ("fato", "episodio",
+                                                                                           "experiencia")
+        relevant = self.search(query, RELEVANT + 4, kinds=kinds, escopo=esc) if query.strip() else []
+        # M16.11: procedimentos aprendidos tem bloco proprio (itens com dono, selecionados pelo pedido); aqui ficariam
+        # duplicados e sem o filtro de perfil
+        relevant = [m for m in relevant if not (m.get("dados") or {}).get("aprendido")][:RELEVANT]
         total = self.db.execute("SELECT COUNT(*) FROM memories WHERE status='ativa'").fetchone()[0]
         lines = []
         if shown_users:

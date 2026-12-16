@@ -576,6 +576,7 @@
   function newChat() {
     stopTitleWatch();
     S.conv = null;
+    S.execAtivas = null; refreshExec();
     S.pendingParts = defaultParts(); S.pickTouched = false; S.para = []; S.somente = false; S.partState = {};
     S.web = S.webDefault;
     S.uploads = [];
@@ -617,6 +618,75 @@
     if (c.title_source === "provisorio" && c.messages.some((m) => m.role === "assistant")) watchTitle();
     else stopTitleWatch();
     if (c.busy) toast("Esta conversa ainda está gerando uma resposta em segundo plano.");
+    S.execAtivas = null;
+    refreshExec();
+  }
+
+  // ================================================================== M17: Cerebro Executor
+  // Aprovacoes pendentes (so a pessoa aprova, aqui) e tarefas em segundo plano desta conversa, com Pausar/Cancelar/
+  // Retomar. Atualiza por consulta enquanto ha algo ativo; quando uma tarefa termina, recarrega o aviso do sistema.
+  const EXEC_ATIVAS = ["planejada", "aguardando_autorizacao", "em_execucao", "pausada", "interrompida"];
+  const EXEC_NOMES = { planejada: "planejada", aguardando_autorizacao: "aguardando sua aprovação", em_execucao: "em execução",
+    pausada: "pausada", interrompida: "interrompida", concluida: "concluída", concluida_com_ressalvas: "concluída com ressalvas",
+    falhou: "falhou", cancelada: "cancelada" };
+  const NIVEL_NOMES = { 3: "sensível", 4: "crítica" };
+  async function refreshExec() {
+    const bar = $("#execBar");
+    if (!bar) return;
+    const id = S.conv && S.conv.id;
+    if (!id) { bar.hidden = true; bar.innerHTML = ""; bar._html = ""; stopExecWatch(); return; }
+    let d;
+    try { d = await api(`/api/execucao?conv_id=${id}`); } catch { return; }
+    if (!S.conv || S.conv.id !== id) return;
+    const ativas = d.tarefas.filter((t) => EXEC_ATIVAS.includes(t.estado));
+    const antes = S.execAtivas || [];
+    S.execAtivas = ativas.map((t) => t.id);
+    const terminou = antes.some((x) => !S.execAtivas.includes(x));
+    const aprov = d.aprovacoes;
+    let html = "";
+    for (const a of aprov) {
+      html += `<div class="exec-card exec-card--aprov" data-aprov="${a.id}"><div class="exec-head"><span class="sys-tag">${icon("alert", "ic--sm")}Aprovação #${a.id} · ${NIVEL_NOMES[a.nivel] || "nível " + a.nivel}</span>${a.tarefa ? `<span class="exec-meta">tarefa #${a.tarefa}</span>` : ""}</div>
+        <div class="exec-text">${esc(a.explicacao)}</div>
+        <div class="exec-acts"><button type="button" class="btn btn--sm btn--primary" data-aprovar="1">Aprovar</button><button type="button" class="btn btn--sm" data-aprovar="0">Recusar</button></div></div>`;
+    }
+    for (const t of ativas) {
+      const pr = t.progresso || { total: 0, concluidas: 0 };
+      const pct = pr.total ? Math.round(100 * pr.concluidas / pr.total) : 0;
+      const atual = t.etapas.find((e) => e.estado === "em_execucao") || t.etapas.find((e) => e.estado !== "concluida");
+      const podeRetomar = ["pausada", "interrompida"].includes(t.estado);
+      html += `<div class="exec-card" data-tarefa="${t.id}"><div class="exec-head"><span class="sys-tag">${icon("info", "ic--sm")}Tarefa #${t.id} · ${EXEC_NOMES[t.estado] || t.estado}</span><span class="exec-meta">${pr.concluidas}/${pr.total} etapas</span></div>
+        <div class="exec-text">${esc(t.objetivo)}${atual ? `<br><span class="muted">Etapa ${atual.ordem}: ${esc(atual.titulo)}${atual.estado === "incerta" ? " — estava rodando quando o Campanário fechou; confira antes de refazer" : ""}</span>` : ""}${t.erro ? `<br><span class="muted">${esc(t.erro)}</span>` : ""}</div>
+        <div class="exec-prog"><i style="width:${pct}%"></i></div>
+        <div class="exec-acts">${t.estado === "em_execucao" ? `<button type="button" class="btn btn--sm" data-tacao="pausar">Pausar</button>` : ""}${podeRetomar ? `<button type="button" class="btn btn--sm btn--primary" data-tacao="retomar">Retomar</button>` : ""}${t.etapas.some((e) => e.estado === "incerta") ? `<button type="button" class="btn btn--sm" data-tacao="refazer">Refazer a etapa incerta</button>` : ""}<button type="button" class="btn btn--sm" data-tacao="cancelar">Cancelar</button></div></div>`;
+    }
+    // so redesenha quando algo mudou: redesenhar a cada consulta trocava o botao sob o cursor (clique perdido)
+    if (bar._html !== html) { bar.innerHTML = html; bar._html = html; }
+    bar.hidden = !html;
+    if (html) watchExec(); else stopExecWatch();
+    if (terminou && !S.busy) openConv(id);
+  }
+  function stopExecWatch() { if (S.execTimer) { clearInterval(S.execTimer); S.execTimer = null; } }
+  function watchExec() { if (!S.execTimer) S.execTimer = setInterval(refreshExec, 2500); }
+  function bindExec() {
+    const bar = $("#execBar");
+    if (!bar) return;
+    bar.addEventListener("click", async (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      b.disabled = true;
+      try {
+        const card = b.closest("[data-aprov],[data-tarefa]");
+        if (b.dataset.aprovar !== undefined) {
+          await api(`/api/execucao/aprovacoes/${card.dataset.aprov}`, { json: { aprovar: b.dataset.aprovar === "1" } });
+          toast(b.dataset.aprovar === "1" ? "Aprovado: executando." : "Recusado: nada foi feito.");
+          setTimeout(() => S.conv && openConv(S.conv.id), 2500);
+        } else if (b.dataset.tacao) {
+          const acao = b.dataset.tacao === "refazer" ? "retomar" : b.dataset.tacao;
+          await api(`/api/execucao/tarefas/${card.dataset.tarefa}/${acao}`, { json: { refazer_incertas: b.dataset.tacao === "refazer" } });
+        }
+      } catch (err) { toast(err.message, "error"); }
+      refreshExec();
+    });
   }
 
   async function ensureConv() {
@@ -771,6 +841,11 @@
       if ((c.estrategias || []).length) partes.push(`estratégia: ${c.estrategias.join(", ")}${c.valida === false ? " (compreensão indisponível; caminho padrão)" : ""}`);
       if ((ev.consultas || []).length && ev.ids) partes.push(ev.ids.length ? `evidência: ${ev.ids.length} trecho${ev.ids.length > 1 ? "s" : ""} buscado${ev.ids.length > 1 ? "s" : ""} pelo sistema` : "evidência: nada encontrado na biblioteca");
       if (ver.status) partes.push(`conferência: ${ver.status === "ok" ? "sem pendências" : (ver.problemas || []).map((x) => x.tipo.replace(/_/g, " ")).join(", ") || ver.status}${v4.correcao ? (v4.correcao.adotada ? " (revisada uma vez)" : " (revisão não adotada)") : ""}`);
+      // M17 §36.3: estado REAL das operações (lido do executor pelo sistema), separado do texto do habitante
+      if ((v4.estado_operacoes || []).length) html += `<div class="sys-notice" role="status"><span class="sys-tag">${icon("info", "ic--sm")}Estado registrado</span><span class="sys-text">${v4.estado_operacoes.map((o) => esc(o.texto)).join("<br>")}</span></div>`;
+      const pc = v4.percepcao;              // M18: o que o sistema de percepção observou antes da fala
+      if (pc && (pc.observadas || []).length) partes.push(`percepção: ${pc.observadas.length} ${pc.observadas.length > 1 ? "imagens observadas" : "imagem observada"} por ${pc.observadas[0].modelo}`);
+      if (pc && (pc.erros || []).length) notes.push(["warn", `Não foi possível observar: ${pc.erros.map(esc).join("; ")}`]);
       if (partes.length) html += `<div class="v4-proc muted small" title="Procedimento conduzido pelo Campanário">${icon("info", "ic--sm")}<span>${esc(partes.join(" · "))}</span></div>`;
       const pend = (ver.problemas || []).filter((x) => x.tipo === "numero_sem_origem" || x.tipo === "documental_sem_citacao");
       if (pend.length) notes.push(["warn", pend.map((x) => x.tipo === "numero_sem_origem" ? `Números sem origem na evidência ou na conversa: ${(x.numeros || []).map(esc).join(", ")}. Confira.` : "A resposta usa a biblioteca sem citar os trechos.").join(" ")]);
@@ -996,6 +1071,9 @@
         } else if (ev === "memorias_propostas") {     // V4: memórias extraídas ficam "a confirmar" (Sobre você)
           const n = (d.memorias || []).length;
           if (n) toast(`${n} lembrança${n > 1 ? "s" : ""} proposta${n > 1 ? "s" : ""} para você confirmar em Sobre você.`, "", 3500);
+        } else if (ev === "aprendizado") {           // M16.11: instruções/correções aprendidas (Sobre você › Aprendido com você)
+          const n = (d.novos || []).length + (d.substituidos || []).length;
+          if (n) toast(`Aprendido para as próximas vezes: ${n} instrução${n > 1 ? "ões" : ""} (veja em Sobre você).`, "", 3500);
         } else if (ev === "user_saved") {
           loadConvs();
         } else if (ev === "done") {
@@ -1028,6 +1106,7 @@
       if (S.conv) {
         const c = await api(`/api/conversas/${S.conv.id}`).catch(() => null);
         if (c) { S.conv = { ...S.conv, ...c }; renderHeader(); renderContext(); renderParts(); if (c.title_source === "provisorio") watchTitle(); }
+        refreshExec();
       }
       loadConvs();
       scrollEnd();
@@ -1049,7 +1128,7 @@
       .concat(S.uploads.filter((u) => !u.doc_id || !ids.has(u.doc_id)));
     const media = (S.conv && S.conv.media) || [];
     row.hidden = !items.length && !media.length;
-    row.innerHTML = media.map((m) => `<span class="chip chip--accent chip--media" title="${m.kind === "imagem" ? "Imagem" : "Áudio"} anexado: o Campanário ${m.kind === "imagem" ? "olha" : "ouve"} quando precisar">
+    row.innerHTML = media.map((m) => `<span class="chip chip--accent chip--media" title="${m.kind === "imagem" ? "Imagem anexada" : "Áudio anexado"}: ${m.kind === "imagem" ? "o sistema de percepção observa a imagem e os habitantes perguntam detalhes quando precisam" : "o Campanário ouve quando precisar"}">
       ${m.kind === "imagem" ? `<img src="${m.url}" alt="" loading="lazy">` : icon("wave", "ic--sm")}<span>${esc(m.name)}</span>
       <button data-unmedia="${m.id}" aria-label="Remover ${esc(m.name)}">${icon("x", "ic--sm")}</button></span>`).join("") + items.map((u, i) => `<span class="chip ${u.status === "error" ? "chip--warn" : u.status === "ready" ? "chip--accent" : ""}" title="${esc(u.error || u.stage || "")}">
       ${u.status === "processing" ? '<span class="spinner" style="width:12px;height:12px"></span>' : icon(u.status === "error" ? "alert" : "file", "ic--sm")}
@@ -1226,6 +1305,7 @@
   function closeHistory() { $("#view-chat").classList.remove("history-open"); }
 
   function init() {
+    bindExec();
     $$("[data-ic]").forEach((e) => { if (!e.innerHTML) e.innerHTML = icon(e.dataset.ic); });
     $("#newChat").onclick = newChat;
     $("#reconBtn").onclick = () => reconhecimento();
@@ -1242,6 +1322,14 @@
     });
     $("#attachBtn").onclick = () => $("#fileInput").click();
     $("#fileInput").onchange = (e) => { uploadFiles([...e.target.files]); e.target.value = ""; };
+    // M18: captura de tela colada (Ctrl+V) vira imagem anexada; texto colado segue normal
+    $("#input").addEventListener("paste", (e) => {
+      const imgs = [...(e.clipboardData?.items || [])].filter((i) => i.kind === "file" && i.type.startsWith("image/")).map((i) => i.getAsFile()).filter(Boolean);
+      if (!imgs.length) return;
+      e.preventDefault();
+      const d = new Date(), p2 = (n) => String(n).padStart(2, "0"), quando = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;   // hora local
+      imgs.forEach((f, k) => uploadMedia(new File([f], `captura-${quando}${imgs.length > 1 ? "-" + (k + 1) : ""}.${(f.type.split("/")[1] || "png").replace("jpeg", "jpg")}`, { type: f.type })));
+    });
     $("#webBtn").onclick = toggleWeb;
     $("#membersBtn").onclick = () => membersPanel();
     $("#input").addEventListener("input", () => { renderMentionPop(); if (S.para.length) { const keep = S.para.filter((s) => { const p = parts().find((x) => x.agente === s); return p && $("#input").value.includes("@" + p.nome); }); if (keep.length !== S.para.length) { S.para = keep; renderPara(); } } });

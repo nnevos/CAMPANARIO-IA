@@ -26,7 +26,7 @@ STATIC = Path(__file__).parent / "static"
 
 # Versao do contrato da API do nucleo. A interface e o lancador comparam com a deles: um servidor antigo ainda aberto
 # (que serve os arquivos novos do disco sem as rotas novas) e detectado em vez de responder "Not Found" (sessao 13).
-API_VERSION = 19            # 19: /api/conversas/{id}/evidencias/{wN|wN:pM} (rc9, fontes da internet com id); 18: motor v4 (autor sistema, meta.v4, /api/documentos/{id}/estado|metadados, /api/planos/{id}/executar, /api/v4/turnos/{id}, /api/v4/backup); 17: /api/documentos/{id}/estudo e documents[].estudo (M16.6); 16: /api/cognicao, /api/planos, /api/projetos, /api/investigacoes; 15: /api/sobre, memoria com natureza/topico/pendencia, fuso; 14: sem conversa neutra (409 sem agente), /api/interlocutor, conversa nova com integrantes
+API_VERSION = 21            # 21: /api/execucao (M17, Cerebro Executor: tarefas, aprovacoes, eventos); 20: /api/aprendizado (M16.11, procedimentos aprendidos com a pessoa); 19: /api/conversas/{id}/evidencias/{wN|wN:pM} (rc9, fontes da internet com id); 18: motor v4 (autor sistema, meta.v4, /api/documentos/{id}/estado|metadados, /api/planos/{id}/executar, /api/v4/turnos/{id}, /api/v4/backup); 17: /api/documentos/{id}/estudo e documents[].estudo (M16.6); 16: /api/cognicao, /api/planos, /api/projetos, /api/investigacoes; 15: /api/sobre, memoria com natureza/topico/pendencia, fuso; 14: sem conversa neutra (409 sem agente), /api/interlocutor, conversa nova com integrantes
 
 
 class MessageIn(BaseModel):
@@ -75,10 +75,23 @@ class TarefaIn(BaseModel):
     evidencia: str | None = None
 
 
+class ItemAprendidoIn(BaseModel):
+    estado: str | None = None          # ativo | revogado
+    texto: str | None = None
+
+
 class PlanoEstadoIn(BaseModel):
     estado: str | None = None
     motivo: str = ""
     materializar: bool = False
+
+
+class AprovacaoIn(BaseModel):
+    aprovar: bool
+
+
+class RetomarIn(BaseModel):
+    refazer_incertas: bool = False
 
 
 class PlanoExecIn(BaseModel):
@@ -483,6 +496,75 @@ def create_router(camp: Campanario) -> APIRouter:
     def cognicao_consolidar(body: ConsolidarIn):
         from .metacognicao import consolidar
         return consolidar(camp, aplicar=body.aplicar, autor="usuario")
+
+    @r.get("/api/aprendizado")
+    def aprendizado_listar():
+        """M16.11: o que o Campanario aprendeu com a pessoa (perfil atual), por atividade, com origem e historico."""
+        return {"procedimentos": camp.motor_v4.aprendizado.listar(camp.usuarios.current_id())}
+
+    @r.put("/api/aprendizado/{pid}/itens/{iid}")
+    def aprendizado_item(pid: int, iid: int, body: ItemAprendidoIn):
+        """So a pessoa revoga, reativa ou reescreve um item que ela ensinou (fica no historico)."""
+        try:
+            return camp.motor_v4.aprendizado.revisar_item(pid, iid, camp.usuarios.current_id(), body.estado, body.texto)
+        except KeyError:
+            raise HTTPException(404, "item inexistente") from None
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc)) from None
+
+    # ---------------------------------------------------------------- M17: Cerebro Executor
+    @r.get("/api/execucao")
+    def execucao(conv_id: int | None = None):
+        """Tarefas, aprovacoes pendentes e ultimos eventos (de uma conversa, ou de todas)."""
+        from .executor import REGISTRO
+        ex = camp.executor
+        return {"tarefas": ex.tarefas(conv_id, limite=30),
+                "aprovacoes": ex.aut.listar(conv_id, "pendente", 30),
+                "eventos": ex.eventos(conv_id, 40),
+                "operacoes": {k: {"descricao": o.descricao, "nivel": o.nivel if not callable(o.nivel) else None}
+                              for k, o in sorted(REGISTRO.items())}}
+
+    @r.get("/api/execucao/tarefas/{tid}")
+    def execucao_tarefa(tid: int):
+        t = camp.executor.tarefa(tid)
+        if not t:
+            raise HTTPException(404, "tarefa inexistente")
+        return t
+
+    @r.post("/api/execucao/tarefas/{tid}/{acao}")
+    def execucao_tarefa_acao(tid: int, acao: str, body: RetomarIn | None = None):
+        ex = camp.executor
+        if not ex.tarefa(tid):
+            raise HTTPException(404, "tarefa inexistente")
+        from .executor import Falha
+        try:
+            if acao == "pausar":
+                return ex.pausar(tid)
+            if acao == "cancelar":
+                return ex.cancelar(tid)
+            if acao == "retomar":
+                return ex.retomar(tid, bool(body and body.refazer_incertas))
+        except Falha as exc:
+            raise HTTPException(409, str(exc)) from None
+        raise HTTPException(404, "acao inexistente")
+
+    @r.post("/api/execucao/aprovacoes/{aid}")
+    def execucao_aprovacao(aid: int, body: AprovacaoIn):
+        """So a pessoa, pela interface, aprova ou recusa. Aprovar executa a operacao EXATA pedida (em segundo plano);
+        o resultado aparece na conversa como aviso do sistema."""
+        ex = camp.executor
+        a = ex.aut.get(aid)
+        if not a:
+            raise HTTPException(404, "aprovacao inexistente")
+        try:
+            a = ex.aut.decidir(aid, body.aprovar, "usuario")
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        if body.aprovar:
+            threading.Thread(target=ex.executar_aprovada, args=(aid,), daemon=True, name=f"exec-aprov-{aid}").start()
+        elif a.get("tarefa"):
+            ex.cancelar(a["tarefa"])
+        return a
 
     @r.get("/api/planos")
     def planos():

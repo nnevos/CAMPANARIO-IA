@@ -220,3 +220,53 @@ inalterado). Novos: `brainlab/tests/test_pesquisa_web.py`, `brainlab/viability/p
 `brainlab/viability/pesquisa_web/casos.json`, `brainlab/viability/pesquisa_web_comparar.py`, este relatório e
 `docs/validacao/pesquisa_web_20261215/`. Também gravado: `docs/validacao/rc10/ab_destinatarios_pesquisa_web_20261215_174413.jsonl`.
 Cópia do código anterior usada nas baterias "antes": scratchpad desta sessão (temporário; sha `517c737cdb33004a`).
+
+## 10. Provedor Google (15/12/2026, depois do commit 85c251c; sem commit)
+**Fluxo:** Google (Custom Search JSON API) → títulos, links, trechos, site e data → `limpar` (só http(s), sem a página
+de busca, sem repetir) → `pesquisar_web` (palavras da pessoa primeiro, fontes `[wN]`, marcação do pedido) →
+`ler_pagina` (`fetch` + trafilatura, passagens `[wN:pM]`) → Qwen local (9b) → resposta com as passagens citadas.
+O Google só encontra as páginas: não gera nada.
+
+**Por que essa API:** é a única interface oficial que devolve RESULTADOS do Google (lida em 15/12:
+developers.google.com/custom-search/v1/overview, /introduction, /reference/rest/v1/cse/list). Limites reais:
+- fechada a clientes novos ("closed to new customers"); clientes atuais até **01/01/2027**;
+- 100 consultas/dia grátis; acima disso **US$ 5 por 1 000**, até 10 mil/dia, só com faturamento ativo no projeto;
+- até 10 resultados por chamada e 100 por consulta (`start + num ≤ 100`);
+- a busca na web inteira para quem não tem acesso é só por contato com o Google ("full web search solution");
+  o Vertex AI Search cobre até 50 domínios. Nenhum dos dois foi implementado.
+
+**Descartados:** o Grounding do Gemini (gera a resposta; vetado por esta tarefa e pelos termos, §2); APIs de terceiros
+que raspam a página do Google (SerpApi e afins; o scraping viola os termos do Google); raspar o Google diretamente.
+
+**Implementado:**
+- `web_acesso._google` + `PROVEDORES["google"]`. Credenciais `CAMPANARIO_GOOGLE_API_KEY` e `CAMPANARIO_GOOGLE_CSE_ID`
+  lidas do ambiente ou do `.env` da raiz (`dotenv_values`, sem alterar `os.environ`). Não são campo de `Settings`:
+  nunca vão a `configuracoes.json`, a `/api/config` ou ao registro.
+- Ao Google vão só `q`, `num`, `safe=active`, `gl`, `hl` (e a chave e o cx). A chave nunca entra em mensagem de erro
+  (a exceção do httpx, que traz o endereço com a chave, não é repassada).
+- Reserva: sem credencial, depois de 01/01/2027, com o limite local atingido, cota esgotada (429), erro HTTP, resposta
+  inválida ou falha de rede → ddgs rotulado "(reserva)" com o motivo; depois a Wikipédia; depois erro declarado.
+- Limite local `google_limite_dia` (padrão 100, Ajustes › Internet) contado por dia do Pacífico em
+  `busca_google_uso.json` na pasta de dados: o Campanário não gera cobrança sozinho.
+- O site (`displayLink`) e a data (`pagemap.metatags`) do Google vão ao registro da fonte.
+- `meta.v4.pesquisa.buscadores`: o buscador que respondeu de fato em cada busca, com os avisos.
+- `support.google.com`, `blog.google` etc. deixaram de ser descartados como "página do buscador" (só google.com(.br)).
+- Ajustes › Internet: opção "Google (Custom Search, sua chave)" e o limite diário; `.env.example` com as variáveis.
+
+**Testes:**
+- [D/S] `tests/test_pesquisa_google.py` 14/14 (API do Google SIMULADA): campos, deduplicação, só a consulta enviada,
+  sem credencial, `.env`, 4 tipos de falha com reserva e sem vazar a chave, Wikipédia e erro final, limite diário,
+  encerramento, configuração; motor inteiro com Google simulado → leitura → texto lido na chamada do modelo → `[w1:p1]`.
+- Direcionados (pesquisa, pesquisa_web, rc5, rc7–rc10, hibrido, m17_v4): **188/188**; `test_web` 1/1. Suítes completas
+  não rodadas.
+- [R] `viability/pesquisa_google_real.py` (`docs/validacao/pesquisa_google_20261215/`):
+  - credenciais: **ausentes** (nem no ambiente nem no `.env`);
+  - conexão: a API respondeu daqui (HTTP 403 `PERMISSION_DENIED` sem chave, 0,6 s);
+  - busca real no Google: **não executada** (sem chave). **A integração com o Google real NÃO está validada.**
+  - turno real com o buscador "google" e sem chave: aviso registrado, reserva ddgs, Wikipédia lida (`w1`, lida),
+    resposta do qwen3.5:9b citando `[w1:p2]`, `[w1:p3]`… (56 s). Valida a reserva e o fluxo, não o Google.
+
+**Para ativar:** ver o `.env.example` (chave em console.cloud.google.com › Credenciais, com a Custom Search API
+ativada no projeto; cx em programmablesearchengine.google.com, mecanismo configurado para pesquisar a web), Ajustes ›
+Internet › Serviço de busca = Google. Depois: `python viability/pesquisa_google_real.py --saida <pasta> --turno`.
+Só serve a quem já era cliente da API; para conta nova, hoje não há caminho oficial.

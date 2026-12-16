@@ -15,7 +15,11 @@ Linhas "[registro do sistema: ...]" dizem o que a resposta anterior realmente fe
   estudo = visao geral, estrutura, resumo ou compreensao de um documento inteiro ou de partes grandes;
   investigacao = varias partes, comparar documentos ou secoes, juntar informacoes espalhadas, verificar uma afirmacao;
   dados = tabela, planilha, calculo, contagem ou estatistica;
-  tarefa = produzir arquivo, agendar, executar uma acao;
+  tarefa = produzir arquivo, agendar, executar uma acao. Inclui qualquer pedido para AGIR no computador da pessoa,
+    mesmo curto ou informal: arquivos e pastas, rodar codigo, abrir ou fechar programa, volume, tocar musica ou video,
+    e comandos sobre o que esta tocando ("pausa", "continua", "passa essa", "volta 10 segundos", "abre o spotify").
+    Continuacao de um comando anterior ("pode continuar", "de novo", "mais alto", "a outra") tambem e tarefa. Saber se
+    alguem esta AO VIVO agora (Twitch, YouTube) e tarefa e atualidade;
   atualidade = a resposta depende de informacao atual ou de fora do Campanario: noticias, clima, acontecimentos
   recentes, precos, ou um pedido para pesquisar na internet. A biblioteca guarda os documentos da pessoa, nao o
   noticiario. Tambem e atualidade:
@@ -51,6 +55,9 @@ Linhas "[registro do sistema: ...]" dizem o que a resposta anterior realmente fe
 - assunto_novo: true quando a mensagem nova deixa o assunto das ultimas respostas e passa a outro, sem relacao
   (ex.: depois de falar de um projeto de lei, pedir uma receita ou um filme). Resumir, comentar, opinar, perguntar
   de novo ou corrigir o que foi dito, mesmo com "isso" ou "disso", NAO e assunto novo. Historico vazio: true.
+- sobre_operacoes (so aparece quando ha "Operacoes no computador desta conversa"): true quando a mensagem nova
+  pergunta, comenta ou depende do andamento dessas operacoes, de forma direta ("ja apagou?", "e o arquivo?") ou
+  indireta ("tudo certo?", "deu certo?", "e ai, foi?" logo depois de uma delas). Assunto sem relacao com elas: false.
 - consultas: ate 4 buscas curtas para achar a evidencia na biblioteca, com os termos que o documento provavelmente
   usa (no idioma do documento). Vazio se nenhum documento e necessario.
 - documentos: ids da biblioteca a que a pessoa se refere; vazio se nao ha um documento especifico.

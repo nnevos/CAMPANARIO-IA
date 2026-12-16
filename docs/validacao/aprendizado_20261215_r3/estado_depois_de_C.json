@@ -1,0 +1,231 @@
+[
+ {
+  "id": 2,
+  "atividade": "criar ficha de personagem de RPG",
+  "formas": [
+   "montar ficha de personagem",
+   "escrever perfil de personagem",
+   "criar ficha de RPG"
+  ],
+  "versao": 1,
+  "itens": [
+   {
+    "tipo": "estrutura",
+    "texto": "Toda ficha de personagem que for criada deve começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção chamada 'Ganchos de história' que contenha três ganchos curtos.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 3,
+      "citacao": "Gostei, mas daqui pra frente toda ficha que eu pedir tem que começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção 'Ganchos de história' com três ganchos curtos.",
+      "quando": 1797390024.2810733
+     },
+     {
+      "conv": 4,
+      "msg": 11,
+      "citacao": "A partir de agora quero só dois ganchos de história, não três.",
+      "quando": 1797390122.414746
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797390024.2810733,
+    "atualizado": 1797390122.414746,
+    "id": 1
+   },
+   {
+    "tipo": "passo",
+    "texto": "A linha inicial de cada ficha deve ser 'Sistema: <nome do sistema>'.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 3,
+      "citacao": "Gostei, mas daqui pra frente toda ficha que eu pedir tem que começar com a linha 'Sistema: <nome do",
+      "quando": 1797390024.2810733
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797390024.2810733,
+    "atualizado": 1797390024.2810733,
+    "id": 2
+   },
+   {
+    "tipo": "estrutura",
+    "texto": "Cada ficha deve terminar com uma seção chamada 'Ganchos de história' que contenha exatamente três ganchos curtos.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 3,
+      "citacao": "terminar com uma seção 'Ganchos de história' com três ganchos curtos.",
+      "quando": 1797390024.2810733
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797390024.2810733,
+    "atualizado": 1797390024.2810733,
+    "id": 3
+   },
+   {
+    "tipo": "estrutura",
+    "texto": "Para cada perícia, inclua uma linha na tabela com as colunas 'Perícia | Atributo | Bônus'",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 5,
+      "citacao": "perícias sempre numa tabela com as colunas Perícia | Atributo | Bônus",
+      "quando": 1797390054.8409233
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797390054.8409233,
+    "atualizado": 1797390054.8409233,
+    "id": 4
+   },
+   {
+    "tipo": "criterio",
+    "texto": "Se um poder ou ritual não foi confirmado no livro, marque com (a conferir)",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 5,
+      "citacao": "E não invente poderes nem rituais: o que você não conferiu no livro marque com (a conferir)",
+      "quando": 1797390054.8409233
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797390054.8409233,
+    "atualizado": 1797390054.8409233,
+    "id": 5
+   },
+   {
+    "tipo": "regra",
+    "texto": "O número de poderes de classe do personagem deve ser definido pelo valor do NEX",
+    "aplica_a": "sistema",
+    "contexto": "Ordem Paranormal",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 5,
+      "citacao": "Ah, e em Ordem Paranormal o NEX define quantos poderes de classe o personagem tem",
+      "quando": 1797390054.8409233
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797390054.8409233,
+    "atualizado": 1797390054.8409233,
+    "id": 6
+   }
+  ],
+  "episodios": [
+   {
+    "conv": 1,
+    "quando": 1797390024.2810733,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 2,
+    "quando": 1797390077.61234,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 3,
+    "quando": 1797390091.7074368,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 4,
+    "quando": 1797390122.414746,
+    "excecoes": [
+     "p2.4: Para cada perícia, inclua uma linha na tabela com as colunas 'Perícia | Atributo | Bônus' → Para cada perícia, inclua uma linha na tabela com as colunas 'Perícia | Atributo | Bônus' (exceto nesta ficha)."
+    ],
+    "correcoes": []
+   }
+  ],
+  "historico": [
+   {
+    "quando": 1797390024.2810733,
+    "conv": 1,
+    "item": 1,
+    "novo": 1,
+    "antes": "",
+    "depois": "Toda ficha de personagem que for criada deve começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção chamada 'Ganchos de história' que contenha três ganchos curtos.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797390024.2810733,
+    "conv": 1,
+    "item": 2,
+    "novo": 2,
+    "antes": "",
+    "depois": "A linha inicial de cada ficha deve ser 'Sistema: <nome do sistema>'.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797390024.2810733,
+    "conv": 1,
+    "item": 3,
+    "novo": 3,
+    "antes": "",
+    "depois": "Cada ficha deve terminar com uma seção chamada 'Ganchos de história' que contenha exatamente três ganchos curtos.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797390054.8409233,
+    "conv": 1,
+    "item": 4,
+    "novo": 4,
+    "antes": "",
+    "depois": "Para cada perícia, inclua uma linha na tabela com as colunas 'Perícia | Atributo | Bônus'",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797390054.8409233,
+    "conv": 1,
+    "item": 5,
+    "novo": 5,
+    "antes": "",
+    "depois": "Se um poder ou ritual não foi confirmado no livro, marque com (a conferir)",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797390054.8409233,
+    "conv": 1,
+    "item": 6,
+    "novo": 6,
+    "antes": "",
+    "depois": "O número de poderes de classe do personagem deve ser definido pelo valor do NEX",
+    "motivo": "novo instrucao"
+   }
+  ],
+  "atualizado": 1797390122.4152517
+ }
+]

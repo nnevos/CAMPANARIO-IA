@@ -94,7 +94,10 @@ class Settings:
     pdf_engine: str = "auto"                # auto | docling | pdfplumber
     # Internet (opcional, sessao 10). Desligada por padrao: cada conversa liga/desliga pelo botao no chat.
     internet_default: bool = False          # novas conversas comecam com internet ligada?
-    search_provider: str = "duckduckgo"     # duckduckgo (ddgs, sem chave) | searxng (instancia propria)
+    search_provider: str = "duckduckgo"     # duckduckgo (ddgs, sem chave) | searxng (instancia propria) | google
+    # google: Custom Search JSON API com a chave da pessoa (CAMPANARIO_GOOGLE_API_KEY e CAMPANARIO_GOOGLE_CSE_ID so no
+    # .env, nunca aqui). Limite local de consultas por dia (100 = cota gratis): o Campanario nao gera cobranca sozinho.
+    google_limite_dia: int = 100
     searxng_url: str = ""
     search_region: str = "br-pt"
     fontes_rss: list = field(default_factory=list)  # sessao 15: feeds RSS/Atom escolhidos pela pessoa (noticias)
@@ -116,6 +119,13 @@ class Settings:
     respondente_padrao: str = "morgana"     # V4: quem responde quando ninguem e chamado (se for integrante ativo)
     debate_falas: int = 4                   # V4: falas de um debate pedido pela pessoa
     memoria_automatica: bool = True         # V4: propor memorias da pessoa (a confirmar) depois da resposta
+    aprendizado: bool = True                # M16.11: aprender instrucoes/correcoes da pessoa por atividade e recuperar
+    # M17: Cerebro Executor. executor_pastas = pastas extras onde ele atua sem aprovacao (alem da pasta de trabalho e
+    # das pastas pessoais); executor_nivel_livre = maior nivel sem aprovacao (0 leitura, 1 criacao, 2 modificacao e
+    # midia); 3 e 4 sempre pedem aprovacao da pessoa.
+    executor: bool = True
+    executor_pastas: list = field(default_factory=list)
+    executor_nivel_livre: int = 2
     estudo_automatico: bool = True          # V4: pedido de visao geral inicia o estudo do documento em segundo plano
     backup_v4: bool = True                  # V4: backup consistente dos bancos antes da primeira escrita da V4
     # rc7 (experimental, autorizado em 11/12): conferencia semantica por modelo, so registra (nao corrige). Desligada.
@@ -159,11 +169,18 @@ class Settings:
         self.debate_falas = max(2, min(int(self.debate_falas or 4), 10))
         if self.backend not in ("ollama", "openai"):
             self.backend = "ollama"
-        if self.search_provider not in ("duckduckgo", "searxng"):
+        if self.search_provider not in ("duckduckgo", "searxng", "google"):
             self.search_provider = "duckduckgo"
-        for name in ("internet_default", "web_allow_private", "auto_titles", "conferencia_semantica"):
+        self.google_limite_dia = max(1, min(int(self.google_limite_dia or 100), 10000))
+        for name in ("internet_default", "web_allow_private", "auto_titles", "conferencia_semantica", "aprendizado",
+                     "memoria_automatica", "executor"):
             v = getattr(self, name)
             setattr(self, name, v if isinstance(v, bool) else str(v).lower() in ("1", "true", "sim", "on"))
+        self.executor_nivel_livre = max(0, min(2, int(self.executor_nivel_livre if self.executor_nivel_livre is not None
+                                                       else 2)))
+        if isinstance(self.executor_pastas, str):
+            self.executor_pastas = [x.strip() for x in self.executor_pastas.split(";") if x.strip()]
+        self.executor_pastas = [str(x) for x in (self.executor_pastas or [])][:30]
         if isinstance(self.fontes_rss, str):
             self.fontes_rss = [u.strip() for u in self.fontes_rss.replace(",", "\n").splitlines() if u.strip()]
         self.fontes_rss = [str(u).strip() for u in (self.fontes_rss or []) if str(u).strip().startswith(("http://", "https://"))][:30]

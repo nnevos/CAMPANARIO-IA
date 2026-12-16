@@ -1,0 +1,221 @@
+[
+ {
+  "id": 2,
+  "atividade": "criar ficha de personagem de RPG",
+  "formas": [
+   "ficha de personagem",
+   "perfil de personagem",
+   "ficha de RPG"
+  ],
+  "versao": 2,
+  "itens": [
+   {
+    "tipo": "estrutura",
+    "texto": "Toda ficha de personagem de RPG deve começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção 'Ganchos de história' com três ganchos curtos.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 3,
+      "citacao": "Gostei, mas daqui pra frente toda ficha que eu pedir tem que começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção 'Ganchos de história' com três ganchos curtos.",
+      "quando": 1797391405.7498558
+     }
+    ],
+    "estado": "substituido",
+    "criado": 1797391405.7498558,
+    "atualizado": 1797391526.6223965,
+    "id": 1,
+    "substituido_por": 4
+   },
+   {
+    "tipo": "estrutura",
+    "texto": "Para perícias, crie uma tabela com as colunas: Perícia | Atributo | Bônus.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 5,
+      "citacao": "Outra regra minha: perícias sempre numa tabela com as colunas Perícia | Atributo | Bônus. E não invente poderes nem rituais: o que você não conferiu no livro marque com (a conferir). Ah, e em Ordem Paranormal o NEX define quantos poderes de classe o personagem tem.",
+      "quando": 1797391453.7064116
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797391453.7064116,
+    "atualizado": 1797391453.7064116,
+    "id": 2
+   },
+   {
+    "tipo": "regra",
+    "texto": "O número de poderes de classe do personagem deve ser definido pelo NEX do sistema Ordem Paranormal.",
+    "aplica_a": "sistema",
+    "contexto": "Ordem Paranormal",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 1,
+      "msg": 5,
+      "citacao": "Ah, e em Ordem Paranormal o NEX define quantos poderes de classe o personagem tem.",
+      "quando": 1797391453.7064116
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797391453.7064116,
+    "atualizado": 1797391453.7064116,
+    "id": 3
+   },
+   {
+    "tipo": "estrutura",
+    "texto": "Toda ficha de personagem de RPG deve começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção 'Ganchos de história' com dois ganchos curtos.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "correcao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 4,
+      "msg": 11,
+      "citacao": "A partir de agora quero só dois ganchos de história, não três.",
+      "quando": 1797391526.6223965
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797391526.6223965,
+    "atualizado": 1797391526.6223965,
+    "id": 4,
+    "substitui": 1
+   },
+   {
+    "tipo": "estrutura",
+    "texto": "Opcionalmente, omita a tabela de perícias nesta ficha.",
+    "aplica_a": "geral",
+    "contexto": "",
+    "natureza": "instrucao",
+    "user_id": 2,
+    "projeto": null,
+    "origens": [
+     {
+      "conv": 4,
+      "msg": 11,
+      "citacao": "E só nesta ficha pode pular a tabela de perícias.",
+      "quando": 1797391526.6223965
+     }
+    ],
+    "estado": "ativo",
+    "criado": 1797391526.6223965,
+    "atualizado": 1797391526.6223965,
+    "id": 5
+   }
+  ],
+  "episodios": [
+   {
+    "conv": 1,
+    "quando": 1797391405.7498558,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 2,
+    "quando": 1797391468.7764795,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 3,
+    "quando": 1797391479.2505598,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 4,
+    "quando": 1797391526.6223965,
+    "excecoes": [],
+    "correcoes": [
+     "Toda ficha de personagem de RPG deve começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção 'Ganchos de história' com dois ganchos curtos."
+    ]
+   },
+   {
+    "conv": 5,
+    "quando": 1797391557.9405339,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 6,
+    "quando": 1797391568.5144463,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 10,
+    "quando": 1797391609.8073316,
+    "excecoes": [],
+    "correcoes": []
+   },
+   {
+    "conv": 11,
+    "quando": 1797391683.2300084,
+    "excecoes": [],
+    "correcoes": []
+   }
+  ],
+  "historico": [
+   {
+    "quando": 1797391405.7498558,
+    "conv": 1,
+    "item": 1,
+    "novo": 1,
+    "antes": "",
+    "depois": "Toda ficha de personagem de RPG deve começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção 'Ganchos de história' com três ganchos curtos.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797391453.7064116,
+    "conv": 1,
+    "item": 2,
+    "novo": 2,
+    "antes": "",
+    "depois": "Para perícias, crie uma tabela com as colunas: Perícia | Atributo | Bônus.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797391453.7064116,
+    "conv": 1,
+    "item": 3,
+    "novo": 3,
+    "antes": "",
+    "depois": "O número de poderes de classe do personagem deve ser definido pelo NEX do sistema Ordem Paranormal.",
+    "motivo": "novo instrucao"
+   },
+   {
+    "quando": 1797391526.6223965,
+    "conv": 4,
+    "item": 1,
+    "novo": 4,
+    "antes": "Toda ficha de personagem de RPG deve começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção 'Ganchos de história' com três ganchos curtos.",
+    "depois": "Toda ficha de personagem de RPG deve começar com a linha 'Sistema: <nome do sistema>' e terminar com uma seção 'Ganchos de história' com dois ganchos curtos.",
+    "motivo": "correcao"
+   },
+   {
+    "quando": 1797391526.6223965,
+    "conv": 4,
+    "item": 5,
+    "novo": 5,
+    "antes": "",
+    "depois": "Opcionalmente, omita a tabela de perícias nesta ficha.",
+    "motivo": "novo instrucao"
+   }
+  ],
+  "atualizado": 1797391683.2300084
+ }
+]

@@ -67,6 +67,7 @@ class Toolbox:
         self.opened_tables: set[str] = set()
         self.memory = None                   # Memoria (definida pelo servico)
         self.perception = None               # Percepcao (definida pelo servico)
+        self.visao = None                    # M18: servico de percepcao visual (percepcao_visual.Visao)
         self.media: list[dict] = []          # imagens/audios anexados a conversa
         self.persona: str = ""               # agente que fala neste turno (sempre um agente na conversa)
         self.agente_turno: str | None = None # conversa coletiva: quem fala agora (None = a persona da conversa)
@@ -82,6 +83,7 @@ class Toolbox:
         self.passos_extras: int = 0          # macrossessao 16: etapas extras pedidas por aprofundar
         self.pedido: str = ""                # pesquisa web (15/12): pergunta da pessoa neste turno (motor V4)
         self.busca_pedido_feita: bool = False  # a busca com as palavras da pessoa ja foi mostrada neste turno
+        self.buscadores_usados: list[str] = []  # buscador de fato usado em cada busca do turno (com reserva/avisos)
 
     def escopo(self):
         from .memoria import Escopo
@@ -222,10 +224,12 @@ class Toolbox:
                 "ver_imagem",
                 "Olha uma imagem anexada (foto, captura de tela, documento escaneado, grafico, mapa, diagrama) com um "
                 "modelo de visao local e responde a sua pergunta sobre ela: o que aparece, textos visiveis (OCR), "
-                "valores de graficos, relacoes espaciais, diferencas. Faca perguntas especificas; chame de novo para "
-                "outros detalhes ou para comparar imagens.",
+                "valores de graficos, relacoes espaciais. Faca perguntas especificas; chame de novo para outros "
+                "detalhes. Para comparar, passe as outras imagens em `outras` (todas vao juntas ao modelo).",
                 {"imagem": {"type": "string", "description": "Nome ou id da imagem anexada."},
-                 "pergunta": {"type": "string", "description": "O que precisa saber da imagem."}},
+                 "pergunta": {"type": "string", "description": "O que precisa saber da imagem."},
+                 "outras": {"type": "array", "items": {"type": "string"},
+                            "description": "Nomes ou ids de outras imagens anexadas, para comparar com a primeira."}},
                 ["imagem", "pergunta"]))
         if "audio" in kinds:
             tools.append(_fn(
@@ -321,6 +325,9 @@ class Toolbox:
                  "acao": {"type": "string", "enum": ["iniciar", "estado", "cancelar"]}}, ["documento_id"]))
         if self.camp is not None and getattr(self.camp, "cognicao", None) is not None:
             tools += self._schemas_cognicao()
+        if self.camp is not None and getattr(getattr(self.camp, "settings", None), "executor", False):
+            from .executor.ferramentas import schemas as schemas_executor     # M17: Cerebro Executor
+            tools += schemas_executor(web)
         return tools
 
     def _schemas_cognicao(self) -> list[dict]:
@@ -412,7 +419,8 @@ class Toolbox:
             raise ToolError(f"ferramenta inexistente: {name}. Disponiveis: executar_codigo, salvar_arquivo, salvar_documento, lembrar, "
                             "corrigir_memoria, esquecer_memoria, recordar, ler_conversa_anterior, registrar_tratamento, ver_imagem, transcrever_audio, "
                             "guardar_conhecimento, buscar_documentos, ler_documento, abrir_tabela, listar_documentos, estudar_documento, aprofundar, "
-                            "autoconhecimento, projetos, relacoes, planos, decidir, investigacao, aprender"
+                            "autoconhecimento, projetos, relacoes, planos, decidir, investigacao, aprender, arquivos, codigo, "
+                            "computador, midia, dados, execucao"
                             + (", pesquisar_web, buscar_noticias, consultar_clima, ler_pagina." if self.web else "."))
         if name in ("pesquisar_web", "ler_pagina", "buscar_noticias", "consultar_clima") and not self.web:
             raise ToolError("a internet esta desligada nesta conversa. Responda com o que tem e diga ao usuario que "
@@ -694,6 +702,34 @@ class Toolbox:
         raise ToolError("acao invalida")
 
     # ---------------------------------------------------------------- implementacoes
+    # ---------------------------------------------------------------- M17: Cerebro Executor (executor/ferramentas.py)
+    def _executor(self, cap: str, kw: dict) -> str:
+        from .executor.ferramentas import chamar
+        return chamar(self, cap, kw)
+
+    def _t_arquivos(self, **kw) -> str:
+        return self._executor("arquivos", kw)
+
+    def _t_codigo(self, **kw) -> str:
+        return self._executor("codigo", kw)
+
+    def _t_computador(self, **kw) -> str:
+        return self._executor("computador", kw)
+
+    def _t_midia(self, **kw) -> str:
+        return self._executor("midia", kw)
+
+    def _t_dados(self, **kw) -> str:
+        return self._executor("dados", kw)
+
+    def _t_execucao(self, **kw) -> str:
+        return self._executor("execucao", kw)
+
+    def _t_dossie_web(self, **kw) -> str:
+        if not self.web:
+            raise ToolError("a internet esta desligada nesta conversa (botao 🌐)")
+        return self._executor("dossie_web", kw)
+
     def _t_executar_codigo(self, codigo: str = "", **kw) -> str:
         codigo = codigo or kw.get("code") or ""
         if not codigo.strip():
@@ -1014,8 +1050,19 @@ class Toolbox:
             return items[0]
         raise ToolError(f"{kind} '{ref}' nao encontrado. Anexados: " + ", ".join(f"{m['name']} (id {m['id']})" for m in items))
 
-    def _t_ver_imagem(self, imagem, pergunta: str = "") -> str:
+    def _t_ver_imagem(self, imagem, pergunta: str = "", outras=None) -> str:
         m = self._media(imagem, "imagem")
+        if self.visao is not None:            # M18: observacao estruturada e gravada (o mesmo servico do contexto)
+            from .percepcao_visual import formatar
+            imgs = [m]
+            for ref in ([outras] if isinstance(outras, str) else outras or []):
+                x = self._media(ref, "imagem")
+                if x["id"] not in {i["id"] for i in imgs}:
+                    imgs.append(x)
+            try:
+                return formatar(self.visao.observar(imgs, pergunta or ""), [i["name"] for i in imgs])
+            except RuntimeError as exc:
+                raise ToolError(str(exc)) from None
         if self.perception is None:
             raise ToolError("percepcao indisponivel")
         try:
@@ -1416,8 +1463,9 @@ class Toolbox:
     # ---------------------------------------------------------------- internet e base de conhecimento
     def _buscar(self, consulta: str, quantidade: int):
         from . import web_acesso
+        opcoes = {k: self.web[k] for k in ("google_limite_dia", "uso_google") if self.web.get(k)}
         return web_acesso.search(consulta, quantidade, self.web.get("provider", "duckduckgo"),
-                                 self.web.get("searx_url", ""), self.web.get("region", "br-pt"))
+                                 self.web.get("searx_url", ""), self.web.get("region", "br-pt"), **opcoes)
 
     def _t_pesquisar_web(self, consulta: str, quantidade: int = 6) -> str:
         from .conhecimento.store import _terms
@@ -1449,6 +1497,9 @@ class Toolbox:
             provedor, avisos = getattr(rows, "provedor", ""), getattr(rows, "avisos", [])
             if provedor:
                 cab += f"\nBuscador: {provedor}"
+                usado = provedor + "".join(f" | {a}" for a in avisos)
+                if usado not in self.buscadores_usados:
+                    self.buscadores_usados.append(usado)
             lines.append(cab + "".join(f"\nAviso: {a}" for a in avisos))
             itens = []
             for r in rows:
@@ -1466,7 +1517,8 @@ class Toolbox:
                 i += 1
                 # rc9: cada endereco vira uma fonte com id do sistema; resultado de busca e so pista ([wN], sem passagens)
                 fid = self._registrar_fonte(r["url"], titulo=r.get("titulo", ""), resumo=r.get("resumo", ""),
-                                            publicado=r.get("data", ""), ferramenta="pesquisar_web")
+                                            publicado=r.get("data", ""), site=r.get("site", ""),
+                                            ferramenta="pesquisar_web")
                 lines.append(f"{i}. {fid}{r['titulo']}\n   {r['url']}" + (f"  ({r['data']})" if r.get("data") else "")
                              + (f"\n   {r['resumo'][:300]}" if r.get("resumo") else "")
                              + (f"\n   (nao contem os termos do pedido: {', '.join(sorted(termos))})" if fora else ""))

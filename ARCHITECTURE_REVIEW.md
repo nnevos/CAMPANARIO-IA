@@ -1852,3 +1852,413 @@ plano de migração). Nenhum código foi alterado. As decisões das seções 1�
 **Situação:**
 - Implementado e verificado em testes determinísticos e simulados, inclusive no navegador.
 - **Qualidade com modelo real não medida.** Versão 4.0.0-rc1. Ver `docs/m17/M17_RELATORIO_FINAL.md`.
+
+## 35. Decisão (M16.11): aprendizado entre conversas — experiência vira procedimento reutilizável
+
+**Diagnóstico (dados reais do núcleo, 15/12/2026, consulta só de leitura):**
+- 25 conversas e 13 memórias: **0** procedimentos, **0** fatos, **0** experiências. Só 5 memórias `importado` da
+  pessoa e reflexões de persona.
+- As conversas 102 e 119 tinham pedidos de ficha de RPG com instruções da pessoa; nada foi aprendido. A reflexão do
+  Todd guardou "Prefiro atributos focados em combate…" como gosto dele (o pedido da pessoa virou persona).
+- Causa: no V4 a única escrita automática era a extração pós-turno de dados PESSOAIS (autor `extraido`, fora do prompt
+  até confirmação). `aprender`/`lembrar` dependiam de o modelo chamar a ferramenta (`aprender` nem era oferecida em
+  nenhuma estratégia do V4). E quando o modelo chamava `lembrar(tipo=procedimento)`, o registro era GLOBAL e sem dono:
+  entrava por busca em qualquer pedido parecido, de qualquer perfil (medido na r7: "Sistema:" num e-mail, num texto
+  de livro e na ficha de outra pessoa). Havia recuperação de histórico, não aprendizado.
+
+**Arquitetura (sem banco novo, sem agente novo, sem mudar a compreensão):** `v4/aprendizado.py` + `prompts/aprendizado.md`.
+- Procedural: `memories.kind='procedimento'` com `dados.aprendido` — uma linha por ATIVIDADE ("criar ficha de
+  personagem"), itens com dono (perfil), tipo (passo, estrutura, critério, erro, preferência, regra, conceito), alcance
+  (geral | sistema X | projeto), natureza (instrução | correção), origens (conversa, mensagem, citação literal, data),
+  estado (ativo | substituído | revogado), versão e histórico. Episódica: mensagens + `v4_estado` + `dados.episodios`
+  (conversas em que a atividade aconteceu, exceções e correções de cada uma). Semântica: `usuario`/`fato` + itens
+  regra/conceito. O texto indexado da linha só leva nome, sinônimos e sistemas (nunca os itens).
+- **Reconhecimento (antes da resposta, rápido, temperatura 0):** pré-seleção por similaridade bge-m3 ≥ 0,40 (ou termos;
+  sem embeddings e com até 3 atividades, todas) e UMA pergunta focada por candidata (no máximo 2): "o resultado que o
+  pedido quer é exatamente o desta atividade?". Sem nada aprendido: zero chamadas e prompt igual ao de antes.
+- **Bloco no prompt:** só procedimentos confirmados; até 2 procedimentos, 28 itens, ~5 200 caracteres; regras de um
+  sistema só quando o pedido cita o sistema, senão só o nome ("não valem para outros sistemas"). Rotina não recebe.
+  Com o aprendizado ligado, `context_block` não traz procedimentos (os antigos seguem acessíveis por `recordar`).
+- **Captura (depois da resposta, rápido):** a MESMA chamada da extração de memórias devolve aprendizados (primeiro) e
+  memórias. Item sem citação literal da mensagem da pessoa é descartado (pontuação, acento, caixa e hífen não contam);
+  o nome de sistema só vale se a pessoa o escreveu na conversa.
+- **Revisão (depois da resposta, ESPECIALISTA, temperatura 0, uma decisão por chamada):** portão por mensagem ("ensina
+  ou só pede?"); por item: tipo (sempre | só agora | o que fazer agora) e "regra ou pedido" (pedido se qualquer das
+  duas disser); comparação com os itens guardados e os anteriores da mesma mensagem ("mesmo ponto que" + repete |
+  muda, ids reais em enum); se muda, o item guardado é reescrito inteiro SEM a mensagem da pessoa (com ela o modelo
+  começava a fazer a ficha), e um segundo item do mesmo ponto é procurado (o 4b grava item composto e partes). Atividade
+  nova recebe nome geral por uma pergunta própria.
+- **Consolidação determinística:** repetido reforça (origem nova = recorrente); correção substitui com histórico e
+  versão; exceção fica só no episódio (nunca cria atividade); pedido não é gravado; projeto só no projeto; perfil só
+  no perfil, exceto regra/conceito de sistema (rotulada "informado por outra pessoa").
+- Revisão pela pessoa: Sobre você › Aprendido com você (`GET /api/aprendizado`, `PUT
+  /api/aprendizado/{pid}/itens/{iid}`), API 20. Morgana e Todd recebem o mesmo bloco.
+
+**Medições que decidiram o desenho (modelo real, 15–16/12):**
+- Similaridade bge-m3 pedido × nome: "personagem para meu livro de fantasia" 0,73–0,77 contra 0,61–0,64 de fichas
+  reais → limiar sozinho não separa. Escolha da atividade dentro da compreensão (enum): 11/15. Pergunta focada: 15/15;
+  com "outro tipo de resultado (parágrafo, conto, e-mail) não é a atividade" no prompt: 21/21 (4b e 9b, temp. 0).
+- Saída estruturada sem "Responda só com o objeto JSON." no prompt: o 4b emitiu só espaços até o teto em ~1 de 4
+  chamadas curtas; com a frase, 0 de 72. O Ollama devolve as chaves em ordem alfabética: campos "pense antes"
+  precisam de prefixo (`a_`, `b_`) para virem antes da decisão.
+- Revisão com o 4b: tudo numa chamada 16/24; "regra ou pedido" 10–11/15 mesmo com temperatura 0; "ensina ou só pede"
+  3–4/14 (escolhia o oposto da própria descrição). Com o 9b: mensagem 13/14 (erro no sentido seguro), tipo 13/15,
+  pedido 14/15 (juntas, 15/15). Comparação 21/21 e reescrita 12/12 (4b). Nome geral 4/4 (9b).
+- Bateria real `viability/aprendizado_real.py` (r1–r9 em `docs/validacao/aprendizado_2026121*_r*`): cada rodada
+  orientou a correção seguinte (r1 pedido gravado como regra; r2 teto de 200 tokens; r3 correção "pN.M: … → …"; r4
+  revisão em lote instável; r5 exceção virou regra, citação com vírgula; r6 pedidos substituindo regras; r7
+  procedimento global da ferramenta; r8 nome "refazer ficha de ocultista" e citação "Paran-ormal"). Por ter orientado
+  correções, a bateria NÃO mede generalização: precisa de casos novos escritos por outra pessoa.
+- r9 (código final): estado do conhecimento correto do início ao fim (5 itens de A; correção 3→2 ganchos com
+  histórico; "só nesta ficha pode pular a tabela" só no episódio; nenhum pedido gravado; e-mail com 2 itens; livro de
+  fantasia recusado; perfil Ana sem itens de Neves). Respostas: controle B0 sem nenhuma marca; B1 (rota de conversa)
+  perguntou detalhes e anunciou "Sistema: D&D 5e" e três ganchos; B2 (sem sistema) gerou arquivo com linha
+  Sistema, tabela e 3 ganchos, mas inventou o sistema "Campanario"; D1 (Pathfinder, depois da correção) arquivo com
+  tabela e 2 ganchos, sem a linha Sistema; Todd (Call of Cthulhu) com linha Sistema, tabela e 2 ganchos; e-mails
+  com outras palavras assinados e ≤ 120 palavras (2/2).
+
+**Revisões de regras anteriores:**
+- "Extraído = a confirmar" continua para dados PESSOAIS. Itens aprendidos entram no prompt sem confirmação, porque são
+  instruções da própria pessoa sobre como fazer uma tarefa, com citação literal, e ficam revisáveis.
+- "Fato/procedimento globais" (sessão 12): com o aprendizado ligado, procedimento não entra mais no prompt pelo bloco
+  de memória; o conhecimento procedural da pessoa tem dono.
+- A revisão do aprendizado usa o especialista (extração estruturada) depois da resposta, sob a trava dele: uma
+  conversa seguinte espera alguns segundos se a pessoa ensinou algo (medido: 2,5–6 s de revisão por turno que ensina).
+- A reflexão dos agentes não guarda como gosto deles o que a pessoa pediu numa tarefa.
+
+## 36. Decisão (M17): Cérebro Executor — um executor central com sete capacidades, autorização por operação e tarefas persistentes
+
+**Diagnóstico (antes, 16/12/2026):**
+- O V4 tinha só ferramentas de leitura e escrita nos dados do próprio app (`salvar_arquivo`, `executar_codigo` no
+  sandbox, `lembrar`), além do executor de PLANOS COGNITIVOS (`v4/planos.py`: etapas em texto, executadas como turnos).
+- Não havia ação sobre o computador da pessoa: arquivos fora do app, processos, programas, mídia.
+- Não havia aprovação por operação, nem tarefa que sobrevivesse a um reinício. "tarefa = executar uma ação" existia
+  na compreensão sem ter o que executar.
+
+**Arquitetura (`brainlab/campanario_nucleo/executor/`; detalhes de uso em `docs/EXECUTOR_M17.md`):**
+- **Um executor, não sete agentes.**
+  - `registro.py` é o catálogo de operações `capacidade.acao`. Cada uma tem nível, idempotência, efeito e risco
+    declarados e devolve `resultado(ok, resumo, verificado, verificacao)`.
+  - `nucleo.Executor.operar` faz a autorização, o registro de eventos e a conferência.
+  - As capacidades são módulos de operações: arquivos, código, computador, web, dados, mídia. A sétima, tarefas, é o
+    próprio executor.
+- **Integração pelo laço único:** sete ferramentas com `acao` (padrão das cognitivas) no `Toolbox`, oferecidas pelas
+  estratégias da compreensão:
+  - `tarefa`: todas;
+  - `dados`: dados e arquivos;
+  - `atualidade`: dossie_web e midia.
+  - A rota de conversa NÃO ganhou ferramentas: o teste que a mantém pequena continua valendo. Em vez disso,
+    `prompts/compreensao.md` diz que comando ao computador ou à mídia, mesmo curto ("pausa"), é `tarefa`.
+  - Morgana, Todd e qualquer habitante recebem as mesmas ferramentas.
+- **Tarefas ≠ planos cognitivos.** O plano cognitivo é texto aprovado pela pessoa e executado como turnos. A tarefa do
+  executor é uma lista de operações tipadas, com argumentos, dependências, nível e idempotência por etapa, e roda numa
+  thread. Uma etapa pode ser `instrucao`: um turno normal do V4 (`origem="execucao"`, gravado como do sistema), para o
+  que depende do resultado anterior. Tabelas `exec_tarefas`, `exec_etapas`, `exec_eventos`, `exec_estado` e
+  `exec_aprovacoes`, aditivas no mesmo SQLite.
+- **Autorização centralizada:**
+  - Níveis 0 a 4. O nível depende do alvo: o caminho resolvido (pastas permitidas, dados do Campanário protegidos), a
+    consequência declarada do clique, a janela de outro programa.
+  - Acima de `executor_nivel_livre` (2), cria um pedido. Só a pessoa decide (interface ou API), nunca o modelo.
+  - A decisão vale uma vez, para a mesma operação com os mesmos argumentos (hash), e expira (nível 3 em 60 min,
+    nível 4 em 10 min).
+  - Numa tarefa, a etapa espera a aprovação e a tarefa retoma sozinha depois dela.
+- **Conferência obrigatória:**
+  - toda operação relê o efeito: disco, hash, código de saída, janela, valor do campo, volume, sessão de mídia;
+  - o que não pode ser conferido volta como "NÃO CONFERIDO" no texto da ferramenta;
+  - a tarefa só fica `concluida` com todas as etapas conferidas, senão `concluida_com_ressalvas`.
+- **Reinício:** `Executor.recuperar` na criação.
+  - `em_execucao` vira `interrompida`.
+  - A etapa que estava rodando volta a `pendente` se for idempotente; senão, fica `incerta` e só é refeita com
+    `refazer_incertas`.
+- **Windows sem dependências novas** (medido nesta máquina): uma PowerShell 5.1 persistente (`win_helper.ps1`) cuida
+  de:
+  - sessões de mídia (SMTC) por WinRT;
+  - áudio pelo Core Audio (`audio.cs`, compilado pelo Add-Type);
+  - UI Automation do .NET;
+  - menu Iniciar (`Get-StartApps`).
+  - Janelas e teclado ficam em pywin32/ctypes (`win.py`).
+  - Nada de comtypes, pycaw, pywinauto, playwright ou yt-dlp.
+- **Mídia** (§5 do documento):
+  - Spotify por `spotify:search` + UI Automation + confirmação na sessão;
+  - YouTube pela página pública de resultados + navegador + sessão;
+  - lives pela página do canal (Twitch `isLiveBroadcast`, YouTube `isLiveNow`), com identidade pelo nome exibido.
+  - Sem API paga e sem credencial.
+- **Internet:** abrir um endereço no navegador da pessoa, a pedido dela, é nível 2 e não é "a internet do
+  Campanário". Buscar páginas (YouTube, lives, dossiê) exige a internet da conversa ligada. Sem ela, o executor abre
+  a busca e diz que não conferiu.
+
+**Achados do uso real nesta máquina (16/12, `viability/executor_real.py`), cada um com a correção no produto:**
+1. **Digitação em documento da pessoa:** o Bloco de Notas do Windows 11 reabre as abas da sessão. O teste digitou
+   numa aba de um documento da pessoa (nada foi salvo em disco).
+   - Desfeito: conferi que a aba, sem o trecho do teste, era idêntica ao disco; fechei sem salvar e reabri o arquivo.
+     A sessão do Notepad ficou sem nenhum resto do teste.
+   - Correção: `digitar`, `teclas` e `clicar` em janela de outro programa passam a nível 3, com o título da janela
+     no pedido. Novo `computador.abrir_arquivo`: arquivo próprio, janela registrada como própria, nível 2.
+     `abrir_programa` avisa as abas reabertas.
+2. **ALT solto no foco:** o `focar` usava um ALT solto, que ativa as teclas de acesso do menu. No Notepad, as letras
+   viraram atalhos ("Teste do Campanario" → "do aaaaanario"); no Opera, o Ctrl+W foi para o menu. Correção: F24.
+3. **Notepad WinUI:** ignora Ctrl+S sem o código de varredura e perde letras no modo Unicode. Correção: tecla real
+   com código de varredura e Shift com pausa; Unicode só para o que não existe no layout.
+4. **Busca anterior no Spotify:** a página da busca anterior continuava na tela e tocou a música errada. Correção:
+   esperar a grade mudar e ter relação com a busca; sem relação, nada é tocado.
+5. **"Repetir uma faixa" ligado:** é preferência da pessoa, e com ele "próxima" recomeça a mesma música. Correção:
+   detectar, explicar e oferecer `repetir` (sem mudar sozinho). O botão tem três estados (Off, Indeterminate, On):
+   "desligado" é Off.
+6. **Identidade do canal:** `@cellbit` no YouTube é de outra pessoa. Correção: a identidade vem do nome exibido;
+   nome ilegível = não confirmado.
+7. **Fechar a aba do vídeo:** o título da aba do YouTube muda sozinho (contador "(2)"). Correção: conferir pelo
+   título da mídia contido na janela, não por igualdade.
+8. **Formato dos arquivos:** os arquivos do executor usavam o formato errado para a conversa (`size`). Correção: o
+   formato de `salvar_arquivo`, só para arquivos direto na pasta de trabalho.
+
+9. **Ação dita e não feita:** com o modelo real, o 9b às vezes respondeu "Pausado!" sem chamar ferramenta. Ele
+   escrevia a chamada como texto ("(midia {"acao": ...})"), copiando o formato do registro do histórico. Correções
+   estruturais, sem palavras-chave:
+   - `verificacao.acoes`: estratégia `tarefa` sem nenhuma ferramenta chamada, ou com chamada/resultado de
+     ferramenta escrito no texto, entra na correção única;
+   - `sem_rastros` tira esses trechos do texto;
+   - se, depois da correção, ainda não houve ferramenta, a resposta leva `AVISO_SEM_ACAO` ("nada foi feito no
+     computador");
+   - o registro do histórico descreve o executor em palavras, sem JSON.
+10. **Live aberta sem pedido:** `midia.live` abria a live quando a pessoa só perguntava se o criador estava ao vivo.
+    Agora o padrão é `abrir=false`. Uma plataforma desconhecida ("twitch|youtube") vale como as duas.
+11. **Mídia errada:** com duas mídias tocando, o modelo manda `servico=youtube`. Agora esse valor também escolhe a
+    sessão.
+
+**Resultados com modelo real** (16/12, Ollama: compreensão no `qwen3:4b-instruct`, respostas no `qwen3.5:9b`;
+`docs/validacao/executor_20261216_*`):
+- **Operações sem modelo, na máquina real** (`_1035`, 14/14):
+  - arquivos criados e editados, conferidos byte a byte;
+  - script com erro diagnosticado;
+  - perfil de planilha;
+  - bloqueio sem aprovação (comando livre nível 3, exclusão nível 4);
+  - Notepad: aviso de abas reabertas, digitação bloqueada e caminho seguro (arquivo próprio, digitar, Ctrl+S, texto
+    no disco idêntico);
+  - volume definido, aumentado e restaurado;
+  - Spotify: tocar, próxima, anterior, pausar e continuar;
+  - YouTube: tocar, pausar, continuar e avançar 30 s; sem internet, abre só a busca e diz que não conferiu;
+  - três criadores verificados e uma live aberta e conferida;
+  - tarefa cancelada em 0,1 s;
+  - reinício: tarefa interrompida e etapa incerta, refeita só com confirmação.
+- **Conversa pelo fluxo V4** (14 pedidos, Morgana e Todd), em três rodadas:
+  - `_1035` (antes das correções 9–11): 10/14 com a ação certa. "pausa" e "continua" foram respondidos sem
+    ferramenta, e o Gaules foi respondido por busca web (inconclusivo).
+  - `_1045`: 11/14. "pausa" e "continua" seguiam sem ferramenta, e o Gaules foi falso negativo
+    (`plataforma=twitch|youtube`).
+  - `_1051` (com a correção 9 e a plataforma da 10; sem o `abrir=false` e sem a 11): 11/14 com a ferramenta certa:
+    - "pausa", "continua" e "pausa o vídeo" conferidos;
+    - Gaules ao vivo, mas a live foi aberta sem pedido: corrigido depois;
+    - "rodar script": o modelo passou `~/.camp/...` e pediu aprovação (nível 3) em vez de usar a pasta de trabalho;
+    - **"passa pra próxima", "pausa de novo" e "apaga o arquivo": nenhuma ferramenta, nem depois da correção.** As
+      três respostas saíram com o aviso de que nada foi feito. Uma delas dizia "Arquivo deletado!" antes do aviso,
+      e o arquivo continuou no disco.
+  - Em todas as rodadas a conversa simples foi para a rota rápida, sem ferramentas.
+- **Conclusão:**
+  - o executor faz e confere tudo o que é chamado;
+  - o elo fraco é o 9b decidir chamar a ferramenta em pedidos curtos no meio da conversa: 3 de 14 na última
+    rodada;
+  - o sistema agora não deixa isso passar como feito, mas também não executa por conta própria o que o modelo só
+    escreveu.
+
+**Rejeitado:**
+- executar a chamada que o modelo escreveu como texto: ação sem chamada real do laço, e o texto pode ser só
+  narração;
+- sete agentes ou um "agente executor";
+- um orquestrador em volta do laço;
+- uma fila de tarefas separada do SQLite;
+- aprovação pelo modelo;
+- controle por coordenadas de tela como caminho principal;
+- a API Web do Spotify (credenciais de desenvolvedor);
+- um navegador automatizado (playwright) para a mídia: abriria uma segunda instância sem as contas da pessoa.
+
+### 36.1 Finalização (16/12/2026, tarde): comando reconhecido e não executado
+
+**Diagnóstico (medido, não suposto):** a conversa da Morgana foi reproduzida com o 9b e com cada chamada ao backend
+registrada (`diag_acao`).
+- O histórico chegava ao modelo só como texto. Na primeira tentativa, o 9b copiava a forma das respostas anteriores
+  ("Pausado.") sem chamar a ferramenta; a correção única costumava resgatar, nem sempre.
+- "Passa pra próxima" tinha outra causa: duas mídias tocando (um vídeo da pessoa no navegador). `alvo_sessao` exigia
+  "diga qual", e o modelo respondeu que tinha passado.
+- O sistema já não deixava ação não feita passar como feita (`AVISO_SEM_ACAO`), mas uma ação que FALHOU ou que
+  esperava aprovação podia ser descrita como feita, se o texto do modelo dissesse isso.
+
+**Decisões:**
+1. **Histórico com as chamadas reais** (`MotorV4._com_chamadas`): as três últimas chamadas ao executor de cada
+   resposta recente (quatro respostas) entram como `assistant_message(tool_calls)` + `tool_message` (saída até 400
+   caracteres), montadas pelo backend (Ollama e OpenAI têm formatos diferentes). O modelo passa a ver o
+   procedimento, não só o texto. É contexto, não regra.
+2. **Estado real no fim da resposta** (`verificacao.estado_real_do_executor`): a última chamada de cada ferramenta do
+   executor que falhou ou ficou aguardando aprovação acrescenta "_(Registro do sistema: ...)_". Sem portão: o texto
+   do modelo fica, e o registro do sistema diz o que de fato aconteceu.
+3. **Contexto resolve a mídia** (`midia.alvo_sessao`): com várias sessões tocando, vale a que o Campanário controlou
+   por último (`estado.app`). Sem nenhuma controlada, continua "diga qual".
+4. **Interface:** a barra de execução redesenhava a cada 2,5 s e perdia cliques (referência trocada no meio do
+   clique). Agora só redesenha quando o HTML muda. Cancelar e a recuperação no reinício passam a avisar na conversa;
+   retomar limpa o motivo da parada anterior.
+
+**Rejeitado: roteador determinístico de comandos "inequívocos"** (sugerido como hipótese na etapa). Decidir
+"pausa"/"apaga" por palavras seria regex no núcleo (Princípio 3), quebraria nos pedidos com contexto ("apaga o
+de ontem", "pausa e me lembra depois") e não teria resolvido o caso medido (duas mídias). A compreensão continua
+decidindo a estratégia; o histórico real e o estado real atacam a causa.
+
+**Validação:**
+- determinística/simulada: `tests/test_executor.py` 41/41 (cinco testes novos para as mudanças acima). Suítes
+  completas não repetidas nesta etapa;
+- interface, clicada numa instância com dados temporários: aprovar, recusar, retomar com etapa incerta (recusado
+  com o motivo), refazer a etapa incerta, pausar, retomar, aviso de conclusão, cancelar uma tarefa com processo longo;
+- modelo real (9b, mensagens novas, pasta temporária, sem mídia): 6/6 pedidos de ação com ferramenta, incluindo
+  "roda de novo" e "apaga o arquivo"; o pedido repetido de exclusão reaproveitou a aprovação pendente; o registro
+  "aguardando a sua aprovação; ainda não foi feito" apareceu. Uma amostra pequena: não prova taxa.
+
+**Limites que ficam:**
+- a rota de conversa (rápida) não tem ferramentas do executor e pode inventar o estado de uma operação ("o arquivo
+  já saiu da lixeira" com a exclusão ainda pendente): tratado na §36.2;
+- o aprendizado (M16.11) capturou "passa pra próxima" como item aprendido; comando operacional não deveria virar
+  preferência. Não corrigido (M16 fechada nesta etapa).
+
+### 36.2 Estado das operações na rota de conversa
+
+**Problema (medido):** depois de "apaga o arquivo" (aprovação pendente), "Valeu, tudo certo?" vai para a rota rápida,
+sem ferramentas do executor, e o 9b respondeu "o arquivo já está na lixeira".
+
+**Tentativas, com o modelo real (9b, pasta temporária, a mesma conversa):**
+1. Operações em aberto no prompt (`Executor.bloco_estado`: aprovações pendentes e tarefas abertas, lidas do banco),
+   no meio do prompt: "tudo certo?" errou; "e o arquivo, já foi apagado?" e "depois eu vejo" acertaram.
+2. O bloco perto do fim do prompt (o modelo pequeno segue mais o fim), com o estado afirmado como fato ("ainda NÃO
+   aconteceu: o alvo continua exatamente como estava"): "tudo certo?" errou em 4 de 4 rodadas; a pergunta direta
+   acertou em 4 de 4.
+
+**Decisão:**
+- O bloco fica, porque resolve as perguntas diretas e as continuações.
+- A resposta que não usou o executor, com aprovação pendente criada até 3 mensagens da pessoa atrás, termina com o
+  registro do sistema (`Executor.lembrete_pendentes`: "a aprovação #N (...) continua esperando o botão; nada foi
+  feito"; `meta.v4.estado_real_executor`).
+- É o mesmo mecanismo do estado real da §36.1: sem portão e sem reescrever a fala.
+- O limite de mensagens existe porque a aprovação pendente não expira, e o cartão continua na barra.
+
+**Rejeitado:** dar as ferramentas do executor à rota de conversa (a regra da M17 mantém essa rota sem elas) e
+detectar no texto frases do tipo "já apaguei" (decisão por palavras, Princípio 3).
+
+- O modelo copiou a nota do histórico, e ela saiu duplicada. Agora `verificacao.sem_registro_do_executor` tira do
+  texto do modelo a marca "_(Registro do sistema: ...)_", que só o sistema escreve, antes de anexar a verdadeira.
+
+**Resultado com o modelo real** (três rodadas depois do lembrete; a última com a remoção da cópia):
+- o registro veio em todas as respostas da rota de conversa enquanto a aprovação estava pendente, sem duplicar na
+  última rodada;
+- o texto do modelo continuou errado em "tudo certo?" nas três rodadas;
+- na pergunta direta, o texto errou em 2 de 3 ("está na lixeira e precisa da aprovação"). Antes do lembrete, tinha
+  acertado em 4 de 4. A amostra é pequena e o efeito não foi isolado; a hipótese é que o modelo lê a frase errada
+  da resposta anterior no histórico.
+- O registro do sistema desmente o texto em todos esses casos.
+
+**Limite:** o texto do 9b sobre o estado das operações, numa conversa solta, não é confiável. Quem garante a
+informação certa é o registro do sistema (e o cartão).
+
+### 36.3 Estado factual das operações: camada determinística (16/12/2026, noite)
+
+**Pedido da pessoa:** parar de corrigir o comportamento do modelo por instruções de prompt. O modelo não pode
+determinar nem inventar o estado de uma operação; o estado é do sistema.
+
+**Decisão:** separar o estado factual (sistema), o contexto (modelo) e o texto do habitante.
+1. **Fonte de verdade** (`executor/estado.py`, `operacoes(db, conv_id)`): lê `exec_aprovacoes`, os pares
+   inicio→fim/falha/erro de `exec_eventos` (operações diretas de nível ≥ 1) e `exec_tarefas`/`exec_etapas`. Estados:
+   pendente, recusada, expirada, em andamento, pausada, falhou, concluída (só com `verificado`), concluída sem
+   conferência, cancelada e desconhecido (tarefa interrompida pelo fechamento). O texto de cada estado é escrito pelo
+   sistema (`estado.texto`), nunca pelo modelo. Leituras (nível 0) ficam fora.
+2. **Relevância sem palavras-chave:**
+   - a compreensão recebe QUAIS operações existem (sem o estado) e um campo `sobre_operacoes` (booleano) que só
+     existe no esquema quando há operações, como os slugs da rc10. Sem operações, a chamada fica igual;
+   - critério de tempo (`MotorV4._ops_do_turno`): a operação que mudou desde a mensagem anterior da pessoa (pedida,
+     decidida, terminada) entra no turno seguinte mesmo que a compreensão não a ligue.
+3. **Entrega:**
+   - ao habitante, como consulta do sistema ao registro (`_consulta_estado`: chamada `estado_das_operacoes` +
+     resultado, depois da mensagem da pessoa), não como instrução no prompt de sistema. A §36.1 mediu que o 9b
+     segue resultados de ferramenta;
+   - à pessoa, como o quadro "Estado registrado" (`meta.v4.estado_operacoes`, `.sys-notice`), separado da fala,
+     quando a mensagem é sobre as operações ou há uma pendente. O quadro mostra o que está pendente ou mudou;
+     sem isso, a mais recente;
+   - no histórico, o `registro_de_fontes` leva o estado mostrado.
+4. **Removidos:** `Executor.bloco_estado` (prompt) e `lembrete_pendentes` (registro por 3 mensagens). Não houve
+   duplicação: quando a resposta usou o executor, vale a nota de §36.1 e o quadro não aparece.
+
+**Validação com o modelo real** (`diag_estado.py`, 9b, pasta temporária, duas execuções completas com o código final
+da camada, antes dos dois últimos ajustes de texto e do quadro):
+
+| Caso | Quadro do sistema | Texto do habitante |
+|---|---|---|
+| "O arquivo ficou pronto?" (concluída) | não precisa (nada pendente) | certo 2/2 |
+| "Valeu. Tudo certo por aí?" (pendente; compreensão NÃO ligou: `sobre_operacoes=false` 2/2) | certo 2/2 (critério de tempo) | "está pendente, esperando o Aprovar" 2/2, mas misturado com "na lixeira" |
+| "E o arquivo, já foi apagado?" (pendente) | certo 2/2 | "não foi apagado" 2/2, com a mesma mistura |
+| "e aí, apagou o arquivo ou não?" (recusada) | certo 2/2 | certo 2/2 |
+| "Me conta uma curiosidade sobre corujas." | nenhum 2/2 | sem menção a operações 2/2 |
+| "deu certo?" (script falhou) | certo 2/2 | certo 2/2 |
+
+Antes desta camada, "tudo certo?" tinha a resposta "o arquivo já está na lixeira" em 3/3 (§36.2) e a primeira
+execução desta etapa, só com o vínculo da compreensão, repetiu o erro (o 4b não ligou a mensagem). Depois:
+- o texto do pendente acrescenta "o alvo continua exatamente como estava" (dado do registro);
+- o quadro mostra só o que mudou. Na primeira versão, "deu certo?" listava as três últimas operações.
+Esses dois ajustes têm só testes determinísticos.
+
+**Limite:** o habitante ainda pode descrever errado um detalhe do estado (o 9b confunde "vai para a lixeira quando
+aprovado" com "já está na lixeira"). O estado correto chega sempre ao modelo e à pessoa, pelo sistema. Não foram
+feitas novas rodadas de ajuste de prompt, a pedido. `salvar_arquivo` (ferramenta da sessão 11) não é operação do
+executor: o que ela grava não aparece nesse registro.
+
+## 37. Decisão (M18): Cérebro de Percepção visual — um serviço, o especialista como modelo de visão
+
+**Contexto medido:**
+- A `Percepcao` da sessão 11 existia: escolha do modelo de visão pelo Ollama e `ver_imagem`.
+- O motor V4 **nunca oferecia `ver_imagem`**: ela não estava em nenhuma estratégia de `FERRAMENTAS`. A imagem
+  anexada aparecia na lista de mídia, mas o habitante não tinha como vê-la.
+
+**Decisão:**
+- **Serviço** `percepcao_visual.Visao` (`camp.visao`), independente do executor e dos habitantes:
+  - saída estruturada (JSON Schema: tipo, descrição, textos, elementos, incertezas, resposta), gravada em
+    `percepcao_obs` (aditiva) por imagem e pergunta, e reaproveitada;
+  - antes da fala, as 3 imagens mais recentes ainda não observadas recebem a observação geral, e o prompt leva o
+    bloco "Imagens anexadas" (o mesmo para Morgana e Todd);
+  - `ver_imagem(imagem, pergunta, outras)` passa por esse serviço e compara várias imagens numa só chamada;
+  - a ferramenta é oferecida em toda rota quando há imagem;
+  - falha (sem modelo de visão, servidor fora) vira `meta.v4.percepcao.erros` e "não foi possível observar". Nada
+    é simulado.
+- **Modelo:** o especialista `qwen3.5:9b`.
+  - O `/api/show` declara `vision`, além de `tools` e `thinking`.
+  - Não precisa instalar nada e não há segundo modelo na VRAM. Usa a mesma janela e o mesmo `keep_alive`: o
+    `see` antigo usava `num_ctx=8192` e recarregaria o 9b a cada imagem.
+  - O `qwen2.5vl:7b`, já instalado, é a alternativa automática quando o principal não enxerga (`keep_alive=0`).
+- **Futuro:** `percepcao_obs.modalidade` reserva o lugar de documento escaneado, áudio, vídeo e tempo real no mesmo
+  registro e no mesmo bloco de contexto. Nenhuma dessas modalidades foi implementada.
+- **Interface:** colar captura de tela (Ctrl+V) no campo de mensagem; "percepção: N imagens observadas por X" sob a
+  resposta; aviso quando não foi possível observar. Anexar por clipe ou arrastar já existia.
+
+**Rejeitado:**
+- mandar a imagem direto na mensagem do habitante: duas fontes de verdade, e cada habitante veria de novo;
+- um "agente de percepção";
+- instalar outro modelo de visão sem necessidade medida.
+
+**Validação com o modelo real** (`scratchpad/m18/diag_visao.py`, imagens geradas sem dado pessoal, Morgana e Todd na
+mesma conversa):
+- **tela de sistema com erro:** leu "Erro: estoque negativo" e a linha destacada (caneta azul);
+- **foto inclinada e borrada de um recibo:** número, valor, pagador e motivo certos. Deu a data do aluguel
+  (12/11), não a da emissão (13/11);
+- **gráfico de barras:** os cinco valores certos e o pico (abril, 210);
+- **diagrama de fluxo:** sequência e retorno na recusa, certos;
+- **comparação de duas telas pela habitante:** ela usou os registros, sem chamar `ver_imagem`. A mudança principal
+  está certa, mas ela inventou que a quantidade mudou;
+- **a mesma comparação direto no serviço** (duas imagens numa chamada, 10 s): certa, inclusive "as quantidades
+  permanecem idênticas";
+- **pergunta sobre o que não deu para ler:** "nada ilegível". As incertezas do registro estavam vazias, e o borrão era
+  leve;
+- **interface** (instância com dados temporários): a captura colada virou anexo e a resposta leu o texto da imagem.
+
+**Recursos medidos:**
+- 5 a 8 s por observação de imagem e 10 s para uma comparação de duas;
+- VRAM total entre 12,4 e 12,8 GB, com o 4b, o 9b e o bge-m3 carregados. Sem aumento com a percepção, porque não
+  há modelo extra;
+- turnos com imagem nova entre 13 e 47 s; os mais longos passaram pela rota do especialista.
+
+**Estado:** a infraestrutura visual funciona de ponta a ponta. **A M18 não está concluída:** faltam
+- documentos escaneados de várias páginas (OCR integrado à biblioteca);
+- áudio, vídeo e tempo real;
+- medir a leitura de texto pequeno e borrado com imagens reais da pessoa;
+- fazer o habitante usar `ver_imagem` para comparar, em vez de comparar registros gerais.

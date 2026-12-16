@@ -1,0 +1,8 @@
+rc10 | 2026-12-14T12:05:53-03:00 | 4598 s | codigo 0 | log final_rc10.log
+rc9_g1_g4_g3b | 2026-12-14T13:22:32-03:00 | 1728 s | codigo 0 | log final_rc9_g1_g4_g3b.log
+indep4_grupo | 2026-12-14T13:51:20-03:00 | 690 s | codigo 0 | log final_indep4_grupo.log
+indep4_morgana | 2026-12-14T14:02:50-03:00 | 138 s | codigo 0 | log final_indep4_morgana.log
+m168_C | 2026-12-14T14:05:08-03:00 | 680 s | codigo 0 | log final_m168_C.log
+rc8_g2_g3 | 2026-12-14T14:16:28-03:00 | 570 s | codigo 0 | log final_rc8_g2_g3.log
+replay_pec26 | 2026-12-14T14:25:58-03:00 | 1250 s | codigo 0 | log final_replay_pec26.log
+TUDO_FIM 2026-12-14T14:46:48-03:00

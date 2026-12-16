@@ -1,0 +1,8 @@
+pesquisa web (15/12/2026) - checkpoints
+2026-12-15 17:15:31 inicio: sha nucleo 517c737cdb33004a (codigo do rc10 §16, sem alteracao desta frente); ddgs 9.16.1
+2026-12-15 17:21:38 diagnostico D x3 (codigo inalterado, sha 517c737cdb33004a, provedor ddgs auto)
+2026-12-15 17:39:26 D antes: 4/9 (bateria_D_20261215_172139.jsonl). Correcao aplicada: sha nucleo ed3b329a5ec3c4cf, prompts/compreensao.md 50d8cb1d0e9d22b3; testes direcionados 174/174 (test_pesquisa_web 13 novos). Copia 'antes' (sha 517c737cdb33004a) no scratchpad para a bateria V antes.
+2026-12-15 17:46:59 prompt da compreensao: 1a variante 24/27 (fotossintese->atualidade 3/3), 2a 26/27, 3a (exemplo na lista de referencias) 45/45 em 5 rodadas -> adotada. Regressao: biblioteca 27/30 e literarios 18/24 IGUAIS com o prompt antes (deriva anterior a esta frente); destinatarios 24/24. D depois: sha nucleo ed3b329a5ec3c4cf, compreensao.md f5cb960b5b71911e
+2026-12-15 18:14:40 D depois: 7/9 (depois/bateria_D_20261215_174659.jsonl). 'busque na internet' pela entrada real do motor: 12/12 antes e 12/12 depois (na bateria D: 0/3 antes e 0/3 depois; diferenca nao explicada). V ANTES: copia sha 517c737cdb33004a, 2 reps
+2026-12-15 18:44:23 V antes: 21/26 (antes/bateria_V_20261215_181440.jsonl). V DEPOIS: sha nucleo ed3b329a5ec3c4cf, compreensao.md f5cb960b5b71911e, 2 reps
+2026-12-15 18:57:44 V DEPOIS INTERROMPIDA pela pessoa/app (10 de 26 casos, so rep 1; sem v_inexistente/v_falha_*). Encerramento a pedido da pessoa. sha final nucleo ed3b329a5ec3c4cf, compreensao.md f5cb960b5b71911e. Nenhuma bateria nova.

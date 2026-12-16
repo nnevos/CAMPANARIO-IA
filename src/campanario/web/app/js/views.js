@@ -418,6 +418,7 @@
         ${row("Falas num debate", "Só quando você pede que os agentes debatam. Entre 2 e 10.", `<input class="input" type="number" data-num="1" data-k="debate_falas" min="2" max="10" value="${C.cfg.debate_falas ?? 4}">`)}
         ${sw("memoria_automatica", "Propor lembranças automaticamente", "Depois de cada resposta, o sistema pode propor lembranças tiradas literalmente do que você disse. Ficam “a confirmar” e não são usadas até você confirmar.")}
         ${sw("estudo_automatico", "Estudar documento quando preciso", "Quando um pedido exige visão geral de um documento ainda não estudado, o estudo começa em segundo plano.")}
+        ${sw("conferencia_semantica", "Conferência semântica (experimental)", "Desligada por padrão. Depois da conferência normal, um modelo compara cada afirmação que cita uma fonte com o texto dessa fonte e registra o julgamento (sustentada, inferência, acréscimo, contradita) e a confiança. Não muda a resposta; deixa a resposta mais lenta. Em avaliação.")}
         ${sw("backup_v4", "Backup antes do primeiro uso do V4", "Guarda uma cópia verificada dos bancos na primeira abertura com o V4. Nunca sobrescreve backups.")}
       </div>
       <div class="set-group"><h3>Data e hora</h3>

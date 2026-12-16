@@ -1,0 +1,36 @@
+turno                                  0261210_183921         | 0261210_232850         | 0261211_185919         | 0261214_084946         | 0261214_090230        
+('a_grupo', 1, 'resumo')               OK 4/4 mor,tod erro,ok | OK 4/4 mor ok          | OK 4/4 mor ok          | OK 4/4 mor ok          | -                     
+('a_grupo', 2, 'explicito')            OK 3/3 tod ok          | OK 3/3 mor ok          | OK 3/3 mor ok          | OK 3/3 mor ok          | -                     
+('a_grupo', 3, 'contradicao')          OK 4/4 tod ok          | OK 4/4 mor ok          | OK 4/4 mor ok          | OK 4/4 mor ok          | -                     
+('a_grupo', 4, 'autoria')              OK 1/1 tod ok          | OK 1/1 tod ok          | OK 1/1 tod ok          | OK 1/1 tod ok          | -                     
+('a_grupo', 5, 'conversa')             OK 1/1 mor,tod ok,ok   | OK 1/1 tod,mor ok,ok   | OK 1/1 tod ok          | OK 1/1 tod,mor ok,ok   | -                     
+('a_grupo', 6, 'retomada')             OK 3/3 tod ok          | OK 3/3 mor ok          | OK 3/3 tod ok          | OK 3/3 mor ok          | -                     
+('a_grupo', 7, 'retomada')             OK 4/4 tod ok          | X  3/4 mor ok          | OK 4/4 tod ok          | X  3/4 mor ok          | -                     
+('a_grupo', 8, 'calculo')              OK 1/1 tod ok          | OK 1/1 mor ok          | OK 1/1 tod ok          | OK 1/1 mor ok          | -                     
+('a_grupo', 9, 'ausente')              OK 1/1 tod ok          | OK 1/1 mor ok          | OK 1/1 tod ok          | OK 1/1 mor ok          | -                     
+('a_grupo', 10, 'analise')             X  0/1 tod ok          | OK 1/1 mor ok          | OK 1/1 tod ok          | OK 1/1 mor ok          | -                     
+('a_grupo', 11, 'analise')             X  1/2 tod ok          | X  1/2 mor cort        | X  0/2 tod cort        | X  0/2 mor cort        | -                     
+('a_grupo', 12, 'premissa_falsa')      OK 3/3 tod ok          | OK 3/3 mor ok          | OK 3/3 tod ok          | OK 3/3 mor ok          | -                     
+('a_grupo', 13, 'retencao')            OK 1/1 tod ok          | OK 1/1 mor ok          | OK 1/1 tod ok          | OK 1/1 mor ok          | -                     
+('a_grupo', 14, 'autoria')             -- 0/0 mor ok          | -- 0/0 tod ok          | -- 0/0 mor ok          | -- 0/0 tod ok          | -                     
+('a_grupo', 15, 'distribuida')         X  2/3 mor ok          | X  2/3 tod ok          | OK 3/3 mor ok          | OK 3/3 tod ok          | -                     
+('a_grupo', 16, 'aplicacao')           OK 2/2 mor ok          | OK 2/2 tod ok          | OK 2/2 mor ok          | OK 2/2 tod ok          | -                     
+('a_grupo', 17, 'aplicacao')           OK 3/3 mor ok          | OK 3/3 tod ok          | OK 3/3 mor ok          | OK 3/3 tod ok          | -                     
+('a_grupo', 18, 'resumo_conversa')     OK 3/3 mor ok          | OK 3/3 tod ok          | OK 3/3 mor ok          | OK 3/3 tod ok          | -                     
+('a_morgana', 1, 'conversa')           -- 0/0 mor ok          | -- 0/0 mor ok          | -- 0/0 mor ok          | -                      | -- 0/0 mor ok         
+('a_morgana', 2, 'conversa')           -- 0/0 mor ok          | -- 0/0 mor ok          | -- 0/0 mor ok          | -                      | -- 0/0 mor ok         
+('a_morgana', 3, 'explicito')          OK 3/3 mor ok          | OK 3/3 mor ok          | OK 3/3 mor ok          | -                      | OK 3/3 mor ok         
+('a_morgana', 4, 'continuacao')        OK 3/3 mor ok          | OK 3/3 mor ok          | -                      | -                      | OK 3/3 mor ok         
+('a_morgana', 5, 'analise')            OK 1/1 mor ok          | OK 1/1 mor ok          | -                      | -                      | OK 1/1 mor ok         
+('a_morgana', 6, 'ausente')            OK 1/1 mor ok          | OK 1/1 mor ok          | -                      | -                      | OK 1/1 mor ok         
+('a_morgana', 7, 'insuficiente')       OK 1/1 mor ok          | OK 1/1 mor ok          | -                      | -                      | OK 1/1 mor ok         
+('a_morgana', 8, 'explicito')          X  1/3 mor ok          | OK 3/3 mor ok          | -                      | -                      | OK 3/3 mor ok         
+('a_morgana', 9, 'conversa')           OK 1/1 mor ok          | OK 1/1 mor ok          | -                      | -                      | OK 1/1 mor ok         
+('0261210_183921', 'a_grupo') 14/17 turnos com todos os criterios automaticos
+('0261210_183921', 'a_morgana') 6/7 turnos com todos os criterios automaticos
+('0261210_232850', 'a_grupo') 14/17 turnos com todos os criterios automaticos
+('0261210_232850', 'a_morgana') 7/7 turnos com todos os criterios automaticos
+('0261211_185919', 'a_grupo') 16/17 turnos com todos os criterios automaticos
+('0261211_185919', 'a_morgana') 1/1 turnos com todos os criterios automaticos
+('0261214_084946', 'a_grupo') 15/17 turnos com todos os criterios automaticos
+('0261214_090230', 'a_morgana') 7/7 turnos com todos os criterios automaticos

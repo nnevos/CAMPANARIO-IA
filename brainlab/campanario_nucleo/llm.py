@@ -68,7 +68,10 @@ def _args(a) -> dict:
 
 def _error(status: int, body: str) -> LLMError:
     low = body.lower()
-    if "tool call" in low or "parsing tool" in low:
+    # Fase 0: o Qwen 3.5 escreve as chamadas de ferramenta em XML; o parser do Ollama devolve "XML syntax error ...
+    # unexpected EOF" (indep4, 10/12: a fala da Morgana ficou vazia, status error). E formato da chamada, nao falha
+    # do servidor: entra na mesma nova tentativa orientada.
+    if "tool call" in low or "parsing tool" in low or "xml syntax error" in low:
         return ServerFormatError(f"HTTP {status}: {body[:500]}")
     return LLMError(f"HTTP {status}: {body[:500]}")
 
@@ -146,13 +149,15 @@ class OllamaBackend:
 
     # ---------------------------------------------------------------- inferencia
     def chat(self, messages: list[dict], tools: list[dict] | None = None, on_delta: Delta | None = None,
-             cancel=None, formato: dict | None = None) -> Reply:
+             cancel=None, formato: dict | None = None, max_saida: int | None = None) -> Reply:
         payload: dict = {"model": self.model, "messages": messages, "stream": True,
                          "options": {"num_ctx": self.num_ctx}}
         if self.keep_alive is not None:      # quanto tempo o modelo fica carregado (perfil rapido x especialista)
             payload["keep_alive"] = self.keep_alive
         if formato:                          # M17: saida estruturada (JSON Schema) para chamadas auxiliares do motor v4
             payload["format"] = formato
+        if max_saida:                        # rc10: teto de saida (JSON que se repete gerou 81920 tokens em 15 min)
+            payload["options"]["num_predict"] = int(max_saida)
         if self.temperature is not None:
             payload["options"]["temperature"] = self.temperature
         if getattr(self, "seed", None) is not None:      # so a validacao repetivel define (M16.8); o produto nao
@@ -253,13 +258,15 @@ class OpenAIBackend:
         return {"role": "tool", "tool_call_id": call.id, "content": result}
 
     def chat(self, messages: list[dict], tools: list[dict] | None = None, on_delta: Delta | None = None,
-             cancel=None, formato: dict | None = None) -> Reply:
+             cancel=None, formato: dict | None = None, max_saida: int | None = None) -> Reply:
         msgs = [{k: v for k, v in m.items() if k not in ("thinking", "tool_name")} for m in messages]
         payload: dict = {"model": self.model, "messages": msgs, "stream": True,
                          "stream_options": {"include_usage": True}}
         if formato:                          # M17: saida estruturada (servidores compativeis com json_schema)
             payload["response_format"] = {"type": "json_schema",
                                           "json_schema": {"name": "saida", "schema": formato}}
+        if max_saida:
+            payload["max_tokens"] = int(max_saida)
         if self.temperature is not None:
             payload["temperature"] = self.temperature
         if getattr(self, "seed", None) is not None:

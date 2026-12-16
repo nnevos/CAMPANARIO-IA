@@ -199,15 +199,28 @@ def _ps(url: str) -> list[dict]:
 def _resumo_fala(m: dict) -> dict:
     meta = m.get("meta") or {}
     ferramentas = [{"nome": s.get("name"), "args": s.get("args"), "erro": s.get("error"),
-                    "ids": re.findall(r"^\[(d\d+:c\d+)\]", str(s.get("output") or ""), re.M)[:12]}
+                    "ids": re.findall(r"^\[(d\d+:c\d+)\]", str(s.get("output") or ""), re.M)[:12],
+                    # rc10: sem a mensagem de erro, o t11 do indep4 nao pode ser diagnosticado pelo registro
+                    **({"saida_erro": str(s.get("output") or "")[:400]} if s.get("error") else {}),
+                    **({"repetida": True} if s.get("repetida") else {})}
                    for s in meta.get("steps") or [] if s.get("type") == "tool"]
-    return {"autor": m.get("author"), "texto": m["content"], "status": meta.get("status"), "erro": meta.get("error"),
+    return {"autor": m.get("author"), "texto": m["content"], "status": meta.get("status"), "interrupcao": (meta.get("v4") or {}).get("interrupcao"),
+            "erro": meta.get("error"),
             "segundos": meta.get("seconds"), "chamadas": meta.get("calls"), "tokens_entrada": meta.get("tokens_in"),
             "tokens_saida": meta.get("tokens_out"), "ferramentas": ferramentas, "citou_sem_ler": meta.get("unverified"),
             "revisao_citacoes": meta.get("revisao_citacoes"), "erros_formato": meta.get("format_errors"),
             "tokens_por_chamada": meta.get("tokens_por_chamada"), "contexto_max": meta.get("contexto_max"),
             "sem_sustentacao": meta.get("sem_sustentacao"),
-            "vez": meta.get("vez")}   # M16.10: funcao e foco dados pela coordenacao (diagnostico das falas extras)
+            "vez": meta.get("vez"),   # M16.10: funcao e foco dados pela coordenacao (diagnostico das falas extras)
+            # Fase 0 (V4): a busca e do sistema; "sem consulta" precisa contar a evidencia entregue, nao so ferramentas
+            "modelo": meta.get("model"), "rota": ((meta.get("v4") or {}).get("rota")),
+            "estrategias": (((meta.get("v4") or {}).get("compreensao") or {}).get("estrategias")),
+            "evidencia_v4": (((meta.get("v4") or {}).get("evidencia") or {}).get("ids")),
+            "verificacao_v4": (((meta.get("v4") or {}).get("verificacao") or {}).get("problemas")),
+            # rc10: controle de contexto, destinatarios da compreensao e correcao (diagnostico; nao muda criterio)
+            "controle_contexto": meta.get("controle_contexto"),
+            "destinatarios": (((meta.get("v4") or {}).get("compreensao") or {}).get("destinatarios")),
+            "correcao_v4": ((meta.get("v4") or {}).get("correcao"))}
 
 
 def modelo(dados: Path, casos: dict, saida: Path, so: list[str] | None = None) -> None:

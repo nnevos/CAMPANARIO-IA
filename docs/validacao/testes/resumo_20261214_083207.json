@@ -1,0 +1,25 @@
+[
+ {
+  "suite": "nucleo",
+  "codigo_saida": 0,
+  "segundos": 10.6,
+  "log": "C:\\Users\\Steam Deck\\Documents\\GitHub\\CAMPANARIO-IA\\docs\\validacao\\testes\\nucleo_20261214_083156.log",
+  "tests": 26,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "mais_lentos": [
+   "0.6s tests.test_rc9::test_resumo_depois_da_pesquisa_recebe_as_passagens_com_os_mesmos_ids",
+   "0.6s tests.test_rc9::test_citacao_de_passagem_e_conferida_como_a_da_biblioteca",
+   "0.5s tests.test_rc9::test_mesmo_endereco_tem_o_mesmo_id_e_cada_conversa_tem_o_seu",
+   "0.5s tests.test_rc9::test_pagina_lida_vira_passagens_com_id_e_busca_so_fonte",
+   "0.5s tests.test_rc9::test_correcao_da_pessoa_e_pergunta_sobre_numero_anterior_trazem_a_fonte",
+   "0.5s tests.test_rc9::test_mudanca_de_assunto_nao_traz_evidencia_antiga",
+   "0.5s tests.test_rc9::test_todd_depois_da_morgana_usa_as_fontes_que_ela_usou",
+   "0.5s tests.test_rc9::test_fonte_so_vista_na_busca_e_pista",
+   "0.5s tests.test_rc9::test_sem_assunto_novo_a_mensagem_curta_recebe_as_fontes_da_resposta_anterior",
+   "0.5s tests.test_rc9::test_numero_sem_fonte_e_atribuicao_trocada_entre_fontes"
+  ],
+  "falhas": []
+ }
+]

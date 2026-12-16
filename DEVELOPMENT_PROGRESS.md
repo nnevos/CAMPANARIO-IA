@@ -4,6 +4,144 @@
 > Documentos irmãos: ARCHITECTURE.md · TECHNOLOGY_MAP.md · DEVELOPMENT_ROADMAP.md · VALIDATION_PROTOCOL.md.
 > Desde a sessão 10b o produto oficial é `src/campanario` + núcleo `brainlab/campanario_nucleo` (interface unificada).
 
+## RC10 — fidelidade semântica, memória de falas e planilhas (14/12/2026; 4.0.0-rc10; SEM commit)
+
+**Próxima tarefa prioritária:**
+1. **Laço do 9b — tratado na §16 (15/12):** o detector estrutural de repetição no stream (`repeticao.py`, alimentado
+   em `agent._chat`) interrompe e preserva o texto anterior, e a conversa tem teto de 4 096. Com o modelo real: 0 falsos
+   positivos e 13 laços cortados ou detectados, todos confirmados na leitura; o turno caiu de 245 s para 14–23 s.
+   **Restam:** a confabulação que precede o laço (títulos inventados e negados; ~1 em 6 tentativas daquele t5); a cascata
+   para a 2ª fala; o raciocínio longo do especialista (~12k tokens de raciocínio em 3m30s, não monitorado); repetição
+   pedida pela pessoa, que seria interrompida e não foi medida. Resta também o erro do harness na `_escolha`.
+2. Regressão do indep4 t4: **corrigida** (enum dos habitantes no esquema da compreensão; t4 3/3, 0 prefixos). O t14 ficou
+   com a Morgana 6/6 depois da §13; resta a planilha do t11 (65 × 63, 6/6 errado).
+3. Inversão de resultado em votações (a_destaques 2/3) e paráfrase invertida: o confronto lexical não resolve;
+   depende da avaliação humana da conferência semântica (continua desligada).
+4. Conjunto novo para as frentes A–D, escrito por outra pessoa (a bateria rc10 orientou correções).
+5. m168 C `val_multidoc_interpretacao` 0/2 (nova) e 997 s num turno do replay: investigar (o turno de
+   ~1 000 s tem a assinatura da compactação sem teto da §13, sem prova direta).
+6. Pendências humanas: rótulos da conferência semântica, leitura de A/B e do replay com a página, teste no app,
+   julgamento da Fase 0, commit rc6–rc10.
+
+**Resultados (código final sha a54df855ce11c6ce; `docs/RELATORIO_RC10.md`, `docs/validacao/rc10/execucao_20261214/`):**
+bateria rc10-3 A 13/14, D 3/4, C 13/14 (nenhuma resposta cortada; maior prompt 11k), B com compactação: conteúdo
+certo nos turnos de memória, destinatário errado 2/6; rc9 G1–G4+G3b 30/30; indep4 grupo 36/40 e morgana 12/13 (t11
+sem corte: 133k → 10,7k tokens, mas 65 × 63; t14 respondido; t4 regressão); m168 C 23/25; rc8 g2 4/7 e g3 5/6
+(falsos negativos léxicos na leitura); replay PEC 26 sem faixas, narração ou INSS (pontos não reconferidos).
+Critérios (após a correção do t4, §12): 8 e 10 atendidos no medido; 2, 3, 4, 5, 6, 7 parciais; 1 e 9 não
+atendidos. **Cognição não encerrada.**
+
+**Testes:** `test_rc10.py` 26, `test_repeticao.py` 16; núcleo 562/562 (`nucleo_20261215_165942.log`); produto 215 com as mesmas 19 falhas antigas
+(`produto_20261215_170613.log`).
+
+**§16 (repetição, 15/12; código final sha 517c737cdb33004a):** detector + teto 4 096 na conversa + status
+`interrompida`/`limitada` + nota de incompleta no histórico. Pasta `docs/validacao/rc10/execucao_20261215_repeticao/`.
+Offline: 0 falsos positivos em 1 036 respostas. Real: 13 de 13 eram laços; indep4 grupo 39/37/39 e 37/58 (antes
+35/37/37); B sem diferença no A/B com e sem teto.
+
+**§13 (histórico e teto, sha 94f686329012d69d):** `memoria.limpar_estado`, teto do estado no prompt,
+`agent._caber_historico`, `estruturado.MAX_SAIDA`. indep4 grupo 34/37/36 e morgana 12/13 (`execucao_20261214_teto`);
+antes do teto 36/38/38 com turnos de 964 e 1 039 s (`execucao_20261214_janela`).
+
+**§14 (compactação, 15/12):** `SCHEMA_ESTADO` limitado e `memoria.orcamento_compactacao`; diagnóstico
+`viability/rc10_diag_compactacao.py` (`docs/validacao/rc10/diag_compactacao_20261215/`); núcleo 546/546; baterias
+`execucao_20261215_estado`: B 0 cortadas, b_quem 3/3; indep4 35/37/35, morgana 12/13.
+
+**O que mudou (rc10):** `abrir_tabela` dentro de `executar_codigo` e tabelas citadas carregadas; perfil da tabela
+inteira na busca; reserva de saída, `_apertar` e chamadas repetidas no laço (`meta.controle_contexto`); cálculo
+oferecido quando a evidência traz tabela; registro de falas depois da compactação (`memoria.registro_de_falas`, fora
+da origem de números); `papeis` na compreensão; `verificacao.confronto` (moldura, outra passagem, sem citação só
+registro) na correção única ou dentro da revisão do laço; `reparar_fonte_errada`; faixas de ids; marcas de palavra;
+remoção da narração da revisão.
+
+## RC9 — integridade e proveniência das evidências (11/12/2026; 4.0.0-rc9; SEM commit)
+
+**Próxima tarefa prioritária:**
+1. Decisão da pessoa sobre o RC10 (RELATORIO_RC9 §12): análise de planilha cortada pela janela (indep4 t11); autoria
+   de fala antiga depois do resumo (t14); narração da revisão e faixas de ids; citação na fonte errada; dado de
+   atualidade sem consulta. Antes de corrigir, medir a causa com o modelo real; depois medir com conjunto novo.
+2. Repetir G1, G2 e G4 da bateria rc9 com o código final (só G3/G3b foram repetidos em 14/12).
+3. Pendências do `docs/RELATORIO_RC9.md` §7 (inversão Sim/Não na mesma passagem; correção única; pergunta geral com
+   internet desligada indo a `documento`).
+4. A pessoa testa no app (reiniciar o servidor; API 19): pesquisa → "resuma isso" → "Todd, o que acha?"; clicar
+   numa citação `[wN:pM]`.
+5. Itens antigos: rótulos da conferência semântica, julgamento da Fase 0, commit rc6–rc9.
+
+**Baterias (14/12, código final do RC9; `docs/validacao/rc9/execucao_20261214/`):** G3b 7/7 e G3 7/7 (continuidade
+medida em conjunto novo); indep4 22/24 (t11 cortada e t14 autoria, recorrentes); replay PEC 26 com internet real:
+9 de 10 pontos conferidos corretos. Erros de conteúdo não detectados e recomendação RC10: RELATORIO_RC9 §5 e §12.
+
+**Testes (14/12):** use `brainlab\.venv\Scripts\python scripts\rodar_testes.py [nucleo|produto]` (log, duração, código
+de saída e limite em `docs/validacao/testes/`). Núcleo 520/520 em 386 s; produto 196 + 19 falhas antigas em 31 s. A
+execução "de 2 h" de 11/12 foi morta em 3 min com o fim da sessão, não travou (RELATORIO_RC9 §10).
+
+**O que mudou (rc9):** registro de evidências por conversa (`v4/evidencias.py`, `v4_evidencias`; ids `wN`/`wN:pM`);
+páginas lidas em passagens com seção, colunas e item anterior; verificação de relações numéricas, colunas,
+atribuição, fonte não lida e citação inexistente; reparo determinístico de citações; mapa de afirmações e
+`fontes_usadas` na meta; evidência anterior pelo registro (compreensão `fontes`/`assunto_novo`); interface com
+citações da internet clicáveis (rota `/api/conversas/{id}/evidencias/{eid}`, API 19). Errata do RC8 (c_todd).
+
+**Medições:** `docs/RELATORIO_RC9.md` e `docs/validacao/rc9/`. Bateria rc9 (1ª execução, antes da correção de
+continuidade): G1 4/5, G2 6/6, G3 5/7, G4 5/5 (critérios parciais). m168 C 24/25; rc8 g2 6/7, g3 4/6 (léxico; [H] 2
+falsos positivos). indep4 e replay: executados em 14/12 (acima).
+
+## RC8 — roteamento de pesquisa, fidelidade e continuidade (11/12/2026; 4.0.0-rc8; SEM commit)
+
+**Próxima tarefa prioritária:**
+1. A pessoa testa no app (reiniciar o servidor): a conversa da PEC 26 do zero; "oi" seguido de assunto (título);
+   "sem internet" numa conversa com a internet ligada.
+2. Pendências do `docs/RELATORIO_RC8.md` §8 (encerramento da Cognição continua bloqueado).
+3. Itens 1, 3 e 4 da seção rc7 abaixo (rótulos da conferência semântica, julgamento da Fase 0, commit rc6–rc8).
+
+**O que mudou (rc8):** título automático revisto em pontos espaçados (`title_check`); `fonte_pedida` e
+`continua_pesquisa` na compreensão; atualidade cobre assuntos públicos que mudam; complementos internet↔biblioteca pela
+sondagem; evidência anterior (saídas gravadas) nos pedidos que usam uma pesquisa; respostas anteriores não são origem de
+números/links; registro "não conferida" para resposta factual sem consulta; `[site:dN]`, `[d1:43]` são
+`citacao_invalida`; link só da busca pede correção (`link_nao_lido`); atualidade logo depois de uma busca recebe a
+evidência anterior; histerese na troca de título (`title_pendente`); documento apontado pela compreensão vai ao
+documento.
+
+**Medições:** `docs/RELATORIO_RC8.md` e `docs/validacao/rc8/`. g2 7/7 (final); g3 4/6 (final); g4 títulos melhores
+que o rc7 exceto "vários assuntos"; m168 C 21/25 e 20/25 antes da correção do documento apontado, 24/25 depois (rc7: 24 e 23; não
+independente; `val_aplicacao_aberta` continua falhando) — ver o relatório §5 e §7. Testes: núcleo 494; produto 19
+falhas (as mesmas).
+
+## Evolução da Cognição pós-Fase 0 (10/12/2026; 4.0.0-rc7; SEM commit)
+
+**Próxima tarefa prioritária:**
+1. Conferência semântica experimental (autorizada 11/12; desligada, M16.5 vale na produção): a pessoa
+   rotula `docs/validacao/conferencia_semantica/ROTULAR_v1.md`; depois rodar `brainlab/viability/conferencia_avaliacao.py`
+   e apresentar as métricas (RELATORIO_COGNICAO_RC7 §9). Sem adoção definitiva sem nova autorização.
+2. A pessoa testa no app (reiniciar o servidor: o prompt é lido na importação): notícias → "resuma cada uma";
+   "qual o tempo hoje à noite?" → cidade; internet desligada → pedir notícias.
+3. Julgamento humano pendente da Fase 0 e `indep5`.
+4. Revisar e commitar rc6+rc7.
+
+**O que mudou (rc7):** compreensão com o registro do que a resposta anterior fez; conversa com ferramentas web
+(internet ligada); página só com título = falha; `guardar_conhecimento` só em tarefa; verificação com os passos reais,
+número por item da fonte e conserto de links; datas da previsão pelo sistema; limites no prompt de compreensão.
+
+**Medições:** `docs/RELATORIO_COGNICAO_RC7.md` (bateria A–E com 2 rodadas, m168 24/25, indep4, compreensão).
+Testes: núcleo 463; produto 19 falhas (as mesmas).
+
+## Fase 0 de encerramento da Cognição (10/12/2026; 4.0.0-rc6; SEM commit)
+
+**Próxima tarefa prioritária:**
+1. A pessoa julga os 14 itens (`docs/validacao/FASE0_AVALIACAO_HUMANA_14.md`, rodada atual = 182724) e a auditoria do
+   `indep4` (`docs/validacao/FASE0_INDEP4_AUDITORIA.md`).
+2. Decidir como tratar a inferência apresentada como fato (relatório de encerramento §12) e a invenção de céu/clima.
+3. `indep5` para medir as correções orientadas pelo `indep4` (prompt de `documento`; erro XML do Qwen).
+4. Revisar e commitar o rc6 (nada foi commitado nesta fase).
+
+**O que mudou (rc6):** rotinas e "continuar" no V4 (`MotorV4.apresentar/continuar`); documento apontado pela
+compreensão é preferência, não filtro; User-Agent identificado só para a Wikimedia; compreensão: "quem é X" e
+correções de busca = atualidade, sem palpite do agente na pergunta reescrita, e perguntas curtas sobre o assunto dos
+documentos = documento; `status: cortada` quando a janela acaba; erro XML de chamada do Qwen entra na nova tentativa;
+estratégia de sistema `rotina` (prompt do especialista, perfil conversa sem raciocínio, sem exemplos de fala, linha-
+modelo de item com link); `indep4` e registro de `evidencia_v4`/`rota`/`estrategias` na m169.
+
+**Medições:** `docs/RELATORIO_ENCERRAMENTO_COGNICAO.md`. Testes: núcleo 448; produto 19 falhas, as mesmas do rc5.
+
 ## Conversa no 9b, voz das personas e notícias que continuam (10/12/2026; 4.0.0-rc5; SEM push)
 
 **Próxima tarefa prioritária:**

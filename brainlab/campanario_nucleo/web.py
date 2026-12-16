@@ -26,7 +26,7 @@ STATIC = Path(__file__).parent / "static"
 
 # Versao do contrato da API do nucleo. A interface e o lancador comparam com a deles: um servidor antigo ainda aberto
 # (que serve os arquivos novos do disco sem as rotas novas) e detectado em vez de responder "Not Found" (sessao 13).
-API_VERSION = 18            # 18: motor v4 (autor sistema, meta.v4, /api/documentos/{id}/estado|metadados, /api/planos/{id}/executar, /api/v4/turnos/{id}, /api/v4/backup); 17: /api/documentos/{id}/estudo e documents[].estudo (M16.6); 16: /api/cognicao, /api/planos, /api/projetos, /api/investigacoes; 15: /api/sobre, memoria com natureza/topico/pendencia, fuso; 14: sem conversa neutra (409 sem agente), /api/interlocutor, conversa nova com integrantes
+API_VERSION = 19            # 19: /api/conversas/{id}/evidencias/{wN|wN:pM} (rc9, fontes da internet com id); 18: motor v4 (autor sistema, meta.v4, /api/documentos/{id}/estado|metadados, /api/planos/{id}/executar, /api/v4/turnos/{id}, /api/v4/backup); 17: /api/documentos/{id}/estudo e documents[].estudo (M16.6); 16: /api/cognicao, /api/planos, /api/projetos, /api/investigacoes; 15: /api/sobre, memoria com natureza/topico/pendencia, fuso; 14: sem conversa neutra (409 sem agente), /api/interlocutor, conversa nova com integrantes
 
 
 class MessageIn(BaseModel):
@@ -946,6 +946,21 @@ def create_router(camp: Campanario) -> APIRouter:
     @r.delete("/api/documentos/{doc_id}")
     def apagar_documento(doc_id: int):
         return {"ok": camp.delete_document(doc_id)}
+
+    @r.get("/api/conversas/{conv_id}/evidencias/{eid}")
+    def evidencia_da_conversa(conv_id: int, eid: str):
+        """rc9: fonte ([wN]) ou passagem de pagina lida ([wN:pM]) desta conversa, como foi lida."""
+        import re as _re
+        from .v4 import evidencias as _ev
+        m = _re.fullmatch(r"w(\d+)(?::p(\d+))?", eid)
+        f = _ev.fonte(camp.db.db, conv_id, int(m.group(1))) if m else None
+        if not f:
+            raise HTTPException(404, "fonte inexistente nesta conversa")
+        texto = _ev.texto_de(camp.db.db, conv_id, eid) if m.group(2) else (f["texto"] or f["resumo"] or "")
+        if texto is None:
+            raise HTTPException(404, "passagem inexistente (a pagina nao foi lida)")
+        return {"id": eid, "url": f["url"], "titulo": f["titulo"], "site": f["site"], "publicado": f["publicado"],
+                "lida": f["lida"], "texto": texto if m.group(2) else texto[:4000]}
 
     @r.get("/api/trechos/{chunk_id}")
     def trecho(chunk_id: str):

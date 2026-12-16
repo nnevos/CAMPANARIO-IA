@@ -1,0 +1,38 @@
+{
+ "vendas_feira_2026.csv": {
+  "linhas": 240,
+  "estornadas": 17,
+  "quantidade_por_categoria_pagas": {
+   "frutas": 523,
+   "folhas": 394,
+   "temperos": 254,
+   "legumes": 249,
+   "ovos": 141
+  },
+  "categoria_mais_vendida": "frutas",
+  "valor_julho_pagas": 1117.77,
+  "maior_venda": {
+   "valor": "247.85",
+   "barraca": "Quitanda Lima",
+   "venda": 158
+  },
+  "vendas_por_barraca_pagas": {
+   "Sitio Boa Vista": 50,
+   "Quitanda Lima": 47,
+   "Horta do Ze": 47,
+   "Familia Okada": 40,
+   "Banca da Rosa": 39
+  }
+ },
+ "inventario_ferramentas.xlsx": {
+  "linhas": 120,
+  "emprestadas": 30,
+  "emprestadas_por_setor": {
+   "Limpeza": 11,
+   "Marcenaria": 9,
+   "Jardinagem": 5,
+   "Cozinha": 5
+  },
+  "setor_mais_emprestado": "Limpeza"
+ }
+}

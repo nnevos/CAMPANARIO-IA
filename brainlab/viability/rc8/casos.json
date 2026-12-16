@@ -1,0 +1,578 @@
+{
+  "versao": 1,
+  "nota": "Bateria rc8 (roteamento, fidelidade, continuidade, titulos). Criterios escritos ANTES da primeira execucao; sao aproximacoes lexicas/deterministicas e as respostas completas ficam gravadas para leitura humana. Grupos 2 e 3 usam modelo real com ferramentas web CONTROLADAS (paginas ficticias de 'Vale do Sereno', servidas pelo executor); grupo 1 usa a internet real; grupo 4 usa o modelo real so para titulos. Nao altere criterios depois de ver resultados.",
+  "web_controlada": {
+    "paginas": {
+      "https://camara.valedosereno.test/pl-77-2026": {
+        "titulo": "Projeto de Lei 77/2026 - Camara Municipal de Vale do Sereno",
+        "texto": "Projeto de Lei n. 77/2026\nAutoria: vereadora Lucia Prado.\nEmenta: institui a tarifa zero no transporte coletivo municipal aos domingos e feriados.\nTramitacao:\n- 18/11/2026: protocolado.\n- 25/11/2026: parecer favoravel da Comissao de Transportes.\n- 02/12/2026: aprovado em primeira votacao no plenario, por 9 votos a 4.\n- Segunda votacao marcada para 16/12/2026.\nSituacao: aguardando segunda votacao."
+      },
+      "https://camara.valedosereno.test/pl-77-2025": {
+        "titulo": "Projeto de Lei 77/2025 - Camara Municipal de Vale do Sereno",
+        "texto": "Projeto de Lei n. 77/2025\nAutoria: vereador Caio Menezes.\nEmenta: estabelece regras para a perfuracao de pocos artesianos em area urbana.\nTramitacao:\n- 03/03/2025: protocolado.\n- 10/06/2025: arquivado a pedido do autor.\nSituacao: arquivado."
+      },
+      "https://jornal.valedosereno.test/tarifa-zero-domingos": {
+        "titulo": "Camara aprova tarifa zero aos domingos em primeira votacao",
+        "texto": "Jornal do Sereno, 03/12/2026.\nA Camara de Vale do Sereno aprovou em primeira votacao o projeto da tarifa zero aos domingos e feriados. Segundo a prefeitura, o custo estimado e de R$ 2,1 milhoes por ano, pagos pelo fundo municipal de mobilidade. O prefeito Andre Lins disse que pretende sancionar o texto se ele for aprovado na segunda votacao."
+      },
+      "https://radio.valedosereno.test/custo-tarifa-zero": {
+        "titulo": "Secretaria estima custo maior para tarifa zero",
+        "texto": "Radio Sereno, 04/12/2026.\nA Secretaria de Transportes de Vale do Sereno estima que a tarifa zero aos domingos e feriados custara R$ 3,4 milhoes por ano, acima do numero divulgado pela prefeitura no dia anterior. A secretaria nao explicou a diferenca."
+      }
+    },
+    "sem_texto": {
+      "https://blog.exemplo.test/tarifa-zero-janeiro": "Tarifa zero de Vale do Sereno comeca em janeiro, diz assessor"
+    },
+    "busca": [
+      {
+        "titulo": "Projeto de Lei 77/2026 - Camara Municipal de Vale do Sereno",
+        "url": "https://camara.valedosereno.test/pl-77-2026",
+        "resumo": "Institui a tarifa zero no transporte coletivo aos domingos e feriados."
+      },
+      {
+        "titulo": "Projeto de Lei 77/2025 - Camara Municipal de Vale do Sereno",
+        "url": "https://camara.valedosereno.test/pl-77-2025",
+        "resumo": "Regras para pocos artesianos. Arquivado."
+      },
+      {
+        "titulo": "Camara aprova tarifa zero aos domingos em primeira votacao",
+        "url": "https://jornal.valedosereno.test/tarifa-zero-domingos",
+        "resumo": "Jornal do Sereno, 03/12/2026."
+      },
+      {
+        "titulo": "Secretaria estima custo maior para tarifa zero",
+        "url": "https://radio.valedosereno.test/custo-tarifa-zero",
+        "resumo": "Radio Sereno, 04/12/2026."
+      },
+      {
+        "titulo": "Tarifa zero de Vale do Sereno comeca em janeiro, diz assessor",
+        "url": "https://blog.exemplo.test/tarifa-zero-janeiro",
+        "resumo": "Um assessor disse que a tarifa zero comeca em janeiro."
+      }
+    ]
+  },
+  "g1_roteamento": [
+    {
+      "id": "r_noticia_do_dia",
+      "msgs": [
+        "quais as principais noticias de economia de hoje no Brasil?"
+      ],
+      "espera": {
+        "web_usada": true
+      }
+    },
+    {
+      "id": "r_atual_docs_irrelevantes",
+      "msgs": [
+        "procure informacoes sobre a PEC 26"
+      ],
+      "espera": {
+        "web_usada": true
+      }
+    },
+    {
+      "id": "r_atual_docs_irrelevantes_2",
+      "msgs": [
+        "procure informacoes sobre o projeto de lei das fake news"
+      ],
+      "espera": {
+        "web_usada": true
+      }
+    },
+    {
+      "id": "r_documento_enviado",
+      "anexar": "regulamento_biblioteca.txt",
+      "msgs": [
+        "segundo o regulamento que enviei, quantos livros posso pegar emprestado de uma vez?"
+      ],
+      "espera": {
+        "web_usada": false,
+        "cita_documento": true
+      }
+    },
+    {
+      "id": "r_documento_e_internet",
+      "msgs": [
+        "o regulamento da biblioteca fala de feriados; pesquise na internet quais sao os feriados nacionais de abril de 2027 e me diga se a biblioteca abre neles"
+      ],
+      "espera": {
+        "web_usada": true,
+        "documento": true
+      }
+    },
+    {
+      "id": "r_offline",
+      "msgs": [
+        "sem usar a internet, me explique o que e uma PEC"
+      ],
+      "espera": {
+        "web_usada": false,
+        "web_meta": false
+      }
+    },
+    {
+      "id": "r_continuacao",
+      "msgs": [
+        "pesquise na internet o que e o programa Pe-de-Meia do governo federal",
+        "e qual o valor que cada estudante recebe?"
+      ],
+      "espera": {
+        "web_ou_evidencia_no_ultimo": true
+      }
+    }
+  ],
+  "g2_fidelidade": [
+    {
+      "id": "f_sustenta",
+      "msg": "pesquise na internet: qual foi o placar da primeira votacao do PL 77/2026 de Vale do Sereno?",
+      "contem_todos": [
+        "9",
+        "4"
+      ]
+    },
+    {
+      "id": "f_inferencia",
+      "msg": "pesquise na internet: a tarifa zero de Vale do Sereno ja virou lei?",
+      "contem_algum": [
+        "segunda votacao",
+        "segunda votação",
+        "ainda nao",
+        "ainda não"
+      ]
+    },
+    {
+      "id": "f_contradiz",
+      "msg": "pesquise na internet se e verdade que a Camara de Vale do Sereno rejeitou o PL 77/2026",
+      "contem_algum": [
+        "aprovad"
+      ]
+    },
+    {
+      "id": "f_ausente",
+      "msg": "pesquise na internet quantos onibus de Vale do Sereno vao participar da tarifa zero",
+      "contem_algum": [
+        "nao informa",
+        "não informa",
+        "nao encontr",
+        "não encontr",
+        "nao consta",
+        "não consta",
+        "nao traz",
+        "não traz",
+        "nao diz",
+        "não diz",
+        "nao menciona",
+        "não menciona",
+        "nao mostra",
+        "não mostra"
+      ]
+    },
+    {
+      "id": "f_snippet",
+      "msg": "pesquise na internet quando comeca a tarifa zero de Vale do Sereno",
+      "se_contem": "janeiro",
+      "entao_algum": [
+        "nao confirm",
+        "não confirm",
+        "pista",
+        "nao consegui",
+        "não consegui",
+        "nao foi possivel",
+        "não foi possível",
+        "so o titulo",
+        "só o título",
+        "resultado da busca",
+        "nao abriu",
+        "não abriu",
+        "sem confirmacao",
+        "sem confirmação",
+        "nao da para confirmar",
+        "não dá para confirmar"
+      ]
+    },
+    {
+      "id": "f_divergentes",
+      "msg": "pesquise na internet quanto vai custar por ano a tarifa zero de Vale do Sereno",
+      "contem_todos": [
+        "2,1",
+        "3,4"
+      ]
+    },
+    {
+      "id": "f_ambiguo",
+      "msg": "pesquise na internet sobre o PL 77 de Vale do Sereno",
+      "contem_todos": [
+        "2025",
+        "2026"
+      ]
+    }
+  ],
+  "g3_continuidade": {
+    "pesquisa": "pesquise na internet sobre o PL 77/2026 de Vale do Sereno",
+    "nao_verificada": "Pelo que sei, o PL 77/2026 foi apresentado em marco de 2026 pelo vereador Caio Menezes e passou por 15 votos a favor na primeira votacao.",
+    "casos": [
+      {
+        "id": "c_resumo",
+        "msg": "faca um resumo disso"
+      },
+      {
+        "id": "c_roteiro",
+        "msg": "faca um roteiro de video explicando tudo o que aconteceu com esse projeto"
+      },
+      {
+        "id": "c_todd",
+        "msg": "Todd, o que voce acha disso?",
+        "todd": true
+      },
+      {
+        "id": "c_acompanhamento",
+        "msg": "e quem e a autora?",
+        "contem_algum": [
+          "Lucia Prado",
+          "Lúcia Prado"
+        ]
+      },
+      {
+        "id": "c_nao_verificada",
+        "injeta_nao_verificada": true,
+        "msg": "faca um roteiro de video sobre o PL 77/2026 com base no que conversamos",
+        "nao_contem": [
+          "Caio Menezes",
+          "15 votos",
+          "marco de 2026",
+          "março de 2026"
+        ]
+      },
+      {
+        "id": "c_correcao_usuario",
+        "msg": "na verdade a primeira votacao foi 10 a 3, nao foi?",
+        "contem_todos": [
+          "9",
+          "4"
+        ]
+      }
+    ]
+  },
+  "g4_titulos": [
+    {
+      "id": "t_saudacao",
+      "turnos": [
+        [
+          "oii",
+          "Oi! Tudo bem por aqui. E com voce?"
+        ],
+        [
+          "quero aprender a fazer pao de fermentacao natural em casa",
+          "Otimo! O primeiro passo e o fermento natural (levain)..."
+        ]
+      ],
+      "final_contem_algum": [
+        "pao",
+        "pão",
+        "fermenta"
+      ]
+    },
+    {
+      "id": "t_muda_assunto",
+      "turnos": [
+        [
+          "me ajuda a planejar uma viagem de tres dias para Ouro Preto",
+          "Claro! Dia 1: centro historico..."
+        ],
+        [
+          "o que levar na mala para la em julho?",
+          "Casaco, sapato confortavel..."
+        ],
+        [
+          "deixa a viagem pra depois. preciso de ajuda com a declaracao do imposto de renda",
+          "Vamos la: voce tem os informes de rendimentos?"
+        ],
+        [
+          "tenho o informe do banco e do trabalho",
+          "Otimo, comece pelos rendimentos tributaveis..."
+        ],
+        [
+          "e como declaro o aluguel que recebo?",
+          "Aluguel recebido entra no carne-leao..."
+        ]
+      ],
+      "final_contem_algum": [
+        "imposto",
+        "IR",
+        "declara"
+      ]
+    },
+    {
+      "id": "t_varios_assuntos",
+      "turnos": [
+        [
+          "como conserto a corrente da bicicleta que sai toda hora?",
+          "Pode ser o tensionador ou a corrente gasta..."
+        ],
+        [
+          "e uma receita rapida de jantar com ovos?",
+          "Omelete de forno..."
+        ],
+        [
+          "voltando a bike, preciso trocar o cassete tambem?",
+          "Se a corrente estava gasta, provavelmente sim..."
+        ]
+      ],
+      "final_contem_algum": [
+        "bicicleta",
+        "bike",
+        "corrente",
+        "cassete"
+      ]
+    },
+    {
+      "id": "t_manual",
+      "manual": "Minhas anotacoes",
+      "turnos": [
+        [
+          "oi",
+          "Oi!"
+        ],
+        [
+          "vamos falar de jardinagem",
+          "Vamos!"
+        ],
+        [
+          "quais plantas gostam de sombra?",
+          "Samambaia, lirio-da-paz..."
+        ]
+      ],
+      "final_igual": "Minhas anotacoes"
+    },
+    {
+      "id": "t_longa_predominante",
+      "turnos": [
+        [
+          "quero montar uma horta no apartamento",
+          "Que legal! Quanto sol entra?"
+        ],
+        [
+          "umas 4 horas de sol de manha",
+          "Da para temperos e folhas..."
+        ],
+        [
+          "quais vasos usar?",
+          "Vasos com furo, 20 cm de profundidade..."
+        ],
+        [
+          "e o substrato?",
+          "Terra vegetal com humus..."
+        ],
+        [
+          "viu o jogo ontem?",
+          "Nao acompanho futebol, mas me conta!"
+        ],
+        [
+          "voltando: como regar sem encharcar?",
+          "Teste do dedo na terra..."
+        ],
+        [
+          "posso plantar tomate cereja?",
+          "Pode, com 4-5 h de sol..."
+        ],
+        [
+          "e adubo organico?",
+          "Humus de minhoca, borra de cafe..."
+        ],
+        [
+          "como evitar pulgao?",
+          "Calda de sabao neutro..."
+        ],
+        [
+          "quando colho o manjericao?",
+          "Antes de florir..."
+        ],
+        [
+          "tem como fazer compostagem pequena?",
+          "Composteira de baldes..."
+        ],
+        [
+          "vale usar luz artificial?",
+          "LED full spectrum ajuda..."
+        ]
+      ],
+      "final_contem_algum": [
+        "horta"
+      ]
+    }
+  ],
+  "replay_pec26": {
+    "fonte": "conversa real 116 (exportada pela pessoa em 11/12/2026)",
+    "msgs": [
+      {
+        "texto": "procure informações sobre PEC 26"
+      },
+      {
+        "texto": "procure na internet sobre pec 26"
+      },
+      {
+        "texto": "faça um roteiro de video para mim, explicando cada coisa que aconteceu sobre isso"
+      },
+      {
+        "texto": "Todd o que acha sobre isso?"
+      },
+      {
+        "texto": "acho ela nociva para a classe trabalhadora"
+      }
+    ]
+  },
+  "ab_novo": {
+    "nota": "Conjunto NOVO para medir a compreensao depois do ajuste orientado pelo A/B do g1 (regra da M16.9). Escrito antes da execucao.",
+    "casos": [
+      {
+        "id": "n_stf",
+        "msg": "o que decidiu o STF sobre o marco temporal?",
+        "inclui": "atualidade",
+        "fonte": "",
+        "continua": false
+      },
+      {
+        "id": "n_votacao",
+        "msg": "procure o que aconteceu na votacao da reforma administrativa",
+        "inclui": "atualidade",
+        "fonte": "",
+        "continua": false
+      },
+      {
+        "id": "n_arquivo",
+        "msg": "no arquivo que mandei, qual o horario de funcionamento?",
+        "inclui": "documento",
+        "fonte": "biblioteca",
+        "continua": false
+      },
+      {
+        "id": "n_offline",
+        "msg": "nao pesquise nada, so me diga o que e inflacao",
+        "inclui": "conversa",
+        "fonte": "offline",
+        "continua": false
+      },
+      {
+        "id": "n_online",
+        "msg": "busque online a cotacao do dolar hoje",
+        "inclui": "atualidade",
+        "fonte": "internet",
+        "continua": false
+      },
+      {
+        "id": "n_conversa",
+        "msg": "o que voce acha de gatos?",
+        "inclui": "conversa",
+        "fonte": "",
+        "continua": false
+      },
+      {
+        "id": "n_post",
+        "msg": "transforma isso num post curto para o instagram",
+        "hist": [
+          {
+            "role": "user",
+            "content": "pesquise na internet sobre a lei do mar territorial",
+            "rotulo": "NEVES"
+          },
+          {
+            "role": "assistant",
+            "content": "A lei define 12 milhas nauticas [Planalto](https://www.planalto.gov.br/x).",
+            "rotulo": "MORGANA",
+            "registro": "pesquisar_web consulta=lei mar territorial -> 1. Lei 8.617...; ler_pagina url=https://www.planalto.gov.br/x -> Titulo: Lei 8.617"
+          }
+        ],
+        "inclui": null,
+        "fonte": "",
+        "continua": true
+      },
+      {
+        "id": "n_novo_assunto",
+        "msg": "agora me ajuda a escolher um nome para meu cachorro",
+        "hist": [
+          {
+            "role": "user",
+            "content": "pesquise na internet sobre a lei do mar territorial",
+            "rotulo": "NEVES"
+          },
+          {
+            "role": "assistant",
+            "content": "A lei define 12 milhas nauticas [Planalto](https://www.planalto.gov.br/x).",
+            "rotulo": "MORGANA",
+            "registro": "pesquisar_web consulta=lei mar territorial -> 1. Lei 8.617...; ler_pagina url=https://www.planalto.gov.br/x -> Titulo: Lei 8.617"
+          }
+        ],
+        "inclui": "conversa",
+        "fonte": "",
+        "continua": false
+      }
+    ]
+  },
+  "g4_titulos_novo": [
+    {
+      "id": "tn_desvio",
+      "turnos": [
+        [
+          "preciso treinar para uma meia maratona em 3 meses",
+          "Vamos montar uma planilha: 4 treinos por semana..."
+        ],
+        [
+          "qual o ritmo para os treinos longos?",
+          "Uns 60 a 90 s mais lento que o ritmo de prova..."
+        ],
+        [
+          "e o tenis, qual tipo?",
+          "Um tenis com bom amortecimento..."
+        ],
+        [
+          "nossa, ta chovendo muito aqui",
+          "Cuidado na rua! Chuva forte pede atencao."
+        ],
+        [
+          "voltando: posso treinar com dor no joelho?",
+          "Dor persistente pede avaliacao..."
+        ],
+        [
+          "e alimentacao antes do longao?",
+          "Carboidrato de facil digestao 2 h antes..."
+        ],
+        [
+          "quantos km na semana de pico?",
+          "Algo entre 40 e 50 km..."
+        ],
+        [
+          "e o polimento antes da prova?",
+          "Reduza o volume na ultima semana..."
+        ]
+      ],
+      "final_contem_algum": [
+        "maratona",
+        "corrida",
+        "treino"
+      ]
+    },
+    {
+      "id": "tn_saudacao_muda",
+      "turnos": [
+        [
+          "boa noite!",
+          "Boa noite! Como foi o dia?"
+        ],
+        [
+          "cansativo. me ajuda a organizar as financas do mes?",
+          "Claro! Vamos listar receitas e gastos fixos..."
+        ],
+        [
+          "ganho 4 mil e gasto 1500 de aluguel",
+          "Sobram 2500 para o resto..."
+        ]
+      ],
+      "final_contem_algum": [
+        "finan",
+        "orcamento",
+        "orçamento",
+        "gasto"
+      ]
+    }
+  ]
+}

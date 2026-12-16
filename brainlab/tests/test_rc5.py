@@ -97,8 +97,11 @@ def test_rota_de_conversa_sabe_que_nao_buscou(hibrido):  # noqa: F811
     rap.estruturadas = [_comp(["conversa"], pergunta="e sobre isso?")]
     rap.respostas = ["ok"]
     camp.send(cid, "e sobre isso?", lambda *a: None)
-    sistema = [c for c in rap.chamadas if c["formato"] is None][-1]["messages"][0]["content"]
-    assert "Nesta resposta nao houve busca" in sistema
+    chamada = [c for c in rap.chamadas if c["formato"] is None][-1]
+    sistema = chamada["messages"][0]["content"]
+    # rc7: a nota mudou (a rota de conversa passou a ter as ferramentas web com a internet ligada); a intencao e a
+    # mesma: o modelo sabe que fatos de fora so vem do historico ou de uma ferramenta desta resposta
+    assert "so os do historico e os que uma ferramenta trouxer nesta resposta" in sistema
 
 
 def test_compreensao_trata_continuacao_e_achar_na_internet_como_atualidade():
@@ -128,3 +131,18 @@ def test_fala_de_outro_agente_recebe_nota_quando_so_um_responde(hibrido):  # noq
     assert out["author"] == "agente:morgana"
     ultima = [c for c in rap.chamadas if c["formato"] is None][-1]["messages"][-1]["content"]
     assert "[Todd] acima sao de outro agente" in ultima and "Voce e Morgana" in ultima
+
+
+def test_user_agent_identificado_so_para_wikimedia():
+    from campanario_nucleo import web_acesso as w
+    assert w.user_agent("https://pt.wikipedia.org/wiki/X") == w.USER_AGENT_IDENTIFICADO
+    assert w.user_agent("https://commons.wikimedia.org/x") == w.USER_AGENT_IDENTIFICADO
+    assert w.user_agent("https://g1.globo.com/") == w.USER_AGENT
+    assert w.user_agent("https://fakewikipedia.org.evil.com/") == w.USER_AGENT
+    assert "@" not in w.USER_AGENT_IDENTIFICADO                    # sem dado pessoal
+
+
+def test_compreensao_busca_pessoa_publica_e_nao_usa_palpite_do_agente():
+    p = prompt("compreensao")
+    assert "quem e cellbit?" in p and "corrige ou detalha o alvo de uma busca" in p
+    assert "o que um habitante supos sem" in p

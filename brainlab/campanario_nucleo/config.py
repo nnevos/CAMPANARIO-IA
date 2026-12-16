@@ -118,6 +118,8 @@ class Settings:
     memoria_automatica: bool = True         # V4: propor memorias da pessoa (a confirmar) depois da resposta
     estudo_automatico: bool = True          # V4: pedido de visao geral inicia o estudo do documento em segundo plano
     backup_v4: bool = True                  # V4: backup consistente dos bancos antes da primeira escrita da V4
+    # rc7 (experimental, autorizado em 11/12): conferencia semantica por modelo, so registra (nao corrige). Desligada.
+    conferencia_semantica: bool = False
 
     @classmethod
     def load(cls, path: Path, yaml_path: Path | None = None) -> Settings:
@@ -159,7 +161,7 @@ class Settings:
             self.backend = "ollama"
         if self.search_provider not in ("duckduckgo", "searxng"):
             self.search_provider = "duckduckgo"
-        for name in ("internet_default", "web_allow_private", "auto_titles"):
+        for name in ("internet_default", "web_allow_private", "auto_titles", "conferencia_semantica"):
             v = getattr(self, name)
             setattr(self, name, v if isinstance(v, bool) else str(v).lower() in ("1", "true", "sim", "on"))
         if isinstance(self.fontes_rss, str):

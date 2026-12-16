@@ -1,0 +1,4 @@
+rep3 OK 'Todd, o que voce acha disso?' -> ['todd']
+rep3 OK 'Morgana, e voce, concorda com o Todd?' -> ['morgana']
+rep3 OK 'A Morgana falou alguma coisa sobre multas?' -> []
+total 24/24 -> C:\Users\Steam Deck\Documents\GitHub\CAMPANARIO-IA\docs\validacao\rc10\ab_destinatarios_pesquisa_web_20261215_174413.jsonl

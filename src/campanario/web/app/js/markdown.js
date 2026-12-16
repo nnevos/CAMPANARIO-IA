@@ -7,7 +7,7 @@
     const codes = [];
     s = s.replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
     s = esc(s);
-    s = s.replace(/\[(d\d+:c\d+(?:\s*[,;]\s*d\d+:c\d+)*)\]/g, (_, ids) =>
+    s = s.replace(/\[((?:d\d+:c\d+|w\d+(?::p\d+)?)(?:\s*[,;]\s*(?:d\d+:c\d+|w\d+(?::p\d+)?))*)\]/g, (_, ids) =>
       ids.split(/\s*[,;]\s*/).map((id) => `<a class="cite" data-id="${id}" href="#">${id}</a>`).join(""));
     s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
     s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)"]+[^\s<)".,;:!?])/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');

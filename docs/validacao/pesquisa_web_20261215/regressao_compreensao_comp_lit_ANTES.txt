@@ -1,0 +1,1 @@
+acertos 18 / 24 {'quem trocou a engrenagem?': 3, 'a cobertura reduziu a rega?': 3}

@@ -7,7 +7,7 @@
   --conversas     MODELO REAL: cada conversa num Campanario NOVO em pasta temporaria (dados do usuario intocados);
                   documentos importados como a pessoa faria (formato nao aceito = registrado e renomeado para .txt),
                   estudados quando o cenario pede; todos os turnos em sequencia, criterios por turno.
-Filtros: --conjunto dev|indep|indep2|indep3, --so id1,id2, --ate N (so os N primeiros turnos de cada conversa).
+Filtros: --conjunto dev|indep|indep2|indep3|indep4, --so id1,id2, --ate N (so os N primeiros turnos de cada conversa).
 Modelo: como m168_bateria (padrao do Campanario; --backend/--url/--modelo para outro servidor). --semente fixa a semente.
 Saida: docs/validacao/m169_<parte>_<conjunto>_<data>.jsonl
 """
@@ -230,7 +230,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--componentes", action="store_true")
     ap.add_argument("--conversas", action="store_true")
-    ap.add_argument("--conjunto", choices=["dev", "indep", "indep2", "indep3"], default="dev")
+    ap.add_argument("--conjunto", choices=["dev", "indep", "indep2", "indep3", "indep4"], default="dev")
     ap.add_argument("--so")
     ap.add_argument("--ate", type=int)
     ap.add_argument("--biblioteca-inteira", action="store_true",

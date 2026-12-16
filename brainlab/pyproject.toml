@@ -48,4 +48,7 @@ packages = ["campanario_lab", "campanario_nucleo"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# rc9: teste parado ha mais de 120 s despeja a pilha de todas as threads (nao interrompe nem reprova). A suite
+# inteira leva ~6,5 min (nucleo) e ~30 s (produto); nenhum teste isolado passa de 25 s.
+faulthandler_timeout = 120
 filterwarnings = ["ignore::DeprecationWarning:docling.*", "ignore::DeprecationWarning:pydantic.*"]

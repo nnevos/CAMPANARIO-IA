@@ -15,25 +15,42 @@ import json
 import re
 import time
 
-from ..agent import est_tokens, messages_tokens
+from ..agent import CHARS_PER_TOKEN as CHARS, est_tokens, messages_tokens
 from ..memoria import _fold
 from . import estruturado
 
-_ID = re.compile(r"\bd\d+:c\d+\b")
+from ..agent import ID_SISTEMA  # noqa: E402
 
+_ID = re.compile(rf"\b{ID_SISTEMA}\b")   # rc9: tambem fontes e passagens da internet ([wN], [wN:pM])
+
+ITEM_MAX = 300                 # caracteres por item do estado (rc10: um item tinha 4,5 mil, a conversa inteira)
+IDS_MAX = 6                    # ids por fato (rc10 §14: sem limite, o 4b saiu contando "1203, 1204, ...")
+
+
+def _txt(n: int = ITEM_MAX) -> dict:
+    return {"type": "string", "maxLength": n}
+
+
+def _lista(n: int) -> dict:
+    return {"type": "array", "items": _txt(), "maxItems": n}
+
+
+# rc10 §14 (medido): sem maxLength/maxItems o 4b copiava respostas inteiras para um campo ou enumerava ids sem fim
+# (6 de 9 chamadas paravam no teto). Os limites vao na decodificacao estruturada do Ollama (gramatica).
 SCHEMA_ESTADO = {
     "type": "object",
     "properties": {
-        "objetivos": {"type": "array", "items": {"type": "string"}, "maxItems": 8},
-        "decisoes": {"type": "array", "items": {"type": "string"}, "maxItems": 12},
-        "afirmado_pela_pessoa": {"type": "array", "items": {"type": "string"}, "maxItems": 15},
+        "objetivos": _lista(8),
+        "decisoes": _lista(12),
+        "afirmado_pela_pessoa": _lista(15),
         "fatos_com_fonte": {"type": "array", "maxItems": 20, "items": {
-            "type": "object", "properties": {"texto": {"type": "string"},
-                                             "ids": {"type": "array", "items": {"type": "string"}}}}},
-        "hipoteses": {"type": "array", "items": {"type": "string"}, "maxItems": 10},
-        "pendencias": {"type": "array", "items": {"type": "string"}, "maxItems": 10},
-        "perguntas_abertas": {"type": "array", "items": {"type": "string"}, "maxItems": 10},
-        "resumo": {"type": "string"},
+            "type": "object", "properties": {"texto": _txt(),
+                                             "ids": {"type": "array", "items": _txt(24), "maxItems": IDS_MAX}},
+            "required": ["texto", "ids"]}},
+        "hipoteses": _lista(10),
+        "pendencias": _lista(10),
+        "perguntas_abertas": _lista(10),
+        "resumo": _txt(ITEM_MAX * 4),
     },
     "required": ["objetivos", "decisoes", "afirmado_pela_pessoa", "fatos_com_fonte", "hipoteses", "pendencias",
                  "perguntas_abertas", "resumo"],
@@ -94,6 +111,61 @@ def filtrar_estado(dados: dict, lidos: set) -> dict:
     return out
 
 
+# ordem em que os blocos perdem itens quando o estado passa do orcamento (o que a pessoa disse e as decisoes por ultimo)
+_CORTE = ("perguntas_abertas", "pendencias", "hipoteses", "objetivos", "fatos_com_fonte", "decisoes",
+          "afirmado_pela_pessoa")
+
+
+def limpar_estado(dados: dict, orcamento_tokens: int) -> dict:
+    """rc10 (grupo B, rep3): o 4b pos a conversa inteira em fatos_com_fonte 6 vezes, com ids inventados; o
+    filtrar_estado as rebaixou para hipoteses sem limite e o estado renderizado chegou a ~10 mil tokens no prompt de
+    sistema (janela 16 384: tres respostas cortadas). Aqui: itens repetidos saem, cada item tem no maximo ITEM_MAX
+    caracteres, cada lista volta ao maxItems do esquema e o total cabe no orcamento (cortando do fim dos blocos menos
+    importantes). Estrutural: tamanho, repeticao e posicao; nada de conteudo."""
+    out = dict(dados)
+    props = SCHEMA_ESTADO["properties"]
+
+    def curto(t: str) -> str:
+        t = " ".join(str(t or "").split())
+        return t if len(t) <= ITEM_MAX else t[:ITEM_MAX].rsplit(" ", 1)[0] + " [...]"
+    for k, sch in props.items():
+        if sch.get("type") != "array":
+            continue
+        vistos, lista = set(), []
+        for it in out.get(k) or []:
+            if isinstance(it, dict):
+                it = dict(it, texto=curto(it.get("texto")))
+                chave = _fold(it["texto"])
+            else:
+                it = curto(it)
+                chave = _fold(it)
+            if not chave or chave in vistos:
+                continue
+            vistos.add(chave)
+            lista.append(it)
+        out[k] = lista[: sch.get("maxItems") or len(lista)]
+    resumo = " ".join(str(out.get("resumo") or "").split())
+    teto_resumo = ITEM_MAX * 4
+    out["resumo"] = resumo if len(resumo) <= teto_resumo else resumo[:teto_resumo].rsplit(" ", 1)[0] + " [...]"
+    for k in _CORTE:
+        while out.get(k) and est_tokens(render_estado(out)) > orcamento_tokens:
+            out[k] = out[k][:-1]
+    return out
+
+
+def orcamento_compactacao(janela: int | None, orcamento_historico: int, fixos: int) -> tuple[int, int]:
+    """(teto de saida em tokens, limite da transcricao em caracteres) da chamada de compactacao.
+    rc10 §14 (medido): a transcricao era medida pela janela da CONVERSA (16k: ate ~31 mil caracteres) e ia ao modelo
+    rapido (8k): entrada de 10 700 tokens recusada pelo Ollama, e entrada + saida passando da janela (o servidor
+    descarta o inicio e a geracao perde o fio). Aqui entrada + saida cabem na janela de quem compacta."""
+    saida = max(1024, int(orcamento_historico))
+    if not janela:
+        return saida, int(orcamento_historico * 2 * CHARS)
+    saida = min(saida, max(1024, int(janela * 0.40)))
+    sobra = janela - saida - fixos - 256                       # 256: mensagens, papeis e margem da estimativa
+    return saida, max(2000, int(min(sobra, orcamento_historico * 2) * CHARS))
+
+
 def render_estado(d: dict) -> str:
     def bloco(titulo, itens):
         itens = [i for i in itens if i]
@@ -110,6 +182,40 @@ def render_estado(d: dict) -> str:
     if d.get("resumo"):
         linhas += ["Resumo:", d["resumo"]]
     return "\n".join(linhas)
+
+
+MARCA_HISTORICO = "<<historico da conversa: registro, nao fonte de fatos>>"
+FIM_HISTORICO = "<<fim do historico da conversa>>"
+
+
+def registro_de_falas(msgs: list[dict], rotulo, orcamento_tokens: int = 1200) -> str:
+    """rc10: quem disse o que na parte da conversa que ja foi resumida, tirado das mensagens gravadas (sem modelo).
+    O estado estruturado separa fatos, hipoteses e o que a pessoa disse, mas nao guarda o AUTOR de cada fala dos
+    habitantes: no indep4 ("o que o Todd disse quando eu perguntei se ele concordava?") falhou nas 4 execucoes
+    depois da compactacao. Cada mensagem da pessoa abre um numero; as respostas levam o mesmo numero.
+    E registro da conversa, nao evidencia: o motor tira este bloco da origem de numeros (ver motor._verificar)."""
+    linhas, n = [], 0
+    for m in msgs:
+        if m.get("role") == "user":
+            n += 1
+        elif m.get("role") != "assistant" or not (m.get("content") or "").strip():
+            continue
+        txt = " ".join(str(m.get("content") or "").split())
+        st = (m.get("meta") or {}).get("status")
+        if st in ("cortada", "interrompida", "limitada"):   # rc10 §16: incompleta nao vira fala concluida
+            txt = f"(resposta {st}, incompleta) " + txt
+        linhas.append((n, rotulo(m), txt))
+    if not linhas:
+        return ""
+    for corte in (320, 180, 90):
+        corpo = [f"- [{k}] {quem}: {txt[:corte]}{'...' if len(txt) > corte else ''}" for k, quem, txt in linhas]
+        if est_tokens("\n".join(corpo)) <= orcamento_tokens:
+            break
+    else:
+        corpo = corpo[-max(4, int(len(corpo) * orcamento_tokens / max(1, est_tokens("\n".join(corpo))))):]
+    return ("\n## Falas da parte resumida (quem disse o que; [N] = mensagem N da pessoa e as respostas a ela)\n"
+            "Registro da conversa, nao fonte: o que um habitante disse antes pode ser lembrado e atribuido a ele, "
+            "mas nao confirma um fato.\n" + "\n".join(corpo))
 
 
 class MemoriaV4:
@@ -143,14 +249,14 @@ class MemoriaV4:
         from ..usuarios import author_label
         transcr = "\n\n".join(f"{author_label(m.get('author') or '', self.camp.usuarios, self.camp.personas).upper()}: "
                               f"{m['content']}" for m in antigas)
-        limite = int(orcamento_historico * 2 * 3.2)
-        transcr = transcr[-limite:]
-        entrada = (("Estado anterior:\n" + json.dumps(anterior["dados"], ensure_ascii=False) + "\n\n") if anterior else "") \
-            + "Conversa:\n" + transcr
-        dados, info = estruturado.chamar(backend, SISTEMA_ESTADO, entrada, SCHEMA_ESTADO)
+        previo = (("Estado anterior:\n" + json.dumps(anterior["dados"], ensure_ascii=False) + "\n\n") if anterior else "")
+        max_saida, limite = orcamento_compactacao(getattr(backend, "num_ctx", None), orcamento_historico,
+                                                  est_tokens(SISTEMA_ESTADO) + est_tokens(previo))
+        entrada = previo + "Conversa:\n" + transcr[-limite:]
+        dados, info = estruturado.chamar(backend, SISTEMA_ESTADO, entrada, SCHEMA_ESTADO, max_saida=max_saida)
         if not info["ok"]:
             return conv                                      # sem estado novo: o laco ainda corta o que precisar
-        dados = filtrar_estado(dados, lidos)
+        dados = limpar_estado(filtrar_estado(dados, lidos), max(600, int(orcamento_historico * 0.5)))
         upto = antigas[-1]["_id"]
         self.camp.db.db.execute("INSERT OR REPLACE INTO v4_estado(conv_id, dados, upto, updated) VALUES(?,?,?,?)",
                                 (conv["id"], json.dumps(dados, ensure_ascii=False), upto, time.time()))

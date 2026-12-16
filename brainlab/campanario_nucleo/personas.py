@@ -254,7 +254,7 @@ class Personas:
         c.commit()
         return True
 
-    def prompt_block(self, slug: str, so_voz: bool = False) -> str:
+    def prompt_block(self, slug: str, so_voz: bool = False, exemplos: bool = True) -> str:
         """Bloco da persona no prompt. `so_voz` (rota de conversa, modelo pequeno): so resumo, jeito de falar,
         temperamento, iniciativa e regras. Listas de interesses/motivacoes/valores e o texto longo de identidade viravam
         assunto puxado do nada ("tava pensando em jogos de logica") num "oii"; elas valem quando a pessoa traz o tema,
@@ -295,7 +295,7 @@ class Personas:
         from .coletivo import iniciativa_txt
         parts.append(f"Iniciativa: {_nivel(ini)}, {iniciativa_txt(ini)} (o quanto voce puxa assunto, propoe ideias e entra numa "
                      "conversa sem ser chamado).")
-        ex = (p.get("exemplos") or "").strip()
+        ex = (p.get("exemplos") or "").strip() if exemplos else ""
         if ex:                  # rc5: o tom por exemplo (as quebras de linha sao a forma: nao compactar)
             parts.append(f"Como {p['nome']} soa (trocas curtas de exemplo: o ritmo e a distancia, nao as palavras; o "
                          f"assunto vem da conversa):\n{ex}")

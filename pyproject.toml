@@ -42,6 +42,9 @@ packages = ["src/campanario"]
 [tool.pytest.ini_options]
 pythonpath = [".", "src"]
 testpaths = ["tests"]
+# rc9: teste parado ha mais de 120 s despeja a pilha de todas as threads (nao interrompe nem reprova). A suite
+# inteira leva ~6,5 min (nucleo) e ~30 s (produto); nenhum teste isolado passa de 25 s.
+faulthandler_timeout = 120
 asyncio_mode = "auto"
 
 [tool.ruff]

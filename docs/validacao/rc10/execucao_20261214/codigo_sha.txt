@@ -1,0 +1,6 @@
+cdcda719cd766cb4
+metodo: sha256 de campanario_nucleo/**/*.py + prompts/*.md + config.yaml (caminho+bytes), 16 primeiros
+HEAD 65f8775 (rc6-rc10 sem commit)
+
+etapa 2 (rc10-2, depois das correcoes de 10:40-10:50): b19bfa4526e0540c
+etapa 3 FINAL (codigo final do rc10; bateria rc10-3 + regressoes): a54df855ce11c6ce

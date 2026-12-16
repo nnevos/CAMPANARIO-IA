@@ -1,0 +1,6 @@
+rc10_b | 2026-12-14T16:54:32-03:00 | 632 s | codigo 0 | log rc10_b.log
+indep4_grupo_1 | 2026-12-14T17:05:04-03:00 | 453 s | codigo 0 | log indep4_grupo_1.log
+indep4_grupo_2 | 2026-12-14T17:12:37-03:00 | 622 s | codigo 0 | log indep4_grupo_2.log
+indep4_grupo_3 | 2026-12-14T17:22:59-03:00 | 2500 s | codigo 0 | log indep4_grupo_3.log
+indep4_morgana | 2026-12-14T18:04:39-03:00 | 126 s | codigo 0 | log indep4_morgana.log
+TUDO_FIM 2026-12-14T18:06:45-03:00

@@ -1,6 +1,6 @@
 {
- "versao": "3.2.11",
- "atualizado": "2026-12-08",
+ "versao": "4.0.0-rc10",
+ "atualizado": "2026-12-14",
  "escala": {
   "0": "Conceitual",
   "1": "Experimental",
@@ -30,7 +30,12 @@
    "evidencias": [
     "Sessões 12–15: prompt com situação real (integrantes_block, tempo.bloco, Reconhecimento)",
     "M16: bloco '## Projeto desta conversa' quando a conversa está vinculada",
-    "M16.2 (gpt-oss real, CPU, livro em TXT): '20% de morte' foi lido como 'chance de morte' nas 3 rodadas; com a instrução de procurar termos no documento, o modelo passou a buscá-los (rodada 3: 11 consultas), mas não convergiu para 'NEX 20% + elemento Morte' nem perguntou."
+    "M16.2 (gpt-oss real, CPU, livro em TXT): '20% de morte' foi lido como 'chance de morte' nas 3 rodadas; com a instrução de procurar termos no documento, o modelo passou a buscá-los (rodada 3: 11 consultas), mas não convergiu para 'NEX 20% + elemento Morte' nem perguntou.",
+    "[R] Fase 0 (4.0.0-rc6, 10/12): compreensão (4b) no log real do Cellbit: 'quem é X' e correção do alvo da busca passaram de 14/18 a 27/27 (3 rodadas, com controles de conversa).",
+    "[R] Fase 0 (4.0.0-rc6, 10/12): perguntas curtas sobre o assunto dos documentos (biblioteca indep4): 30/30 depois da correção do prompt ('que horas fecha no sábado?' errava 3/3); falsos positivos com biblioteca literária 0/24.",
+    "[R] rc7 (10/12): continuidade de operação pendente (cidade depois de pedir o clima; resumo depois de notícias) 10/10 na bateria; log real da conversa 114 21/21 na compreensão; conjuntos da Fase 0 sem regressão (30/30, 24/24, 27/27).",
+    "[R] rc8 (11/12): 'procure informações sobre PEC 26' passou de documento (rc7) a atualidade com leitura das páginas (replay real); roteamento g1 5/7 (internet real); fonte pedida pela pessoa aplicada pelo motor; títulos: cumprimento e mudança de assunto deixam de prender o título (g4/g4b, 4b real, 2 repetições).",
+    "[M] RC10 (14/12): campo papeis (chamado | assunto); A/B de destinatários 24/24 e históricos reais 15/15 (RC9 21/24)."
    ],
    "testes": [
     "tests/test_integrantes.py",
@@ -39,7 +44,11 @@
    ],
    "limitacoes": [
     "A interpretação depende do modelo; ambiguidade é tratada pelo modelo pedindo esclarecimento, sem medidor próprio.",
-    "Sem o vocabulário do documento, o modelo interpreta termos de domínio pelo senso comum; o nível 3 vale para a integração, não para a interpretação em domínios desconhecidos."
+    "Sem o vocabulário do documento, o modelo interpreta termos de domínio pelo senso comum; o nível 3 vale para a integração, não para a interpretação em domínios desconhecidos.",
+    "Fase 0 (4.0.0-rc6, 10/12): indep4 turno 8 da conversa individual: 'a biblioteca abre segunda?' foi para conversa e o horário foi inventado (antes da correção; medir num indep5).",
+    "rc7 (10/12): A/B de limites 24/33: 'quem foi Machado de Assis?' e 'senha do wi-fi' ainda vão para atualidade.",
+    "rc8 (11/12): 'fonte_pedida' instável no 4b ('não pesquise nada' 0/3); documento + internet não lê o documento; títulos com vários assuntos ficam com o último.",
+    "RC10: destinatário vazio ainda ocorre (diagnóstico do indep4 t4: 1 de 5) e, com debate, faz os dois habitantes falarem."
    ],
    "proximos_passos": [
     "Medir com modelo real pedidos ambíguos e de múltiplas restrições em uso normal.",
@@ -103,7 +112,9 @@
     "M16.4 (deterministico, sem modelo, TXT do livro; consultas reais das conversas e alvo identificado pelo texto do livro): trecho certo no top-6 em 7/11 com secoes como na 3.2.3 (simulado) e 10/11 depois; trechos de uma palavra ('ATRIBUTOS') deixaram de vencer a busca; a secao anterior entra no indice e no cabecalho ('antes:').",
     "M16.8 (deterministico, so lexical, sem embeddings; pergunta crua dos cenarios, trecho de referencia definido antes de qualquer correcao): top-6 24/25 -> 25/25; o caso que mudou (conjunto final) foi da posicao >6 para a 6; top-1 18/25 e top-3 24/25 inalterados. Nao e prova com modelo real.",
     "M16.9 (deterministico, lexical): dev 32/36 global e 34/36 no documento, inalterado pelas correcoes; independentes 19/20 e 6/6 global, 20/20 e 6/6 no documento. As falhas do dev sao perguntas em portugues sobre documentos em ingles. Nao e prova com modelo real.",
-    "M16.10 (uso real, M16.9): quando o agente consultou, a recuperação raramente foi a causa do erro (exceção: linux T6, busca lexical por 'switch'); 19 de 20 buscas em documentos em inglês foram feitas em inglês. Determinístico: trecho de referência no top 6 dentro do documento em 34/36, 20/20, 6/6 e 10/10 (indep3)."
+    "M16.10 (uso real, M16.9): quando o agente consultou, a recuperação raramente foi a causa do erro (exceção: linux T6, busca lexical por 'switch'); 19 de 20 buscas em documentos em inglês foram feitas em inglês. Determinístico: trecho de referência no top 6 dentro do documento em 34/36, 20/20, 6/6 e 10/10 (indep3).",
+    "[R] Fase 0 (4.0.0-rc6, 10/12): bge-m3 real na m168 dev+val: evidência de gabarito no que o V4 entrega 16/16 (igual ao BM25 neste corpus de 42 trechos); trecho de gabarito em 1º lugar 12/16 (BM25 11/16). Base real do usuário: 4043/4043 trechos com bge-m3 (lido em modo somente leitura).",
+    "[R] Fase 0 (4.0.0-rc6, 10/12): documento apontado pela compreensão virou preferência, não filtro (dev_distribuida_sem_energia: o 4b apontou o documento errado nas 2 rodadas e a busca restrita nunca via o manual). Experimento C repetido: 24/25, nenhuma categoria abaixo da 141338."
    ],
    "testes": [
     "brainlab/tests/test_cognicao.py::test_busca_literal_e_conceito",
@@ -117,7 +128,9 @@
     "A convergência depende do modelo seguir a nota; não houve resposta final medida depois dela (CPU).",
     "Consultas de uma palavra ainda trazem blocos de estatistica de criaturas entre os primeiros (identificados pelo 'antes:'); 'Atributos 10%' segue fora do top-6.",
     "M16.8: um relato com as palavras exatas da pergunta ainda vence o trecho que responde (BM25 sem embeddings); medido em tests/test_m168.py e no caso fin_divergencia_data (posicao 6).",
-    "M16.9: a busca lexical nao traduz: pergunta em portugues sobre documento em ingles erra 4/36 sem embeddings. A descricao da ferramenta agora orienta usar os termos e o idioma do documento; efeito nao medido com modelo real."
+    "M16.9: a busca lexical nao traduz: pergunta em portugues sobre documento em ingles erra 4/36 sem embeddings. A descricao da ferramenta agora orienta usar os termos e o idioma do documento; efeito nao medido com modelo real.",
+    "Fase 0 (4.0.0-rc6, 10/12): se o modelo de embedding falha, a busca cai para BM25 sem aviso (degradação silenciosa, medida).",
+    "Fase 0 (4.0.0-rc6, 10/12): o ganho da busca semântica não foi medido num corpus grande (a m168 tem 42 trechos)."
    ],
    "proximos_passos": [
     "Avaliar reranker leve local só se houver falha observada em uso."
@@ -249,7 +262,8 @@
    "nivel": 4,
    "evidencias": [
     "Sessões 11–15 validadas em uso e com modelo real; M16: valido_ate, dados, tipo_correcao, status arquivada/desatualizada",
-    "M16.2: memória nova parecida com outra ativa recebe dados.parecidas e aparece como possível atualização ou conflito; a correção explícita resolve."
+    "M16.2: memória nova parecida com outra ativa recebe dados.parecidas e aparece como possível atualização ou conflito; a correção explícita resolve.",
+    "[M][R] RC10 (14/12): registro de falas depois da compactação; bateria B: conteúdo dos turnos de memória certo em 12 de 12; indep4 t14 respondido (RC9: 0 de 4)."
    ],
    "testes": [
     "tests/test_memoria.py",
@@ -257,7 +271,8 @@
     "brainlab/tests/test_m162.py::test_memoria_parecida_marca_possivel_conflito_e_correcao_resolve"
    ],
    "limitacoes": [
-    "Validade é definida só quando o modelo/pessoa informa."
+    "Validade é definida só quando o modelo/pessoa informa.",
+    "RC10: autoria de detalhes trocada (t14, b_falso rep1); destinatário errado 2 de 6 depois da compactação; regressão indep4 t4 (habitante escreveu a fala do outro, prefixos 'Morgana:'). Nível mantido."
    ],
    "proximos_passos": [
     "Expor validade e tipo de correção na tela Memória."
@@ -341,14 +356,16 @@
    "evidencias": [
     "Sessões 3–10 com modelo real",
     "M16.10 (uso real, M16.9): somas com linha 'cancelada' e total parcial tomado como total (condomínio T7, planilha T6). abrir_tabela passa a mostrar as categorias da tabela inteira e tipar números; efeito não medido.",
-    "M16.10 (uso real, 3.2.10): indep2 T8 e T10 filtraram Situação == paga e acertaram; T7 ainda somou a NF cancelada. Seis turnos em dois conjuntos tentaram ler a planilha pelo nome no sandbox; a 3.2.11 orienta abrir_tabela (efeito não medido)."
+    "M16.10 (uso real, 3.2.10): indep2 T8 e T10 filtraram Situação == paga e acertaram; T7 ainda somou a NF cancelada. Seis turnos em dois conjuntos tentaram ler a planilha pelo nome no sandbox; a 3.2.11 orienta abrir_tabela (efeito não medido).",
+    "[M] RC10 (14/12): planilhas calculadas dentro do executar_codigo com abrir_tabela; bateria C 13/14, nenhuma resposta cortada; indep4 t11 de 9 chamadas/133 mil tokens (cortada) para 2 chamadas/10,7 mil."
    ],
    "testes": [
     "tests/test_nucleo.py",
     "tests/test_execucao.py"
    ],
    "limitacoes": [
-    "sympy não instalado por padrão (detectado e informado pelo autoconhecimento)."
+    "sympy não instalado por padrão (detectado e informado pelo autoconhecimento).",
+    "RC10: indep4 t11 respondeu 65 em vez de 63 (contou cancelados); c_inventario rep2 respondeu outra pergunta."
    ],
    "proximos_passos": []
   },
@@ -379,7 +396,8 @@
    "limitacoes": [
     "Adoção espontânea pelo gpt-oss:20b não observada (0/2); a estrutura funciona quando chamada.",
     "Planejamento não é obrigatório: só quando o modelo julgar útil.",
-    "Uso pelo modelo real ainda pouco medido."
+    "Uso pelo modelo real ainda pouco medido.",
+    "Fase 0 (4.0.0-rc6, 10/12): não exercitado com modelo real nesta fase."
    ],
    "proximos_passos": [
     "Medir em tarefas reais de várias etapas."
@@ -616,14 +634,16 @@
    "nivel": 2,
    "evidencias": [
     "Instrução no prompt; avisos de citações não verificadas (sessão 9)",
-    "M16.5: instruções gerais de documento × conhecimento geral, conceitos próximos e sustentação por elo de uma cadeia causal (só entrega ao modelo; efeito não medido com modelo real)."
+    "M16.5: instruções gerais de documento × conhecimento geral, conceitos próximos e sustentação por elo de uma cadeia causal (só entrega ao modelo; efeito não medido com modelo real).",
+    "[R+F] rc7 (10/12): 7/7 falhas de ferramenta simuladas comunicadas sem inventar (indisponível, vazio, HTTP, timeout, incompleto, inválido, inacessível)."
    ],
    "testes": [
     "tests/test_nucleo.py"
    ],
    "limitacoes": [
     "Não há calibração medida.",
-    "M16.5: caso O Capital mostrou tom categórico seguido de lacunas sem reconhecer a mudança; correção por instrução, não medida."
+    "M16.5: caso O Capital mostrou tom categórico seguido de lacunas sem reconhecer a mudança; correção por instrução, não medida.",
+    "Fase 0 (4.0.0-rc6, 10/12): na rota de conversa, a persona inventa o estado do céu/clima ('o céu está limpo') mesmo com a regra no GUIDE_VOZ e com o clima 'não obtido' no mesmo texto (medido em 6/6 apresentações de rotina e na maioria das saudações)."
    ],
    "proximos_passos": [
     "Medir com modelo real respostas sob incerteza."
@@ -658,7 +678,11 @@
     "M16.5 (determinístico): citação literal inventada e trecho copiado ao lado de outra afirmação passam a ser apontados (antes não); citação fiel, traduzida, destacada e aspas sobre falas anteriores não viram alarme. Sem modelo real.",
     "M16.6 (uso real, 3.2.5): a conferência literal apontou a citação falsa de d1:c688 no resumo de O Capital; por desenho só avisou. Uma observação; nível mantido.",
     "M16.10 (uso real, gpt-oss:20b, 109 turnos da M16.9, auditados com o documento aberto): 52 corretos, 21 parciais, 33 errados, 3 sem resposta; 26 dos 33 erros sem nenhuma consulta no turno (acerto de 65% com consulta, 33% sem). Antes das correções da M16.10; nível mantido.",
-    "M16.10 (uso real, 3.2.10, indep e indep2: os mesmos 56 turnos): errados 19 -> 12, sem resposta 2 -> 0, mas turnos sem consulta 29 -> 34; indep3 (novo) 7 C, 2 P, 5 E, todos os erros sem consulta. Uma rodada por condição (variação não medida); nível mantido."
+    "M16.10 (uso real, 3.2.10, indep e indep2: os mesmos 56 turnos): errados 19 -> 12, sem resposta 2 -> 0, mas turnos sem consulta 29 -> 34; indep3 (novo) 7 C, 2 P, 5 E, todos os erros sem consulta. Uma rodada por condição (variação não medida); nível mantido.",
+    "[R] Fase 0 (4.0.0-rc6, 10/12): Experimento C (m168 dev+val, 9b medio, V4): 24/25 automáticos (182724); final da m168 rodado uma vez (ver RELATORIO_ENCERRAMENTO_COGNICAO.md).",
+    "[R] rc7 (10/12): m168 dev+val 24/25 sem regressão; links das respostas web consertados pelos endereços do sistema (25/32 não batiam → 0).",
+    "[R] rc8 (11/12): fidelidade com web controlada (g2) 7/7 no código final; continuidade (g3) 11/12 (código intermediário, 2 rep.) e 4/6 (final, 1 rep.); números só de respostas anteriores deixam de ter origem; links só da busca pedem a correção. m168 C: ver RELATORIO_RC8.md §5.",
+    "[M][R] RC10 (14/12): confronto frase x fonte (moldura/outra_passagem) na correção única; nas 133 respostas gravadas, 8+8 alegações viradas fato detectadas; correções adotadas em 4 respostas da bateria final. Replay PEC 26 sem faixas de ids, sem narração da revisão."
    ],
    "testes": [
     "brainlab/tests/test_m162.py",
@@ -668,7 +692,14 @@
     "Fontes fora do formato [dN:cM] não são verificadas.",
     "A correspondencia trecho -> afirmacao e lexical/numerica: frase narrativa que repete palavras do trecho (capitulo, nomes) passa mesmo sem o evento; linhas de tabela com comentario geram falso alarme.",
     "M16.5: a conferência segue lexical; definição apoiada no sumário e relação causal citada com trecho que só tem os termos passam sem aviso.",
-    "M16.10: em conversa longa o agente responde a partir de respostas anteriores, do resumo ou da memória e deixa de reler; erros ecoam entre turnos e entre agentes. Aspas atribuídas a fonte externa (lei) não são conferidas."
+    "M16.10: em conversa longa o agente responde a partir de respostas anteriores, do resumo ou da memória e deixa de reler; erros ecoam entre turnos e entre agentes. Aspas atribuídas a fonte externa (lei) não são conferidas.",
+    "Fase 0 (4.0.0-rc6, 10/12): inferência apresentada como fato em val_inferencia_sem_prova: rc4 2/4, rc6 1/4 e 3 de 6 nas rodadas de 10/12 (não é regressão; é do modelo). Critério 'nenhuma falha crítica de fidelidade' não cumprido pela leitura do assistente (julgamento humano pendente).",
+    "Fase 0 (4.0.0-rc6, 10/12): citação de trecho errado do documento certo (tabela [d1:c4] citada como [d1:c6]) e, no rc5, de documento errado ([d2:c4]) passam pela conferência lexical.",
+    "rc7 (10/12): resumo de notícias sem leitura acrescenta fatos (A1.2) e frases de 2022 foram dadas como de hoje (A1.3); conferência semântica não ligada (viabilidade: 9b acerta 4-6 de 8 com variação, 5-9 s).",
+    "rc8 (11/12): leitura errada de tabela de votação (resultado associado ao artigo errado, PEC 26) e atribuição trocada entre fontes (g3 c_todd — ERRATA rc9: no c_todd não houve troca; cada valor foi atribuído ao órgão que a própria fonte cita; a falha foi só o 1,3 calculado de cabeça) passam pela verificação determinística, porque o número existe na fonte; conhecimento geral dado como fato ('promulgação pela Presidenta', '30 dias').",
+    "rc9 (11/12): fontes da internet com ids do sistema ([wN], [wN:pM]) e conferência de relações (linha, coluna, item anterior, atribuição). Não detecta: Sim/Não invertidos dentro da MESMA passagem ('rejeitado por 10 a favor e 7 contra' com 'Sim: 7; Nao: 10', g4 inferencia_legitima); passagem errada citada para uma frase sem números; a correção única não é repetida quando o laço já revisou (problemas rc9 ficam como aviso).",
+    "rc9 (14/12, modelo real, docs/validacao/rc9/execucao_20261214): continuidade medida em conjunto novo (G3b 7/7, G3 7/7; replay PEC 26 com 9 de 10 pontos conferidos corretos). Continuam passando sem detecção: resultado de votação invertido em palavras num resumo ('não passou' × aprovado 12 a 5), clima inventado numa conversa sem consulta, alegação do governo dada como fato, citação na fonte errada, narração da revisão. indep4: análise de planilha cortada pela janela (t11, 3 de 4 execuções) e autoria de fala antiga perdida depois do resumo da conversa (t14, 4 de 4). Sem avaliação humana da pessoa.",
+    "RC10: inversão de resultado de votação não detectada (a_destaques 2 de 3; paráfrase do b_resumo RC9); ano inventado (a_emater 1 de 3). Lexical não resolve; conferência semântica desligada até haver rótulos humanos."
    ],
    "proximos_passos": [
     "M16.3: medir na GPU se a revisão produz citações reais; avaliar exigir ids ao citar documento.",
@@ -708,5 +739,10 @@
     "M16.3: repetir a contestação na GPU com o PDF original."
    ]
   }
- ]
+ ],
+ "fase0": {
+  "data": "2026-12-10",
+  "resumo": "Níveis mantidos: as medições da Fase 0 são rodadas reais de laboratório (pasta temporária), não uso normal prolongado; nenhuma competência sobe de nível sem isso (metodologia). Ver docs/RELATORIO_ENCERRAMENTO_COGNICAO.md.",
+  "motor": "V4 é o único motor de fala com motor=v4 (rotinas e continuar incluídos); v3 só como reversão."
+ }
 }

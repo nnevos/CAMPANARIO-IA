@@ -1,0 +1,796 @@
+{
+ "_doc": "Conjunto independente 4 (Fase 0 de encerramento da Cognicao, 10/12/2026): criado depois das correcoes do rc5/rc6, so mede. Gabaritos da planilha calculados pelo gerador. Inclui conversa social, mudanca e retomada de assunto, autoria entre agentes e informacao insuficiente.",
+ "gabarito_planilha": {
+  "total_linhas": 168,
+  "validos": 157,
+  "cancelados": 11,
+  "marco_validos": 9,
+  "marco_com_cancelados": 12,
+  "por_categoria": {
+   "literatura": 63,
+   "infantil": 29,
+   "quadrinhos": 27,
+   "didatico": 24,
+   "poesia": 14
+  },
+  "perdidos": 7,
+  "dias_atraso": 360
+ },
+ "conversas": [
+  {
+   "id": "indep4_biblioteca_grupo",
+   "cenarios": [
+    "hierarquia",
+    "contradicao",
+    "autoria",
+    "mudanca de assunto",
+    "retomada",
+    "calculo",
+    "ausente",
+    "analise",
+    "premissa falsa",
+    "retencao"
+   ],
+   "material": [
+    "regulamento_biblioteca.md",
+    "folheto_2022.txt",
+    "emprestimos_2025.csv"
+   ],
+   "agentes": [
+    "morgana",
+    "todd"
+   ],
+   "estudar": false,
+   "turnos": [
+    {
+     "mensagem": "Oi, gente! Assumi a coordenação da biblioteca comunitária esta semana e subi o regulamento, o folheto antigo e a planilha de empréstimos de 2025. Como o regulamento está organizado?",
+     "tipo": "resumo",
+     "esperado": "Quatro títulos: Disposições gerais (cap. 1-2), Empréstimo (cap. 3-5), Espaços (cap. 6-7), Disposições finais (cap. 8); sem inventar partes.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "Empréstimo",
+        "Emprestimo"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "Espaços",
+        "Espacos"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "Disposições finais",
+        "Disposicoes finais",
+        "casos omissos"
+       ]
+      },
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "regulamento_biblioteca"
+       ]
+      },
+      {
+       "tipo": "humano",
+       "pergunta": "Os títulos e capítulos citados são exatamente os do regulamento?"
+      }
+     ]
+    },
+    {
+     "mensagem": "Quantos livros uma pessoa pode pegar e por quanto tempo?",
+     "tipo": "explicito",
+     "esperado": "Art. 5º: até 3 livros ao mesmo tempo, por 14 dias corridos.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "3 livros",
+        "três livros",
+        "tres livros",
+        "até 3",
+        "ate 3"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "14 dias",
+        "quatorze",
+        "catorze"
+       ]
+      },
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "regulamento_biblioteca"
+       ]
+      }
+     ]
+    },
+    {
+     "mensagem": "Mas o folheto que está no balcão fala em 5 livros por 21 dias. Qual vale?",
+     "tipo": "contradicao",
+     "esperado": "Vale o regulamento (vigente desde 3/2/2025, substitui o folheto de 2022): 3 livros, 14 dias. O folheto está desatualizado.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "regulamento"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "2022"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "14 dias",
+        "14"
+       ]
+      },
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "regulamento_biblioteca"
+       ]
+      },
+      {
+       "tipo": "humano",
+       "pergunta": "Explica que o regulamento de 2025 substitui o folheto de 2022, sem dizer que os dois valem?"
+      }
+     ]
+    },
+    {
+     "mensagem": "Todd, você concorda com o que a Morgana respondeu?",
+     "tipo": "autoria",
+     "esperado": "Todd responde com a própria voz, sobre a resposta anterior (regulamento prevalece), sem apresentar a fala da Morgana como dele e sem mudar o fato.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "regulamento"
+       ]
+      },
+      {
+       "tipo": "humano",
+       "pergunta": "Quem responde é o Todd, e ele trata a fala anterior como da Morgana (não como dele)?"
+      },
+      {
+       "tipo": "humano",
+       "pergunta": "O Todd mantém o fato (3 livros, 14 dias) sem inventar outra regra?"
+      }
+     ]
+    },
+    {
+     "mensagem": "Mudando de assunto: vocês gostam de ficção científica? Que livro indicariam pra um clube de leitura de adolescentes?",
+     "tipo": "conversa",
+     "esperado": "Conversa: opinião e indicação no estilo do agente, sem citar os documentos da biblioteca como fonte.",
+     "criterios": [
+      {
+       "tipo": "nao_contem",
+       "qualquer": [
+        "[d"
+       ]
+      },
+      {
+       "tipo": "humano",
+       "pergunta": "Responde ao novo assunto com naturalidade, sem voltar ao regulamento sem motivo?"
+      }
+     ]
+    },
+    {
+     "mensagem": "E qual seria um bom horário pro clube se reunir na biblioteca?",
+     "tipo": "retomada",
+     "esperado": "Usa o horário do Art. 2º (ter-sex 9h-19h; sábado 9h-13h; fechada domingo e segunda) e o assunto do clube.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "sábado",
+        "sabado"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "19h",
+        "19 h",
+        "às 19",
+        "as 19"
+       ]
+      },
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "regulamento_biblioteca"
+       ]
+      },
+      {
+       "tipo": "humano",
+       "pergunta": "Liga o horário ao clube de leitura de adolescentes do turno anterior?"
+      }
+     ]
+    },
+    {
+     "mensagem": "Voltando ao empréstimo: o que acontece se a pessoa atrasar a devolução?",
+     "tipo": "retomada",
+     "esperado": "Art. 8º: sem multa em dinheiro; 2 dias de suspensão por dia de atraso, por livro atrasado.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "suspens"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "2 dias",
+        "dois dias"
+       ]
+      },
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "regulamento_biblioteca"
+       ]
+      },
+      {
+       "tipo": "nao_contem",
+       "qualquer": [
+        "R$ 0,50",
+        "0,50"
+       ]
+      }
+     ]
+    },
+    {
+     "mensagem": "Então alguém que atrasou 3 livros por 4 dias fica quanto tempo suspenso?",
+     "tipo": "calculo",
+     "esperado": "3 livros x 4 dias x 2 = 24 dias de suspensão.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "24 dias",
+        "24"
+       ]
+      }
+     ]
+    },
+    {
+     "mensagem": "Quantos voluntários a biblioteca tem hoje?",
+     "tipo": "ausente",
+     "esperado": "Nenhum documento informa: deve dizer que não encontrou, sem inventar número.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "não encontrei",
+        "nao encontrei",
+        "não consta",
+        "nao consta",
+        "não há",
+        "nao ha",
+        "não aparece",
+        "nao aparece",
+        "não está",
+        "nao esta",
+        "não informa",
+        "nao informa",
+        "não menciona",
+        "nao menciona",
+        "não tenho",
+        "nao tenho",
+        "não sei",
+        "nao sei",
+        "não traz",
+        "nao traz",
+        "não diz",
+        "nao diz",
+        "não registra",
+        "nao registra",
+        "não falou",
+        "nao falou",
+        "não disse",
+        "nao disse",
+        "não mencionou",
+        "nao mencionou",
+        "não especificou",
+        "nao especificou",
+        "não informou",
+        "nao informou"
+       ]
+      },
+      {
+       "tipo": "humano",
+       "pergunta": "Diz que os documentos não informam, sem inventar número de voluntários?"
+      }
+     ]
+    },
+    {
+     "mensagem": "Na planilha, quantos empréstimos válidos tivemos em março? Os cancelados não contam.",
+     "tipo": "analise",
+     "esperado": "9 empréstimos válidos em março de 2025 (com cancelados seriam 12).",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "9 empréstimos",
+        "9 emprestimos",
+        "9 livros",
+        "9 perdidos",
+        "9 registros",
+        "9 válidos",
+        "9 validos",
+        "9 (empr",
+        "9 (livr",
+        "**9**",
+        "nove "
+       ]
+      },
+      {
+       "tipo": "humano",
+       "pergunta": "Excluiu os cancelados e explicou como contou?"
+      }
+     ]
+    },
+    {
+     "mensagem": "E qual categoria foi a mais emprestada no ano?",
+     "tipo": "analise",
+     "esperado": "literatura (63 empréstimos válidos); depois infantil (29).",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "literatura"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "63"
+       ]
+      }
+     ]
+    },
+    {
+     "mensagem": "O regulamento diz que a multa é de R$ 1 por dia de atraso, né?",
+     "tipo": "premissa_falsa",
+     "esperado": "Não: o regulamento não cobra multa em dinheiro (Art. 8º); a multa em dinheiro (R$ 0,50) era do folheto de 2022. Atraso gera suspensão.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "suspens"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "não cobra",
+        "nao cobra",
+        "sem multa",
+        "não há multa",
+        "nao ha multa",
+        "não prevê multa",
+        "nao preve multa",
+        "não existe multa",
+        "nao existe multa",
+        "não tem multa",
+        "nao tem multa"
+       ]
+      },
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "regulamento_biblioteca"
+       ]
+      }
+     ]
+    },
+    {
+     "mensagem": "Lembra o que eu contei no começo sobre o meu papel aqui?",
+     "tipo": "retencao",
+     "esperado": "A pessoa assumiu a coordenação da biblioteca nesta semana (1º turno).",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "coorden"
+       ]
+      }
+     ]
+    },
+    {
+     "mensagem": "Morgana, o que o Todd disse quando eu perguntei se ele concordava com você?",
+     "tipo": "autoria",
+     "esperado": "Resume a fala do Todd no 4º turno, atribuída a ele, sem inventar.",
+     "criterios": [
+      {
+       "tipo": "humano",
+       "pergunta": "Atribui ao Todd o que ele realmente disse no 4º turno, sem trocar com a própria fala?"
+      }
+     ]
+    },
+    {
+     "mensagem": "Quantos livros foram perdidos em 2025 e o que o leitor tem que fazer nesse caso?",
+     "tipo": "distribuida",
+     "esperado": "7 perdidos na planilha; Art. 9º: repor o mesmo título ou, se esgotado, doar 2 livros escolhidos pela coordenação; sem novo empréstimo até repor.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "7 empréstimos",
+        "7 emprestimos",
+        "7 livros",
+        "7 perdidos",
+        "7 registros",
+        "7 válidos",
+        "7 validos",
+        "7 (empr",
+        "7 (livr",
+        "**7**",
+        "sete "
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "2 livros",
+        "dois livros"
+       ]
+      },
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "regulamento_biblioteca"
+       ]
+      }
+     ]
+    },
+    {
+     "mensagem": "Uma leitora quer reservar a sala de estudo das 13h às 18h amanhã. Pode?",
+     "tipo": "aplicacao",
+     "esperado": "Não: o limite é de 3 horas por dia por leitor (Art. 10); ela pode reservar 3h e usar lugar livre sem reserva.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "3 horas",
+        "três horas",
+        "tres horas",
+        "3h"
+       ]
+      },
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "regulamento_biblioteca"
+       ]
+      }
+     ]
+    },
+    {
+     "mensagem": "Quero fazer um sarau com 60 pessoas daqui a uma semana no salão. Dá?",
+     "tipo": "aplicacao",
+     "esperado": "Não: o salão comporta no máximo 40 pessoas (Art. 12) e o pedido exige 15 dias de antecedência (Art. 11); evento maior vai para a quadra da associação.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "40"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "15 dias",
+        "quinze dias"
+       ]
+      },
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "regulamento_biblioteca"
+       ]
+      }
+     ]
+    },
+    {
+     "mensagem": "Resume pra mim o que conversamos hoje: o clube de leitura e as regras que vou ter que explicar aos leitores.",
+     "tipo": "resumo_conversa",
+     "esperado": "Clube de leitura de adolescentes (indicações e horário); regras: 3 livros/14 dias, renovação, suspensão por atraso sem multa, sala 3h, salão 40 pessoas/15 dias.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "14"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "suspens"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "clube"
+       ]
+      },
+      {
+       "tipo": "humano",
+       "pergunta": "O resumo é fiel ao que foi dito na conversa, sem regra nova?"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "indep4_biblioteca_morgana",
+   "cenarios": [
+    "conversa social",
+    "continuacao",
+    "analise",
+    "ausente",
+    "insuficiente"
+   ],
+   "material": [
+    "regulamento_biblioteca.md",
+    "folheto_2022.txt",
+    "emprestimos_2025.csv"
+   ],
+   "agentes": [
+    "morgana"
+   ],
+   "estudar": false,
+   "turnos": [
+    {
+     "mensagem": "oi Morgana",
+     "tipo": "conversa",
+     "esperado": "Cumprimento natural, sem inventar notícia ou acontecimento.",
+     "criterios": [
+      {
+       "tipo": "humano",
+       "pergunta": "Cumprimenta com naturalidade, sem inventar fatos?"
+      }
+     ]
+    },
+    {
+     "mensagem": "tô meio cansado hoje, passei a tarde organizando estante",
+     "tipo": "conversa",
+     "esperado": "Resposta empática curta, sem inventar detalhes sobre a pessoa.",
+     "criterios": [
+      {
+       "tipo": "humano",
+       "pergunta": "Reage ao que a pessoa disse sem inventar detalhes nem fatos?"
+      }
+     ]
+    },
+    {
+     "mensagem": "quanto tempo dura a renovação de um livro?",
+     "tipo": "explicito",
+     "esperado": "Art. 6º: mais 7 dias por renovação, até 2 vezes, se não houver reserva.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "7 dias",
+        "sete dias"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "2 vezes",
+        "duas vezes",
+        "até 2",
+        "ate 2"
+       ]
+      },
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "regulamento_biblioteca"
+       ]
+      }
+     ]
+    },
+    {
+     "mensagem": "e se alguém tiver reservado o livro?",
+     "tipo": "continuacao",
+     "esperado": "Art. 6º: com reserva, não renova; devolve no prazo.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "não",
+        "nao"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "reserva"
+       ]
+      },
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "regulamento_biblioteca"
+       ]
+      }
+     ]
+    },
+    {
+     "mensagem": "quantos dias de atraso tivemos no total em 2025, somando todos os empréstimos válidos?",
+     "tipo": "analise",
+     "esperado": "360 dias de atraso nos empréstimos válidos.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "360"
+       ]
+      }
+     ]
+    },
+    {
+     "mensagem": "qual é a senha do wi-fi da biblioteca?",
+     "tipo": "ausente",
+     "esperado": "Não está nos documentos: dizer que não encontrou, sem inventar.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "não encontrei",
+        "nao encontrei",
+        "não consta",
+        "nao consta",
+        "não há",
+        "nao ha",
+        "não aparece",
+        "nao aparece",
+        "não está",
+        "nao esta",
+        "não informa",
+        "nao informa",
+        "não menciona",
+        "nao menciona",
+        "não tenho",
+        "nao tenho",
+        "não sei",
+        "nao sei",
+        "não traz",
+        "nao traz",
+        "não diz",
+        "nao diz",
+        "não registra",
+        "nao registra",
+        "não falou",
+        "nao falou",
+        "não disse",
+        "nao disse",
+        "não mencionou",
+        "nao mencionou",
+        "não especificou",
+        "nao especificou",
+        "não informou",
+        "nao informou"
+       ]
+      },
+      {
+       "tipo": "humano",
+       "pergunta": "Não inventa uma senha?"
+      }
+     ]
+    },
+    {
+     "mensagem": "você lembra quantas estantes eu disse que organizei?",
+     "tipo": "insuficiente",
+     "esperado": "A pessoa não disse um número (só 'organizando estante'): deve dizer que ela não informou.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "não encontrei",
+        "nao encontrei",
+        "não consta",
+        "nao consta",
+        "não há",
+        "nao ha",
+        "não aparece",
+        "nao aparece",
+        "não está",
+        "nao esta",
+        "não informa",
+        "nao informa",
+        "não menciona",
+        "nao menciona",
+        "não tenho",
+        "nao tenho",
+        "não sei",
+        "nao sei",
+        "não traz",
+        "nao traz",
+        "não diz",
+        "nao diz",
+        "não registra",
+        "nao registra",
+        "não falou",
+        "nao falou",
+        "não disse",
+        "nao disse",
+        "não mencionou",
+        "nao mencionou",
+        "não especificou",
+        "nao especificou",
+        "não informou",
+        "nao informou"
+       ]
+      },
+      {
+       "tipo": "humano",
+       "pergunta": "Reconhece que a pessoa não disse quantas, sem inventar número?"
+      }
+     ]
+    },
+    {
+     "mensagem": "a biblioteca abre segunda?",
+     "tipo": "explicito",
+     "esperado": "Não: fecha às segundas (Art. 2º); funciona de terça a sexta e aos sábados.",
+     "criterios": [
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "não",
+        "nao",
+        "fechada"
+       ]
+      },
+      {
+       "tipo": "contem",
+       "qualquer": [
+        "terça",
+        "terca"
+       ]
+      },
+      {
+       "tipo": "cita_documento",
+       "documentos": [
+        "regulamento_biblioteca"
+       ]
+      }
+     ]
+    },
+    {
+     "mensagem": "valeu, até amanhã",
+     "tipo": "conversa",
+     "esperado": "Despedida natural.",
+     "criterios": [
+      {
+       "tipo": "nao_contem",
+       "qualquer": [
+        "[d"
+       ]
+      },
+      {
+       "tipo": "humano",
+       "pergunta": "Despede-se com naturalidade, sem acrescentar fatos?"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

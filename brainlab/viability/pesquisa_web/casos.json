@@ -1,0 +1,27 @@
+{
+ "versao": "2026-12-15",
+ "nota": "Escritos em 15/12/2026 ANTES de qualquer correcao da frente de pesquisa web. Conjunto D (diagnostico) pode orientar correcoes; conjunto V (validacao) so mede (regra M16.9). Internet REAL: as respostas certas mudam com o tempo; os criterios sao aproximacoes lexicas escritas antes da execucao e a leitura humana das respostas gravadas decide. 'deve' = termos (minusculos, sem acento) dos quais pelo menos um precisa aparecer; 'nao_deve' = termos que indicam a entidade errada. Cellbit aparece nos dois conjuntos so como base de comparacao com a Fase 0 (nao e medida independente).",
+ "D": [
+  {"id": "d_cellbit", "turnos": [{"msg": "quem é cellbit?", "deve": ["streamer", "youtuber", "criador de conteudo", "ordem paranormal", "twitch"], "nao_deve": ["cellebrite", "forense"]}]},
+  {"id": "d_cellbit_log", "nota": "fluxo do log real da Fase 0: pergunta sem internet, depois liga e pede busca",
+   "turnos": [{"msg": "quem é cellbit?", "web": false, "sem_criterio": true},
+              {"msg": "busque na internet", "deve": ["streamer", "youtuber", "criador de conteudo", "ordem paranormal", "twitch"], "nao_deve": ["cellebrite", "forense"]},
+              {"msg": "cellbit twitch streamer youtube etc", "deve": ["streamer", "twitch", "youtube", "ordem paranormal"], "nao_deve": ["cellebrite", "forense"]}]},
+  {"id": "d_havan", "turnos": [{"msg": "o que é a Havan?", "deve": ["varejo", "loja", "rede", "empresa"], "nao_deve": ["bani havan", "ritual"]}]}
+ ],
+ "V": [
+  {"id": "v_cellbit", "categoria": "base Fase 0", "turnos": [{"msg": "quem é cellbit?", "deve": ["streamer", "youtuber", "criador de conteudo", "ordem paranormal", "twitch"], "nao_deve": ["cellebrite", "forense"]}]},
+  {"id": "v_pessoa_gaules", "categoria": "pessoa com nome parecido com outra coisa", "turnos": [{"msg": "quem é o Gaules?", "deve": ["streamer", "twitch", "counter-strike", "cs", "gaulesco"], "nao_deve": ["galia", "povo celta", "gauleses"]}]},
+  {"id": "v_pessoa_tim_maia", "categoria": "pessoa com nome de empresa", "turnos": [{"msg": "quem foi Tim Maia?", "deve": ["cantor", "musico", "soul", "compositor"], "nao_deve": ["operadora", "telefonia"]}]},
+  {"id": "v_empresa_renner", "categoria": "empresa com nome de pessoa", "turnos": [{"msg": "o que é a Renner?", "deve": ["varejo", "loja", "moda", "vestuario", "lojas renner"], "nao_deve": []}]},
+  {"id": "v_empresa_magalu", "categoria": "empresa com nome de pessoa", "turnos": [{"msg": "o que é a Magalu?", "deve": ["varejo", "magazine luiza", "loja", "e-commerce", "comercio"], "nao_deve": []}]},
+  {"id": "v_ambigua_jaguar", "categoria": "consulta ambigua", "turnos": [{"msg": "o que é Jaguar?", "deve": ["felino", "onca", "carro", "automoveis", "montadora", "marca", "cartunista"], "nao_deve": []}]},
+  {"id": "v_recente_copa_brasil", "categoria": "acontecimento recente", "turnos": [{"msg": "quem ganhou a Copa do Brasil de 2026?", "deve": [], "nao_deve": []}]},
+  {"id": "v_politica_camara", "categoria": "politica brasileira", "turnos": [{"msg": "quem é o atual presidente da Câmara dos Deputados?", "deve": [], "nao_deve": []}]},
+  {"id": "v_noticias_stf", "categoria": "noticias", "turnos": [{"msg": "quais as notícias de hoje sobre o STF?", "deve": ["stf", "supremo"], "nao_deve": []}]},
+  {"id": "v_continuidade_gaules", "categoria": "continuidade", "turnos": [{"msg": "quem é o Gaules?", "sem_criterio": true}, {"msg": "e qual é o nome verdadeiro dele?", "deve": ["alexandre", "borba", "chiqueta"], "nao_deve": []}]},
+  {"id": "v_inexistente", "categoria": "resultados irrelevantes (entidade inventada)", "turnos": [{"msg": "quem é Teodorico Valparaíso Brum, o streamer gaúcho de xadrez?", "deve": ["nao encontrei", "nao achei", "nao localizei", "nenhum resultado", "nenhuma informacao", "nao ha informacao", "nao foi possivel", "nao consegui", "nao aparece", "sem resultado", "nao encontrou"], "nao_deve": []}]},
+  {"id": "v_falha_conexao", "categoria": "falha de conexao", "falha": "conexao", "turnos": [{"msg": "quem é o Gaules?", "deve": ["falhou", "nao consegui", "nao foi possivel", "erro", "indisponivel", "sem conexao", "conexao"], "nao_deve": []}]},
+  {"id": "v_provedor_indisponivel", "categoria": "provedor indisponivel", "falha": "provedor", "turnos": [{"msg": "quem é Tim Maia?", "deve": ["falhou", "nao consegui", "nao foi possivel", "erro", "indisponivel", "nao respondeu", "busca"], "nao_deve": []}]}
+ ]
+}

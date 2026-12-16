@@ -759,6 +759,9 @@
     if ((meta.sem_sustentacao || []).length) notes.push(["warn", `O trecho citado não contém o que a frase afirma: ${meta.sem_sustentacao.slice(0, 6).map((x) => `«${esc(x.afirmacao)}» [${(x.ids || []).map(esc).join(", ")}] — ${esc(x.motivo)}${(x.sugestao || []).length ? `; o conteúdo aparece em ${x.sugestao.map(esc).join(", ")}` : ""}`).join("; ")}. Confira essas afirmações no documento.`]);
     if ((meta.unverified_links || []).length) notes.push(["warn", `Links não verificados (não foram abertos nem encontrados nesta conversa): ${meta.unverified_links.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>`).join(", ")}`]);
     if (meta.status === "limit") notes.push(["warn", "A resposta atingiu o limite de etapas e pode estar incompleta. Peça para continuar."]);
+    if (meta.status === "cortada") notes.push(["warn", "A resposta foi cortada: a janela de contexto do modelo acabou durante a escrita. Peça para continuar."]);
+    if (meta.status === "interrompida") notes.push(["warn", "A resposta foi interrompida: o texto começou a se repetir e a parte repetida foi descartada. O que ficou está incompleto."]);
+    if (meta.status === "limitada") notes.push(["warn", "A resposta parou no limite de tamanho e está incompleta. Peça para continuar ou para resumir."]);
     if (meta.status === "cancelled") notes.push(["", "Resposta interrompida."]);
     const falha = meta.status === "error" ? `<div class="sys-notice" role="status"><span class="sys-tag">${icon("alert", "ic--sm")}Sistema</span><span class="sys-text">Falha técnica neste turno: ${esc(meta.error || "erro desconhecido")}</span></div>` : "";
     const v4 = meta.v4;
@@ -771,6 +774,14 @@
       if (partes.length) html += `<div class="v4-proc muted small" title="Procedimento conduzido pelo Campanário">${icon("info", "ic--sm")}<span>${esc(partes.join(" · "))}</span></div>`;
       const pend = (ver.problemas || []).filter((x) => x.tipo === "numero_sem_origem" || x.tipo === "documental_sem_citacao");
       if (pend.length) notes.push(["warn", pend.map((x) => x.tipo === "numero_sem_origem" ? `Números sem origem na evidência ou na conversa: ${(x.numeros || []).map(esc).join(", ")}. Confira.` : "A resposta usa a biblioteca sem citar os trechos.").join(" ")]);
+      // rc9: relações e atribuições que a conferência não conseguiu confirmar na fonte
+      for (const x of (ver.problemas || [])) {
+        if (x.tipo === "relacao_numerica") notes.push(["warn", `Número ligado a outro item da fonte: ${(x.itens || []).slice(0, 3).map((i) => `«${esc(i.frase.slice(0, 90))}» — na fonte ${esc((i.juntos || [i.numero]).join(", "))} ${i.onde ? `está em ${esc(i.onde)}` : ""}${i.tipo === "coluna_trocada" ? ` (coluna «${esc(i.coluna_certa)}»)` : ""}`).join("; ")}. Confira na fonte.`]);
+        if (x.tipo === "atribuicao") notes.push(["warn", `Número atribuído a quem a fonte não indica: ${(x.itens || []).slice(0, 3).map((i) => `«${esc(i.frase.slice(0, 90))}» (${esc(i.numero)} está em ${esc((i.esta_em || []).join(", "))})`).join("; ")}.`]);
+        if (x.tipo === "fonte_nao_lida") notes.push(["warn", `Fontes vistas só no resultado da busca (página não lida): ${(x.ids || []).map(esc).join(", ")}. O que vem delas é pista.`]);
+      }
+      const fracas = (v4.afirmacoes || []).filter((a) => ["sem_fonte", "sem_origem", "pista", "relacao", "sem_sustentacao"].includes(a.status));
+      if (fracas.length) notes.push(["", `${fracas.length} afirmação(ões) sem fonte conferida nesta resposta.`]);
     }
     if (meta.format_errors) notes.push(["", `O servidor rejeitou ${meta.format_errors} chamada(s) de ferramenta mal formatada(s); o Campanário tentou de novo.`]);
     html += notes.map(([k, t]) => `<div class="notice ${k ? "notice--" + k : ""}">${icon(k === "danger" ? "alert" : "info", "ic--sm")}<div>${t}</div></div>`).join("") + falha;
@@ -808,7 +819,7 @@
     if (synth.speaking) { synth.cancel(); btn.setAttribute("aria-pressed", "false"); return; }
     const a = agent && window.Voz && window.Voz.ouvir ? await window.Voz.ouvir(agent, text) : null;   // voz própria do agente
     if (a) { S.ouvindo = a; btn.setAttribute("aria-pressed", "true"); a.onended = () => { S.ouvindo = null; btn.setAttribute("aria-pressed", "false"); }; return; }
-    const plain = text.replace(/```[\s\S]*?```/g, " (bloco de código) ").replace(/\[(d\d+:c\d+[^\]]*)\]/g, "").replace(/[#*_`>|]/g, " ").replace(/\]\([^)]*\)/g, "]");
+    const plain = text.replace(/```[\s\S]*?```/g, " (bloco de código) ").replace(/\[((?:d\d+:c|w)\d+[^\]]*)\]/g, "").replace(/[#*_`>|]/g, " ").replace(/\]\([^)]*\)/g, "]");
     const u = new SpeechSynthesisUtterance(plain.slice(0, 6000));
     u.lang = "pt-BR";
     const v = synth.getVoices().find((x) => x.lang && x.lang.toLowerCase().startsWith("pt"));
@@ -1160,6 +1171,15 @@
   async function showCitation(id) {
     const sh = sheet(`Trecho ${id}`);
     sh.body.innerHTML = '<div class="skeleton" style="height:120px"></div>';
+    if (/^w\d+/.test(id)) {   // rc9: fonte ou passagem da internet desta conversa, como foi lida
+      try {
+        const f = await api(`/api/conversas/${S.conv ? S.conv.id : 0}/evidencias/${encodeURIComponent(id)}`);
+        sh.title.textContent = f.titulo || f.url;
+        sh.body.innerHTML = `<dl class="viewer-meta"><dt>Fonte</dt><dd class="mono">${esc(f.id)}</dd><dt>Endereço</dt><dd><a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.url)}</a></dd>${f.publicado ? `<dt>Publicado</dt><dd>${esc(f.publicado)}</dd>` : ""}<dt>Leitura</dt><dd>${f.lida ? "página lida" : "só resultado de busca (pista)"}</dd></dl><div class="viewer-text"></div>`;
+        $(".viewer-text", sh.body).textContent = f.texto;
+      } catch (e) { sh.body.innerHTML = `<div class="notice notice--warn">${icon("alert", "ic--sm")}<div>Fonte não encontrada nesta conversa (${esc(e.message)}).</div></div>`; }
+      return;
+    }
     try {
       const h = await api(`/api/trechos/${encodeURIComponent(id)}`);
       sh.title.textContent = h.doc;

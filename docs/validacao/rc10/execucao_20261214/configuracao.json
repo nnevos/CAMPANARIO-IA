@@ -1,0 +1,43 @@
+{
+ "motor": "v4",
+ "roteamento": true,
+ "rapido": {
+  "model": "qwen3:4b-instruct",
+  "num_ctx": 8192,
+  "reasoning": "desligado",
+  "temperatura": null,
+  "keep_alive": "30m"
+ },
+ "especialista": {
+  "model": "qwen3.5:9b",
+  "num_ctx": 16384,
+  "reasoning": "medio",
+  "temperatura": null,
+  "keep_alive": "10m"
+ },
+ "conversa": {
+  "model": "qwen3.5:9b",
+  "num_ctx": 16384,
+  "reasoning": "desligado",
+  "temperatura": null,
+  "keep_alive": "10m"
+ },
+ "embed_model": "bge-m3",
+ "conferencia_semantica": false,
+ "ollama": {
+  "version": "0.40.22"
+ },
+ "modelos_instalados": {
+  "qwen3:4b-instruct": "0edcdef34593",
+  "bge-m3:latest": "790764642607",
+  "qwen3.5:27b": "64ae5b1d651f",
+  "qwen3.5:9b": "56671c2ab938"
+ },
+ "env_ollama": {
+  "OLLAMA_FLASH_ATTENTION": "1",
+  "OLLAMA_KV_CACHE_TYPE": "q8_0",
+  "OLLAMA_NUM_PARALLEL": "1",
+  "OLLAMA_MAX_LOADED_MODELS": "3"
+ },
+ "versao": "4.0.0-rc9"
+}

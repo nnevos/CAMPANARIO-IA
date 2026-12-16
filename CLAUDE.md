@@ -317,6 +317,129 @@ interlocutor conversacional.
   9b devolveu a fala do Todd como da Morgana). Debate com um único chamado é "a vez dele" (`habitantes.selecionar`).
 - **Temperatura da conversa 0,4** (medida): a 0,6 o 9b voltou a inventar céu e "novidades".
 
+## Desde 4.0.0-rc6 (Fase 0 de encerramento da Cognição)
+- **Um só motor de turnos:** com `motor: v4`, rotinas (`MotorV4.apresentar`) e "continuar" (`MotorV4.continuar`) usam o
+  mesmo `_fala` da conversa. O v3 (`_turno`/`rodada`) só roda com `motor: v3` (reversão). Não crie outro executor de fala.
+- **Documento apontado pela compreensão é preferência, não filtro** (`MotorV4.evidencia`: escopo = apontados + busca
+  geral no RRF). O 4b errava o documento e a busca restrita nunca via o certo.
+- **Wikimedia:** `web_acesso.user_agent(url)` identifica o Campanário (sem dado pessoal) só nos domínios Wikimedia; os
+  demais seguem com o agente de navegador. Medido: com o agente de navegador, 403 em toda a Wikipédia.
+- **Compreensão:** "quem é X" sobre pessoa/empresa/obra pública e correção do alvo de uma busca são `atualidade`; a
+  pergunta reescrita não carrega palpites de habitante.
+- **Resposta cortada pela janela** (`done_reason == "length"`) vira `status: cortada` com aviso; antes passava como `ok`.
+- **Baterias:** `m169` ganhou o `indep4` (biblioteca comunitária, gerado por `m169/gerar_indep4.py`): só mede. Os
+  registros da m169 gravam `evidencia_v4`, `rota` e `estrategias` (no V4 a busca é do sistema; "sem consulta" conta a
+  evidência entregue, não só ferramentas).
+
+## Desde 4.0.0-rc7 (evolução da Cognição pós-Fase 0)
+- **A compreensão vê o que a resposta anterior fez:** as duas últimas respostas levam o `registro_de_fontes`
+  (ferramentas, erros, "nenhuma matéria foi aberta") e os links viram só o rótulo (`compreensao._sem_links`). Assim
+  "moro em X" depois de `consultar_clima -> ERRO: sem local` continua a operação.
+- **A conversa executa:** com a internet ligada, a rota de conversa tem as ferramentas web. Não volte a pôr "diga o
+  que vai fazer" no `sistema_conversa.md`: sem ferramenta, o modelo anunciava e parava.
+- **Página que devolve só o título é falha** (`tools.PAGINA_MINIMA`): os links do Google Notícias abrem o agregador.
+  Converter esses links pela API interna do Google foi negado pela permissão; não contorne.
+- **`guardar_conhecimento` só em `tarefa`:** em atualidade, o modelo guardava clima sozinho e as perguntas seguintes
+  iam para o documento velho.
+- **Verificação:** `_verificar` recebe os passos reais (o antigo `toolbox._ultimos_passos` nunca foi gravado);
+  número de linha com link precisa estar no item da fonte (`numero_fora_da_fonte`); links mal copiados são
+  consertados pelos endereços que o sistema trouxe ou retirados (`verificacao.reparar_links`, `meta.v4.links_reparados`).
+- **Datas da previsão** (dia da semana, hoje/amanhã) são do sistema (`atualidades.clima`).
+- **Rotina dentro de conversa com internet ligada usa essa internet** (decisão da pessoa, 11/12/2026; revisa a
+  regra da sessão 15 só nesse caso): o passo registra `internet: "conversa"`. Agendada ou fora de conversa, vale
+  só a permissão da rotina, e um agente continua sem poder conceder internet a uma rotina.
+- **Rotina com falha:** o motivo vai escrito para a pessoa e agrupado (`rotinas.contexto`); na rotina vai só a voz
+  da persona (a identidade virava "o céu está claro" sem dado de clima).
+- **`citacao_invalida`:** marcas `[dN]` sem trecho (o 9b as inventa para fontes da internet) pedem a correção única.
+- **Conferência semântica experimental** (`v4/conferencia.py`, `Settings.conferencia_semantica`, padrão **desligada**;
+  autorizada em 11/12 com condições): só registra em `meta.v4.conferencia_semantica`, nunca corrige nem substitui a
+  verificação determinística. A M16.5 continua valendo na produção até a pessoa avaliar. Gabarito = só os rótulos
+  da pessoa (`docs/validacao/conferencia_semantica/`); nunca use julgamentos do modelo como gabarito.
+
+## Desde 4.0.0-rc8 (roteamento de pesquisa, fidelidade e continuidade)
+- **Títulos** (`service.generate_title`, o mesmo mecanismo): o título automático é revisto em pontos espaçados
+  (`proxima_revisao_titulo`: 2, 3, 5, 8, 12... mensagens da pessoa; `conversations.title_check`) com o título atual e
+  as mensagens recentes; o modelo pode responder `MANTER`. Título da pessoa (`usuario`) nunca muda.
+- **Fonte pedida pela pessoa** (`compreensao.fonte_pedida`: internet | biblioteca | offline) prevalece sobre a
+  classificação (`MotorV4._fonte_pedida`, determinístico). "offline" tira a internet só da mensagem.
+- **Atualidade** inclui assuntos públicos que mudam (política, leis, propostas, votações). Pedido documental com a
+  internet ligada e a biblioteca sem o assunto (mesma sondagem lexical) ganha `atualidade` como complemento.
+- **Evidência anterior** (`MotorV4.evidencia_anterior`, quando `compreensao.continua_pesquisa`): as saídas gravadas de
+  `ler_pagina`/buscas desta conversa voltam ao prompt (busca = pista). Respostas anteriores **não são fonte**: na
+  verificação, números e links têm origem nas fontes (desta resposta e lidas antes), na pessoa e no sistema
+  (`verificar(..., pessoa=)`); as aspas (M16.5) continuam usando a conversa.
+- **Registro sem consulta:** `registro_de_fontes(meta, texto)` marca resposta sem ferramenta em pedido que dependia de
+  fonte (ou com números) como "não conferida". Não volte a deixar o histórico servir de fonte no `sistema_conversa.md`.
+- **Histerese do título:** a partir da 2ª revisão, a troca fica em `conversations.title_pendente` e só entra se a
+  revisão seguinte também pedir troca (medido: um desvio de uma mensagem virava o título).
+- **Documento apontado:** compreensão válida com `documentos` e sem estratégia documental ganha `documento`
+  (sinal "documento apontado pela compreensao"; medido na m168: resumo do conto ia ao modelo rápido sem evidência).
+- Bateria: `brainlab/viability/rc8_bateria.py` + `viability/rc8/casos.json` (g2/g3 com web controlada fictícia).
+
+## Desde 4.0.0-rc9 (integridade e proveniência das evidências)
+- **Registro de evidências** (`v4/evidencias.py`, tabela `v4_evidencias`): toda fonte da internet de uma conversa tem
+  id estável `wN` (mesmo endereço = mesmo id); cada passagem de página lida tem `wN:pM`. Busca e feed registram
+  "só resultado" (pista); `ler_pagina` registra o texto lido e mostra as passagens com id, a seção, as colunas da
+  tabela e, na linha curta de resultado, o item que vem antes. Não crie outro armazenamento de fontes.
+- **Ids do sistema:** `agent.ID_SISTEMA` (`dN:cM | wN:pM | wN`) é o único padrão de citação (agent, tools, service,
+  verificação, memória, interface). Marca com forma de id fora dele é `citacao_invalida`.
+- **Verificação** (`verificacao.verificar(..., registro, segs, fontes_txt)`): `fonte_nao_lida`, `relacao_numerica`
+  (`coluna_trocada`, `numero_de_outra_linha`, `relacao_invertida`, `numeros_de_partes_diferentes`) e `atribuicao`
+  entram na correção única. Depois dela, `reparar_citacoes` troca a marca inválida pelo único trecho lido que
+  sustenta a frase, ou a retira. `meta.v4.afirmacoes` (mapa por frase) e `meta.v4.fontes_usadas` são gravados.
+- **Continuidade:** `evidencia_anterior` sai do registro: fontes apontadas pela compreensão (`fontes`, validadas
+  contra o catálogo), senão as `fontes_usadas` da resposta anterior (continuação), senão sobreposição de termos POR
+  fonte. Conversas antigas são preenchidas a partir das saídas gravadas (`_preencher_registro`), sem apagar nada.
+  **Medido (4b):** `continua_pesquisa` e `fontes` saíram vazios em 15 de 15 continuações; o campo `assunto_novo`
+  acertou 15 de 15. Sem assunto novo, as fontes da resposta anterior acompanham a mensagem. Não volte a depender só
+  de `continua_pesquisa`. Ids grudados (`[w2:p1:w2:p2]`) são separados por `verificacao.normalizar_ids`.
+- **Histórico:** o `registro_de_fontes` lista as afirmações sem fonte conferida da resposta.
+- API 19: `/api/conversas/{id}/evidencias/{wN|wN:pM}`.
+- Bateria: `viability/rc9_bateria.py` + `viability/rc9/casos.json` (Pedra Alta, web controlada).
+
+## Desde 4.0.0-rc10 (fidelidade semântica, memória de falas e planilhas)
+- **Planilhas:** `abrir_tabela` funciona dentro de `executar_codigo` e ids `tN` citados no código são carregados
+  (AST + store). A busca mostra o perfil da tabela inteira + 8 linhas, nunca o CSV cru. Quando a evidência traz
+  tabela, o cálculo é oferecido (`calculo_pela_evidencia`). Não volte a deixar o modelo copiar linhas para o contexto.
+- **Janela:** `agent.reserva_de_saida` (15%, mín. 1536); passou do teto → `_apertar` os resultados do turno e, se
+  ainda não couber, a próxima chamada é a resposta (`janela_cheia`; aviso anexado ao último resultado de ferramenta,
+  nunca como mensagem da pessoa). Chamada repetida não executa. `meta.controle_contexto`.
+- **Memória de falas:** depois da compactação o prompt leva `memoria.registro_de_falas` entre as marcas
+  `MARCA_HISTORICO`/`FIM_HISTORICO`; esse bloco é registro, **nunca** origem de números na verificação.
+  Medido: o formato "- [N] Quem: trecho" NÃO causou os prefixos "Morgana:" (vinham de um debate indevido).
+  **Histórico na janela (RC10 §13):** o estado da compactação tem teto (`memoria.limpar_estado`: dedup, 300 caracteres
+  por item, `maxItems`, metade do orçamento) e o estado gravado tem teto no prompt (`motor._sistema`). Se ainda não
+  couber a reserva de saída antes da 1ª chamada, `agent._caber_historico` tira as mensagens mais antigas do histórico
+  (revisão da regra "o laço não toca no histórico": a alternativa medida era a resposta cortada); registro em
+  `controle_contexto.historico_cortado`. Toda chamada estruturada tem teto de saída (`estruturado.MAX_SAIDA`; a
+  compactação usa o orçamento do histórico) e saída que para no teto não vale: sem teto, o 4b repetiu o JSON por
+  81 920 tokens (15 min por turno). Não remova esses tetos. O `SCHEMA_ESTADO` tem `maxLength`/`maxItems` em tudo
+  (sem eles o 4b enumerava ids e copiava respostas; RC10 §14) e a entrada da compactação é medida pela janela de QUEM
+  compacta (`memoria.orcamento_compactacao`), não pela da conversa.
+- **Laço de repetição (RC10 §16):** `campanario_nucleo/repeticao.Detector` é alimentado no `on_delta` de
+  `agent._chat` (sem chamada extra). Ele corta o texto em unidades (linhas e frases), normaliza (sem acento, markdown,
+  emoji, pontuação e número que abre a linha) e declara laço quando as últimas unidades são, em maioria, repetição
+  igual ou quase igual (Jaccard ≥ 0,9) de unidades anteriores. Não usa palavras-chave. Exceção interna → stream
+  fechado (o Ollama registra `cancel task`) → `Reply(done_reason="repeticao")` com o texto até o início do laço →
+  `status: interrompida`, `meta.v4.interrupcao` (motivo, tokens, padrão, trecho descartado). Teto de saída
+  **4 096 só na rota de conversa** (`motor.SAIDA_MAX_CONVERSA`, proteção secundária) → `status: limitada`. Resposta
+  `cortada | interrompida | limitada` (`agent.INCOMPLETAS`) leva no histórico a nota de incompleta
+  (`service.nota_incompleta`), e no registro de falas a marca "(resposta X, incompleta)"; não é revisada nem
+  corrigida. Medido: 0 falsos positivos em 1 040 respostas gravadas (o máximo legítimo foi 2 repetidas em 12; o
+  gatilho pede 9). Repetição **pedida** pela pessoa também seria interrompida (limite conhecido, não medido com o
+  modelo). `agent.INTERROMPER_LACO = False` só em diagnóstico. Não aumente a penalidade de repetição nem mude a
+  temperatura sem medir.
+- **Destinatário:** a compreensão devolve `papeis` (chamado | assunto). Medido: uma regra "assunto só sai se outro for
+  chamado" caiu para 18/24 — não volte a ela sem medir. O esquema de cada chamada (`compreensao.schema_para`)
+  restringe habitante e destinatários aos slugs reais (o 4b escrevia "tod"); a coerção usa o esquema geral
+  (`estruturado.chamar(..., ajuste=)`) para aceitar o nome vindo de backend sem decodificação restrita.
+- **Confronto frase × fonte** (`verificacao.confronto`, lexical e estrutural): `moldura` (alegação de alguém virou
+  fato) e `outra_passagem` entram na correção única ou na revisão do laço (`toolbox.conferencia_extra`), nunca numa
+  segunda revisão; `sem_citacao` é só registro. Não detecta inversão por paráfrase (medido).
+- `normalizar_ids` expande faixas; `marca_sem_fonte` para `[palavra]`; `narracao_da_revisao` tira o relato da revisão.
+- Bateria: `viability/rc10_bateria.py` + `viability/rc10/casos.json` (Vale Sereno; planilhas geradas). Já orientou
+  correções: medir com conjunto novo.
+
 ## Eficiência de trabalho (tokens) — sem reduzir a qualidade
 - **Contexto:**
   - recupere só o contexto relevante (grep e trechos, não arquivos inteiros);
@@ -363,7 +486,9 @@ Leia `DEVELOPMENT_PROGRESS.md` (estado e próxima tarefa), `ARCHITECTURE_REVIEW.
 - `brainlab/campanario_lab/` — Brain Lab (referência). `brainlab/viability/` — kit da sessão 8 e o roteiro da M16.3
   (`m163_conhecimento.py`, `m163_casos.json`, lançador `brainlab/M163_CONHECIMENTO.bat`).
 - Testes: `cd brainlab && python -m pytest -q` (núcleo) e, na raiz, `python -m pytest -q tests` (produto; há falhas
-  antigas registradas no PROGRESS: não aumente a lista). Não remova testes existentes.
+  antigas registradas no PROGRESS: não aumente a lista). Não remova testes existentes. Para uma execução
+  rastreável (log inteiro, duração, código de saída, limite que encerra a árvore): `scripts/rodar_testes.py`. Não
+  filtre a saída com `tail` e não rode as suítes junto com baterias de modelo real (a trava de instância interfere).
 
 ## Princípios (não negociáveis)
 1. **Primeiro a competência, depois a integração, por último a personalidade.** Não avance de fase sem o critério

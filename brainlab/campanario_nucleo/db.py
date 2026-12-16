@@ -41,6 +41,10 @@ class Database:
             self.db.execute("ALTER TABLE conversations ADD COLUMN origin TEXT DEFAULT ''")
         if "modo" not in cols:                                  # sessao 14: '' ou 'reconhecimento'
             self.db.execute("ALTER TABLE conversations ADD COLUMN modo TEXT DEFAULT ''")
+        if "title_check" not in cols:                           # rc8: mensagens da pessoa na ultima revisao do titulo
+            self.db.execute("ALTER TABLE conversations ADD COLUMN title_check INTEGER")
+        if "title_pendente" not in cols:                        # rc8: troca de titulo proposta, a confirmar
+            self.db.execute("ALTER TABLE conversations ADD COLUMN title_pendente TEXT")
         self.db.commit()
         from .memoria import migrate                            # sessao 11: memoria com tipos e busca (FTS5)
         migrate(self.db)
@@ -147,6 +151,10 @@ class Database:
 
     def set_web(self, conv_id: int, on: bool) -> None:
         self.db.execute("UPDATE conversations SET web=? WHERE id=?", (1 if on else 0, conv_id))
+        self.db.commit()
+
+    def set_title_check(self, conv_id: int, n: int, pendente: str | None = None) -> None:
+        self.db.execute("UPDATE conversations SET title_check=?, title_pendente=? WHERE id=?", (n, pendente, conv_id))
         self.db.commit()
 
     def rename(self, conv_id: int, title: str, source: str = "usuario") -> None:

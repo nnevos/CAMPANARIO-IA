@@ -9,18 +9,34 @@ quando o servidor rejeita o formato da chamada (contada), ajuste do contexto den
 """
 from __future__ import annotations
 
+import inspect
 import json
+import logging
 import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .llm import Cancelled, Reply, ServerFormatError
+from .repeticao import Detector, Laco
+
+_log = logging.getLogger("campanario.geracao")
+# rc10 §16: False so em diagnostico (viability/rc10_repro_laco.py --observar): o laco e registrado onde seria cortado,
+# mas a geracao segue ate o fim, para conferir com o texto inteiro se era laco mesmo (falso positivo?).
+INTERROMPER_LACO = True
+# rc10 §16: respostas que nao terminaram por conta propria (nao sao resposta completa nem fato confirmado)
+INCOMPLETAS = {"cortada": "cortada pela janela de contexto",
+               "interrompida": "interrompida por repeticao (o texto entrou em laco)",
+               "limitada": "parada no limite de tamanho da resposta"}
 
 Emit = Callable[[str, dict], None]
 FORMAT_RETRIES = 2
-_CITACAO = re.compile(r"\bd\d+:c\d+\b")   # formato de id que o PROPRIO sistema gera (proveniencia, nao semantica)
-_ID_RESULTADO = re.compile(r"^\[(d\d+:c\d+)\]", re.M)   # ids que o formatador de resultados escreve
+# formatos de id que o PROPRIO sistema gera (proveniencia, nao semantica): trecho da biblioteca [dN:cM]; rc9: fonte da
+# internet desta conversa [wN] (resultado de busca ou pagina) e passagem de pagina lida [wN:pM] (v4/evidencias.py)
+ID_SISTEMA = r"(?:d\d+:c\d+|w\d+:p\d+|w\d+)"
+_CITACAO = re.compile(rf"\b{ID_SISTEMA}\b")
+# ids que os formatadores de resultado escrevem: no inicio da linha ([dN:cM], [wN:pM]) ou a fonte [wN] em qualquer lugar
+_ID_RESULTADO = re.compile(r"(?:^\[(?=(?:d\d+:c\d+|w\d+:p\d+)\])|\[(?=w\d+\]))(d\d+:c\d+|w\d+:p\d+|w\d+)\]", re.M)
 CONSULTAS_AVISO = 6
 MAX_SAIDA_GRAVADA = 12000   # acima do limite das ferramentas (9000 + avisos): o resultado gravado e o que o modelo viu
 CONSULTAS = {"buscar_documentos", "ler_documento", "abrir_tabela", "listar_documentos", "recordar", "pesquisar_web",
@@ -224,7 +240,7 @@ def citacoes_sem_sustentacao(answer: str, texto_de, candidatos=None, conversa: s
     # vocabulario do documento: trechos citados e (M16.4) os lidos dos mesmos documentos. Antes so os citados: uma
     # resposta cuja unica citacao estava errada desligava a conferencia lexical por "nao compartilhar vocabulario".
     docs_citados = {c.split(":")[0] for _, ids, _l in afirmacoes for c in ids}
-    extras = [c for c in sorted(candidatos or ()) if ":c" in c and c.split(":")[0] in docs_citados][:60]
+    extras = [c for c in sorted(candidatos or ()) if ":" in c and c.split(":")[0] in docs_citados][:60]
     todos = citados + " " + " ".join(texto(c) or "" for c in extras)
     pal_resp = [w for a, _, lit in afirmacoes for w in _PAL.findall(_dobra(a + " " + " ".join(lit))) if w not in _VAZIAS]
     # M16.6: o fichamento e escrito na lingua do documento (instrucao do estudo): la a conferencia vale sempre; aqui,
@@ -260,7 +276,7 @@ def citacoes_sem_sustentacao(answer: str, texto_de, candidatos=None, conversa: s
         if falsa:
             limpa = " ".join(falsa.split())
             item = {"ids": ids, "afirmacao": limpa[:140], "motivo": "citacao literal nao encontrada no trecho citado"}
-            achado = [c for c in sorted(candidatos or ()) if ":c" in c and c not in ids and texto(c)
+            achado = [c for c in sorted(candidatos or ()) if ":" in c and c not in ids and texto(c)
                       and _literal_confere(falsa, texto(c) or "")]
             if achado:
                 item["sugestao"] = achado[:2]
@@ -276,8 +292,9 @@ def citacoes_sem_sustentacao(answer: str, texto_de, candidatos=None, conversa: s
         item = {"ids": ids, "afirmacao": limpa[:140], "motivo": motivo}
         docs = {c.split(":")[0] for c in ids}
         melhores = []
-        for cid in sorted(candidatos or (), key=lambda c: (c.split(":")[0], int(c.split(":c")[1]) if ":c" in c else 0)):
-            if cid in ids or cid.split(":")[0] not in docs or ":c" not in cid:
+        for cid in sorted(candidatos or (), key=lambda c: (c.split(":")[0], int(re.sub(r"\D", "", c.split(":")[1]) or 0)
+                                                          if ":" in c else 0)):
+            if cid in ids or cid.split(":")[0] not in docs or ":" not in cid:
                 continue
             t = texto(cid)
             if not t:
@@ -311,7 +328,7 @@ def messages_tokens(messages: list[dict]) -> int:
 @dataclass
 class TurnResult:
     answer: str = ""
-    status: str = "ok"                      # ok | limit | cancelled | error
+    status: str = "ok"                      # ok | limit | cortada | interrompida | limitada | cancelled | error
     error: str = ""
     thinking: str = ""                      # raciocinio da ultima etapa (exibido recolhido)
     steps: list[dict] = field(default_factory=list)   # registro do processo para a interface
@@ -324,6 +341,11 @@ class TurnResult:
     partial: str = ""                       # texto da etapa atual (preservado se o usuario interromper)
     revisao_sustentacao: list = field(default_factory=list)  # frases sem sustentacao que motivaram a revisao
     revisao_citacoes: list = field(default_factory=list)   # citacoes sem leitura que motivaram a revisao (se houve)
+    repetidas: int = 0
+    revisao_extra: list = field(default_factory=list)                      # rc10: chamadas identicas nao reexecutadas
+    janela_cheia: bool = False              # rc10: a resposta foi pedida antes por falta de janela
+    historico_cortado: int = 0              # rc10: mensagens antigas do historico que nao couberam com a resposta
+    interrupcao: dict | None = None         # rc10 §16: motivo, tokens gerados, padrao, caracteres descartados
 
 
 def _fit(messages: list[dict], turn_start: int, num_ctx: int, reserva: int = 0) -> None:
@@ -336,12 +358,45 @@ def _fit(messages: list[dict], turn_start: int, num_ctx: int, reserva: int = 0) 
     for m in messages[turn_start:-2]:
         if m.get("role") == "tool" and len(m.get("content") or "") > 700:
             # M16.9: guarda os ids que o resultado mostrava: o agente pode reler o trecho em vez de citar de memoria
-            ids = list(dict.fromkeys(re.findall(r"^\[(d\d+:c\d+)\]", m["content"], re.M)))
+            ids = list(dict.fromkeys(_ID_RESULTADO.findall(m["content"])))
             m["content"] = (m["content"][:600] + "\n[... resultado antigo encurtado para caber no contexto"
                             + (f"; trechos que estavam aqui: {', '.join(ids[:20])} — releia com ler_documento("
                                "trecho_id=...) antes de afirmar um detalhe deles" if ids else "") + "]")
             if messages_tokens(messages) <= limit:
                 return
+
+
+def _apertar(messages: list[dict], turn_start: int, limite: int, manter: int = 300) -> None:
+    """rc10: segunda etapa do _fit quando a janela continua cheia: encurta TODOS os resultados de ferramenta do turno,
+    menos o ultimo, mantendo o inicio e os ids (mesma regra do _fit)."""
+    for m in messages[turn_start:-1]:
+        if messages_tokens(messages) <= limite:
+            return
+        if m.get("role") == "tool" and len(m.get("content") or "") > manter + 100:
+            ids = list(dict.fromkeys(_ID_RESULTADO.findall(m["content"])))
+            m["content"] = (m["content"][:manter] + "\n[... resultado encurtado: a janela desta resposta esta cheia"
+                            + (f"; trechos: {', '.join(ids[:20])}" if ids else "") + "]")
+
+
+def _caber_historico(messages: list[dict], turn_start: int, teto: int) -> int:
+    """rc10 (grupo B, rep3): o prompt de uma conversa sem ferramentas chegou a 16,4 mil de 16 384 tokens e a resposta
+    saiu cortada; _fit e _apertar so encurtam resultados de ferramenta. Ultimo recurso, antes da 1a chamada: tira as
+    mensagens MAIS ANTIGAS do historico (nunca o sistema nem a mensagem atual) ate o prompt deixar a reserva da
+    resposta. O original continua no banco (ler_conversa_anterior). Devolve quantas sairam."""
+    cortadas = 0
+    while messages_tokens(messages) > teto and turn_start - 1 > 1:
+        if messages[1].get("role") not in ("user", "assistant") or messages[1].get("tool_calls"):
+            break
+        del messages[1]
+        turn_start -= 1
+        cortadas += 1
+    return cortadas
+
+
+def reserva_de_saida(num_ctx: int) -> int:
+    """Espaco deixado para o raciocinio e a resposta (rc10: indep4 t11 chegou a 16282 de 16384 tokens no prompt e a
+    resposta saiu cortada, sem texto)."""
+    return max(1536, int(num_ctx * 0.15))
 
 
 def _pedido_original(messages: list[dict], turn_start: int) -> str:
@@ -356,8 +411,11 @@ def _pedido_original(messages: list[dict], turn_start: int) -> str:
 
 
 def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Emit, cancel=None,
-             max_steps: int = 24, num_ctx: int = 32768, conv_id: int | None = None) -> TurnResult:
-    """Executa um turno. `messages` ja contem sistema + historico + mensagem do usuario; e estendida no lugar."""
+             max_steps: int = 24, num_ctx: int = 32768, conv_id: int | None = None,
+             max_saida: int | None = None) -> TurnResult:
+    """Executa um turno. `messages` ja contem sistema + historico + mensagem do usuario; e estendida no lugar.
+    max_saida (rc10 §16): teto de tokens de CADA chamada (so a rota de conversa passa; protecao secundaria). O detector
+    de repeticao (`repeticao.Detector`) vale para toda geracao de texto."""
     res = TurnResult()
     t0 = time.monotonic()
     turn_start = len(messages)
@@ -366,6 +424,7 @@ def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Em
     consultas = 0
     reserva_ferramentas = est_tokens(json.dumps(tools, ensure_ascii=False)) if tools else 0
     revisado = False          # uma unica revisao de proveniencia por turno (limitada; nunca um portao)
+    chamadas_turno: dict = {}  # rc10: (ferramenta, argumentos) -> etapa, para nao reenviar o mesmo resultado
     try:
         step = 0
         while True:
@@ -381,7 +440,26 @@ def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Em
                 messages.append({"role": "user", "content": "(sistema) Limite de etapas desta resposta atingido. "
                                  "Responda agora ao usuario com o que ja obteve, dizendo o que ficou faltando."})
             _fit(messages, turn_start, num_ctx, reserva_ferramentas)
-            reply = _chat(backend, messages, None if last else (tools or None), emit, cancel, res)
+            teto = num_ctx - reserva_de_saida(num_ctx) - reserva_ferramentas
+            if step == 1 and messages_tokens(messages) > teto:
+                n = _caber_historico(messages, turn_start, teto)
+                turn_start -= n
+                res.historico_cortado = n
+            if not last and step > 1 and messages_tokens(messages) > teto:
+                _apertar(messages, turn_start, teto)
+                if messages_tokens(messages) > teto:
+                    # rc10: sem espaco para mais uma etapa e a resposta: responde com o que ja obteve (antes a
+                    # chamada seguinte enchia a janela e a resposta saia cortada, sem texto)
+                    last = True
+                    res.janela_cheia = True
+                    aviso = ("(sistema) A janela de contexto desta resposta esta quase cheia. Responda agora ao "
+                             "usuario com o que ja obteve, sem novas consultas, dizendo o que ficou faltando.")
+                    # junto do ultimo resultado (a sequencia ferramenta -> resposta continua a mesma)
+                    if messages[-1].get("role") == "tool":
+                        messages[-1]["content"] = str(messages[-1].get("content") or "") + "\n\n" + aviso
+                    else:
+                        messages.append({"role": "user", "content": aviso})
+            reply = _chat(backend, messages, None if last else (tools or None), emit, cancel, res, max_saida)
             res.calls += 1
             res.tokens_in += reply.tokens_in
             res.tokens_por_chamada.append(reply.tokens_in)
@@ -396,8 +474,21 @@ def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Em
                     emit("tool_start", {"id": call.id, "name": call.name, "args": call.arguments})
                     t1 = time.monotonic()
                     error = ""
+                    chave = (call.name, json.dumps(call.arguments, ensure_ascii=False, sort_keys=True, default=str))
+                    if chave in chamadas_turno:
+                        # rc10: a mesma chamada com os mesmos argumentos nesta resposta nao reenvia os mesmos dados
+                        res.repetidas += 1
+                        out = (f"(mesma chamada da etapa {chamadas_turno[chave]} desta resposta, com os mesmos "
+                               "argumentos: o resultado e o mesmo e ja esta acima. Use-o ou mude a consulta.)")
+                        res.steps.append({"type": "tool", "name": call.name, "args": call.arguments, "output": out,
+                                          "error": False, "seconds": 0.0, "repetida": True})
+                        emit("tool_end", {"id": call.id, "name": call.name, "output": out, "error": False,
+                                          "seconds": 0.0})
+                        messages.append(backend.tool_message(call, out))
+                        continue
                     try:
                         out = toolbox.call(call.name, call.arguments, conv_id)
+                        chamadas_turno[chave] = step
                     except Exception as exc:          # erro de ferramenta volta ao modelo; ele decide o que fazer
                         error = str(exc)
                         out = f"ERRO: {error}"
@@ -418,7 +509,7 @@ def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Em
             answer = (reply.content or "").strip()
             if not any(ch.isalnum() for ch in answer):   # "{}" ou so pontuacao: chamada mal formada, nao resposta
                 answer = ""
-            if not answer and not nudged:
+            if not answer and not nudged and reply.done_reason != "repeticao":
                 # gpt-oss as vezes encerra so com raciocinio (sem canal final): pede a resposta uma vez
                 nudged = True
                 messages.append(backend.assistant_message(Reply(content="", thinking=reply.thinking)))
@@ -436,7 +527,8 @@ def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Em
                                                              getattr(toolbox, "seen", None),
                                                              texto_da_conversa(messages))   # ainda sem esta resposta
                          if not set(x["ids"]) & set(sem_leitura)]
-            if (sem_leitura or sem_apoio) and not revisado and tools and step < limite - 1:
+            if ((sem_leitura or sem_apoio) and not revisado and tools and step < limite - 1
+                    and reply.done_reason not in ("repeticao", "length")):   # incompleta: nao revisa um texto parcial
                 # citacao de trecho que nunca foi lido: devolve UMA vez ao modelo para consultar e reescrever.
                 # Nao bloqueia: se depois da revisao ainda houver citacao sem leitura, a interface avisa (citation_report).
                 revisado = True
@@ -444,14 +536,38 @@ def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Em
                 emit("step", {"thinking": reply.thinking, "text": answer})
                 emit("retry", {"reason": "citacoes de trechos que nao foram lidos; consultando os documentos"})
                 messages.append(backend.assistant_message(Reply(content=answer, thinking=reply.thinking)))
-                messages.append({"role": "user", "content": mensagem_de_revisao(sem_leitura, sem_apoio,
-                                                                                 _pedido_original(messages, turn_start))})
+                revisao = mensagem_de_revisao(sem_leitura, sem_apoio, _pedido_original(messages, turn_start))
+                extra = getattr(toolbox, "conferencia_extra", None)
+                if extra is not None:     # rc10: o que a conferencia do motor acharia vai NESTA revisao (continua unica)
+                    try:
+                        linhas = extra(answer) or []
+                    except Exception:  # noqa: BLE001 - conferencia extra nunca derruba a resposta
+                        linhas = []
+                    if linhas:
+                        revisao += "\nTambem confira:\n" + "\n".join(linhas)
+                        res.revisao_extra = linhas
+                messages.append({"role": "user", "content": revisao})
                 res.revisao_citacoes = list(dict.fromkeys(sem_leitura + [i for x in sem_apoio for i in x["ids"]]))
                 res.revisao_sustentacao = sem_apoio
                 continue
             res.answer = answer or "(o modelo nao produziu resposta)"
             res.thinking = reply.thinking
             res.status = "limit" if last else "ok"
+            if reply.done_reason == "repeticao":
+                res.status = "interrompida"
+            elif reply.done_reason == "length" and max_saida and reply.tokens_out >= max_saida:
+                # rc10 §16: parou no teto de saida da rota de conversa (protecao secundaria do laco de repeticao)
+                res.status = "limitada"
+                if res.interrupcao and res.interrupcao.get("motivo") == "repeticao_observada":   # diagnostico
+                    res.interrupcao.update(limite=max_saida, tokens_finais=reply.tokens_out)
+                else:
+                    res.interrupcao = {"motivo": "limite_saida", "tokens_gerados": reply.tokens_out,
+                                       "limite": max_saida}
+                _log.warning("resposta parada no limite de saida (%s tokens)", reply.tokens_out)
+            elif reply.done_reason == "length" and res.status == "ok":
+                # Fase 0: o servidor parou por falta de janela (raciocinio longo + prompt). Antes passava como "ok"
+                # (m168 val_inferencia_sem_prova terminou em "aprend"). So marca: a interface avisa.
+                res.status = "cortada"
             break
     except Cancelled:
         res.status, res.error = "cancelled", "interrompido pelo usuario"
@@ -462,16 +578,62 @@ def run_turn(backend, messages: list[dict], toolbox, tools: list[dict], emit: Em
     return res
 
 
-def _chat(backend, messages, tools, emit: Emit, cancel, res: TurnResult) -> Reply:
+class _LacoNaGeracao(Exception):
+    def __init__(self, laco: Laco):
+        super().__init__("laco de repeticao")
+        self.laco = laco
+
+
+def _aceita_max_saida(backend) -> bool:
+    try:
+        ps = inspect.signature(backend.chat).parameters
+    except (TypeError, ValueError):
+        return False
+    return "max_saida" in ps or any(p.kind == p.VAR_KEYWORD for p in ps.values())
+
+
+def _chat(backend, messages, tools, emit: Emit, cancel, res: TurnResult, max_saida: int | None = None) -> Reply:
+    detector = Detector()
+    deltas = [0]
+    observado: list = []
+
     def on_delta(kind: str, text: str) -> None:
         if kind == "text":
             res.partial += text
+            deltas[0] += 1
         emit(kind, {"delta": text})
+        if kind == "text":
+            laco = detector.alimentar(text) if not observado else None
+            if laco is not None:
+                if INTERROMPER_LACO:
+                    # rc10 §16: interrompe o stream (o servidor encerra a geracao quando a conexao fecha)
+                    raise _LacoNaGeracao(laco)
+                observado.append({"motivo": "repeticao_observada", "tokens_gerados": deltas[0], "padrao": laco.padrao,
+                                  "posicao_corte": laco.inicio, "unidades_repetidas": laco.unidades_repetidas})
 
+    extra = {"max_saida": max_saida} if max_saida and _aceita_max_saida(backend) else {}
     for attempt in range(FORMAT_RETRIES + 1):
         res.partial = ""
+        detector = Detector()
+        deltas[0] = 0
+        observado.clear()
         try:
-            return backend.chat(messages, tools, on_delta=on_delta, cancel=cancel)
+            reply = backend.chat(messages, tools, on_delta=on_delta, cancel=cancel, **extra)
+            if observado:
+                res.interrupcao = observado[0]
+            return reply
+        except _LacoNaGeracao as exc:
+            laco = exc.laco
+            valido = res.partial[:laco.inicio].rstrip()
+            res.interrupcao = {"motivo": "repeticao", "tokens_gerados": deltas[0],   # ~1 token por fragmento
+                               "padrao": laco.padrao, "unidades_repetidas": laco.unidades_repetidas,
+                               "unidades_distintas": laco.unidades_distintas,
+                               "caracteres_mantidos": len(valido),
+                               "caracteres_descartados": len(res.partial) - len(valido),
+                               "trecho_descartado": res.partial[len(valido):][:1500]}
+            _log.warning("laco de repeticao interrompido apos ~%s tokens; padrao: %r", deltas[0], laco.padrao[:120])
+            return Reply(content=valido, tokens_in=messages_tokens(messages), tokens_out=deltas[0],
+                         done_reason="repeticao")
         except ServerFormatError as exc:
             res.format_errors += 1
             if attempt == FORMAT_RETRIES:

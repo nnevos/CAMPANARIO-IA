@@ -1,0 +1,241 @@
+venda,data,barraca,produto,categoria,quantidade,valor,situacao
+1,2026-04-09,Familia Okada,laranja,frutas,1,6.16,paga
+2,2026-09-16,Quitanda Lima,banana,frutas,5,34.28,paga
+3,2026-04-25,Sitio Boa Vista,couve,folhas,10,39.11,paga
+4,2026-09-25,Banca da Rosa,cenoura,legumes,9,43.81,paga
+5,2026-08-12,Familia Okada,laranja,frutas,9,55.44,estornada
+6,2026-04-15,Familia Okada,ovos caipira,ovos,12,201.57,paga
+7,2026-02-24,Quitanda Lima,alface,folhas,12,50.25,paga
+8,2026-01-19,Sitio Boa Vista,banana,frutas,8,54.68,paga
+9,2026-05-03,Sitio Boa Vista,ovos caipira,ovos,7,135.76,paga
+10,2026-01-18,Familia Okada,cheiro-verde,temperos,5,11.28,paga
+11,2026-09-12,Familia Okada,couve,folhas,11,44.80,paga
+12,2026-06-08,Banca da Rosa,couve,folhas,2,6.33,paga
+13,2026-02-23,Banca da Rosa,cheiro-verde,temperos,8,23.88,paga
+14,2026-05-08,Sitio Boa Vista,laranja,frutas,7,42.56,paga
+15,2026-12-07,Horta do Ze,laranja,frutas,7,40.85,paga
+16,2026-12-13,Familia Okada,banana,frutas,7,49.82,paga
+17,2026-08-08,Quitanda Lima,cheiro-verde,temperos,5,14.88,paga
+18,2026-06-21,Quitanda Lima,alface,folhas,4,12.62,paga
+19,2026-12-25,Banca da Rosa,manjericao,temperos,8,23.47,paga
+20,2026-10-25,Banca da Rosa,goiaba,frutas,11,62.83,paga
+21,2026-03-22,Horta do Ze,rucula,folhas,3,10.35,estornada
+22,2026-09-27,Quitanda Lima,alface,folhas,10,39.77,paga
+23,2026-02-11,Quitanda Lima,ovos caipira,ovos,4,65.64,paga
+24,2026-04-06,Horta do Ze,cheiro-verde,temperos,5,13.25,paga
+25,2026-09-14,Banca da Rosa,goiaba,frutas,1,6.50,paga
+26,2026-02-15,Quitanda Lima,goiaba,frutas,7,45.87,paga
+27,2026-09-26,Quitanda Lima,banana,frutas,10,70.51,paga
+28,2026-03-25,Familia Okada,couve,folhas,5,17.51,paga
+29,2026-02-12,Banca da Rosa,banana,frutas,7,48.88,paga
+30,2026-02-16,Familia Okada,mamao,frutas,2,13.03,paga
+31,2026-02-06,Quitanda Lima,alface,folhas,11,43.14,paga
+32,2026-11-17,Horta do Ze,laranja,frutas,10,71.27,paga
+33,2026-06-03,Quitanda Lima,cheiro-verde,temperos,8,19.75,paga
+34,2026-10-23,Horta do Ze,laranja,frutas,9,63.44,paga
+35,2026-03-15,Sitio Boa Vista,cenoura,legumes,5,29.21,paga
+36,2026-03-12,Sitio Boa Vista,banana,frutas,3,21.45,paga
+37,2026-12-25,Banca da Rosa,manjericao,temperos,3,8.93,estornada
+38,2026-03-09,Familia Okada,abobora,legumes,1,4.71,paga
+39,2026-04-26,Horta do Ze,rucula,folhas,4,14.88,paga
+40,2026-04-21,Banca da Rosa,ovos caipira,ovos,10,170.79,paga
+41,2026-12-08,Horta do Ze,banana,frutas,3,17.81,paga
+42,2026-02-22,Horta do Ze,alface,folhas,12,49.96,estornada
+43,2026-10-05,Sitio Boa Vista,banana,frutas,7,42.24,paga
+44,2026-10-14,Horta do Ze,couve,folhas,10,37.49,paga
+45,2026-05-25,Horta do Ze,mamao,frutas,9,48.75,paga
+46,2026-06-22,Banca da Rosa,alface,folhas,3,9.68,paga
+47,2026-09-19,Familia Okada,couve,folhas,3,12.36,paga
+48,2026-04-27,Sitio Boa Vista,couve,folhas,12,47.78,paga
+49,2026-03-13,Familia Okada,ovos caipira,ovos,5,104.92,paga
+50,2026-06-27,Quitanda Lima,manjericao,temperos,4,9.93,paga
+51,2026-07-24,Horta do Ze,beterraba,legumes,1,5.49,paga
+52,2026-02-05,Quitanda Lima,rucula,folhas,11,39.89,paga
+53,2026-04-07,Horta do Ze,mamao,frutas,10,59.59,paga
+54,2026-08-16,Sitio Boa Vista,banana,frutas,11,78.97,paga
+55,2026-04-02,Quitanda Lima,goiaba,frutas,5,32.21,estornada
+56,2026-08-21,Banca da Rosa,abobora,legumes,10,45.47,paga
+57,2026-11-07,Quitanda Lima,alface,folhas,3,11.18,paga
+58,2026-04-05,Quitanda Lima,beterraba,legumes,7,33.59,paga
+59,2026-06-09,Familia Okada,goiaba,frutas,6,34.30,paga
+60,2026-09-05,Horta do Ze,banana,frutas,5,27.50,paga
+61,2026-02-11,Quitanda Lima,mamao,frutas,12,68.66,paga
+62,2026-12-17,Sitio Boa Vista,banana,frutas,11,78.72,paga
+63,2026-10-16,Horta do Ze,goiaba,frutas,5,31.31,paga
+64,2026-02-21,Sitio Boa Vista,abobora,legumes,1,5.05,paga
+65,2026-06-05,Familia Okada,goiaba,frutas,12,69.90,paga
+66,2026-11-15,Sitio Boa Vista,cenoura,legumes,10,52.97,paga
+67,2026-02-12,Sitio Boa Vista,ovos caipira,ovos,1,18.53,paga
+68,2026-06-15,Banca da Rosa,mamao,frutas,1,5.90,paga
+69,2026-06-22,Horta do Ze,goiaba,frutas,4,24.32,paga
+70,2026-01-13,Quitanda Lima,rucula,folhas,9,37.13,paga
+71,2026-07-01,Quitanda Lima,banana,frutas,4,24.08,paga
+72,2026-03-22,Familia Okada,abobora,legumes,7,37.66,paga
+73,2026-01-24,Quitanda Lima,beterraba,legumes,2,11.28,estornada
+74,2026-12-16,Banca da Rosa,manjericao,temperos,1,2.40,paga
+75,2026-08-15,Sitio Boa Vista,abobora,legumes,8,45.08,paga
+76,2026-03-04,Horta do Ze,abobora,legumes,12,57.30,paga
+77,2026-11-12,Familia Okada,rucula,folhas,8,25.26,paga
+78,2026-01-22,Banca da Rosa,goiaba,frutas,6,33.22,paga
+79,2026-03-24,Quitanda Lima,cheiro-verde,temperos,6,15.59,paga
+80,2026-12-11,Quitanda Lima,rucula,folhas,6,21.84,paga
+81,2026-01-18,Sitio Boa Vista,cheiro-verde,temperos,7,16.68,paga
+82,2026-08-13,Quitanda Lima,rucula,folhas,7,25.09,paga
+83,2026-10-26,Horta do Ze,banana,frutas,9,61.72,paga
+84,2026-12-13,Horta do Ze,cenoura,legumes,1,5.10,paga
+85,2026-07-05,Familia Okada,ovos caipira,ovos,11,203.61,paga
+86,2026-07-19,Sitio Boa Vista,ovos caipira,ovos,10,163.80,paga
+87,2026-08-05,Familia Okada,manjericao,temperos,5,12.66,paga
+88,2026-04-09,Familia Okada,manjericao,temperos,12,28.50,paga
+89,2026-07-06,Horta do Ze,alface,folhas,11,41.90,paga
+90,2026-11-19,Quitanda Lima,abobora,legumes,6,28.96,paga
+91,2026-04-23,Sitio Boa Vista,ovos caipira,ovos,11,228.07,paga
+92,2026-05-11,Horta do Ze,manjericao,temperos,7,17.85,paga
+93,2026-07-18,Familia Okada,goiaba,frutas,12,73.54,paga
+94,2026-05-12,Sitio Boa Vista,manjericao,temperos,11,27.18,paga
+95,2026-01-06,Banca da Rosa,couve,folhas,6,23.54,paga
+96,2026-05-18,Quitanda Lima,rucula,folhas,6,23.96,paga
+97,2026-09-16,Horta do Ze,couve,folhas,3,10.05,estornada
+98,2026-09-02,Banca da Rosa,cenoura,legumes,8,42.16,paga
+99,2026-07-22,Quitanda Lima,ovos caipira,ovos,8,136.39,paga
+100,2026-07-17,Sitio Boa Vista,cheiro-verde,temperos,5,14.54,paga
+101,2026-08-02,Sitio Boa Vista,ovos caipira,ovos,1,18.39,paga
+102,2026-11-08,Familia Okada,couve,folhas,12,42.12,paga
+103,2026-07-08,Banca da Rosa,couve,folhas,6,24.19,paga
+104,2026-03-05,Horta do Ze,mamao,frutas,3,16.91,paga
+105,2026-07-06,Banca da Rosa,couve,folhas,9,29.90,paga
+106,2026-07-02,Quitanda Lima,ovos caipira,ovos,12,235.49,paga
+107,2026-01-09,Quitanda Lima,goiaba,frutas,3,18.45,paga
+108,2026-05-01,Quitanda Lima,mamao,frutas,7,50.36,paga
+109,2026-12-23,Quitanda Lima,rucula,folhas,7,23.74,paga
+110,2026-12-06,Sitio Boa Vista,couve,folhas,9,34.77,paga
+111,2026-10-10,Banca da Rosa,manjericao,temperos,12,32.82,paga
+112,2026-07-22,Horta do Ze,cheiro-verde,temperos,11,31.92,estornada
+113,2026-07-25,Quitanda Lima,ovos caipira,ovos,4,82.45,paga
+114,2026-01-14,Horta do Ze,laranja,frutas,10,56.89,paga
+115,2026-02-19,Familia Okada,abobora,legumes,8,47.22,paga
+116,2026-03-04,Sitio Boa Vista,banana,frutas,12,74.09,paga
+117,2026-06-13,Quitanda Lima,beterraba,legumes,1,4.53,paga
+118,2026-10-22,Horta do Ze,mamao,frutas,9,58.70,paga
+119,2026-09-22,Horta do Ze,cheiro-verde,temperos,12,33.68,paga
+120,2026-01-06,Horta do Ze,cheiro-verde,temperos,6,14.77,paga
+121,2026-08-12,Banca da Rosa,beterraba,legumes,2,10.97,paga
+122,2026-01-04,Quitanda Lima,laranja,frutas,9,62.48,paga
+123,2026-11-02,Banca da Rosa,alface,folhas,6,23.14,estornada
+124,2026-12-15,Banca da Rosa,laranja,frutas,7,44.33,paga
+125,2026-05-19,Horta do Ze,beterraba,legumes,9,47.58,paga
+126,2026-04-15,Quitanda Lima,mamao,frutas,10,65.32,paga
+127,2026-01-02,Horta do Ze,mamao,frutas,12,81.80,paga
+128,2026-03-11,Banca da Rosa,mamao,frutas,7,40.10,paga
+129,2026-04-19,Horta do Ze,couve,folhas,9,36.83,estornada
+130,2026-05-08,Sitio Boa Vista,cenoura,legumes,11,59.10,paga
+131,2026-08-10,Familia Okada,couve,folhas,11,38.32,paga
+132,2026-09-18,Familia Okada,alface,folhas,10,39.39,paga
+133,2026-02-16,Sitio Boa Vista,laranja,frutas,10,59.42,paga
+134,2026-03-24,Quitanda Lima,abobora,legumes,11,63.81,paga
+135,2026-12-23,Horta do Ze,ovos caipira,ovos,3,52.34,estornada
+136,2026-02-21,Horta do Ze,cenoura,legumes,6,33.22,paga
+137,2026-05-24,Sitio Boa Vista,ovos caipira,ovos,3,61.61,paga
+138,2026-08-27,Familia Okada,mamao,frutas,9,52.86,paga
+139,2026-12-20,Quitanda Lima,mamao,frutas,8,45.67,paga
+140,2026-06-28,Familia Okada,cenoura,legumes,1,5.54,paga
+141,2026-04-05,Familia Okada,rucula,folhas,8,29.12,paga
+142,2026-10-25,Familia Okada,beterraba,legumes,8,40.17,paga
+143,2026-09-08,Familia Okada,cheiro-verde,temperos,12,33.37,paga
+144,2026-10-03,Banca da Rosa,couve,folhas,11,43.63,paga
+145,2026-08-06,Quitanda Lima,manjericao,temperos,3,8.89,paga
+146,2026-06-06,Sitio Boa Vista,laranja,frutas,1,6.09,paga
+147,2026-08-18,Horta do Ze,manjericao,temperos,2,5.49,paga
+148,2026-11-13,Banca da Rosa,couve,folhas,3,10.93,paga
+149,2026-06-06,Banca da Rosa,rucula,folhas,1,3.63,paga
+150,2026-01-28,Banca da Rosa,mamao,frutas,1,6.54,paga
+151,2026-08-02,Sitio Boa Vista,mamao,frutas,7,49.55,paga
+152,2026-12-06,Horta do Ze,rucula,folhas,4,14.76,paga
+153,2026-07-24,Horta do Ze,couve,folhas,8,30.87,paga
+154,2026-12-01,Horta do Ze,beterraba,legumes,9,42.07,paga
+155,2026-11-14,Horta do Ze,rucula,folhas,1,4.08,paga
+156,2026-09-22,Quitanda Lima,alface,folhas,11,36.77,paga
+157,2026-06-13,Banca da Rosa,mamao,frutas,6,35.01,paga
+158,2026-08-07,Quitanda Lima,ovos caipira,ovos,12,247.85,paga
+159,2026-01-19,Sitio Boa Vista,abobora,legumes,11,58.76,paga
+160,2026-05-03,Quitanda Lima,rucula,folhas,11,39.50,paga
+161,2026-04-17,Quitanda Lima,manjericao,temperos,1,2.37,paga
+162,2026-01-14,Sitio Boa Vista,alface,folhas,9,35.87,paga
+163,2026-06-17,Familia Okada,couve,folhas,9,29.46,paga
+164,2026-04-24,Familia Okada,banana,frutas,10,59.32,paga
+165,2026-04-05,Banca da Rosa,couve,folhas,4,13.40,paga
+166,2026-10-10,Familia Okada,mamao,frutas,6,42.50,paga
+167,2026-02-27,Banca da Rosa,couve,folhas,2,7.09,paga
+168,2026-11-17,Quitanda Lima,goiaba,frutas,10,61.89,paga
+169,2026-10-02,Horta do Ze,cenoura,legumes,6,33.94,paga
+170,2026-09-03,Banca da Rosa,cheiro-verde,temperos,8,21.82,paga
+171,2026-02-25,Sitio Boa Vista,beterraba,legumes,8,47.68,paga
+172,2026-04-15,Sitio Boa Vista,laranja,frutas,6,35.29,paga
+173,2026-07-11,Sitio Boa Vista,manjericao,temperos,5,14.30,paga
+174,2026-01-07,Horta do Ze,cheiro-verde,temperos,9,22.95,paga
+175,2026-01-11,Sitio Boa Vista,goiaba,frutas,6,34.22,paga
+176,2026-02-23,Horta do Ze,rucula,folhas,5,20.29,paga
+177,2026-10-11,Quitanda Lima,couve,folhas,7,22.55,paga
+178,2026-06-13,Familia Okada,beterraba,legumes,5,25.53,paga
+179,2026-03-12,Horta do Ze,beterraba,legumes,10,52.23,estornada
+180,2026-12-05,Quitanda Lima,manjericao,temperos,11,31.67,paga
+181,2026-05-07,Familia Okada,beterraba,legumes,4,22.33,paga
+182,2026-02-20,Sitio Boa Vista,alface,folhas,7,26.43,paga
+183,2026-09-16,Quitanda Lima,cenoura,legumes,4,20.87,paga
+184,2026-07-02,Sitio Boa Vista,couve,folhas,9,37.22,paga
+185,2026-08-24,Familia Okada,rucula,folhas,5,19.04,paga
+186,2026-08-13,Horta do Ze,abobora,legumes,1,4.92,paga
+187,2026-11-12,Horta do Ze,alface,folhas,10,40.51,estornada
+188,2026-02-10,Sitio Boa Vista,cenoura,legumes,4,19.98,paga
+189,2026-06-24,Quitanda Lima,cheiro-verde,temperos,2,5.51,paga
+190,2026-03-03,Banca da Rosa,abobora,legumes,3,14.15,paga
+191,2026-03-02,Banca da Rosa,goiaba,frutas,1,6.98,estornada
+192,2026-06-08,Horta do Ze,laranja,frutas,11,68.07,paga
+193,2026-12-19,Banca da Rosa,banana,frutas,1,6.18,paga
+194,2026-06-02,Banca da Rosa,cenoura,legumes,7,35.28,paga
+195,2026-12-19,Quitanda Lima,mamao,frutas,1,6.71,paga
+196,2026-05-21,Sitio Boa Vista,mamao,frutas,6,32.93,paga
+197,2026-10-21,Familia Okada,laranja,frutas,12,79.50,paga
+198,2026-08-14,Sitio Boa Vista,manjericao,temperos,10,26.11,paga
+199,2026-12-15,Banca da Rosa,mamao,frutas,11,62.04,paga
+200,2026-02-06,Quitanda Lima,alface,folhas,7,27.62,paga
+201,2026-08-11,Familia Okada,beterraba,legumes,5,25.78,paga
+202,2026-12-11,Familia Okada,mamao,frutas,6,40.00,paga
+203,2026-12-09,Quitanda Lima,couve,folhas,12,41.18,paga
+204,2026-04-23,Familia Okada,cenoura,legumes,10,47.47,paga
+205,2026-12-17,Banca da Rosa,cheiro-verde,temperos,12,29.69,paga
+206,2026-01-15,Sitio Boa Vista,ovos caipira,ovos,8,151.04,paga
+207,2026-02-23,Sitio Boa Vista,banana,frutas,10,54.65,paga
+208,2026-10-08,Horta do Ze,laranja,frutas,5,28.32,paga
+209,2026-04-16,Horta do Ze,banana,frutas,2,12.18,paga
+210,2026-01-25,Horta do Ze,abobora,legumes,11,59.77,paga
+211,2026-03-11,Horta do Ze,cheiro-verde,temperos,10,23.86,paga
+212,2026-06-01,Banca da Rosa,rucula,folhas,10,34.56,paga
+213,2026-06-06,Sitio Boa Vista,ovos caipira,ovos,10,176.27,paga
+214,2026-04-21,Horta do Ze,cheiro-verde,temperos,6,14.82,paga
+215,2026-08-01,Sitio Boa Vista,laranja,frutas,1,6.09,paga
+216,2026-11-14,Familia Okada,goiaba,frutas,12,65.00,paga
+217,2026-05-28,Horta do Ze,cheiro-verde,temperos,12,33.97,paga
+218,2026-09-23,Horta do Ze,couve,folhas,1,3.87,paga
+219,2026-06-12,Horta do Ze,beterraba,legumes,2,9.10,paga
+220,2026-04-10,Quitanda Lima,ovos caipira,ovos,6,117.50,paga
+221,2026-06-02,Sitio Boa Vista,abobora,legumes,11,58.77,paga
+222,2026-09-04,Sitio Boa Vista,manjericao,temperos,11,31.10,paga
+223,2026-12-23,Sitio Boa Vista,mamao,frutas,9,54.61,paga
+224,2026-06-13,Familia Okada,ovos caipira,ovos,1,19.29,paga
+225,2026-03-04,Horta do Ze,rucula,folhas,6,20.37,paga
+226,2026-03-13,Familia Okada,laranja,frutas,5,31.30,paga
+227,2026-04-02,Banca da Rosa,banana,frutas,11,67.15,paga
+228,2026-12-14,Sitio Boa Vista,cenoura,legumes,1,5.24,paga
+229,2026-02-04,Horta do Ze,manjericao,temperos,12,29.37,paga
+230,2026-08-21,Sitio Boa Vista,ovos caipira,ovos,5,106.61,paga
+231,2026-11-22,Banca da Rosa,cenoura,legumes,2,10.61,estornada
+232,2026-08-22,Horta do Ze,alface,folhas,9,33.67,paga
+233,2026-11-18,Banca da Rosa,rucula,folhas,6,24.24,paga
+234,2026-04-17,Banca da Rosa,goiaba,frutas,8,45.11,paga
+235,2026-12-04,Banca da Rosa,manjericao,temperos,1,2.31,paga
+236,2026-07-22,Banca da Rosa,beterraba,legumes,11,56.60,estornada
+237,2026-10-01,Sitio Boa Vista,cenoura,legumes,4,23.41,paga
+238,2026-07-15,Quitanda Lima,cheiro-verde,temperos,2,5.69,estornada
+239,2026-03-11,Sitio Boa Vista,banana,frutas,12,65.13,paga
+240,2026-01-17,Sitio Boa Vista,banana,frutas,9,60.66,paga

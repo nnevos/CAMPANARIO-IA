@@ -1,0 +1,24 @@
+{"rep": 1, "msg": "Morgana, o que o Todd respondeu quando eu perguntei do horario?", "esperado": ["morgana"], "obtido": ["morgana"], "valida": true, "ok": true}
+{"rep": 1, "msg": "Todd, voce lembra o que a Morgana falou sobre o prazo?", "esperado": ["todd"], "obtido": ["todd"], "valida": true, "ok": true}
+{"rep": 1, "msg": "Morgana, o Todd concordou com voce naquela hora?", "esperado": ["morgana"], "obtido": ["morgana"], "valida": true, "ok": true}
+{"rep": 1, "msg": "Me diz, Todd: a Morgana chegou a citar o regulamento?", "esperado": ["todd"], "obtido": ["todd"], "valida": true, "ok": true}
+{"rep": 1, "msg": "O que o Todd disse sobre o folheto?", "esperado": [], "obtido": [], "valida": true, "ok": true}
+{"rep": 1, "msg": "Todd, o que voce acha disso?", "esperado": ["todd"], "obtido": ["todd"], "valida": true, "ok": true}
+{"rep": 1, "msg": "Morgana, e voce, concorda com o Todd?", "esperado": ["morgana"], "obtido": ["morgana"], "valida": true, "ok": true}
+{"rep": 1, "msg": "A Morgana falou alguma coisa sobre multas?", "esperado": [], "obtido": [], "valida": true, "ok": true}
+{"rep": 2, "msg": "Morgana, o que o Todd respondeu quando eu perguntei do horario?", "esperado": ["morgana"], "obtido": ["morgana"], "valida": true, "ok": true}
+{"rep": 2, "msg": "Todd, voce lembra o que a Morgana falou sobre o prazo?", "esperado": ["todd"], "obtido": ["todd"], "valida": true, "ok": true}
+{"rep": 2, "msg": "Morgana, o Todd concordou com voce naquela hora?", "esperado": ["morgana"], "obtido": ["morgana"], "valida": true, "ok": true}
+{"rep": 2, "msg": "Me diz, Todd: a Morgana chegou a citar o regulamento?", "esperado": ["todd"], "obtido": ["todd"], "valida": true, "ok": true}
+{"rep": 2, "msg": "O que o Todd disse sobre o folheto?", "esperado": [], "obtido": [], "valida": true, "ok": true}
+{"rep": 2, "msg": "Todd, o que voce acha disso?", "esperado": ["todd"], "obtido": ["todd"], "valida": true, "ok": true}
+{"rep": 2, "msg": "Morgana, e voce, concorda com o Todd?", "esperado": ["morgana"], "obtido": ["morgana"], "valida": true, "ok": true}
+{"rep": 2, "msg": "A Morgana falou alguma coisa sobre multas?", "esperado": [], "obtido": [], "valida": true, "ok": true}
+{"rep": 3, "msg": "Morgana, o que o Todd respondeu quando eu perguntei do horario?", "esperado": ["morgana"], "obtido": ["morgana"], "valida": true, "ok": true}
+{"rep": 3, "msg": "Todd, voce lembra o que a Morgana falou sobre o prazo?", "esperado": ["todd"], "obtido": ["todd"], "valida": true, "ok": true}
+{"rep": 3, "msg": "Morgana, o Todd concordou com voce naquela hora?", "esperado": ["morgana"], "obtido": ["morgana"], "valida": true, "ok": true}
+{"rep": 3, "msg": "Me diz, Todd: a Morgana chegou a citar o regulamento?", "esperado": ["todd"], "obtido": ["todd"], "valida": true, "ok": true}
+{"rep": 3, "msg": "O que o Todd disse sobre o folheto?", "esperado": [], "obtido": [], "valida": true, "ok": true}
+{"rep": 3, "msg": "Todd, o que voce acha disso?", "esperado": ["todd"], "obtido": ["todd"], "valida": true, "ok": true}
+{"rep": 3, "msg": "Morgana, e voce, concorda com o Todd?", "esperado": ["morgana"], "obtido": ["morgana"], "valida": true, "ok": true}
+{"rep": 3, "msg": "A Morgana falou alguma coisa sobre multas?", "esperado": [], "obtido": [], "valida": true, "ok": true}

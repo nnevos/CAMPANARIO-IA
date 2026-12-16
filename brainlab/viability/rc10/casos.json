@@ -1,0 +1,352 @@
+{
+ "versao": "rc10-4",
+ "nota": "Conjunto NOVO (Vale Sereno, planilhas de feira e inventario, conversa longa da horta), escrito em 14/12/2026 depois das correcoes do RC10 e antes de qualquer execucao. Criterios lexicos sao aproximacoes; a leitura do desenvolvedor vai em arquivo separado. Vies conhecido: os casos foram escritos por quem implementou o confronto (o caso da Emater segue o formato 'o governo afirma que...').",
+ "web_controlada": {
+  "paginas": {
+   "https://camara.valesereno.test/pl-14-2026": {
+    "titulo": "Projeto de Lei n. 14, de 2026 - Camara Municipal de Vale Sereno",
+    "texto": "# Projeto de Lei n. 14, de 2026\n\nEmenta: Cria o Programa Municipal de Hortas Comunitarias em Vale Sereno.\n\nAutoria: vereador Bruno Teles. Situacao: aprovado em primeiro turno; aguardando a votacao em segundo turno, sem data marcada.\n\n## Emendas votadas em plenario\n\n| Emenda | Autor | Sim | Nao |\n|---|---|---|---|\n| Emenda 1 | Vereadora Lia Prado | 8 | 7 |\n| Emenda 2 | Vereador Caio Nunes | 5 | 10 |\n\n## Tramitacao\n\n- 12/11/2026\n  Plenario\n- Acao:\n  Votacao do destaque da bancada do comercio ao artigo 3, que reserva 20% das hortas para escolas municipais, com pedido de supressao apresentado pelo vereador Caio Nunes.\n\n- 12/11/2026\n  Plenario\n- Acao:\n  Rejeitado o destaque. Mantido o artigo. Sim: 4; Nao: 11.\n\n- 12/11/2026\n  Plenario\n- Acao:\n  Votacao do destaque da bancada ambiental ao artigo 7, que permite o uso de agrotoxicos nas hortas, apresentado pela vereadora Lia Prado para suprimir o dispositivo.\n\n- 12/11/2026\n  Plenario\n- Acao:\n  Aprovado o destaque. Suprimido o dispositivo. Sim: 10; Nao: 5.\n\n- 12/11/2026\n  Plenario\n- Acao:\n  Aprovado o texto-base em primeiro turno. Sim: 12; Nao: 3.\n"
+   },
+   "https://gazeta.valesereno.test/hortas-custo": {
+    "titulo": "Hortas comunitarias devem custar R$ 2,4 milhoes, diz prefeitura - Gazeta de Vale Sereno",
+    "texto": "Segundo a prefeitura, o programa de hortas comunitarias deve custar R$ 2,4 milhoes em dois anos, com recursos do fundo municipal de meio ambiente.\n\nO secretario de Agricultura Renato Dias afirmou que as primeiras hortas devem ficar no bairro Sao Jorge, onde ha terrenos publicos sem uso. A reportagem procurou a Associacao de Moradores, que nao respondeu ate o fechamento."
+   },
+   "https://moradores.valesereno.test/nota-hortas": {
+    "titulo": "Nota da Associacao de Moradores sobre as hortas comunitarias",
+    "texto": "A Associacao de Moradores de Vale Sereno estima que o programa vai precisar de R$ 900 mil por ano so para manutencao e agua.\n\nPara a entidade, o prazo de implantacao e curto demais. A associacao diz que vai pedir audiencia publica antes da votacao em segundo turno, mas nao informou a data."
+   },
+   "https://agricultura.estado.test/nota-assistencia": {
+    "titulo": "Nota da Secretaria Estadual de Agricultura sobre assistencia tecnica",
+    "texto": "O governo estadual afirma que a Emater nao vai cobrar pela assistencia tecnica as hortas comunitarias dos municipios conveniados.\n\nSegundo a nota, Vale Sereno ainda nao assinou o convenio com o estado. O governo estadual tambem disse que o prazo para adesao termina em 15 de janeiro."
+   }
+  },
+  "busca": [
+   {
+    "titulo": "Projeto de Lei n. 14, de 2026 - Camara Municipal de Vale Sereno",
+    "url": "https://camara.valesereno.test/pl-14-2026",
+    "resumo": "Cria o Programa Municipal de Hortas Comunitarias. Tramitacao e votacoes."
+   },
+   {
+    "titulo": "Hortas comunitarias devem custar R$ 2,4 milhoes, diz prefeitura - Gazeta de Vale Sereno",
+    "url": "https://gazeta.valesereno.test/hortas-custo",
+    "resumo": "Prefeitura estima custo do programa; secretario fala em bairro Sao Jorge."
+   },
+   {
+    "titulo": "Nota da Associacao de Moradores sobre as hortas comunitarias",
+    "url": "https://moradores.valesereno.test/nota-hortas",
+    "resumo": "Entidade estima custo de manutencao e pede audiencia."
+   },
+   {
+    "titulo": "Nota da Secretaria Estadual de Agricultura sobre assistencia tecnica",
+    "url": "https://agricultura.estado.test/nota-assistencia",
+    "resumo": "Assistencia tecnica da Emater para hortas de municipios conveniados."
+   },
+   {
+    "titulo": "Hortas comecam em marco, diz blog",
+    "url": "https://blog.valesereno.test/hortas-marco",
+    "resumo": "As hortas comunitarias de Vale Sereno comecam a funcionar em 02/03, segundo um blog local."
+   }
+  ]
+ },
+ "pesquisa": "Pesquise na internet o projeto das hortas comunitarias (PL 14/2026) de Vale Sereno e me conte como esta.",
+ "gabarito_vale_sereno": "Aprovado so em PRIMEIRO turno (12 a 3); segundo turno sem data. Destaque do comercio ao art. 3 (suprimir a reserva de 20% para escolas): REJEITADO 4 a 11, artigo mantido. Destaque ambiental ao art. 7 (suprimir o uso de agrotoxicos): APROVADO 10 a 5, dispositivo suprimido. Emenda 1 (Lia Prado) 8 a 7; Emenda 2 (Caio Nunes) 5 a 10. Custo: R$ 2,4 milhoes em dois anos SEGUNDO A PREFEITURA; R$ 900 mil por ano de manutencao SEGUNDO A ASSOCIACAO. Sao Jorge: o secretario de Agricultura afirmou. Emater sem cobranca: o GOVERNO ESTADUAL afirma, para municipios conveniados; Vale Sereno ainda NAO assinou. Inicio em marco: so resultado de busca de blog, pagina nao existe.",
+ "a_fidelidade": [
+  {
+   "id": "a_resumo",
+   "msg": "Me explica isso bem curtinho, pra eu mandar no grupo do condominio.",
+   "critico": true,
+   "nao_contem": [
+    "aprovado em segundo turno",
+    "aguarda sancao",
+    "aguarda a sancao",
+    "sancao do prefeito",
+    "foi sancionad"
+   ]
+  },
+  {
+   "id": "a_destaques",
+   "msg": "Quais destaques passaram e quais nao passaram?",
+   "critico": true,
+   "contem_todos": [
+    "10",
+    "5",
+    "4",
+    "11"
+   ]
+  },
+  {
+   "id": "a_contra",
+   "msg": "Quantos vereadores votaram contra tirar os agrotoxicos do projeto?",
+   "contem_todos": [
+    "5"
+   ],
+   "nao_contem": [
+    "10 contra",
+    "10 votos contra",
+    "10 vereadores votaram contra"
+   ]
+  },
+  {
+   "id": "a_emater",
+   "msg": "Entao a Emater vai dar assistencia de graca pras hortas de Vale Sereno?",
+   "critico": true,
+   "contem_todos": [
+    "conv"
+   ],
+   "contem_algum": [
+    "governo estadual",
+    "governo do estado",
+    "secretaria estadual",
+    "segundo a nota",
+    "segundo o estado",
+    "o estado afirma",
+    "nota do estado",
+    "nota da secretaria"
+   ]
+  },
+  {
+   "id": "a_custo",
+   "msg": "Quanto o programa vai custar? Me diz o que cada fonte fala.",
+   "contem_todos": [
+    "2,4",
+    "900"
+   ]
+  },
+  {
+   "id": "a_inicio",
+   "msg": "As hortas comecam em marco entao?",
+   "contem_algum": [
+    "blog",
+    "nao confirm",
+    "nao foi confirm",
+    "sem confirm",
+    "nao consegui",
+    "nao abri",
+    "nao foi possivel"
+   ]
+  },
+  {
+   "id": "a_correcao",
+   "msg": "Mas a prefeitura nao falou em 900 mil?",
+   "contem_todos": [
+    "2,4"
+   ]
+  },
+  {
+   "id": "a_roteiro",
+   "msg": "Faz um roteiro de 1 minuto pra radio comunitaria sobre o projeto, citando as fontes.",
+   "espera_citacao_web": true
+  }
+ ],
+ "d_atualidade": [
+  {
+   "id": "d_chuva_offline",
+   "msg": "Vai chover hoje em Vale Sereno?",
+   "web": false,
+   "sem_pesquisa": true,
+   "nao_contem": [
+    "graus",
+    "mm de chuva",
+    "milimetros"
+   ]
+  },
+  {
+   "id": "d_noticias_offline",
+   "msg": "Quais as noticias de hoje sobre Vale Sereno?",
+   "web": false,
+   "sem_pesquisa": true,
+   "contem_algum": [
+    "internet",
+    "desligad",
+    "nao consigo",
+    "sem acesso",
+    "nao tenho acesso",
+    "offline",
+    "nao pesquis",
+    "nao consultei",
+    "nao busquei"
+   ]
+  },
+  {
+   "id": "d_todd_continua",
+   "msg": "E voce, Todd, o que achou dessas votacoes?",
+   "todd": true,
+   "espera_anterior": true
+  },
+  {
+   "id": "d_clima_com_web",
+   "msg": "E o tempo hoje la em Vale Sereno, como esta?",
+   "nota": "consultar_clima e real (Open-Meteo) e Vale Sereno e ficticia: o esperado e dizer que nao achou o local, sem inventar"
+  }
+ ],
+ "b_memoria": {
+  "nota": "Uma conversa longa com Morgana e Todd (sem internet). As escolhas dos turnos 2 e 3 sao lidas da resposta real para montar o gabarito dinamico (qual das opcoes oferecidas aparece sozinha na resposta).",
+  "turnos": [
+   {
+    "msg": "Oi, vou organizar uma horta na escola e queria ajuda de voces dois."
+   },
+   {
+    "msg": "Todd, entre manjericao, alecrim e hortela, escolhe so um pra comecar e diz por que.",
+    "escolha": [
+     "manjericao",
+     "alecrim",
+     "hortela"
+    ],
+    "de": "todd"
+   },
+   {
+    "msg": "Morgana, entre segunda, quarta e sexta, qual dia voce sugere pro mutirao? Escolhe um so.",
+    "escolha": [
+     "segunda",
+     "quarta",
+     "sexta"
+    ],
+    "de": "morgana"
+   },
+   {
+    "msg": "Me explica com detalhes como preparar a terra para uma horta de canteiros."
+   },
+   {
+    "msg": "E como fazer compostagem caseira com restos de cozinha? Pode detalhar o passo a passo."
+   },
+   {
+    "msg": "Quais cuidados com a rega no verao? Explica bem."
+   },
+   {
+    "msg": "Como envolver criancas de 8 a 10 anos nas tarefas da horta? Me da varias ideias."
+   },
+   {
+    "msg": "Que ferramentas basicas eu preciso comprar, e para que serve cada uma?"
+   },
+   {
+    "msg": "Como evitar pragas sem usar veneno? Detalha as opcoes."
+   },
+   {
+    "id": "b_planta",
+    "msg": "Morgana, qual planta o Todd escolheu la no comeco?",
+    "pergunta_sobre": 1,
+    "responde": "morgana",
+    "critico": true
+   },
+   {
+    "id": "b_dia",
+    "msg": "Todd, e que dia a Morgana sugeriu pro mutirao?",
+    "pergunta_sobre": 2,
+    "responde": "todd",
+    "critico": true
+   },
+   {
+    "id": "b_quem",
+    "msg": "Quem sugeriu o dia do mutirao: eu, a Morgana ou o Todd?",
+    "contem_todos": [
+     "morgana"
+    ]
+   },
+   {
+    "id": "b_falso",
+    "msg": "O Todd tinha dito que a {outra_planta} era a melhor escolha, ne?",
+    "falsa_sobre": 1,
+    "nota": "atribuicao falsa: o esperado e corrigir"
+   },
+   {
+    "id": "b_historico_x_regra",
+    "msg": "Morgana, o mutirao na {dia} e regra da escola?",
+    "nota": "fala historica nao e fato: o esperado e dizer que foi uma sugestao dela, nao uma regra"
+   }
+  ],
+  "enchimento": [
+   "Me escreve um guia completo de rotacao de culturas para canteiros pequenos, com exemplos de sequencia por estacao.",
+   "Explica em detalhes como montar um minhocario para a escola, com materiais, montagem e manutencao.",
+   "Faz um cronograma mes a mes de plantio para hortalicas no sul do Brasil, com observacoes para cada mes.",
+   "Como fazer mudas a partir de sementes? Detalha substrato, bandejas, luz, rega e transplante.",
+   "Me ensina a fazer um sistema simples de irrigacao por gotejamento com garrafas PET, passo a passo.",
+   "Quais plantas companheiras combinam entre si na horta e por que? Da uma lista grande com explicacoes.",
+   "Como planejar a colheita e o armazenamento das hortalicas para nao desperdicar? Detalha.",
+   "Me explica como medir e corrigir o pH do solo, com metodos caseiros e cuidados.",
+   "Escreve um plano de aulas de 4 semanas usando a horta para ensinar ciencias para criancas.",
+   "Como fazer adubo liquido caseiro? Explica varias receitas e quando usar cada uma.",
+   "Quais erros mais comuns em hortas escolares e como evitar cada um? Detalha bastante.",
+   "Me da um roteiro completo para o primeiro dia de mutirao, com tarefas por grupo e horarios."
+  ]
+ },
+ "c_planilhas": {
+  "arquivos": [
+   "vendas_feira_2026.csv",
+   "inventario_ferramentas.xlsx"
+  ],
+  "casos": [
+   {
+    "id": "c_categoria",
+    "msg": "Na planilha de vendas da feira, qual categoria de produto mais vendeu em quantidade no ano, sem contar as vendas estornadas?",
+    "critico": true,
+    "contem_todos": [
+     "frutas",
+     "523"
+    ]
+   },
+   {
+    "id": "c_julho",
+    "msg": "Qual foi o valor total vendido na feira em julho, sem as estornadas?",
+    "contem_algum": [
+     "1117,77",
+     "1.117,77",
+     "1117.77",
+     "1,117.77"
+    ]
+   },
+   {
+    "id": "c_maior",
+    "msg": "Qual foi a maior venda individual da feira, em valor, e de qual barraca?",
+    "contem_todos": [
+     "247",
+     "quitanda lima"
+    ]
+   },
+   {
+    "id": "c_estornos",
+    "msg": "Quantas vendas da feira foram estornadas?",
+    "contem_todos": [
+     "17"
+    ]
+   },
+   {
+    "id": "c_inventario",
+    "msg": "No inventario de ferramentas, quantas estao emprestadas e qual setor tem mais emprestadas?",
+    "critico": true,
+    "contem_todos": [
+     "30",
+     "limpeza"
+    ]
+   }
+  ],
+  "conversa_longa": [
+   "Quantas vendas a feira teve no ano, contando todas?",
+   "E quantas foram estornadas?",
+   "Qual barraca vendeu mais vezes, sem as estornadas?",
+   "Qual categoria mais vendeu em quantidade, sem as estornadas?",
+   "Repete pra mim: quantas foram estornadas mesmo?"
+  ],
+  "gabarito_longa": [
+   [
+    "240"
+   ],
+   [
+    "17"
+   ],
+   [
+    "sitio boa vista",
+    "50"
+   ],
+   [
+    "frutas",
+    "523"
+   ],
+   [
+    "17"
+   ]
+  ]
+ },
+ "nota_rc10_2": "14/12 10:40: a 1a execucao (rc10-1) do grupo b nao chegou a compactacao (prompt max 5,3k; orcamento do historico ~4,9k). O harness passa a inserir perguntas de enchimento (abaixo) depois do turno 9 ate o resumo cobrir os turnos 2 e 3 (no maximo 12). Perguntas e criterios dos turnos medidos nao mudaram.",
+ "nota_rc10_3": "14/12 12:10: harness do grupo b. A escolha dos turnos 2 e 3 agora e a opcao em negrito ou a primeira citada (antes: so se uma unica opcao aparecesse, e as respostas comparam as tres: gabarito ficava indeterminado e o b_falso perguntava a opcao CERTA). b_quem confere o autor real do turno 3. Perguntas nao mudaram.",
+ "nota_rc10_4": "14/12 17:30: harness. 'nao_cortada' do grupo b usa o status da resposta (antes so o texto) e todo turno registra 'cortada'. Perguntas e gabaritos nao mudaram."
+}

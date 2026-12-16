@@ -1,0 +1,1 @@
+acertos 27 / 30 {'quem decide os casos omissos?': 3}

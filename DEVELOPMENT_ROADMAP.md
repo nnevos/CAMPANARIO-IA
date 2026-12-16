@@ -10,8 +10,8 @@ permitidas; **avançar depende de maturidade medida, não de número de sessões
 | Macro | Foco | Estado |
 |---|---|---|
 | Fundação (01–15) | laço único, núcleo, produto, memória, agentes, rotinas, tarefas | ✔ concluída (3.1.0) |
-| **M16 — Cognição** | compreensão, conhecimento, memória, raciocínio, planejamento, decisão, investigação, criatividade, aprendizado, metacognição | ◐ **16.1 entregue (3.2.0)**: estruturas e ferramentas integradas, testadas deterministicamente; validação com modelo real parcial. Continua em 16.2 |
-| M17 — Execução | agir com segurança: arquivos, aplicativos, automações, sandbox de SO, fila de aprovação | ⏳ não iniciar antes de fechar M16 |
+| **M16 — Cognição** | compreensão, conhecimento, memória, raciocínio, planejamento, decisão, investigação, criatividade, aprendizado, metacognição | ◐ **em fechamento (4.0.0-rc6, Fase 0)**: V4 é o único motor de fala; m168 dev+val 24/25 e indep4 com modelo real; **não encerrada**: fidelidade de inferência e julgamento humano pendentes (ver `docs/RELATORIO_ENCERRAMENTO_COGNICAO.md` §12) |
+| Execução (planejada como M17) | agir com segurança: arquivos, aplicativos, automações, sandbox de SO, fila de aprovação | ⏳ não iniciar antes de fechar M16. Nota: o rótulo "M17" foi usado para o motor V4 (dentro da Cognição); a Execução fica como próxima macro. Proposta: `docs/RELATORIO_TRANSICAO_EXECUCAO.md` |
 | M18 — Percepção | visão, áudio, eventos, documentos visuais, sensores | ⏳ |
 | M19 — Comunicação | voz natural, STT com VAD neural, tom, multimodalidade de saída | ⏳ |
 | M20 — Integração | os quatro cérebros em tarefas completas de ponta a ponta | ⏳ |
@@ -30,6 +30,24 @@ pessoa.
 3. conversas longas num conjunto novo (indep4), porque o indep3 já orientou correções.
 
 Estado e pendências: `docs/m17/M17_ESTADO_ATUAL.md`, `docs/m17/M17_PENDENCIAS.md`.
+
+### Fase 0 de encerramento (4.0.0-rc6, 10/12/2026) — estado medido
+Relatório: `docs/RELATORIO_ENCERRAMENTO_COGNICAO.md`. Resumo [R = modelo real]:
+- [R] Experimento C da m168 (dev+val): 24/25, nenhuma categoria abaixo da 141338 (rc5 tinha caído para 22/25; causa:
+  busca restrita ao documento errado — corrigida).
+- [R] `indep4` (27 turnos): 0 sem resposta; 13 sem consulta; 2 errados sem consulta (assistente). Correções orientadas
+  por ele exigem `indep5`.
+- [R] Final da m168 rodado uma vez: final 12/12 automáticos (dev+val 24/25 na mesma rodada); 4 itens humanos pendentes.
+- **Pendente para encerrar:** julgamento humano dos 14 itens (leitura do assistente: falha crítica no item 7);
+  inferência apresentada como fato (25–50% num caso, no rc4 e no rc6); invenção de céu/clima na conversa; `indep5`;
+  aviso de busca degradada; uso normal no Windows com o rc6. Os critérios antigos abaixo (gpt-oss:20b) referem-se à
+  configuração anterior; a referência atual é o 9b/4b da arquitetura híbrida.
+
+### Evolução pós-Fase 0 (4.0.0-rc7, 10/12/2026) — estado medido
+Relatório: `docs/RELATORIO_COGNICAO_RC7.md`. Demonstrado com modelo real: busca executada quando pedida (12/12),
+continuidade de operação pendente (10/10), falhas de ferramenta comunicadas (7/7, falha simulada), links das respostas
+batendo com as fontes (25/32 errados → 0); m168 dev+val 24/25 e 23/25 (a falha extra acertou 4/4 repetida). **Não demonstrado:** resumo sem fatos acrescentados, matéria antiga
+reconhecida como antiga, inferência marcada. A Cognição continua **não encerrada**.
 
 ### M16 — critérios para encerrar a Cognição
 Catálogo `docs/COMPETENCIAS_COGNITIVAS.json` (nível 0–5 por evidência). Encerrar M16 exige, no mínimo:

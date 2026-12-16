@@ -2,6 +2,296 @@
  "formato": "Historico de atualizacoes do Campanario. A primeira entrada TEM de ser a versao de VERSAO.json (verificado por teste). Escrito a mao a cada etapa entregue; a interface (Novidades) so exibe, nada e gerado por IA.",
  "versoes": [
   {
+   "versao": "4.0.0-rc10",
+   "data": "2026-12-14",
+   "titulo": "Conferência de quem disse o quê e do que a fonte afirma, memória das falas depois do resumo e planilhas calculadas sem estourar a janela",
+   "itens": [
+    {
+     "tipo": "correcao",
+     "area": "Documentos",
+     "texto": "Perguntas sobre planilhas são calculadas sobre a tabela inteira dentro do cálculo, em vez de o agente copiar linhas para o contexto. A resposta sempre tem espaço reservado na janela, e uma consulta repetida com os mesmos dados não é refeita."
+    },
+    {
+     "tipo": "melhoria",
+     "area": "Conversas",
+     "texto": "Depois que uma conversa longa é resumida, os agentes continuam sabendo quem disse o quê (registro das falas, que não serve de fonte para fatos)."
+    },
+    {
+     "tipo": "melhoria",
+     "area": "Conversas",
+     "texto": "A compreensão distingue o agente chamado do agente de quem se fala: em \"Morgana, o que o Todd disse?\" responde a Morgana."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Conversas",
+     "texto": "Uma frase que repete o que alguém afirmou como se fosse fato, ou que cita o trecho errado, é conferida contra o trecho lido e revista uma vez; a citação errada é trocada pelo trecho certo."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Conversas",
+     "texto": "Faixas de citação (w31:p15–p23) viram citações normais, marcas como [clima] sem fonte são apontadas, e a resposta revista não conta mais que foi revista."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Conversas",
+     "texto": "Conversas longas não cortam mais a resposta por falta de espaço: o resumo da parte antiga tem tamanho máximo, as mensagens mais antigas saem quando a resposta não caberia, e o resumo automático não fica mais minutos gerando texto repetido."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Conversas",
+     "texto": "Quando o modelo começa a repetir o mesmo texto sem parar, a resposta é interrompida no início da repetição, a parte válida é mantida com um aviso de resposta incompleta e ela não é tratada como fato nas mensagens seguintes. Respostas de conversa também têm um limite de tamanho (4 096 tokens), bem acima das respostas normais."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Internet",
+     "texto": "A pesquisa na internet usa sempre as palavras da sua pergunta, além das buscas que o agente decide fazer. Antes o agente podia buscar só o próprio palpite (\"Cellbit empresa de segurança\") e trazer a pessoa ou empresa errada; resultados que não têm nenhum termo da sua pergunta aparecem marcados como provável outro assunto."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Internet",
+     "texto": "Links de anúncio do buscador e endereços incompletos não viram mais fontes, a ordem dos buscadores deixou de ser sorteada a cada busca e a enciclopédia gerada por IA (Grokipedia) saiu da lista. Quando o buscador falha e o Campanário usa a busca da Wikipédia como reserva, isso aparece escrito."
+    },
+    {
+     "tipo": "melhoria",
+     "area": "Internet",
+     "texto": "O serviço de busca virou uma peça trocável: um buscador novo entra sem mudar a leitura das páginas nem a resposta, que continua escrita pelo modelo local com as fontes citadas. Não existe hoje uma forma oficial e gratuita de usar os resultados do Google assim; o motivo está em docs/RELATORIO_PESQUISA_WEB.md."
+    }
+   ]
+  },
+  {
+   "versao": "4.0.0-rc9",
+   "data": "2026-12-11",
+   "titulo": "Fontes da internet com identificação própria e conferência de tabelas, votações e de quem disse cada número",
+   "itens": [
+    {
+     "tipo": "novo",
+     "area": "Internet",
+     "texto": "Cada página e resultado de busca de uma conversa ganha uma identificação própria (w1, w2...), e cada trecho de uma página lida também (w1:p7). As respostas citam esses trechos como citam os documentos da biblioteca, e clicar na citação mostra o trecho, o endereço e se a página foi lida ou só vista na busca."
+    },
+    {
+     "tipo": "melhoria",
+     "area": "Internet",
+     "texto": "Tabelas e listas de votação são entregues ao agente com os cabeçalhos de cada coluna e, nas linhas curtas de resultado, o item que vem logo antes. Assim um placar fica ligado à linha, à coluna e ao artigo a que pertence."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Conversas",
+     "texto": "O Campanário confere se um número foi ligado ao item, à linha ou à coluna certa da fonte, e se um valor foi atribuído a quem a fonte diz. Quando não confere, a resposta é revista uma vez e o que restar aparece como aviso."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Conversas",
+     "texto": "Resumos, roteiros e a opinião de outro agente sobre uma pesquisa recebem os trechos que foram realmente lidos, com as mesmas identificações, e não a resposta anterior. Uma mudança de assunto não traz as fontes antigas."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Conversas",
+     "texto": "Citações que não correspondem a nada lido são trocadas pelo único trecho lido que sustenta a frase ou retiradas. Fontes vistas só no resultado da busca são tratadas como pista."
+    },
+    {
+     "tipo": "melhoria",
+     "area": "Conversas",
+     "texto": "Cada resposta registra quais afirmações têm fonte conferida e quais não têm, e os pedidos seguintes sabem disso. O que vem do conhecimento geral do agente deve ser dito como tal."
+    }
+   ]
+  },
+  {
+   "versao": "4.0.0-rc8",
+   "data": "2026-12-11",
+   "titulo": "Títulos que acompanham o assunto, pesquisa na internet primeiro e fontes que valem nos pedidos seguintes",
+   "itens": [
+    {
+     "tipo": "correcao",
+     "area": "Conversas",
+     "texto": "O título da conversa acompanha o assunto: um \"oi\" seguido de um assunto concreto deixa de ficar como \"Saudação\", e uma conversa que muda de assunto ganha um título novo. A revisão acontece em pontos espaçados da conversa, não a cada resposta. O título que você definiu nunca é trocado."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Internet",
+     "texto": "Perguntas sobre política, leis, propostas legislativas, votações e outros assuntos públicos que mudam vão primeiro à internet (quando ela está ligada), e não só à biblioteca."
+    },
+    {
+     "tipo": "melhoria",
+     "area": "Internet",
+     "texto": "O que você diz sobre onde procurar vale mais do que a classificação automática: \"pesquise na internet\", \"nos meus documentos\" ou \"sem usar a internet\" são seguidos nessa mensagem. \"Sem internet\" vale só para a mensagem, sem desligar a internet da conversa."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Internet",
+     "texto": "Quando a biblioteca não tem o assunto de um pedido e a internet está ligada, a busca continua pela internet em vez de parar em \"não encontrei nos documentos\"."
+    },
+    {
+     "tipo": "melhoria",
+     "area": "Conversas",
+     "texto": "Um resumo, roteiro, análise ou opinião sobre uma pesquisa anterior recebe de novo o que as páginas lidas realmente disseram. As respostas anteriores da conversa deixam de servir de fonte."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Conversas",
+     "texto": "Números e links que só aparecem numa resposta anterior de um agente, e em nenhuma fonte lida, passam a contar como sem origem na conferência."
+    },
+    {
+     "tipo": "melhoria",
+     "area": "Conversas",
+     "texto": "Uma resposta que não consultou nenhuma fonte, num pedido que dependia de fonte, fica marcada no histórico como não conferida. Assim outro agente não a trata como fato."
+    },
+    {
+     "tipo": "melhoria",
+     "area": "Internet",
+     "texto": "Nas pesquisas, o agente confere na página lida qual é o item procurado quando um número de lei ou proposta tem mais de um dono. O que só apareceu no resultado da busca é tratado como pista, não como fato."
+    },
+    {
+     "tipo": "melhoria",
+     "area": "Conversas",
+     "texto": "Um comentário solto no meio da conversa não troca mais o título: a troca só acontece quando a revisão seguinte confirma o assunto novo."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Biblioteca",
+     "texto": "Um pedido sobre um documento da biblioteca que fosse tratado como conversa simples (por exemplo, \"resuma o conto\") volta a consultar o documento."
+    }
+   ]
+  },
+  {
+   "versao": "4.0.0-rc7",
+   "data": "2026-12-10",
+   "titulo": "Pedidos que continuam, buscas que acontecem e fontes conferidas item a item",
+   "itens": [
+    {
+     "tipo": "correcao",
+     "area": "Conversas",
+     "texto": "Quando um agente pergunta algo que falta para uma busca (por exemplo, a cidade da previsão do tempo), a sua resposta continua o pedido: o Campanário sabe o que a resposta anterior tentou e por que falhou."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Conversas",
+     "texto": "Com a internet ligada, o agente faz a busca na própria conversa em vez de dizer \"vou buscar\" e parar, ou de procurar o clima na memória."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Internet",
+     "texto": "Uma página que devolve só o título (como os links do Google Notícias, que abrem o agregador e não a matéria) passa a contar como página não lida, com o motivo. Antes ela contava como lida."
+    },
+    {
+     "tipo": "melhoria",
+     "area": "Internet",
+     "texto": "Depois de uma lista de notícias, o Campanário registra que nenhuma matéria foi aberta, e um pedido de resumo sabe que só há manchetes."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Internet",
+     "texto": "A previsão do tempo traz o dia da semana e se é hoje, amanhã ou depois de amanhã, calculados pelo sistema. Antes o agente calculava e chegou a chamar um sábado de terça-feira."
+    },
+    {
+     "tipo": "melhoria",
+     "area": "Conhecimento",
+     "texto": "A conferência das respostas com fontes da internet verifica se cada número está no item da fonte citada (não em qualquer lugar) e aponta links que nenhuma busca trouxe."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Conhecimento",
+     "texto": "A conferência das respostas passa a ver o que as ferramentas trouxeram também na correção, e reconhece quando a resposta consultou algo."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Atualidade",
+     "texto": "Links de notícias copiados errado são consertados pelos endereços que a busca trouxe; sem correspondência, o link sai e fica o nome do veículo."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Atualidade",
+     "texto": "A previsão do tempo e a hora atual vêm com o dia da semana calculado pelo sistema."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Conhecimento",
+     "texto": "Guardar algo na biblioteca só acontece quando você pede; dado que muda, como clima, não vira documento sozinho."
+    },
+    {
+     "tipo": "novo",
+     "area": "Configurações",
+     "texto": "Conferência semântica (experimental, desligada por padrão): registra, para cada afirmação que cita uma fonte, se ela é sustentada, inferência, acréscimo ou contradita. Não altera a resposta."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Rotinas",
+     "texto": "Quando uma rotina não obtém algo (por exemplo, sem permissão de internet), o agente recebe o motivo já escrito para você, sabe que não há nenhum dado daquilo e sabe se a internet da conversa está ligada para buscar agora."
+    },
+    {
+     "tipo": "melhoria",
+     "area": "Rotinas",
+     "texto": "Uma rotina disparada numa conversa com a internet ligada usa essa internet (ex.: o \"Bom dia\" traz clima e notícias). Agendada ou fora de conversa, continua valendo só a permissão da própria rotina."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Conhecimento",
+     "texto": "Marcas de citação que não apontam para nada, como [d1], são apontadas pela conferência e corrigidas antes da entrega."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Conhecimento",
+     "texto": "Citações da biblioteca que nunca foram lidas também são corrigidas quando a resposta não usa ferramentas (por exemplo, na apresentação de uma rotina)."
+    }
+   ]
+  },
+  {
+   "versao": "4.0.0-rc6",
+   "data": "2026-12-10",
+   "titulo": "Rotinas e continuar no motor novo, busca que não se prende ao documento errado e Wikipédia de volta",
+   "itens": [
+    {
+     "tipo": "melhoria",
+     "area": "Rotinas",
+     "texto": "O resultado de uma rotina (como o Bom dia) agora é apresentado pelo mesmo motor das conversas, com as mesmas conferências de números e citações. O motor antigo continua disponível como reversão (motor: v3)."
+    },
+    {
+     "tipo": "melhoria",
+     "area": "Conversas",
+     "texto": "O botão de continuar passa a vez a outro integrante pelo motor novo: ele vê a fala anterior como de outro agente e usa a mesma busca da pergunta da pessoa."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Conhecimento",
+     "texto": "Quando o sistema achava que a resposta estava num documento específico e errava, a busca ficava presa nele. Agora o documento apontado só ganha preferência: os outros continuam sendo procurados."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Internet",
+     "texto": "A Wikipédia voltou a abrir: o Campanário agora se identifica a ela como pede a política de acesso da Wikimedia (sem nenhum dado seu). Antes, toda página da Wikipédia dava erro 403."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Conversas",
+     "texto": "\"Quem é fulano?\" sobre alguém conhecido do público (streamer, empresa, marca) e correções como \"não, o streamer\" passam a buscar na internet (quando ligada), e a busca usa as palavras da pessoa, não o palpite que o agente deu antes."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Conversas",
+     "texto": "Resposta cortada porque a janela de contexto do modelo acabou agora aparece com aviso, em vez de parecer completa."
+    },
+    {
+     "tipo": "melhoria",
+     "area": "Internet",
+     "texto": "Notícias citam a fonte como link; a leitura de páginas orienta usar endereços vindos da busca (endereço montado de cabeça costuma não existir)."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Conhecimento",
+     "texto": "Perguntas curtas sobre o lugar ou o assunto dos seus documentos (\"a biblioteca abre segunda?\", \"que horas fecha no sábado?\") passam a consultar os documentos. Antes podiam ir para a conversa e o agente inventava o horário."
+    },
+    {
+     "tipo": "correcao",
+     "area": "Conversas",
+     "texto": "Quando o modelo escreve uma chamada de ferramenta malformada (erro \"XML syntax error\" do Ollama), o Campanário tenta de novo em vez de deixar a fala do agente vazia."
+    },
+    {
+     "tipo": "melhoria",
+     "area": "Rotinas",
+     "texto": "A apresentação de uma rotina cumprimenta conforme a hora (não pelo nome da rotina), lista cada notícia com o link da fonte e a data e diz o que não foi obtido e por quê (por exemplo, clima sem local configurado)."
+    }
+   ]
+  },
+  {
    "versao": "4.0.0-rc5",
    "data": "2026-12-10",
    "titulo": "Conversa escrita pelo modelo maior, agentes com voz própria e notícias que continuam buscando",

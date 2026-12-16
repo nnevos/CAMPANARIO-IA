@@ -1,0 +1,1 @@
+controle do historico (estado com teto, teto no prompt, historico antigo sai antes da 1a chamada): 4ff90e211a30fa00

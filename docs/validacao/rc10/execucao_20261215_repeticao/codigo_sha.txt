@@ -1,0 +1,3 @@
+detector de repeticao no stream + teto 4096 na rota de conversa (RC10 §16) — sha256 dos .py do nucleo: 81762235cdaca080
+etapa observacao (repro2.sh): + trecho_descartado e modo observacao (agent.INTERROMPER_LACO, padrao True) — sha256 dos .py do nucleo: 00cee87772e364de
+codigo FINAL (final.sh): + o ponto da numeracao nao encerra unidade (corte no inicio da linha) — sha256 dos .py do nucleo: 517c737cdb33004a

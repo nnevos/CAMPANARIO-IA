@@ -1,0 +1,1 @@
+esquema do estado com maxLength/maxItems e entrada da compactacao pela janela do rapido — sha256 dos .py do nucleo: 425b09cf365fdc8e

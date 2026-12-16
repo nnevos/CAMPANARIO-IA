@@ -49,6 +49,8 @@ def _ajusta(valor, schema: dict):
             return schema.get("default", "")
         return v.strip()
     if t == "boolean":
+        if valor is None and "default" in schema:          # campo ausente: o padrao declarado no esquema
+            return bool(schema["default"])
         return bool(valor) if isinstance(valor, bool) else str(valor).lower() in ("true", "sim", "1")
     if t == "integer":
         try:
@@ -58,25 +60,38 @@ def _ajusta(valor, schema: dict):
     return valor
 
 
-def chamar(backend, sistema: str, usuario: str, schema: dict, cancel=None) -> tuple[dict, dict]:
-    """Devolve (dados ajustados ao esquema, info). info: ok, segundos, tokens_in, tokens_out, erro."""
+MAX_SAIDA = 4096      # teto de tokens de uma chamada estruturada (medido: sem teto, o 4b repetiu o JSON por 15 min)
+
+
+def chamar(backend, sistema: str, usuario: str, schema: dict, cancel=None,
+           ajuste: dict | None = None, max_saida: int | None = None) -> tuple[dict, dict]:
+    """Devolve (dados ajustados ao esquema, info). info: ok, segundos, tokens_in, tokens_out, erro.
+    `ajuste`: esquema da coercao, quando o enviado ao modelo e mais restrito (rc10: enum dos habitantes so na
+    decodificacao; backend sem decodificacao restrita ainda pode devolver o nome, que quem chama valida)."""
+    final = ajuste or schema
     msgs = [{"role": "system", "content": sistema}, {"role": "user", "content": usuario}]
     t0 = time.monotonic()
     info = {"ok": False, "segundos": 0.0, "tokens_in": 0, "tokens_out": 0, "erro": ""}
     try:
         try:
-            rep = backend.chat(msgs, cancel=cancel, formato=schema)
-        except TypeError:                              # backend sem `formato` (dubles, adaptadores antigos)
-            rep = backend.chat(msgs, cancel=cancel)
+            rep = backend.chat(msgs, cancel=cancel, formato=schema, max_saida=max_saida or MAX_SAIDA)
+        except TypeError:                              # backend sem `max_saida`/`formato` (dubles, adaptadores antigos)
+            try:
+                rep = backend.chat(msgs, cancel=cancel, formato=schema)
+            except TypeError:
+                rep = backend.chat(msgs, cancel=cancel)
     except Exception as exc:  # noqa: BLE001 - quem chama decide o caminho de recuperacao
         info["erro"] = f"{type(exc).__name__}: {exc}"
         info["segundos"] = round(time.monotonic() - t0, 2)
-        return _ajusta({}, schema), info
+        return _ajusta({}, final), info
     bruto = _extrai_json(getattr(rep, "content", "") or "")
     info.update(segundos=round(time.monotonic() - t0, 2), tokens_in=getattr(rep, "tokens_in", 0) or 0,
                 tokens_out=getattr(rep, "tokens_out", 0) or 0)
+    if getattr(rep, "done_reason", "") == "length":    # parou no teto: JSON incompleto ou repetitivo nao vale
+        info["erro"] = "saida cortada pelo teto"
+        return _ajusta({}, final), info
     if not isinstance(bruto, dict):
         info["erro"] = "saida nao estruturada"
-        return _ajusta({}, schema), info
+        return _ajusta({}, final), info
     info["ok"] = True
-    return _ajusta(bruto, schema), info
+    return _ajusta(bruto, final), info

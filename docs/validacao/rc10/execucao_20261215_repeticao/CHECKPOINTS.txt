@@ -1,0 +1,28 @@
+repro_t5_1 | 2026-12-15T15:01:36-03:00 | 124 s | codigo 0 | log repro_t5_1.log
+repro_t5_2 | 2026-12-15T15:03:40-03:00 | 145 s | codigo 0 | log repro_t5_2.log
+repro_t5_3 | 2026-12-15T15:06:05-03:00 | 196 s | codigo 0 | log repro_t5_3.log
+repro_t5_4 | 2026-12-15T15:09:21-03:00 | 97 s | codigo 0 | log repro_t5_4.log
+repro_t5_5 | 2026-12-15T15:10:58-03:00 | 176 s | codigo 0 | log repro_t5_5.log
+repro_t5_6 | 2026-12-15T15:13:54-03:00 | 128 s | codigo 0 | log repro_t5_6.log
+repro_t5_7 | 2026-12-15T15:16:02-03:00 | 152 s | codigo 0 | log repro_t5_7.log
+repro_t5_8 | 2026-12-15T15:18:34-03:00 | 152 s | codigo 0 | log repro_t5_8.log
+rc10_b | 2026-12-15T15:21:06-03:00 | 834 s | codigo 0 | log rc10_b.log
+indep4_grupo_1 | 2026-12-15T15:35:00-03:00 | 583 s | codigo 0 | log indep4_grupo_1.log
+indep4_grupo_2 | 2026-12-15T15:44:43-03:00 | 764 s | codigo 0 | log indep4_grupo_2.log
+indep4_grupo_3 | 2026-12-15T15:57:27-03:00 | 500 s | codigo 0 | log indep4_grupo_3.log
+indep4_morgana | 2026-12-15T16:05:47-03:00 | 234 s | codigo 0 | log indep4_morgana.log
+TUDO_FIM 2026-12-15T16:09:41-03:00
+repro_hist_1412 | 2026-12-15T16:10:36-03:00 | 88 s | codigo 0 | log repro_hist_1412.log
+repro_hist_1512 | 2026-12-15T16:12:04-03:00 | 229 s | codigo 0 | log repro_hist_1512.log
+REPRO_FIM 2026-12-15T16:15:53-03:00
+ab_bhist_com_teto | 2026-12-15T16:15:53-03:00 | 220 s | codigo 0 | log ab_bhist_com_teto.log
+ab_bhist_sem_teto | 2026-12-15T16:19:33-03:00 | 216 s | codigo 0 | log ab_bhist_sem_teto.log
+AB_FIM 2026-12-15T16:23:09-03:00
+limite_real | 2026-12-15T16:23:09-03:00 | 184 s | codigo 0 | log limite_real.log
+LIMITE_FIM 2026-12-15T16:26:13-03:00
+obs_hist_1512 | 2026-12-15T16:27:47-03:00 | 337 s | codigo 0 | log obs_hist_1512.log
+OBS_FIM 2026-12-15T16:33:24-03:00
+final_hist_1512 | 2026-12-15T16:34:38-03:00 | 280 s | codigo 0 | log final_hist_1512.log
+final_rc10_b | 2026-12-15T16:39:18-03:00 | 543 s | codigo 0 | log final_rc10_b.log
+final_indep4_grupo | 2026-12-15T16:48:21-03:00 | 620 s | codigo 0 | log final_indep4_grupo.log
+FINAL_FIM 2026-12-15T16:58:41-03:00

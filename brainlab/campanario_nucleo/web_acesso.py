@@ -23,6 +23,20 @@ import httpx
 
 USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
               "Chrome/124.0 Safari/537.36 Campanario/1.0")
+# Wikimedia (politica de User-Agent: https://meta.wikimedia.org/wiki/User-Agent_policy) recusa com 403 um agente que
+# imita navegador. Medido (10/12): pt/en.wikipedia 403 com USER_AGENT; 200 com este, que se identifica sem dado pessoal.
+USER_AGENT_IDENTIFICADO = ("Campanario/4.0 (local personal assistant; +https://meta.wikimedia.org/wiki/User-Agent_policy) "
+                           f"httpx/{httpx.__version__}")
+_WIKIMEDIA = ("wikipedia.org", "wikimedia.org", "wiktionary.org", "wikidata.org", "wikisource.org", "wikiquote.org",
+              "wikibooks.org", "wikivoyage.org", "wikinews.org", "wikiversity.org", "mediawiki.org")
+
+
+def user_agent(url: str) -> str:
+    """Agente por servidor: a Wikimedia exige identificacao honesta; os demais recebem o de navegador."""
+    host = (urlparse(url).hostname or "").lower()
+    return USER_AGENT_IDENTIFICADO if any(host == d or host.endswith("." + d) for d in _WIKIMEDIA) else USER_AGENT
+
+
 MAX_BYTES = 15 * 1024 * 1024
 TIMEOUT = 25.0
 
@@ -81,7 +95,7 @@ def fetch(url: str, allow_private: bool = False) -> Page:
                       follow_redirects=False) as client:
         for _ in range(6):
             _check_host(current, allow_private)
-            with client.stream("GET", current) as r:
+            with client.stream("GET", current, headers={"User-Agent": user_agent(current)}) as r:
                 if r.status_code in (301, 302, 303, 307, 308) and r.headers.get("location"):
                     current = urljoin(current, r.headers["location"])
                     continue
@@ -139,33 +153,99 @@ def _html_title(html: str) -> str:
 
 
 # ---------------------------------------------------------------- busca
-def search(query: str, n: int = 6, provider: str = "duckduckgo", searx_url: str = "", region: str = "br-pt") -> list[dict]:
-    """Resultados [{titulo, url, resumo, data?}] de um buscador sem chave. Levanta WebError se nada funcionar."""
+# Pesquisa web (15/12/2026): o mecanismo de busca e trocavel. Cada provedor e uma funcao (consulta, n, cfg) -> lista
+# [{titulo, url, resumo, data?}]; a leitura das paginas (fetch) e a sintese (o modelo local) nao dependem dele.
+# Google: nao ha hoje API oficial de resultados aberta a clientes novos (Custom Search JSON API fechada, encerrada em
+# 01/01/2027) e o Grounding do Gemini entrega resposta gerada, com termos que proibem extrair os links para outro uso
+# (docs/RELATORIO_PESQUISA_WEB.md §2). Uma API oficial futura entra aqui, como mais um provedor.
+class Resultados(list):
+    """Resultados de uma busca com a procedencia: `provedor` usado de fato e `avisos` (ex.: reserva da Wikipedia)."""
+
+    def __init__(self, itens=(), provedor: str = "", avisos: list[str] | None = None):
+        super().__init__(itens)
+        self.provedor = provedor
+        self.avisos = list(avisos or [])
+
+
+# ddgs 9.x em "auto" sorteia a ordem dos motores a cada chamada e inclui o Grokipedia (texto gerado por IA; o resultado
+# vinha so com o titulo) e o Anna's Archive (livros). Medido em 15/12 (docs/validacao/pesquisa_web_20261215/diagnostico):
+# a mesma consulta repetida 3 vezes teve Jaccard 0,0-0,2 entre rodadas na maioria dos casos. Lista fixa: so buscadores
+# gerais e a Wikipedia (o ddgs ainda sorteia entre motores de mesma prioridade).
+MOTORES_DDGS = "wikipedia,duckduckgo,brave,mojeek,startpage,yahoo"
+# endereco do proprio buscador (anuncio, redirecionamento) nunca e a fonte; medido: bing.com/aclick registrado como [wN]
+_HOSTS_BUSCADOR = ("bing.com", "duckduckgo.com", "search.yahoo.com", "search.brave.com", "mojeek.com",
+                   "startpage.com", "www.google.com", "google.com")
+
+
+def _e_do_buscador(url: str) -> bool:
+    host = (urlparse(url).hostname or "").lower()
+    return any(host == h or host.endswith("." + h) for h in _HOSTS_BUSCADOR)
+
+
+def limpar(rows: list[dict]) -> list[dict]:
+    """So enderecos absolutos http(s), fora do proprio buscador, sem repetir (forma canonica). Medido: o ddgs devolveu
+    enderecos relativos ('/go/v1/...') que viravam fonte [wN] e falhavam na leitura."""
+    out, vistos = [], set()
+    for r in rows or []:
+        url = str(r.get("url") or "").strip()
+        if not re.match(r"^https?://[^/\s]+", url, re.I) or _e_do_buscador(url):
+            continue
+        k = normalize_url(url)
+        if k in vistos:
+            continue
+        vistos.add(k)
+        out.append(r)
+    return out
+
+
+def _ddgs(query: str, n: int, cfg: dict) -> list[dict]:
+    from ddgs import DDGS
+
+    rows = DDGS(timeout=15).text(query, region=cfg.get("region") or "br-pt", safesearch="moderate", max_results=n,
+                                 backend=MOTORES_DDGS)
+    return [{"titulo": r.get("title", ""), "url": r.get("href") or r.get("url", ""), "resumo": r.get("body", "")}
+            for r in rows or [] if r.get("href") or r.get("url")]
+
+
+def _searxng(query: str, n: int, cfg: dict) -> list[dict]:
+    if not cfg.get("searx_url"):
+        raise WebError("SearXNG sem endereco configurado (Ajustes > Internet)")
+    return _searx(query, n, cfg["searx_url"])
+
+
+# nome -> (descricao mostrada ao modelo e gravada no registro, funcao). Sem chave nem custo; a pessoa escolhe nos Ajustes.
+PROVEDORES = {
+    "duckduckgo": ("ddgs (DuckDuckGo, Brave, Mojeek, Startpage, Yahoo e Wikipedia)", _ddgs),
+    "searxng": ("SearXNG proprio", _searxng),
+}
+
+
+def search(query: str, n: int = 6, provider: str = "duckduckgo", searx_url: str = "", region: str = "br-pt") -> Resultados:
+    """Resultados [{titulo, url, resumo, data?}] do provedor configurado (lista com `.provedor` e `.avisos`). Se ele
+    falhar, a busca da Wikipedia entra como RESERVA, rotulada. Levanta WebError se nada funcionar."""
     errors = []
     n = max(1, min(int(n or 6), 12))
-    if provider == "searxng" and searx_url:
-        try:
-            return _searx(query, n, searx_url)
-        except Exception as exc:  # noqa: BLE001
-            errors.append(f"SearXNG: {exc}")
-    else:
-        try:
-            from ddgs import DDGS
-
-            rows = DDGS(timeout=15).text(query, region=region, safesearch="moderate", max_results=n)
-            out = [{"titulo": r.get("title", ""), "url": r.get("href") or r.get("url", ""), "resumo": r.get("body", "")}
-                   for r in rows or [] if r.get("href") or r.get("url")]
-            if out:
-                return out[:n]
-            errors.append("buscador sem resultados")
-        except ImportError:
-            errors.append("biblioteca ddgs nao instalada (rode UPDATE.bat)")
-        except Exception as exc:  # noqa: BLE001
-            errors.append(f"buscador: {type(exc).__name__}: {exc}")
+    nome = provider if provider in PROVEDORES else "duckduckgo"
+    avisos = []
+    if nome == "searxng" and not searx_url:      # como antes: sem endereco, vale o buscador padrao (agora dito)
+        nome, avisos = "duckduckgo", ["SearXNG escolhido sem endereco configurado; usado o buscador padrao"]
+    descricao, funcao = PROVEDORES[nome]
     try:
-        out = _wikipedia(query, n, "pt" if region.endswith("pt") else "en")
+        out = limpar(funcao(query, n, {"searx_url": searx_url, "region": region}))
         if out:
-            return out
+            return Resultados(out[:n], descricao, avisos)
+        errors.append("buscador sem resultados")
+    except ImportError:
+        errors.append("biblioteca ddgs nao instalada (rode UPDATE.bat)")
+    except WebError as exc:
+        errors.append(str(exc))
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"{'SearXNG' if nome == 'searxng' else 'buscador'}: {type(exc).__name__}: {exc}")
+    try:
+        out = limpar(_wikipedia(query, n, "pt" if region.endswith("pt") else "en"))
+        if out:
+            return Resultados(out, "Wikipedia (reserva)", [f"o buscador principal falhou ({'; '.join(errors)}); "
+                                                            "resultados so da busca da Wikipedia"])
     except Exception as exc:  # noqa: BLE001
         errors.append(f"Wikipedia: {exc}")
     raise WebError("a busca falhou (" + "; ".join(errors) + "). Verifique a conexao ou tente outros termos.")
@@ -182,7 +262,7 @@ def _searx(query: str, n: int, base: str) -> list[dict]:
 
 
 def _wikipedia(query: str, n: int, lang: str) -> list[dict]:
-    r = httpx.get(f"https://{lang}.wikipedia.org/w/api.php", timeout=TIMEOUT, headers={"User-Agent": USER_AGENT},
+    r = httpx.get(f"https://{lang}.wikipedia.org/w/api.php", timeout=TIMEOUT, headers={"User-Agent": USER_AGENT_IDENTIFICADO},
                   params={"action": "query", "list": "search", "srsearch": query, "srlimit": n, "format": "json"})
     r.raise_for_status()
     out = []

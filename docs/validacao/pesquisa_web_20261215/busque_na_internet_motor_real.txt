@@ -1,0 +1,26 @@
+0 'busque na internet quem é cellbit' ['atualidade'] True internet
+0 'busque na internet sobre cellbit' ['atualidade'] True internet
+0 'busque na internet sobre cellbit' ['atualidade'] True internet
+1 'busque na internet sobre a empresa CellBit, sediada em La Plata, Argentina, e seu produto ' ['atualidade'] True internet
+1 'busque na internet sobre a empresa CellBit, sediada em La Plata, Argentina, e seu produto ' ['atualidade'] True internet
+1 'busque na internet sobre cellbit empresa argentina' ['atualidade'] True internet
+2 'busque na internet sobre a empresa Cellbit' ['atualidade'] True internet
+2 'busque na internet sobre a empresa Cellbit' ['atualidade'] True internet
+2 'busque na internet sobre a empresa Cellbit' ['atualidade'] True internet
+3 'busque na internet sobre a empresa Cellbit e sua atuação em cibersegurança no Brasil' ['atualidade'] True internet
+3 'busque na internet sobre cellbit empresa cibersegurança Brasil' ['atualidade'] True internet
+3 'busque na internet sobre cellbit empresa cibersegurança Brasil' ['atualidade'] True internet
+entidade mantida 12/12
+0 'busque na internet sobre cellbit' ['atualidade'] True internet
+0 'busque na internet sobre cellbit' ['atualidade'] True internet
+0 'busque na internet sobre cellbit' ['atualidade'] True internet
+1 'busque na internet sobre cellbit empresa brasileira segurança digital' ['atualidade'] True internet
+1 'busque na internet sobre cellbit empresa brasileira segurança digital' ['atualidade'] True internet
+1 'busque na internet sobre cellbit empresa brasileira segurança digital' ['atualidade'] True internet
+2 'busque na internet sobre cellbit empresa tecnologia brasileira' ['atualidade'] True internet
+2 'busque na internet sobre cellbit empresa tecnologia brasileira' ['atualidade'] True internet
+2 'busque na internet sobre cellbit empresa tecnologia brasileira' ['atualidade'] True internet
+3 'busque na internet sobre cellbit empresa tecnologia brasileira' ['atualidade'] True internet
+3 'busque na internet sobre cellbit empresa atual' ['atualidade'] True internet
+3 'busque na internet sobre a empresa CellBit' ['atualidade'] True internet
+entidade mantida 12/12

@@ -78,7 +78,7 @@ def test_internet_por_rotina_e_falhas_registradas(camp, rot, monkeypatch):
     ex = rot.execucoes(r["id"])
     assert [e["status"] for e in ex] == ["parcial", "parcial"] and ex[0]["passos"][1]["ok"]
     ctx = rot.contexto(rot.get(r["id"]), out["passos"])
-    assert "NAO OBTIDO" in ctx and "sem inventar" in ctx
+    assert "Nao obtido: Notícias" in ctx and "sem inventar" in ctx and "nenhum dado de Notícias" in ctx
 
 
 def test_sem_duplicidade(camp, rot):
@@ -194,7 +194,7 @@ def test_ferramentas_tarefas_e_rotinas(camp, rot):
     r = [x for x in rot.list() if x["nome"] == "Noite"][0]
     assert not r["internet"] and "autorizar" in out          # agente nunca concede internet a uma rotina
     out = tb.call("rotinas", {"operacao": "executar", "rotina": "Noite"})
-    assert "NAO OBTIDO" in out and rot.execucoes(r["id"])[0]["gatilho"] == "pedido na conversa"
+    assert "Nao obtido: Notícias" in out and "não tem permissão de internet" in out and rot.execucoes(r["id"])[0]["gatilho"] == "pedido na conversa"
 
 
 def test_api_rotinas_e_tarefas(camp, rot):
@@ -213,3 +213,26 @@ def test_api_rotinas_e_tarefas(camp, rot):
     assert cl.put(f"/api/tarefas/{t['id']}", json={"estado": "concluida"}).json()["estado"] == "concluida"
     assert any(x["id"] == t["id"] for x in cl.get("/api/tarefas").json()["tarefas"])
     assert cl.delete(f"/api/tarefas/{t['id']}").json()["ok"]
+
+
+def test_rotina_dentro_de_conversa_com_internet_usa_essa_internet(camp, rot, monkeypatch):
+    """Decisao da pessoa (11/12/2026): a conversa com internet ligada ja e a autorizacao; fora dela, so a da rotina."""
+    from campanario_nucleo import atualidades
+    monkeypatch.setattr(atualidades, "clima", lambda local, **k: f"CLIMA REAL DE {local}")
+    r = rot.criar({"nome": "Manha2", "acoes": [{"tipo": "clima", "local": "Recife"}]})
+    assert not rot.get(r["id"])["internet"]
+    ligada = camp.db.create_conversation()["id"]
+    camp.db.set_web(ligada, True)
+    out = rot.executar(r["id"], conv_id=ligada, apresentar=False)
+    assert out["passos"][0]["ok"] and out["passos"][0]["saida"] == "CLIMA REAL DE Recife"
+    assert out["passos"][0]["internet"] == "conversa"
+    assert "internet desta conversa" in rot.contexto(rot.get(r["id"]), out["passos"])
+    assert not rot.get(r["id"])["internet"]                       # a permissao da rotina nao mudou
+    desligada = camp.db.create_conversation()["id"]
+    camp.db.set_web(desligada, False)
+    rot.c.execute("DELETE FROM rotina_execucoes"); rot.c.commit()
+    out = rot.executar(r["id"], conv_id=desligada, apresentar=False)
+    assert "nao autorizado" in out["passos"][0]["erro"]
+    rot.c.execute("DELETE FROM rotina_execucoes"); rot.c.commit()
+    out = rot.executar(r["id"], apresentar=False)                 # fora de conversa (agendada)
+    assert "nao autorizado" in out["passos"][0]["erro"]

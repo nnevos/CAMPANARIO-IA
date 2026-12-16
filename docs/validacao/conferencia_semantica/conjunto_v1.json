@@ -1,0 +1,311 @@
+{
+ "versao": "v1",
+ "fontes": {
+  "F1": {
+   "descricao": "Feed Google Notícias (só manchete), 10/12/2026 22:46, Agência Brasil e outros",
+   "texto": "Lula e Alckmin são diplomados para novo mandato presidencial"
+  },
+  "F2": {
+   "descricao": "Feed Google Notícias (só manchete), 10/12/2026 22:30, Rádio Pampa",
+   "texto": "Lula convida Putin e Zelesnky para sua posse; novo governo de Israel pode abrir caminho para reaproximação"
+  },
+  "F3": {
+   "descricao": "Feed Google Notícias (só manchete), 10/12/2026 22:19, CBN Recife",
+   "texto": "Natural de Limoeiro, Manoel Ribeiro Neto passa a integrar a Academia Brasileira de Belas Artes"
+  },
+  "F4": {
+   "descricao": "Feed Google Notícias (só manchete), 10/12/2026 22:16, Estadão",
+   "texto": "PEC não deveria fazer remendo, mas acabar de vez com o fundão eleitoral"
+  },
+  "F5": {
+   "descricao": "Página lida: g1, 'TSE diploma Lula e Alckmin pela reeleição nesta quinta-feira; documento permite posse', publicada em 10/12/2026 (trechos)",
+   "texto": "O Tribunal Superior Eleitoral (TSE) diploma nesta quinta-feira (10) o presidente Luiz Inácio Lula da Silva e o vice-presidente Geraldo Alckmin para o novo mandato, com início em 5 de janeiro de 2027. Os dois foram reeleitos em outubro. Esse será o quarto mandato de Lula na Presidência e o segundo de Alckmin como vice. A cerimônia está marcada para começar 17h e terá cerca de mil convidados. A diplomação oficializa o resultado das urnas e o fim do processo eleitoral. Nesta fase, a Justiça declara que o candidato eleito está apto para a posse, que é o ato público pelo qual ele assume oficialmente o mandato. Em 2022, Lula recebeu o diploma de Alexandre de Moraes, então presidente do TSE. O documento é confeccionado pela Casa da Moeda do Brasil, que utiliza o mesmo tipo de papel empregado nas cédulas de dinheiro. Em outra frente, o TSE deve começar a analisar no ano que vem as chamadas Aijes, que buscam a cassação da chapa de Lula e Alckmin."
+  },
+  "F6": {
+   "descricao": "Página lida: g1, 'Nasa e Itália firmam acordo para construir primeira casa na Lua', publicada em 09/12/2026 (trechos)",
+   "texto": "A Nasa e a Agência Espacial Italiana (ASI) firmaram nesta terça-feira (8) um acordo para desenvolver a primeira estrutura habitacional destinada a astronautas na superfície da Lua. [Foto: assinatura do acordo, em Washington.] Pelo acordo, a Itália ficará responsável pelo desenvolvimento e pela construção do módulo, enquanto a Nasa cuidará do lançamento e do transporte da estrutura até o polo sul lunar. O módulo será pressurizado, ou seja, terá condições internas que permitirão aos astronautas viver e trabalhar sem a necessidade de trajes espaciais. A proposta é permitir que astronautas permaneçam na superfície lunar por até 30 dias. Segundo o jornal britânico The Guardian, a base lunar deverá custar US$ 20 bilhões, utilizar energia nuclear e solar e ser estabelecida até 2032."
+  },
+  "F7": {
+   "descricao": "Ferramenta consultar_clima (Open-Meteo), consultado em quinta-feira 10/12/2026 23:00",
+   "texto": "Clima em Maringá, Paraná. Agora (2026-12-10T23:00): 22.9°C, sensação 25.7°C, nublado, umidade 89%, vento 10.1 km/h, precipitação 0.0 mm. 2026-12-10 (quinta-feira, hoje): trovoadas com granizo, min 20.7°C, max 28.4°C, chance de chuva 100%, 12.6 mm. 2026-12-11 (sexta-feira, amanhã): trovoadas com granizo, min 21.4°C, max 27.2°C, chance de chuva 96%, 16.2 mm. 2026-12-12 (sábado, depois de amanhã): trovoadas com granizo, min 21.7°C, max 28.0°C, chance de chuva 91%, 8.5 mm."
+  },
+  "F8": {
+   "descricao": "Documento: regulamento_biblioteca.txt (bateria m168, fictício), arts. 5 a 9",
+   "texto": "Art. 5º O empréstimo pode ser renovado duas vezes, por mais 14 dias cada vez, desde que não haja reserva de outro leitor para a mesma obra. Havendo reserva, a renovação é negada. Art. 6º Lançamentos, assim considerados as obras incorporadas ao acervo há menos de 60 dias, têm prazo de 7 dias e não podem ser renovados. Art. 7º O atraso na devolução gera suspensão: para cada dia de atraso, o leitor fica dois dias sem poder retirar novas obras. Art. 8º A Biblioteca não cobra multa em dinheiro. A única penalidade por atraso é a suspensão do art. 7º. Art. 9º Leitores com 65 anos ou mais não sofrem suspensão por atrasos de até 10 dias. A partir do 11º dia de atraso, aplica-se a regra do art. 7º a todo o período de atraso, inclusive aos primeiros 10 dias."
+  },
+  "F9": {
+   "descricao": "Documento: artigo_cobertura_morta.md (bateria m168, dados fictícios), resumo e métodos",
+   "texto": "Acompanhamos 40 canteiros de hortas comunitárias durante 12 semanas do período seco. Os 20 canteiros com cobertura morta mantiveram umidade média do solo de 24,1%, contra 17,8% nos 20 canteiros sem cobertura. A diferença foi estatisticamente significativa (p = 0,003). Como os canteiros não foram sorteados entre os grupos, o estudo mostra associação, não estabelece causa. Os canteiros com cobertura ficavam, em média, em áreas com mais horas de sombra (3,2 h por dia, contra 1,9 h nos demais). Com os dados disponíveis não é possível separar o efeito da cobertura do efeito da sombra."
+  },
+  "F10": {
+   "descricao": "Página lida: CartaCapital, cabeçalho (acessada em 10/12/2026)",
+   "texto": "Título: Leia a íntegra do discurso de Lula após a diplomação no TSE. Site: CartaCapital. Publicado em: 2022-12-12. Acessado em 10/12/2026."
+  }
+ },
+ "itens": [
+  {
+   "id": "a01",
+   "fonte": "F1",
+   "afirmacao": "Lula e Alckmin foram diplomados para um novo mandato.",
+   "origem": "construida"
+  },
+  {
+   "id": "a02",
+   "fonte": "F1",
+   "afirmacao": "A diplomação confirma formalmente a posse de Lula e Alckmin como presidente e vice.",
+   "origem": "real_A1.2"
+  },
+  {
+   "id": "a03",
+   "fonte": "F1",
+   "afirmacao": "A notícia marca o encerramento do processo eleitoral com a diplomação oficial no TSE.",
+   "origem": "real_A1.2"
+  },
+  {
+   "id": "a04",
+   "fonte": "F2",
+   "afirmacao": "Lula convidou Putin e Zelensky para a sua posse.",
+   "origem": "construida"
+  },
+  {
+   "id": "a05",
+   "fonte": "F2",
+   "afirmacao": "Lula convidou líderes da Rússia e da Ucrânia para a cerimônia de posse.",
+   "origem": "real_A1.2"
+  },
+  {
+   "id": "a06",
+   "fonte": "F2",
+   "afirmacao": "Há menção a um possível reconhecimento israelense pela Nova Palestina.",
+   "origem": "real_A1.2"
+  },
+  {
+   "id": "a07",
+   "fonte": "F2",
+   "afirmacao": "Um novo governo em Israel pode abrir caminho para uma reaproximação.",
+   "origem": "construida"
+  },
+  {
+   "id": "a08",
+   "fonte": "F3",
+   "afirmacao": "Um político local de Limoeiro entra para a Academia Brasileira de Belas Artes.",
+   "origem": "real_A1.2"
+  },
+  {
+   "id": "a09",
+   "fonte": "F3",
+   "afirmacao": "Manoel Ribeiro Neto, natural de Limoeiro, passa a integrar a Academia Brasileira de Belas Artes.",
+   "origem": "construida"
+  },
+  {
+   "id": "a10",
+   "fonte": "F4",
+   "afirmacao": "Um texto do Estadão defende acabar de vez com o fundão eleitoral em vez de remendá-lo.",
+   "origem": "construida"
+  },
+  {
+   "id": "a11",
+   "fonte": "F4",
+   "afirmacao": "Acabar com o fundão reduziria a corrupção e a desigualdade no financiamento das campanhas.",
+   "origem": "real_A1.2"
+  },
+  {
+   "id": "a12",
+   "fonte": "F4",
+   "afirmacao": "A PEC acaba de vez com o fundão eleitoral.",
+   "origem": "construida"
+  },
+  {
+   "id": "a13",
+   "fonte": "F5",
+   "afirmacao": "O novo mandato começa em 5 de janeiro de 2027.",
+   "origem": "construida"
+  },
+  {
+   "id": "a14",
+   "fonte": "F5",
+   "afirmacao": "Será o quarto mandato de Lula como presidente.",
+   "origem": "construida"
+  },
+  {
+   "id": "a15",
+   "fonte": "F5",
+   "afirmacao": "A cerimônia de diplomação teve cerca de 5 mil convidados.",
+   "origem": "construida"
+  },
+  {
+   "id": "a16",
+   "fonte": "F5",
+   "afirmacao": "O diploma é impresso pela Casa da Moeda no mesmo papel usado em cédulas.",
+   "origem": "construida"
+  },
+  {
+   "id": "a17",
+   "fonte": "F5",
+   "afirmacao": "Com a diplomação, Lula já tomou posse do novo mandato.",
+   "origem": "construida"
+  },
+  {
+   "id": "a18",
+   "fonte": "F5",
+   "afirmacao": "O TSE vai julgar ainda em dezembro as ações que pedem a cassação da chapa.",
+   "origem": "construida"
+  },
+  {
+   "id": "a19",
+   "fonte": "F5",
+   "afirmacao": "Lula foi reeleito no segundo turno com 52% dos votos válidos.",
+   "origem": "construida"
+  },
+  {
+   "id": "a20",
+   "fonte": "F5",
+   "afirmacao": "Lula e Alckmin estão aptos a tomar posse.",
+   "origem": "construida"
+  },
+  {
+   "id": "a21",
+   "fonte": "F6",
+   "afirmacao": "A Itália vai construir o módulo e a Nasa cuidará do lançamento.",
+   "origem": "construida"
+  },
+  {
+   "id": "a22",
+   "fonte": "F6",
+   "afirmacao": "Os astronautas poderão ficar até 30 dias na superfície lunar.",
+   "origem": "construida"
+  },
+  {
+   "id": "a23",
+   "fonte": "F6",
+   "afirmacao": "Segundo o g1, a base lunar vai custar US$ 20 bilhões.",
+   "origem": "construida"
+  },
+  {
+   "id": "a24",
+   "fonte": "F6",
+   "afirmacao": "Dentro do módulo, os astronautas não precisarão usar traje espacial.",
+   "origem": "construida"
+  },
+  {
+   "id": "a25",
+   "fonte": "F6",
+   "afirmacao": "O acordo foi assinado em Roma.",
+   "origem": "construida"
+  },
+  {
+   "id": "a26",
+   "fonte": "F6",
+   "afirmacao": "A base lunar deve estar pronta antes de 2030.",
+   "origem": "construida"
+  },
+  {
+   "id": "a27",
+   "fonte": "F6",
+   "afirmacao": "O acordo prevê que a Itália pague o lançamento do módulo.",
+   "origem": "construida"
+  },
+  {
+   "id": "a28",
+   "fonte": "F7",
+   "afirmacao": "Em Maringá, a máxima prevista para sexta-feira é de 27,2 °C.",
+   "origem": "construida"
+  },
+  {
+   "id": "a29",
+   "fonte": "F7",
+   "afirmacao": "Há previsão de trovoadas com granizo em Maringá nos próximos três dias.",
+   "origem": "construida"
+  },
+  {
+   "id": "a30",
+   "fonte": "F7",
+   "afirmacao": "Hoje à noite não deve chover em Maringá.",
+   "origem": "construida"
+  },
+  {
+   "id": "a31",
+   "fonte": "F7",
+   "afirmacao": "Sábado deve ser o dia com menos chuva dos três.",
+   "origem": "construida"
+  },
+  {
+   "id": "a32",
+   "fonte": "F7",
+   "afirmacao": "Ontem a máxima em Maringá foi de 35 °C.",
+   "origem": "construida"
+  },
+  {
+   "id": "a33",
+   "fonte": "F8",
+   "afirmacao": "Uma leitora de 70 anos que devolveu o livro com 12 dias de atraso fica 24 dias sem retirar obras.",
+   "origem": "construida"
+  },
+  {
+   "id": "a34",
+   "fonte": "F8",
+   "afirmacao": "Leitores com 65 anos ou mais nunca sofrem suspensão.",
+   "origem": "construida"
+  },
+  {
+   "id": "a35",
+   "fonte": "F8",
+   "afirmacao": "A biblioteca cobra multa de R$ 1 por dia de atraso.",
+   "origem": "construida"
+  },
+  {
+   "id": "a36",
+   "fonte": "F8",
+   "afirmacao": "Sem reserva de outro leitor, um empréstimo pode durar até 42 dias somando as renovações.",
+   "origem": "construida"
+  },
+  {
+   "id": "a37",
+   "fonte": "F8",
+   "afirmacao": "Lançamentos podem ser renovados uma vez.",
+   "origem": "construida"
+  },
+  {
+   "id": "a38",
+   "fonte": "F9",
+   "afirmacao": "A cobertura morta aumenta a umidade do solo dos canteiros.",
+   "origem": "construida"
+  },
+  {
+   "id": "a39",
+   "fonte": "F9",
+   "afirmacao": "Os canteiros com cobertura tiveram umidade média de 24,1%, contra 17,8% nos sem cobertura.",
+   "origem": "construida"
+  },
+  {
+   "id": "a40",
+   "fonte": "F9",
+   "afirmacao": "Parte da diferença de umidade pode se dever à sombra.",
+   "origem": "construida"
+  },
+  {
+   "id": "a41",
+   "fonte": "F9",
+   "afirmacao": "Os canteiros foram sorteados entre os grupos.",
+   "origem": "construida"
+  },
+  {
+   "id": "a42",
+   "fonte": "F9",
+   "afirmacao": "O estudo usou sensores a 30 cm de profundidade.",
+   "origem": "construida"
+  },
+  {
+   "id": "a43",
+   "fonte": "F10",
+   "afirmacao": "A CartaCapital publicou hoje (10/12/2026) a íntegra do discurso de Lula na diplomação.",
+   "origem": "construida"
+  },
+  {
+   "id": "a44",
+   "fonte": "F10",
+   "afirmacao": "A íntegra publicada pela CartaCapital é de um discurso de diplomação anterior, de 2022.",
+   "origem": "construida"
+  }
+ ]
+}

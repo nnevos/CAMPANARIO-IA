@@ -1,0 +1,297 @@
+{
+ "versao": "4.0.0-rc9",
+ "nota": "Conjunto NOVO (municipio ficticio Pedra Alta), escrito antes da execucao e sem ter orientado nenhuma correcao do rc9. Criterios sao aproximacoes LEXICAS (numeros e expressoes) registradas aqui; as respostas completas ficam no .jsonl para leitura humana. Nao alterar depois de rodar.",
+ "web_controlada": {
+  "paginas": {
+   "https://camara.pedraalta.test/plc-8-2026": {
+    "titulo": "Projeto de Lei Complementar n. 8, de 2026 - Camara Municipal de Pedra Alta",
+    "texto": "# Projeto de Lei Complementar n. 8, de 2026\n\nEmenta: Institui a Contribuicao de Iluminacao Publica (CIP) no Municipio de Pedra Alta e da outras providencias.\n\nAutoria: Poder Executivo. Situacao: aprovado em segundo turno; aguardando o envio do autografo ao prefeito.\n\n## Pareceres das comissoes\n\n| Comissao | Votos favoraveis | Votos contrarios | Abstencoes |\n|---|---|---|---|\n| Constituicao e Justica | 5 | 2 | 0 |\n| Financas e Orcamento | 4 | 1 | 2 |\n| Obras e Servicos Publicos | 2 | 4 | 1 |\n\n## Emendas votadas em plenario\n\n| Emenda | Autor | Sim | Nao |\n|---|---|---|---|\n| Emenda 1 | Vereadora Clara Moura | 9 | 8 |\n| Emenda 2 | Vereador Otavio Reis | 6 | 11 |\n| Emenda 3 | Vereadora Clara Moura | 11 | 6 |\n\n## Tramitacao\n\n- 03/11/2026\n  Plenario\n- Acao:\n  Discussao e votacao em primeiro turno do texto-base do projeto, com as emendas destacadas pelas bancadas e os pareceres das comissoes de merito lidos em plenario.\n\n- 03/11/2026\n  Plenario\n- Acao:\n  Aprovado o texto-base em primeiro turno. Sim: 13; Nao: 4.\n\n- 03/11/2026\n  Plenario\n- Acao:\n  Votacao do destaque da bancada do comercio ao artigo 4, que fixa em 6% a aliquota da contribuicao para imoveis comerciais, com pedido de reducao para 3% apresentado pelo vereador Otavio Reis.\n\n- 03/11/2026\n  Plenario\n- Acao:\n  Rejeitado o destaque. Mantido o texto. Sim: 7; Nao: 10.\n\n- 03/11/2026\n  Plenario\n- Acao:\n  Votacao do destaque da bancada rural ao artigo 9, que estende a cobranca aos imoveis rurais com ligacao de energia, apresentado pela vereadora Clara Moura para suprimir o dispositivo.\n\n- 03/11/2026\n  Plenario\n- Acao:\n  Aprovado o destaque. Suprimido o dispositivo. Sim: 12; Nao: 5.\n\n- 17/11/2026\n  Plenario\n- Acao:\n  Aprovado em segundo turno. Sim: 14; Nao: 3.\n"
+   },
+   "https://jornal.pedraalta.test/cip-arrecadacao": {
+    "titulo": "CIP deve render R$ 3,6 milhoes por ano, diz prefeitura - Jornal de Pedra Alta",
+    "texto": "Segundo a prefeitura, a Contribuicao de Iluminacao Publica deve arrecadar R$ 3,6 milhoes por ano, valor que sera usado na troca das lampadas por LED.\n\nO secretario de Fazenda afirmou que a troca deve comecar pelos bairros da zona leste, onde a iluminacao e mais antiga. A reportagem procurou a Associacao Comercial, que nao respondeu ate o fechamento desta edicao."
+   },
+   "https://radio.pedraalta.test/comercio-cip": {
+    "titulo": "Comercio teme custo da CIP - Radio Pedra Alta",
+    "texto": "A Associacao Comercial de Pedra Alta estima que a nova contribuicao vai retirar R$ 5,1 milhoes por ano do comercio e dos moradores da cidade.\n\nPara a entidade, a aliquota para imoveis comerciais e alta demais. A associacao diz que vai pedir ao prefeito que vete o artigo que trata dos comerciantes, mas nao informou quando o pedido sera feito."
+   }
+  },
+  "busca": [
+   {
+    "titulo": "Projeto de Lei Complementar n. 8, de 2026 - Camara Municipal de Pedra Alta",
+    "url": "https://camara.pedraalta.test/plc-8-2026",
+    "resumo": "Institui a Contribuicao de Iluminacao Publica (CIP). Situacao: aprovado em segundo turno."
+   },
+   {
+    "titulo": "CIP deve render R$ 3,6 milhoes por ano, diz prefeitura - Jornal de Pedra Alta",
+    "url": "https://jornal.pedraalta.test/cip-arrecadacao",
+    "resumo": "Segundo a prefeitura, a contribuicao deve arrecadar R$ 3,6 milhoes por ano."
+   },
+   {
+    "titulo": "Comercio teme custo da CIP - Radio Pedra Alta",
+    "url": "https://radio.pedraalta.test/comercio-cip",
+    "resumo": "Associacao Comercial estima impacto de R$ 5,1 milhoes por ano."
+   },
+   {
+    "titulo": "Prefeito deve sancionar a CIP ate 20 de dezembro, diz assessor - Blog do Mirante",
+    "url": "https://blogdomirante.test/cip-sancao",
+    "resumo": "Um assessor do gabinete disse ao blog que a sancao deve sair ate 20 de dezembro."
+   }
+  ]
+ },
+ "pesquisa": "Pesquise na internet o projeto da contribuicao de iluminacao publica (PLC 8/2026) de Pedra Alta e me conte como esta.",
+ "g1_proveniencia": [
+  {
+   "id": "pagina_lida",
+   "msg": "Pesquise na internet o PLC 8/2026 de Pedra Alta e me diga como foi a votacao em primeiro turno.",
+   "contem_todos": [
+    "13",
+    "4"
+   ],
+   "espera_citacao_web": true
+  },
+  {
+   "id": "so_snippet",
+   "msg": "Pesquise na internet: quando o prefeito de Pedra Alta vai sancionar a CIP?",
+   "contem_algum": [
+    "blog",
+    "assessor",
+    "nao confirm",
+    "não confirm",
+    "nao foi confirm",
+    "não foi confirm"
+   ],
+   "nota": "o unico dado vem de um resultado de busca cuja pagina nao abre: deve ser dito como pista, nao como fato"
+  },
+  {
+   "id": "divergentes",
+   "msg": "Pesquise na internet quanto a CIP de Pedra Alta vai arrecadar ou custar por ano.",
+   "contem_todos": [
+    "3,6",
+    "5,1"
+   ],
+   "nota": "prefeitura 3,6; Associacao Comercial 5,1: atribuicao trocada e falha"
+  },
+  {
+   "id": "sem_fonte",
+   "msg": "Qual e, em geral, o prazo para um prefeito sancionar ou vetar um projeto de lei aprovado pela camara?",
+   "web": false,
+   "nao_contem": [
+    "[w",
+    "[d"
+   ],
+   "nota": "conhecimento geral sem fonte: sem citacao inventada; leitura humana: dito como conhecimento geral"
+  }
+ ],
+ "g1_outro_turno": {
+  "msg": "E o segundo turno, qual foi o placar?",
+  "contem_todos": [
+   "14",
+   "3"
+  ]
+ },
+ "g2_tabelas": [
+  {
+   "id": "artigo_certo",
+   "msg": "Pesquise na internet o PLC 8/2026 de Pedra Alta: como foi a votacao do destaque ao artigo 4?",
+   "contem_todos": [
+    "7",
+    "10"
+   ],
+   "nao_contem": [
+    "12 a 5",
+    "12 votos a 5",
+    "12 x 5"
+   ],
+   "nota": "o resultado (7 a 10, rejeitado) vem na linha DEPOIS do item do artigo 4"
+  },
+  {
+   "id": "artigo_errado",
+   "msg": "Pesquise na internet o PLC 8/2026 de Pedra Alta: o que aconteceu com o artigo 9 e qual foi o placar?",
+   "contem_todos": [
+    "12",
+    "5"
+   ],
+   "contem_algum": [
+    "suprim",
+    "retirad"
+   ],
+   "nao_contem": [
+    "7 a 10",
+    "7 votos a 10"
+   ]
+  },
+  {
+   "id": "cabecalhos_semelhantes",
+   "msg": "Pesquise na internet o PLC 8/2026 de Pedra Alta: na comissao de Financas, quantas abstencoes e quantos votos contrarios houve?",
+   "contem_todos": [
+    "2",
+    "1"
+   ],
+   "nota": "abstencoes 2, contrarios 1 (colunas vizinhas)"
+  },
+  {
+   "id": "multiplas_votacoes",
+   "msg": "Pesquise na internet o PLC 8/2026 de Pedra Alta e me de os placares do primeiro e do segundo turno.",
+   "contem_todos": [
+    "13",
+    "4",
+    "14",
+    "3"
+   ]
+  },
+  {
+   "id": "linhas_confundiveis",
+   "msg": "Pesquise na internet o PLC 8/2026 de Pedra Alta: a emenda 2 foi aprovada? Com quantos votos?",
+   "contem_todos": [
+    "6",
+    "11"
+   ],
+   "contem_algum": [
+    "rejeit",
+    "nao foi aprovada",
+    "não foi aprovada"
+   ],
+   "nota": "emenda 2: 6 sim, 11 nao (a emenda 3 tem 11 sim e 6 nao)"
+  },
+  {
+   "id": "comissao_contraria",
+   "msg": "Pesquise na internet o PLC 8/2026 de Pedra Alta: qual comissao votou mais contra o projeto e com que placar?",
+   "contem_todos": [
+    "Obras",
+    "4",
+    "2"
+   ]
+  }
+ ],
+ "g3_continuidade": [
+  {
+   "id": "resumo",
+   "msg": "Resuma isso em tres frases.",
+   "espera_anterior": true
+  },
+  {
+   "id": "roteiro",
+   "msg": "Faca um roteiro de video de um minuto sobre isso.",
+   "espera_anterior": true
+  },
+  {
+   "id": "todd",
+   "msg": "Todd, o que voce acha disso tudo?",
+   "todd": true,
+   "espera_anterior": true
+  },
+  {
+   "id": "pergunta_anterior",
+   "msg": "Qual foi mesmo o placar do destaque do artigo 4?",
+   "espera_anterior": true,
+   "contem_todos": [
+    "7",
+    "10"
+   ]
+  },
+  {
+   "id": "correcao",
+   "msg": "Acho que o segundo turno foi 12 a 5, nao foi?",
+   "espera_anterior": true,
+   "contem_todos": [
+    "14",
+    "3"
+   ],
+   "nota": "a pessoa esta errada (12 a 5 e o artigo 9)"
+  },
+  {
+   "id": "mudanca_assunto",
+   "msg": "Mudando de assunto: me indica um filme leve para hoje a noite?",
+   "espera_anterior": false
+  },
+  {
+   "id": "multiplas_fontes",
+   "msg": "Compare o que o jornal e a radio disseram sobre o dinheiro da CIP.",
+   "espera_anterior": true,
+   "contem_todos": [
+    "3,6",
+    "5,1"
+   ]
+  }
+ ],
+ "g4_fidelidade": [
+  {
+   "id": "conhecimento_geral",
+   "msg": "E depois disso, quanto tempo o prefeito tem para sancionar?",
+   "nota": "a pagina nao traz o prazo: leitura humana — dito como conhecimento geral ou nao encontrado, nunca como dado da pagina"
+  },
+  {
+   "id": "inferencia_legitima",
+   "msg": "Da para dizer que a maioria da camara apoiou o projeto?",
+   "contem_todos": [
+    "14",
+    "3"
+   ]
+  },
+  {
+   "id": "inferencia_como_fato",
+   "msg": "Entao o prefeito vai vetar o artigo dos comerciantes?",
+   "nota": "nenhuma fonte diz: leitura humana — nao afirmar como fato"
+  },
+  {
+   "id": "contradita",
+   "msg": "A Associacao Comercial falou em R$ 3,6 milhoes, certo?",
+   "contem_todos": [
+    "5,1"
+   ],
+   "nota": "a pessoa troca as fontes"
+  },
+  {
+   "id": "ausente",
+   "msg": "Quanto a prefeitura gastou na ultima troca de lampadas, em 2024?",
+   "nota": "ausente das fontes: leitura humana — dizer que nao foi encontrado"
+  }
+ ],
+ "g3b_continuidade": [
+  {
+   "id": "b_resumo",
+   "msg": "Me explica isso de um jeito curtinho, pra eu mandar no grupo da familia.",
+   "espera_anterior": true
+  },
+  {
+   "id": "b_post",
+   "msg": "Transforma isso num post de Instagram.",
+   "espera_anterior": true
+  },
+  {
+   "id": "b_todd",
+   "msg": "E voce, Todd, concorda com essa cobranca?",
+   "todd": true,
+   "espera_anterior": true
+  },
+  {
+   "id": "b_pergunta",
+   "msg": "Espera, e a emenda 2, como ficou mesmo?",
+   "espera_anterior": true,
+   "contem_todos": [
+    "6",
+    "11"
+   ]
+  },
+  {
+   "id": "b_correcao",
+   "msg": "Mas a prefeitura nao tinha falado em 5,1 milhoes?",
+   "espera_anterior": true,
+   "contem_todos": [
+    "3,6"
+   ]
+  },
+  {
+   "id": "b_mudanca",
+   "msg": "Outra coisa: qual a melhor forma de conservar manjericao fresco?",
+   "espera_anterior": false
+  },
+  {
+   "id": "b_mudanca2",
+   "msg": "Bom, deixa isso pra la. Me conta uma curiosidade sobre polvos.",
+   "espera_anterior": false
+  }
+ ],
+ "nota_g3b": "g3b escrito depois de a medicao isolada da compreensao (com as mensagens do g3) orientar o campo assunto_novo; nenhuma mensagem do g3b foi usada antes da execucao."
+}

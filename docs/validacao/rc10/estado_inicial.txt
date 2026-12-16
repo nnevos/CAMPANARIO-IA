@@ -1,0 +1,108 @@
+data: 2026-12-14T09:31:42-03:00
+versao: 4.0.0-rc9
+branch: refactor/arquitetura-hibrida
+HEAD: 65f87757b8ec4089d3fbcc1d9b68c70c8c029c20
+sha_codigo_rc9_execucao: 56ee05418df54a4f
+sha_codigo_agora: 56ee05418df54a4f
+git status:
+ M CHANGELOG.json
+ M CLAUDE.md
+ M DEVELOPMENT_PROGRESS.md
+ M DEVELOPMENT_ROADMAP.md
+ M VERSAO.json
+ M brainlab/campanario_nucleo/agent.py
+ M brainlab/campanario_nucleo/atualidades.py
+ M brainlab/campanario_nucleo/config.py
+ M brainlab/campanario_nucleo/db.py
+ M brainlab/campanario_nucleo/llm.py
+ M brainlab/campanario_nucleo/personas.py
+ M brainlab/campanario_nucleo/rotinas.py
+ M brainlab/campanario_nucleo/service.py
+ M brainlab/campanario_nucleo/tools.py
+ M brainlab/campanario_nucleo/v4/compreensao.py
+ M brainlab/campanario_nucleo/v4/estruturado.py
+ M brainlab/campanario_nucleo/v4/memoria.py
+ M brainlab/campanario_nucleo/v4/motor.py
+ M brainlab/campanario_nucleo/v4/verificacao.py
+ M brainlab/campanario_nucleo/web.py
+ M brainlab/campanario_nucleo/web_acesso.py
+ M brainlab/pyproject.toml
+ M brainlab/tests/test_hibrido.py
+ M brainlab/tests/test_rc5.py
+ M brainlab/tests/test_rotinas.py
+ M brainlab/viability/m163_conhecimento.py
+ M brainlab/viability/m169/hashes.txt
+ M brainlab/viability/m169_bateria.py
+ M docs/COMPETENCIAS_COGNITIVAS.json
+ M prompts/compreensao.md
+ M prompts/sistema_conversa.md
+ M prompts/sistema_v4.md
+ M pyproject.toml
+ M src/campanario/web/app/js/chat.js
+ M src/campanario/web/app/js/main.js
+ M src/campanario/web/app/js/markdown.js
+ M src/campanario/web/app/js/views.js
+?? brainlab/campanario_nucleo/v4/conferencia.py
+?? brainlab/campanario_nucleo/v4/evidencias.py
+?? brainlab/tests/test_conferencia_semantica.py
+?? brainlab/tests/test_rc6.py
+?? brainlab/tests/test_rc7.py
+?? brainlab/tests/test_rc8.py
+?? brainlab/tests/test_rc9.py
+?? brainlab/viability/conferencia_avaliacao.py
+?? brainlab/viability/m169/casos_indep4.json
+?? brainlab/viability/m169/documentos/indep4/
+?? brainlab/viability/m169/gerar_indep4.py
+?? brainlab/viability/rc8/
+?? brainlab/viability/rc8_bateria.py
+?? brainlab/viability/rc9/
+?? brainlab/viability/rc9_bateria.py
+?? docs/RELATORIO_COGNICAO_RC7.md
+?? docs/RELATORIO_ENCERRAMENTO_COGNICAO.md
+?? docs/RELATORIO_RC8.md
+?? docs/RELATORIO_RC9.md
+?? docs/RELATORIO_TRANSICAO_EXECUCAO.md
+?? docs/validacao/FASE0_AVALIACAO_HUMANA_14.md
+?? docs/validacao/FASE0_FINAL_M168_HUMANOS.md
+?? docs/validacao/FASE0_INDEP4_AUDITORIA.md
+?? docs/validacao/cog_rc7_bateria_20261210.jsonl
+?? docs/validacao/cog_rc7_bateria_b_20261210.jsonl
+?? docs/validacao/cog_rc7_bomdia_falhas_20261211.jsonl
+?? docs/validacao/conferencia_semantica/
+?? docs/validacao/fase0_bomdia_latencia_20261210.jsonl
+?? docs/validacao/fase0_bomdia_rotina_rc6_20261210.jsonl
+?? docs/validacao/fase0_bomdia_rotina_rc6b_20261210.jsonl
+?? docs/validacao/fase0_bomdia_rotina_rc6c_20261210.jsonl
+?? docs/validacao/fase0_bomdia_rotina_rc6d_20261210.jsonl
+?? docs/validacao/m169_conversas_indep4_20261210_183921.jsonl
+?? docs/validacao/m169_conversas_indep4_20261210_232850.jsonl
+?? docs/validacao/m169_conversas_indep4_20261211_185919.jsonl
+?? docs/validacao/m169_conversas_indep4_20261214_084946.jsonl
+?? docs/validacao/m169_conversas_indep4_20261214_090230.jsonl
+?? docs/validacao/m17_experimento_C_20261210_180622.jsonl
+?? docs/validacao/m17_experimento_C_20261210_181931.jsonl
+?? docs/validacao/m17_experimento_C_20261210_182117.jsonl
+?? docs/validacao/m17_experimento_C_20261210_182248.jsonl
+?? docs/validacao/m17_experimento_C_20261210_182424.jsonl
+?? docs/validacao/m17_experimento_C_20261210_182724.jsonl
+?? docs/validacao/m17_experimento_C_20261210_184835.jsonl
+?? docs/validacao/m17_experimento_C_20261210_185055.jsonl
+?? docs/validacao/m17_experimento_C_20261210_185218.jsonl
+?? docs/validacao/m17_experimento_C_20261210_185331.jsonl
+?? docs/validacao/m17_experimento_C_20261210_192004.jsonl
+?? docs/validacao/m17_experimento_C_20261210_231605.jsonl
+?? docs/validacao/m17_experimento_C_20261210_234821.jsonl
+?? docs/validacao/m17_experimento_C_20261211_000200.jsonl
+?? docs/validacao/m17_experimento_C_20261211_000301.jsonl
+?? docs/validacao/m17_experimento_C_20261211_000338.jsonl
+?? docs/validacao/m17_experimento_C_20261211_000413.jsonl
+?? docs/validacao/m17_experimento_C_20261211_153224.jsonl
+?? docs/validacao/m17_experimento_C_20261211_160857.jsonl
+?? docs/validacao/m17_experimento_C_20261211_162037.jsonl
+?? docs/validacao/m17_experimento_C_20261211_183550.jsonl
+?? docs/validacao/rc10/
+?? docs/validacao/rc8/
+?? docs/validacao/rc9/
+?? docs/validacao/testes/
+?? prompts/conferencia.md
+?? scripts/rodar_testes.py
